@@ -30,6 +30,18 @@ patches:
       - op: replace
         path: /spec/template/spec/containers/0/env/0/value
         value: staging
+  # Keep staging on the dev-login fallback: blank the Firebase config so
+  # Settings.firebase_enabled stays False (APP_ENV=staging does not require it).
+  - target:
+      kind: Secret
+      name: prisma-firebase
+    patch: |-
+      - op: replace
+        path: /stringData/FIREBASE_PROJECT_ID
+        value: ""
+      - op: replace
+        path: /stringData/FIREBASE_CREDENTIALS_PATH
+        value: ""
 
 images:
   - name: ghcr.io/prisma/backend

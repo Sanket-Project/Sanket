@@ -36,6 +36,13 @@ spec:
               valueFrom: { secretKeyRef: { name: prisma-secrets, key: JWT_SECRET } }
             - { name: ALLOWED_ORIGINS, value: "https://app.prisma.example" }
             - { name: OTLP_ENDPOINT, value: "http://otel-collector:4317" }
+            # Firebase auth. Required in production (APP_ENV=production) or the
+            # backend refuses to boot — see config.require_firebase_in_production.
+            # optional:true so dev/staging (which blank these) stay on dev-login.
+            - name: FIREBASE_PROJECT_ID
+              valueFrom: { secretKeyRef: { name: prisma-firebase, key: FIREBASE_PROJECT_ID, optional: true } }
+            - name: FIREBASE_CREDENTIALS_PATH
+              valueFrom: { secretKeyRef: { name: prisma-firebase, key: FIREBASE_CREDENTIALS_PATH, optional: true } }
           resources:
             requests: { cpu: 200m, memory: 512Mi }
             limits:   { cpu: "1",  memory: 1Gi }
@@ -53,9 +60,18 @@ spec:
             capabilities: { drop: [ALL] }
           volumeMounts:
             - { name: tmp, mountPath: /tmp }
+            # Firebase service-account JSON (read-only). optional:true so the
+            # pod still starts when only Workload Identity / project-id is used.
+            - { name: firebase-credentials, mountPath: /var/run/secrets/firebase, readOnly: true }
       volumes:
         - name: tmp
           emptyDir: {}
+        - name: firebase-credentials
+          secret:
+            secretName: prisma-firebase
+            optional: true
+            items:
+              - { key: service-account.json, path: service-account.json }
 ---
 apiVersion: v1
 kind: Service

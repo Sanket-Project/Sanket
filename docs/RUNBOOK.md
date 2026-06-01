@@ -17,6 +17,38 @@ Common incidents and how to recover. Pages by service.
    - `InsufficientPrivilegeError` → `prisma_app` role lacks GRANTs from
      `sql/003_rls_policies.sql`. Re-apply that file.
 
+### Symptom: backend pods CrashLoopBackOff in production with `ValueError: Firebase is not configured ... APP_ENV=production`
+
+The production overlay sets `APP_ENV=production`. `config.require_firebase_in_production`
+refuses to boot in production unless Firebase is configured (the local dev-login
+fallback must never be active in prod). The fix is to populate the
+`prisma-firebase` secret — it ships with `REPLACE_ME` placeholders.
+
+```bash
+# 1. Project id (required). With GKE Workload Identity this alone is enough.
+kubectl -n prisma create secret generic prisma-firebase \
+  --from-literal=FIREBASE_PROJECT_ID=<your-firebase-project> \
+  --from-literal=FIREBASE_CREDENTIALS_PATH=/var/run/secrets/firebase/service-account.json \
+  --from-file=service-account.json=./firebase-sa.json \
+  --dry-run=client -o yaml | kubectl apply -f -
+# 2. Roll the backend so it picks up the new secret.
+kubectl -n prisma rollout restart deployment/backend
+```
+
+Two supported credential modes (see `infra/kubernetes/base/secrets.yaml`):
+- **Workload Identity / ADC** — set only `FIREBASE_PROJECT_ID` and drop the
+  service-account file; firebase-admin uses application-default credentials.
+- **Service-account JSON** — set `FIREBASE_CREDENTIALS_PATH` and mount the JSON
+  via the `service-account.json` secret key (already wired as the
+  `firebase-credentials` volume on the backend Deployment).
+
+Verify before rolling: `kubectl -n prisma get secret prisma-firebase -o jsonpath='{.data.FIREBASE_PROJECT_ID}' | base64 -d`
+must not print `REPLACE_ME`.
+
+Staging/dev deliberately keep the dev-login fallback: the staging overlay blanks
+`FIREBASE_PROJECT_ID`/`FIREBASE_CREDENTIALS_PATH` (`Settings.firebase_enabled == False`),
+and `APP_ENV=staging` does not trigger the production guard.
+
 ### Symptom: 401s on every request after a deploy
 
 The JWT secret rotated. Issue an org-wide forced re-login by bumping the

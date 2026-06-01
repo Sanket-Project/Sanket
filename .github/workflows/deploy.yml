@@ -76,9 +76,13 @@ jobs:
 
       - name: Wait for rollout
         run: |
-          NS=${{ github.event.inputs.environment == 'production' && 'prisma' || 'prisma-staging' }}
+          ENV=${{ github.event.inputs.environment || 'staging' }}
+          # The staging overlay applies `namePrefix: stg-`, so its Deployments
+          # are named stg-backend/stg-ml-api/stg-frontend. Production has no
+          # namePrefix, so its Deployments are unprefixed.
+          if [ "$ENV" = "production" ]; then NS=prisma; PREFIX=; else NS=prisma-staging; PREFIX=stg-; fi
           for dep in backend ml-api frontend; do
-            kubectl -n "$NS" rollout status deployment/$dep --timeout=5m
+            kubectl -n "$NS" rollout status deployment/${PREFIX}${dep} --timeout=5m
           done
 
       - name: Smoke test
