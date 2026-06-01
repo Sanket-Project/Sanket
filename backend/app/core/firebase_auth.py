@@ -1,0 +1,272 @@
+"""Firebase Authentication — request-path token verification.
+
+This module is the single authority for turning an inbound bearer token into a
+trusted identity. It supports two modes, selected at runtime by whether real
+Firebase credentials are configured (``settings.firebase_enabled``):
+
+* **Firebase mode (prod/staging).** The bearer is a Firebase ID token signed by
+  Google. We verify it with the Admin SDK (``verify_id_token``) which checks the
+  signature against Google's rotating public keys, the audience/issuer, and
+  expiry. Tenant/role/industry are read from the user's *custom claims*
+  (``tid`` / ``role`` / ``ind``) set at provisioning time, so the hot path needs
+  no database round-trip.
+
+* **Dev-fallback mode (local).** No Firebase project required. The bearer is a
+  short-lived HS256 token minted by ``POST /auth/dev-login`` and signed with
+  ``settings.jwt_secret``. It carries the same claim shape as a verified Firebase
+  token plus a ``dev_identity`` marker so it can never be confused with a real
+  one. This keeps the full login → session → API flow working end-to-end before
+  any Firebase setup.
+
+The production fallback is fenced off in ``app.config`` (``require_firebase_in_
+production``) so dev tokens can never be accepted in a production deployment.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+import jwt
+import structlog
+
+from app.config import Settings, get_settings
+
+log = structlog.get_logger(__name__)
+
+# Marker claim that distinguishes a locally-minted dev token from a real
+# Firebase ID token. Real Firebase tokens never contain this key.
+DEV_IDENTITY_MARKER = "dev_identity"
+_DEV_TOKEN_TTL_MINUTES_DEFAULT = 60
+
+
+class TokenVerificationError(Exception):
+    """Raised when a bearer token cannot be verified. Message is safe to log,
+    never returned verbatim to the client."""
+
+
+class NormalizedIdentity(dict):
+    """A verified identity. Dict-like for convenience; required keys:
+    ``uid`` (Firebase UID), ``puid`` (PRISMA ``users.id``), ``tid``, ``role``,
+    ``ind``. ``email`` and ``industries`` (list, used to authorize industry
+    switching) are optional."""
+
+
+class FirebaseVerifier:
+    """Lazily-initialised verifier. Safe to import at module load — the
+    firebase_admin SDK is only touched the first time a real token is verified.
+    """
+
+    def __init__(self, settings: Settings | None = None) -> None:
+        self._settings = settings or get_settings()
+        self._app: Any = None
+        self._initialized = False
+
+    # ── Initialisation ───────────────────────────────────────────────────────
+    def _ensure_admin(self) -> None:
+        """Initialise the firebase_admin app exactly once (real mode only)."""
+        if self._initialized:
+            return
+        import firebase_admin
+        from firebase_admin import credentials
+
+        if not firebase_admin._apps:
+            cred_path = self._settings.firebase_credentials_path
+            project_id = self._settings.firebase_project_id
+            if cred_path:
+                cred = credentials.Certificate(cred_path)
+                self._app = firebase_admin.initialize_app(
+                    cred, {"projectId": project_id} if project_id else None
+                )
+                log.info("firebase_auth.init", method="service_account", project=project_id)
+            else:
+                # Application Default Credentials (e.g. workload identity on GCP)
+                self._app = firebase_admin.initialize_app(
+                    options={"projectId": project_id} if project_id else None
+                )
+                log.info("firebase_auth.init", method="application_default", project=project_id)
+        else:
+            self._app = firebase_admin.get_app()
+        self._initialized = True
+
+    # ── Verification (hot path) ──────────────────────────────────────────────
+    def verify(self, token: str) -> NormalizedIdentity:
+        """Verify a bearer token and return a normalized identity.
+
+        Used on the request hot path: requires the full set of tenant claims
+        (``tid``/``role``/``ind``/``puid``). Raises ``TokenVerificationError``
+        on any failure (expired, tampered, wrong signer, missing claims).
+        """
+        decoded = self._decode(token)
+        source = "firebase" if self._settings.firebase_enabled else "dev"
+        return self._normalize(decoded, source=source)
+
+    def verify_identity(self, token: str) -> dict[str, Any]:
+        """Verify signature/expiry only and return the raw decoded claims.
+
+        Does NOT require tenant claims — used by ``POST /auth/session`` to
+        bootstrap a freshly-created Firebase user before custom claims have
+        propagated. Always contains ``uid`` and (usually) ``email``.
+        """
+        decoded = self._decode(token)
+        decoded.setdefault("uid", decoded.get("sub"))
+        return decoded
+
+    def _decode(self, token: str) -> dict[str, Any]:
+        if self._settings.firebase_enabled:
+            self._ensure_admin()
+            from firebase_admin import auth as fb_auth
+
+            try:
+                decoded = fb_auth.verify_id_token(token, check_revoked=True)
+            except Exception as exc:  # firebase raises a variety of subclasses
+                raise TokenVerificationError(f"firebase verify failed: {exc}") from exc
+            # A locally-minted dev token must never be accepted in real mode.
+            if DEV_IDENTITY_MARKER in decoded:
+                raise TokenVerificationError("dev token rejected in firebase mode")
+            return decoded
+
+        # Dev fallback
+        try:
+            decoded = jwt.decode(
+                token,
+                self._settings.jwt_secret,
+                algorithms=["HS256"],
+                options={"require": ["sub", "exp", "iat"]},
+            )
+        except jwt.PyJWTError as exc:
+            raise TokenVerificationError(f"dev token verify failed: {exc}") from exc
+        if not decoded.get(DEV_IDENTITY_MARKER):
+            raise TokenVerificationError("missing dev_identity marker")
+        return decoded
+
+    @staticmethod
+    def _normalize(decoded: dict[str, Any], *, source: str) -> NormalizedIdentity:
+        uid = decoded.get("uid") or decoded.get("sub")
+        puid = decoded.get("puid")
+        tid = decoded.get("tid")
+        role = decoded.get("role")
+        ind = decoded.get("ind")
+        if not (uid and puid and tid and role and ind):
+            raise TokenVerificationError(
+                "token missing required identity claims (uid/puid/tid/role/ind)"
+            )
+        identity = NormalizedIdentity(
+            uid=str(uid),
+            puid=str(puid),
+            email=decoded.get("email"),
+            tid=str(tid),
+            role=str(role),
+            ind=str(ind),
+            source=source,
+        )
+        industries = decoded.get("industries")
+        if isinstance(industries, list):
+            identity["industries"] = [str(i) for i in industries]
+        return identity
+
+    # ── Dev-token minting (dev mode only) ────────────────────────────────────
+    def mint_dev_token(
+        self,
+        *,
+        uid: str,
+        puid: str,
+        email: str | None,
+        tid: str,
+        role: str,
+        ind: str,
+        industries: list[str] | None = None,
+    ) -> tuple[str, int]:
+        """Mint an HS256 dev identity token. Returns (token, expires_in_seconds).
+
+        Only callable in dev-fallback mode; raises in Firebase mode so it can
+        never be used as a backdoor in production.
+        """
+        if self._settings.firebase_enabled:
+            raise RuntimeError("dev tokens are disabled when Firebase is configured")
+        ttl_minutes = (
+            self._settings.jwt_access_token_expire_minutes or _DEV_TOKEN_TTL_MINUTES_DEFAULT
+        )
+        now = datetime.now(tz=UTC)
+        payload: dict[str, Any] = {
+            "sub": uid,
+            "uid": uid,
+            "puid": puid,
+            "email": email,
+            "tid": tid,
+            "role": role,
+            "ind": ind,
+            "iat": now,
+            "exp": now + timedelta(minutes=ttl_minutes),
+            DEV_IDENTITY_MARKER: True,
+        }
+        if industries:
+            payload["industries"] = industries
+        token = jwt.encode(payload, self._settings.jwt_secret, algorithm="HS256")
+        return token, ttl_minutes * 60
+
+    # ── Provisioning helpers (real mode only) ────────────────────────────────
+    def set_user_claims(self, uid: str, *, puid: str, tid: str, role: str, ind: str,
+                        industries: list[str] | None = None) -> None:
+        """Set custom claims on a Firebase user so future ID tokens carry the
+        PRISMA user id + tenant/role/industry without a DB lookup. No-op in dev
+        mode."""
+        if not self._settings.firebase_enabled:
+            return
+        self._ensure_admin()
+        from firebase_admin import auth as fb_auth
+
+        claims: dict[str, Any] = {"puid": puid, "tid": tid, "role": role, "ind": ind}
+        if industries:
+            claims["industries"] = industries
+        fb_auth.set_custom_user_claims(uid, claims)
+
+    def create_or_get_user(self, *, email: str, password: str | None,
+                           display_name: str | None = None,
+                           reset_password: bool = False) -> str:
+        """Create (or fetch) a Firebase user by email; return its UID. Real mode
+        only — raises in dev mode.
+
+        If the user already exists and ``reset_password`` is True and a password
+        is given, the existing user's password is overwritten. This is opt-in
+        because silently resetting real users' passwords would be unsafe."""
+        if not self._settings.firebase_enabled:
+            raise RuntimeError("create_or_get_user requires Firebase to be configured")
+        self._ensure_admin()
+        from firebase_admin import auth as fb_auth
+
+        try:
+            existing = fb_auth.get_user_by_email(email)
+            if reset_password and password:
+                fb_auth.update_user(existing.uid, password=password)
+            return existing.uid
+        except fb_auth.UserNotFoundError:
+            created = fb_auth.create_user(
+                email=email,
+                password=password,
+                display_name=display_name,
+                email_verified=False,
+            )
+            return created.uid
+
+    def revoke_refresh_tokens(self, uid: str) -> None:
+        """Invalidate all of a user's refresh tokens (logout / lockout). No-op in
+        dev mode since dev tokens are short-lived and stateless."""
+        if not self._settings.firebase_enabled:
+            return
+        self._ensure_admin()
+        from firebase_admin import auth as fb_auth
+
+        fb_auth.revoke_refresh_tokens(uid)
+
+
+# Module-level singleton. Construction is cheap (no SDK import); the admin SDK is
+# only loaded on first real verification.
+_verifier: FirebaseVerifier | None = None
+
+
+def get_verifier() -> FirebaseVerifier:
+    global _verifier
+    if _verifier is None:
+        _verifier = FirebaseVerifier()
+    return _verifier

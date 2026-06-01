@@ -1,0 +1,321 @@
+"""PostgreSQL async database layer.
+
+Real SQLAlchemy 2.0 async engine over asyncpg. Replaces the prior Firestore
+adapter so Phase 1–6 schemas (RLS, partitioning, JSONB, pgvector) actually
+work end-to-end.
+
+`Database.session(tenant_id)` opens a transaction and runs:
+    SET LOCAL app.current_tenant_id = :tenant_id
+
+Every RLS policy in sql/003_rls_policies.sql + sql/006_*.sql reads that
+setting, so per-tenant isolation is enforced at the DB layer for free.
+
+`Database.session_no_rls()` opens a transaction without setting the tenant
+GUC — used by background workers (signal ingest, webhook retry) that need
+to write across tenants.
+"""
+from __future__ import annotations
+
+from contextlib import asynccontextmanager
+from typing import AsyncIterator
+
+import structlog
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import (
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
+from sqlalchemy.orm import DeclarativeBase
+
+from app.config import Settings, get_settings
+
+log = structlog.get_logger(__name__)
+
+
+class Base(DeclarativeBase):
+    """Shared declarative base for every ORM model."""
+
+
+class Database:
+    def __init__(self, settings: Settings) -> None:
+        self._settings = settings
+        self._engine: AsyncEngine = create_async_engine(
+            settings.database_url,
+            pool_size=settings.db_pool_size,
+            max_overflow=settings.db_max_overflow,
+            pool_timeout=settings.db_pool_timeout,
+            pool_pre_ping=True,
+            echo=settings.db_echo,
+        )
+        self._sessionmaker: async_sessionmaker[AsyncSession] = async_sessionmaker(
+            bind=self._engine,
+            expire_on_commit=False,
+            autoflush=False,
+        )
+
+    @asynccontextmanager
+    async def session(self, tenant_id: str | None = None) -> AsyncIterator[AsyncSession]:
+        """Open a tenant-scoped session.
+
+        If `tenant_id` is provided, `SET LOCAL app.current_tenant_id` is run
+        on the underlying connection so RLS policies activate. The setting
+        only lives for the transaction (LOCAL), so connection pool reuse is
+        safe.
+        """
+        async with self._sessionmaker() as session:
+            try:
+                async with session.begin():
+                    if tenant_id is not None:
+                        await session.execute(
+                            text("SELECT set_config('app.current_tenant_id', :tid, true)"),
+                            {"tid": str(tenant_id)},
+                        )
+                    yield session
+            except Exception:
+                # session.begin() context handles rollback automatically
+                raise
+
+    @asynccontextmanager
+    async def session_no_rls(self) -> AsyncIterator[AsyncSession]:
+        """Open a session WITHOUT setting the tenant GUC.
+
+        Use for cross-tenant background work (signal ingest, retry workers,
+        seeding). The role used by the connection should be a superuser or
+        a role that bypasses RLS — `prisma_app` in this project does NOT
+        bypass RLS, so most policies will return zero rows. For workers
+        that genuinely need cross-tenant writes, either use a separate
+        privileged DSN or set the GUC explicitly to NULL.
+        """
+        async with self._sessionmaker() as session:
+            try:
+                async with session.begin():
+                    yield session
+            except Exception:
+                raise
+
+    async def healthcheck(self) -> bool:
+        try:
+            async with self._engine.connect() as conn:
+                await conn.execute(text("SELECT 1"))
+            return True
+        except Exception as exc:
+            log.error("database.healthcheck.failed", error=str(exc))
+            return False
+
+    async def close(self) -> None:
+        await self._engine.dispose()
+        log.info("database.engine.disposed")
+
+
+# ─────────────────────────────────────────────────────────────────────────
+# Seeding — runs once on startup if the tenants table is empty
+# ─────────────────────────────────────────────────────────────────────────
+
+
+async def _seed_demo_catalog(db: Database, tenant_id: str) -> None:
+    """Ensure the local dev tenant has enough catalog data to render dashboards."""
+    import uuid
+
+    demo_products = {
+        "fashion": [
+            ("FASH-OUTERWEAR", "Modular travel jacket", "Outerwear", ["XS", "S", "M", "L"]),
+            ("FASH-FOOTWEAR", "City runner sneaker", "Footwear", ["7", "8", "9", "10"]),
+            ("FASH-KNIT", "Merino rib knit", "Knitwear", ["S", "M", "L"]),
+            ("FASH-DENIM", "Wide-leg denim", "Denim", ["26", "28", "30", "32"]),
+            ("FASH-BAG", "Recycled crossbody", "Accessories", ["OS"]),
+        ],
+        "electronics": [
+            ("ELEC-WEARABLE", "Pulse wearable", "Wearables", ["black", "silver"]),
+            ("ELEC-AUDIO", "Noise-control earbuds", "Audio", ["black", "white"]),
+            ("ELEC-HOME", "Smart home hub", "Smart Home", ["standard", "pro"]),
+        ],
+        "pharma": [
+            ("PHARMA-RESP", "Respiratory therapy pack", "Respiratory", ["adult", "pediatric"]),
+            ("PHARMA-COLD", "Cold-chain biologic kit", "Biologics", ["2ml", "5ml"]),
+            ("PHARMA-OTC", "Seasonal care bundle", "OTC", ["standard"]),
+        ],
+        "agrocenter": [
+            ("AGRO-FERT", "Nitrogen Fertilizer Blend", "fertilizer", ["Midwest Blend", "Coastal Blend"]),
+            ("AGRO-SEED", "Hybrid Corn Seed", "seed", ["Gen-3 Resistant", "Drought Resistant"]),
+            ("AGRO-PEST", "Broad-Spectrum Herbicide", "pesticide", ["Standard Concentrate", "Selective Premium"]),
+        ],
+    }
+
+    async with db.session(str(tenant_id)) as session:
+        existing_products = await session.scalar(
+            text("SELECT count(*) FROM products WHERE tenant_id = :tenant_id"),
+            {"tenant_id": tenant_id},
+        )
+        if existing_products:
+            log.info("database.demo_catalog.skipped", products=int(existing_products))
+            return
+
+        for industry, products in demo_products.items():
+            for external_id, name, category, variants in products:
+                product_id = await session.scalar(
+                    text(
+                        """
+                        INSERT INTO products (
+                            id, tenant_id, industry, external_id, name, brand,
+                            category, subcategory, status, attributes
+                        )
+                        VALUES (
+                            :id, :tenant_id, CAST(:industry AS industry_code),
+                            :external_id, :name, 'PRISMA Demo', :category,
+                            NULL, 'active', '{}'::jsonb
+                        )
+                        ON CONFLICT (tenant_id, external_id)
+                        WHERE external_id IS NOT NULL
+                        DO UPDATE SET updated_at = now()
+                        RETURNING id
+                        """
+                    ),
+                    {
+                        "id": str(uuid.uuid4()),
+                        "tenant_id": tenant_id,
+                        "industry": industry,
+                        "external_id": external_id,
+                        "name": name,
+                        "category": category,
+                    },
+                )
+                for idx, variant in enumerate(variants, start=1):
+                    await session.execute(
+                        text(
+                            """
+                            INSERT INTO skus (
+                                id, tenant_id, product_id, industry, sku_code,
+                                description, unit_cost, unit_price, lead_time_days,
+                                moq, safety_stock, reorder_point, attributes, is_active
+                            )
+                            VALUES (
+                                :id, :tenant_id, :product_id,
+                                CAST(:industry AS industry_code), :sku_code,
+                                :description, :unit_cost, :unit_price, :lead_time_days,
+                                1, :safety_stock, :reorder_point, '{}'::jsonb, true
+                            )
+                            ON CONFLICT (tenant_id, sku_code) DO NOTHING
+                            """
+                        ),
+                        {
+                            "id": str(uuid.uuid4()),
+                            "tenant_id": tenant_id,
+                            "product_id": str(product_id),
+                            "industry": industry,
+                            "sku_code": f"{external_id}-{idx:02d}",
+                            "description": f"{name} / {variant}",
+                            "unit_cost": 18 + idx * 3,
+                            "unit_price": 42 + idx * 8,
+                            "lead_time_days": 14 if industry != "pharma" else 28,
+                            "safety_stock": 120 + idx * 15,
+                            "reorder_point": 180 + idx * 20,
+                        },
+                    )
+
+        # Seed current warehouse stock so coverage / shortage / cost insights run
+        # on real positions instead of the safety_stock×2 fallback. Deterministic
+        # spread (≈0.4×–3.0× of reorder+safety) gives a realistic mix of healthy,
+        # low, and at-risk coverage levels.
+        await session.execute(
+            text(
+                """
+                INSERT INTO inventory_levels (
+                    tenant_id, sku_id, industry, location,
+                    on_hand_units, inbound_units, source
+                )
+                SELECT
+                    s.tenant_id, s.id, s.industry, 'default',
+                    GREATEST(
+                        0,
+                        ROUND(
+                            (COALESCE(s.reorder_point, 0) + COALESCE(s.safety_stock, 0))
+                            * (0.4 + (abs(hashtext(s.id::text)) % 260) / 100.0)
+                        )
+                    ),
+                    0, 'seed'
+                FROM skus s
+                WHERE s.tenant_id = :tenant_id
+                ON CONFLICT (tenant_id, sku_id, location) DO NOTHING
+                """
+            ),
+            {"tenant_id": tenant_id},
+        )
+        log.info("database.demo_catalog.completed", tenant_id=tenant_id)
+
+
+async def seed_database_if_empty() -> None:
+    """Seed a dev tenant + users + industry profiles on a fresh database.
+
+    Idempotent: checks for the `prisma-dev` tenant slug and bails if found.
+    """
+    import uuid
+
+    from sqlalchemy import select
+
+    from app.core.security import hash_password
+    from app.models.enums import IndustryCode, TenantStatus, TenantTier, UserRole
+    from app.models.tenant import Tenant, User
+
+    settings = get_settings()
+    db = Database(settings)
+
+    seeded_tenant_id: str | None = None
+    try:
+        async with db.session_no_rls() as session:
+            existing = await session.scalar(
+                select(Tenant).where(Tenant.slug == "prisma-dev")
+            )
+            if existing is not None:
+                log.info("database.seed.skipped", reason="prisma-dev already exists")
+                seeded_tenant_id = str(existing.id)
+            else:
+                log.info("database.seed.start")
+                tenant_id = uuid.uuid4()
+                tenant = Tenant(
+                    id=tenant_id,
+                    slug="prisma-dev",
+                    display_name="PRISMA Dev Tenant",
+                    tier=TenantTier.growth,
+                    status=TenantStatus.active,
+                    industries=["fashion", "electronics", "pharma"],
+                    active_industry=IndustryCode.fashion,
+                    max_skus=999999,
+                    max_users=50,
+                    data_retention_days=1825,
+                )
+                session.add(tenant)
+
+                pwd = hash_password("Dev@Prisma2024!", settings)
+                session.add(
+                    User(
+                        id=uuid.uuid4(),
+                        tenant_id=tenant_id,
+                        email="owner@prisma-dev.com",
+                        password_hash=pwd,
+                        full_name="Platform Owner",
+                        role=UserRole.owner,
+                        active_industry=IndustryCode.fashion,
+                        is_active=True,
+                    )
+                )
+                session.add(
+                    User(
+                        id=uuid.uuid4(),
+                        tenant_id=tenant_id,
+                        email="admin@prisma-dev.com",
+                        password_hash=pwd,
+                        full_name="Platform Admin",
+                        role=UserRole.admin,
+                        active_industry=IndustryCode.fashion,
+                        is_active=True,
+                    )
+                )
+                seeded_tenant_id = str(tenant_id)
+                log.info("database.seed.completed", tenant_id=str(tenant_id))
+
+        if seeded_tenant_id:
+            await _seed_demo_catalog(db, seeded_tenant_id)
+    finally:
+        await db.close()

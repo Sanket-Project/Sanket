@@ -1,0 +1,82 @@
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class MLSettings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        extra="ignore",
+        env_prefix="ML_",
+    )
+
+    # Database (sync URL for pandas/SQLAlchemy)
+    database_url: str = Field(
+        default="postgresql://prisma_app:changeme@localhost:5432/prisma"
+    )
+    database_async_url: str = Field(
+        default="postgresql+asyncpg://prisma_app:changeme@localhost:5432/prisma"
+    )
+
+    # Artifact storage
+    artifact_root: Path = Field(default=Path("artifacts"))
+    model_registry_uri: str = Field(default="file:./mlruns")
+    experiment_name: str = "prisma-forecasting"
+
+    # Training
+    default_horizon_weeks: int = 26
+    default_history_weeks: int = 156
+    default_freq: Literal["D", "W", "M"] = "W"
+    train_test_gap_weeks: int = 0
+    cv_n_splits: int = 5
+    random_seed: int = 42
+
+    # Compute
+    device: Literal["cpu", "cuda", "mps", "auto"] = "auto"
+    n_jobs: int = -1
+    torch_num_threads: int = 4
+
+    # Foundation models — Hugging Face repo IDs
+    timesfm_repo: str = "google/timesfm-1.0-200m-pytorch"
+    chronos_repo: str = "amazon/chronos-t5-large"
+    moirai_repo: str = "Salesforce/moirai-1.1-R-large"
+    lag_llama_repo: str = "time-series-foundation-models/Lag-Llama"
+
+    hf_cache_dir: Path = Field(default=Path(".cache/huggingface"))
+
+    # Distributed training
+    use_ray: bool = False
+    ray_address: str | None = None
+
+    # Drift monitoring
+    drift_alert_psi_threshold: float = 0.2
+    drift_alert_kl_threshold: float = 0.1
+
+    # Censored-demand (stockout) correction — unconstrains lost sales before
+    # training so the models don't learn that a stockout means demand collapsed.
+    censoring_enabled: bool = True
+    censoring_availability_threshold: float = 0.5  # in-stock fraction below this = OOS
+    censoring_heuristic_when_missing: bool = True   # fall back to ADI/CV² zero detection
+    censoring_local_window: int = 8                 # periods for local demand estimate
+    censoring_seasonal_period: int = 52             # weeks per cycle for seasonal index
+    censoring_min_history: int = 12                 # skip series shorter than this
+
+    # Zero-shot fallback (used when no trained artifacts exist for a tenant)
+    chronos_preload_on_startup: bool = True
+    zero_shot_default_context_weeks: int = 104
+    zero_shot_num_samples: int = 100
+    zero_shot_min_observations: int = 8
+    # Cap on number of series per zero-shot request to keep cold inference bounded.
+    zero_shot_max_series: int = 500
+
+
+@lru_cache(maxsize=1)
+def get_ml_settings() -> MLSettings:
+    return MLSettings()

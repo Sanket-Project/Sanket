@@ -1,0 +1,166 @@
+# Local dev stack: postgres + backend + ML API + frontend + prometheus + grafana
+# Bring up:   docker compose up -d
+# Tear down:  docker compose down -v
+# Logs:       docker compose logs -f backend ml-api
+
+x-common-env: &common-env
+  POSTGRES_DB: prisma
+  POSTGRES_USER: prisma_app
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      <<: *common-env
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./backend/sql:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U prisma_app -d prisma"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: prisma/backend:dev
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+asyncpg://prisma_app:${POSTGRES_PASSWORD:-changeme}@postgres:5432/prisma
+      JWT_SECRET: "${JWT_SECRET:?JWT_SECRET must be set}"
+      APP_ENV: development
+      APP_DEBUG: "true"
+      ALLOWED_ORIGINS: '["http://localhost:5173","http://localhost:8080"]'
+      LOG_FORMAT: console
+      ML_API_URL: http://ml-api:8001
+      ML_API_TIMEOUT_S: "120"
+      REDIS_URL: redis://redis:6379/0
+      # Firebase Auth — blank in dev so the dev-login fallback is used. Set both
+      # (and mount the credentials file) to verify real Firebase ID tokens.
+      FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:-}
+      FIREBASE_CREDENTIALS_PATH: ${FIREBASE_CREDENTIALS_PATH:-}
+      FIREBASE_WEB_API_KEY: ${FIREBASE_WEB_API_KEY:-}
+      TRUSTED_PROXY_COUNT: ${TRUSTED_PROXY_COUNT:-1}
+      FRED_API_KEY: ${FRED_API_KEY:-}
+      REDDIT_CLIENT_ID: ${REDDIT_CLIENT_ID:-}
+      REDDIT_CLIENT_SECRET: ${REDDIT_CLIENT_SECRET:-}
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  ml-api:
+    build:
+      context: ./backend/ml
+      dockerfile: Dockerfile
+    image: prisma/ml-api:dev
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ML_DATABASE_URL: postgresql://prisma_app:${POSTGRES_PASSWORD:-changeme}@postgres:5432/prisma
+      ML_CHRONOS_PRELOAD_ON_STARTUP: "true"
+      ML_CHRONOS_REPO: amazon/chronos-t5-small   # small = ~10x faster CPU inference than large
+      ML_ZERO_SHOT_NUM_SAMPLES: "20"             # 20 samples is plenty for p10/p50/p90; 100 was too slow on CPU
+      ML_DEVICE: cpu
+      ML_ARTIFACT_ROOT: /app/artifacts
+      ML_MODEL_REGISTRY_URI: "file:/app/mlruns"
+    ports:
+      - "8001:8001"
+    volumes:
+      - ml_artifacts:/app/artifacts
+      - mlflow_runs:/app/mlruns
+      - hf_cache:/opt/hf-cache
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8001/health"]
+      interval: 30s
+      timeout: 8s
+      retries: 5
+      start_period: 90s   # Chronos preload can take a minute
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: /api/v1
+        VITE_ML_API_BASE_URL: /ml
+        # Public Firebase web config (blank in dev → dev-login fallback UI).
+        VITE_FIREBASE_API_KEY: ${VITE_FIREBASE_API_KEY:-}
+        VITE_FIREBASE_AUTH_DOMAIN: ${VITE_FIREBASE_AUTH_DOMAIN:-}
+        VITE_FIREBASE_PROJECT_ID: ${VITE_FIREBASE_PROJECT_ID:-}
+        VITE_FIREBASE_APP_ID: ${VITE_FIREBASE_APP_ID:-}
+    image: prisma/frontend:dev
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "8080:8080"
+
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    restart: unless-stopped
+    volumes:
+      - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infra/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=15d
+      - --web.enable-lifecycle
+    ports:
+      - "9090:9090"
+
+  grafana:
+    image: grafana/grafana:11.2.0
+    restart: unless-stopped
+    depends_on:
+      - prometheus
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-prisma}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./infra/grafana/dashboards:/etc/grafana/provisioning/dashboards:ro
+    ports:
+      - "3000:3000"
+
+volumes:
+  postgres_data:
+  ml_artifacts:
+  mlflow_runs:
+  hf_cache:
+  prometheus_data:
+  grafana_data:
+  redis_data:

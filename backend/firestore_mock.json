@@ -1,0 +1,143 @@
+{
+  "tenants": {
+    "d85a702a-a498-4a9b-a7c5-8c59fa3d79a0": {
+      "slug": "prisma-dev",
+      "display_name": "PRISMA Dev Tenant",
+      "tier": "growth",
+      "status": "active",
+      "industries": [
+        "fashion",
+        "electronics",
+        "pharma"
+      ],
+      "active_industry": "fashion",
+      "max_skus": 999999,
+      "max_users": 50,
+      "data_retention_days": 1825,
+      "settings": null,
+      "trial_ends_at": null,
+      "contract_ends_at": null,
+      "id": "d85a702a-a498-4a9b-a7c5-8c59fa3d79a0",
+      "created_at": null,
+      "updated_at": null
+    }
+  },
+  "industries": {
+    "fashion": {
+      "code": "fashion",
+      "display_name": "Apparel & Fashion",
+      "default_horizon_weeks": 26,
+      "granularity_dimensions": [
+        "size",
+        "color",
+        "channel",
+        "region"
+      ],
+      "required_signal_types": [
+        "trend_search",
+        "social_sentiment",
+        "weather",
+        "competitor_price"
+      ],
+      "audit_level": "standard"
+    },
+    "electronics": {
+      "code": "electronics",
+      "display_name": "Consumer Electronics",
+      "default_horizon_weeks": 12,
+      "granularity_dimensions": [
+        "model_year",
+        "channel",
+        "region",
+        "warranty_tier"
+      ],
+      "required_signal_types": [
+        "trend_search",
+        "competitor_price",
+        "logistics_disruption",
+        "macro_economic"
+      ],
+      "audit_level": "standard"
+    },
+    "pharma": {
+      "code": "pharma",
+      "display_name": "Pharmaceuticals",
+      "default_horizon_weeks": 52,
+      "granularity_dimensions": [
+        "ndc",
+        "channel",
+        "region",
+        "cold_chain"
+      ],
+      "required_signal_types": [
+        "regulatory",
+        "macro_economic",
+        "logistics_disruption",
+        "supplier_lead"
+      ],
+      "audit_level": "gxp"
+    }
+  },
+  "industry_profiles": {
+    "d85a702a-a498-4a9b-a7c5-8c59fa3d79a0_fashion": {
+      "tenant_id": "d85a702a-a498-4a9b-a7c5-8c59fa3d79a0",
+      "industry": "fashion",
+      "model_overrides": {},
+      "feature_flags": {
+        "markdown_optimizer": true,
+        "assortment_planning": true
+      }
+    },
+    "d85a702a-a498-4a9b-a7c5-8c59fa3d79a0_electronics": {
+      "tenant_id": "d85a702a-a498-4a9b-a7c5-8c59fa3d79a0",
+      "industry": "electronics",
+      "model_overrides": {},
+      "feature_flags": {
+        "component_risk": true,
+        "competitor_tracking": true
+      }
+    },
+    "d85a702a-a498-4a9b-a7c5-8c59fa3d79a0_pharma": {
+      "tenant_id": "d85a702a-a498-4a9b-a7c5-8c59fa3d79a0",
+      "industry": "pharma",
+      "model_overrides": {},
+      "feature_flags": {
+        "gxp_mode": true,
+        "shortage_alerts": true,
+        "batch_tracking": true
+      }
+    }
+  },
+  "users": {
+    "c9612dc9-cf7b-4f4a-9a28-ed2f6362a880": {
+      "tenant_id": "d85a702a-a498-4a9b-a7c5-8c59fa3d79a0",
+      "email": "owner@prisma-dev.local",
+      "password_hash": "$argon2id$v=19$m=65536,t=3,p=4$rTUGIITQ+p/zfm9tTQnBuA$TGxlyTdRbkxTU9TPIuDxOJi5H2kvXsMlwBOWFQOuvOA",
+      "full_name": "Platform Owner",
+      "role": "owner",
+      "active_industry": "fashion",
+      "is_active": true,
+      "last_login_at": null,
+      "mfa_secret": null,
+      "mfa_enabled": null,
+      "id": "c9612dc9-cf7b-4f4a-9a28-ed2f6362a880",
+      "created_at": null,
+      "updated_at": null
+    },
+    "cf565e00-6620-4cf3-a0e0-200e94eba4d5": {
+      "tenant_id": "d85a702a-a498-4a9b-a7c5-8c59fa3d79a0",
+      "email": "admin@prisma-dev.local",
+      "password_hash": "$argon2id$v=19$m=65536,t=3,p=4$rTUGIITQ+p/zfm9tTQnBuA$TGxlyTdRbkxTU9TPIuDxOJi5H2kvXsMlwBOWFQOuvOA",
+      "full_name": "Platform Admin",
+      "role": "admin",
+      "active_industry": "fashion",
+      "is_active": true,
+      "last_login_at": null,
+      "mfa_secret": null,
+      "mfa_enabled": null,
+      "id": "cf565e00-6620-4cf3-a0e0-200e94eba4d5",
+      "created_at": null,
+      "updated_at": null
+    }
+  }
+}

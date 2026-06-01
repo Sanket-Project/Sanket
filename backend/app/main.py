@@ -1,0 +1,278 @@
+from __future__ import annotations
+
+from contextlib import asynccontextmanager
+from typing import AsyncIterator
+
+import structlog
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from app.config import get_settings
+from app.core.database import Database
+from app.core.exceptions import PrismaBaseError
+from app.core.logging import configure_logging
+from app.core.observability import configure_observability
+from app.middleware.rate_limit import RateLimitMiddleware
+from app.middleware.region_router import RegionRouterMiddleware
+from app.middleware.security_headers import SecurityHeadersMiddleware
+from app.middleware.tenant_context import TenantContextMiddleware
+from app.middleware.usage_metering import UsageMeteringMiddleware
+from app.realtime import get_connection_manager
+
+log = structlog.get_logger(__name__)
+
+
+async def _init_redis(redis_url: str | None):
+    """Return an async Redis client if REDIS_URL is configured, else None."""
+    if not redis_url:
+        return None
+    try:
+        import redis.asyncio as aioredis  # type: ignore[import-untyped]
+        client = aioredis.from_url(redis_url, decode_responses=True)
+        await client.ping()
+        log.info("startup.redis.connected", url=redis_url)
+        return client
+    except Exception as exc:
+        log.warning("startup.redis.unavailable", error=str(exc))
+        return None
+
+
+@asynccontextmanager
+async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
+    settings = get_settings()
+    configure_logging(settings)
+
+    # Side-effect import so SQLAlchemy registers every ORM model before
+    # anything queries the database or seed runs.
+    import app.models  # noqa: F401
+
+    db = Database(settings)
+    fastapi_app.state.db = db
+
+    # Redis — shared client for rate limiting and WebSocket pub/sub
+    redis_client = await _init_redis(settings.redis_url)
+    fastapi_app.state.redis = redis_client
+    if redis_client is None:
+        log.warning(
+            "startup.rate_limit.mode",
+            mode="in-process",
+            note="Set REDIS_URL for distributed rate limiting across replicas",
+        )
+    else:
+        log.info("startup.rate_limit.mode", mode="redis")
+
+    # Realtime: start the WebSocket connection manager + optional Redis pubsub
+    manager = get_connection_manager(redis_url=settings.redis_url)
+    await manager.startup()
+    fastapi_app.state.realtime = manager
+
+    # Shared async HTTP client — connection pool reused across requests
+    import httpx as _httpx
+    http_client = _httpx.AsyncClient(
+        timeout=settings.ml_api_timeout_s,
+        limits=_httpx.Limits(max_keepalive_connections=20, max_connections=100),
+    )
+    fastapi_app.state.http = http_client
+    log.info("startup.http_client.ready")
+
+    # Phase 6: external signal ingestion pipeline (FRED / Google Trends / Reddit)
+    from app.services.external_signals import SignalIngestionPipeline
+    signal_pipeline = SignalIngestionPipeline(
+        db=db,
+        realtime=manager,
+        poll_interval_s=getattr(settings, "signal_pipeline_interval_s", 900),
+    )
+    if getattr(settings, "signal_pipeline_enabled", True):
+        await signal_pipeline.start()
+    fastapi_app.state.signal_pipeline = signal_pipeline
+
+    # Optional background worker that retries `pending` webhook deliveries
+    import asyncio
+
+    async def webhook_retry_loop() -> None:
+        from app.services import webhooks as wh
+        while True:
+            try:
+                async with db.session_no_rls() as session:
+                    await wh.retry_worker_tick(session)
+            except Exception as exc:
+                log.error("webhook.retry_loop.error", error=str(exc))
+            await asyncio.sleep(settings.webhook_retry_interval_s)
+
+    retry_task: asyncio.Task | None = None
+    if settings.webhook_retry_worker_enabled:
+        retry_task = asyncio.create_task(webhook_retry_loop())
+        log.info("startup.webhook_retry_worker.started",
+                 interval_s=settings.webhook_retry_interval_s)
+
+    healthy = await db.healthcheck()
+    if not healthy:
+        log.error("startup.db.unhealthy")
+        # Do not raise — let the process start and surface errors on first request
+    else:
+        log.info("startup.db.ok")
+        try:
+            from app.core.database import seed_database_if_empty
+            await seed_database_if_empty()
+        except Exception as e:
+            log.error("startup.db.seed.failed", error=str(e))
+
+    log.info(
+        "startup.complete",
+        env=settings.app_env,
+        version=settings.app_version,
+    )
+
+    yield
+
+    if retry_task is not None:
+        retry_task.cancel()
+    await signal_pipeline.stop()
+    await manager.shutdown()
+    await http_client.aclose()
+    if fastapi_app.state.redis is not None:
+        await fastapi_app.state.redis.aclose()
+    await db.close()
+    log.info("shutdown.complete")
+
+
+def create_app() -> FastAPI:
+    settings = get_settings()
+
+    app = FastAPI(
+        title="PRISMA API",
+        description=(
+            "Enterprise Multi-Industry Predictive Analytics "
+            "& Supply Chain Optimization Platform"
+        ),
+        version=settings.app_version,
+        docs_url="/docs" if not settings.is_production else None,
+        redoc_url="/redoc" if not settings.is_production else None,
+        openapi_url="/openapi.json" if not settings.is_production else None,
+        lifespan=lifespan,
+    )
+
+    # ── Middleware (order matters: outermost = last added) ───────────────────
+    # Innermost first: tenant context → region router → usage metering
+    #                  → rate limit → metrics → security headers → CORS (outermost)
+    app.add_middleware(TenantContextMiddleware)
+    app.add_middleware(RegionRouterMiddleware, deploy_region=settings.deploy_region)
+    app.add_middleware(UsageMeteringMiddleware)
+    app.add_middleware(
+        RateLimitMiddleware,
+        per_minute=settings.rate_limit_per_minute,
+        trusted_proxy_count=settings.trusted_proxy_count,
+    )
+    if settings.metrics_enabled:
+        configure_observability(app, settings)
+    app.add_middleware(SecurityHeadersMiddleware, enable_hsts=settings.is_production)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.allowed_origins,
+        allow_credentials=True,
+        # Explicit allow-lists instead of "*": with credentials, a wildcard is
+        # both unsafe and (per spec) ignored by browsers anyway.
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=[
+            "Authorization",
+            "Content-Type",
+            "X-Industry-Code",
+            "X-Request-ID",
+        ],
+        expose_headers=["X-Request-ID"],
+        max_age=600,
+    )
+
+    # ── Exception handlers ───────────────────────────────────────────────────
+    @app.exception_handler(PrismaBaseError)
+    async def prisma_error_handler(request: Request, exc: PrismaBaseError) -> JSONResponse:
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={"detail": exc.detail},
+            headers=exc.headers or {},
+        )
+
+    @app.exception_handler(Exception)
+    async def generic_error_handler(request: Request, exc: Exception) -> JSONResponse:
+        log.exception("unhandled.exception", path=request.url.path, error=str(exc))
+        return JSONResponse(
+            status_code=500,
+            content={"detail": "An unexpected error occurred"},
+        )
+
+    # ── Routers ──────────────────────────────────────────────────────────────
+    from app.routers.auth import router as auth_router
+    from app.routers.industry_router import router as industry_router
+    from app.routers.industries.agrocenter import router as agrocenter_router
+    from app.routers.industries.electronics import router as electronics_router
+    from app.routers.industries.fashion import router as fashion_router
+    from app.routers.industries.pharma import router as pharma_router
+    from app.routers.products import router as products_router
+    from app.routers.signals import router as signals_router
+    from app.routers.skus import router as skus_router
+
+    from app.routers.demo_request import router as demo_request_router
+    from app.routers.billing import router as billing_router
+    from app.routers.webhooks import router as webhooks_router
+    from app.routers.websocket import router as ws_router
+    from app.routers.trends import router as trends_router
+    from app.routers.hybrid_forecast import router as hybrid_forecast_router
+    from app.routers.shortage_alerts import router as shortage_alerts_router
+    from app.routers.anomaly import router as anomaly_router
+    from app.routers.inventory import router as inventory_router
+    from app.routers.financial import router as financial_router
+    from app.routers.export import router as export_router
+    from app.routers.cross_industry import router as cross_industry_router
+    from app.routers.forecast_accuracy import router as forecast_accuracy_router
+
+    api_prefix = "/api/v1"
+
+    app.include_router(auth_router, prefix=api_prefix)
+    app.include_router(industry_router, prefix=api_prefix)
+    app.include_router(products_router, prefix=api_prefix)
+    app.include_router(skus_router, prefix=api_prefix)
+    app.include_router(signals_router, prefix=api_prefix)
+    app.include_router(fashion_router, prefix=api_prefix)
+    app.include_router(electronics_router, prefix=api_prefix)
+    app.include_router(pharma_router, prefix=api_prefix)
+    app.include_router(agrocenter_router, prefix=api_prefix)
+    app.include_router(demo_request_router, prefix=api_prefix)
+    app.include_router(billing_router, prefix=api_prefix)
+    app.include_router(webhooks_router, prefix=api_prefix)
+    # Phase 6: trend signals, hybrid forecasts, shortage alerts
+    app.include_router(trends_router, prefix=api_prefix)
+    app.include_router(hybrid_forecast_router, prefix=api_prefix)
+    app.include_router(shortage_alerts_router, prefix=api_prefix)
+    # Analytics improvements
+    app.include_router(cross_industry_router, prefix=api_prefix)   # before shortage_alerts catch-all
+    app.include_router(anomaly_router, prefix=api_prefix)
+    app.include_router(inventory_router, prefix=api_prefix)
+    app.include_router(financial_router, prefix=api_prefix)
+    app.include_router(export_router, prefix=api_prefix)
+    app.include_router(forecast_accuracy_router, prefix=api_prefix)
+    # WebSocket is mounted at /ws, not under /api/v1
+    app.include_router(ws_router)
+
+    # ── Health endpoints ─────────────────────────────────────────────────────
+    @app.get("/health", tags=["ops"])
+    async def health(request: Request) -> dict:
+        db_ok = await request.app.state.db.healthcheck()
+        return {
+            "status": "ok" if db_ok else "degraded",
+            "version": settings.app_version,
+            "env": settings.app_env,
+            "db": "ok" if db_ok else "unreachable",
+        }
+
+    @app.get("/", tags=["ops"], include_in_schema=False)
+    async def root() -> dict:
+        return {"service": "PRISMA API", "version": settings.app_version}
+
+    return app
+
+
+app = create_app()
+
+# Hot-reload comment to clear local in-memory lockouts
+

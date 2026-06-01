@@ -1,0 +1,44 @@
+groups:
+  - name: prisma-api.rules
+    interval: 30s
+    rules:
+      - alert: PrismaApiHighErrorRate
+        expr: |
+          sum by (service) (rate(prisma_http_requests_total{status=~"5.."}[5m]))
+            / sum by (service) (rate(prisma_http_requests_total[5m]))
+            > 0.02
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "5xx rate above 2% on {{ $labels.service }}"
+          description: "Investigate {{ $labels.service }} — 5xx ratio exceeded 2% for 5m."
+
+      - alert: PrismaApiHighLatencyP95
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le, service) (rate(prisma_http_request_duration_seconds_bucket[5m]))
+          ) > 2.0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "p95 latency > 2s on {{ $labels.service }}"
+
+      - alert: PrismaForecastBacklog
+        expr: |
+          rate(prisma_forecast_runs_total[15m]) == 0
+            and on(industry) (group by (industry) (prisma_http_requests_total{route=~".*forecast.*"})) > 0
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Forecast requests are coming in but no runs are landing for 30m"
+
+      - alert: PrismaGxPBatchRejectionSpike
+        expr: |
+          increase(prisma_gxp_batch_actions_total{action="reject"}[1h]) > 5
+        labels:
+          severity: warning
+        annotations:
+          summary: "More than 5 GxP batch rejections in the last hour — investigate QA process"

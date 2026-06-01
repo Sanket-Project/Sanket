@@ -1,0 +1,307 @@
+"""PRISMA ML Inference API.
+
+Endpoints:
+  GET  /health             — liveness probe + which zero-shot model is preloaded
+  POST /forecast           — primary endpoint: trained artifact, with automatic
+                             Chronos zero-shot fallback when no artifact exists
+  POST /forecast/zero-shot — explicit zero-shot path, never touches artifacts
+
+The Chronos pipeline is preloaded during FastAPI lifespan startup (controlled
+by ML_CHRONOS_PRELOAD_ON_STARTUP) so the first request after boot is fast.
+"""
+
+from __future__ import annotations
+
+import uuid
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import AsyncIterator, Literal
+
+import structlog
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel, Field
+
+from prisma_ml.config import MLSettings, get_ml_settings
+from prisma_ml.inference.service import InferenceService
+from prisma_ml.inference.zero_shot import (
+    ZeroShotForecaster,
+    get_chronos_pipeline,
+)
+
+log = structlog.get_logger(__name__)
+
+
+# ──────────────────────────────────────────────────────────────────────────
+# Schemas
+# ──────────────────────────────────────────────────────────────────────────
+
+
+class ForecastRequest(BaseModel):
+    tenant_id: uuid.UUID
+    industry: str = Field(pattern=r"^(fashion|electronics|pharma)$")
+    horizon: int = Field(ge=1, le=104)
+    artifact_path: str | None = None
+
+    # Zero-shot controls (only used if no trained artifact is found, or when
+    # the caller forces the zero-shot path).
+    force_zero_shot: bool = False
+    zero_shot_model: Literal["chronos", "timesfm"] = "chronos"
+    # Optional in-request context: { sku_id: [historical values, oldest → newest] }.
+    # If omitted, zero-shot pulls history from historical_sales via RLS-scoped query.
+    series_context: dict[str, list[float]] | None = None
+    num_samples: int | None = Field(default=None, ge=20, le=500)
+
+
+class ZeroShotForecastRequest(BaseModel):
+    """Explicit zero-shot request — same shape minus artifact handling."""
+    tenant_id: uuid.UUID
+    industry: str = Field(pattern=r"^(fashion|electronics|pharma)$")
+    horizon: int = Field(ge=1, le=104)
+    model: Literal["chronos", "timesfm"] = "chronos"
+    series_context: dict[str, list[float]] | None = None
+    num_samples: int | None = Field(default=None, ge=20, le=500)
+
+
+class ForecastRow(BaseModel):
+    sku_id: str
+    forecast_date: str
+    p10: float
+    p50: float
+    p90: float
+
+
+class ForecastResponse(BaseModel):
+    run_id: uuid.UUID
+    n_predictions: int
+    source: Literal["trained", "chronos_zero_shot", "timesfm_zero_shot"]
+    context_source: Literal["request", "database", "artifact"] = "artifact"
+    n_series: int | None = None
+    rows: list[ForecastRow]
+
+
+# ──────────────────────────────────────────────────────────────────────────
+# App factory
+# ──────────────────────────────────────────────────────────────────────────
+
+
+def _resolve_artifact_dir(settings: MLSettings, req: ForecastRequest) -> Path | None:
+    """Return the artifact dir to use, or None if nothing trained yet."""
+    if req.artifact_path:
+        p = Path(req.artifact_path)
+        return p if p.exists() else None
+    base = settings.artifact_root / str(req.tenant_id) / req.industry
+    if not base.exists():
+        return None
+    candidates = sorted(
+        (p for p in base.iterdir() if p.is_dir()),
+        key=lambda p: p.stat().st_mtime,
+        reverse=True,
+    )
+    return candidates[0] if candidates else None
+
+
+def _rows_from_quantiles(fc) -> list[ForecastRow]:
+    return [
+        ForecastRow(
+            sku_id=u,
+            forecast_date=str(d.date() if hasattr(d, "date") else d),
+            p10=float(fc.p10[i]),
+            p50=float(fc.p50[i]),
+            p90=float(fc.p90[i]),
+        )
+        for i, (u, d) in enumerate(zip(fc.unique_id, fc.ds))
+    ]
+
+
+def create_app() -> FastAPI:
+    settings = get_ml_settings()
+    service = InferenceService(settings)
+    zero_shot = ZeroShotForecaster(settings)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        # Preload Chronos at startup so the first /forecast call after a cold
+        # boot doesn't pay the model-download tax. Failures here are logged
+        # but non-fatal — the first request will retry the load.
+        app.state.chronos_ready = False
+        if settings.chronos_preload_on_startup:
+            try:
+                get_chronos_pipeline(settings)
+                app.state.chronos_ready = True
+                log.info("startup.chronos.preloaded")
+            except Exception as exc:
+                log.warning("startup.chronos.preload_failed", error=str(exc))
+        else:
+            log.info("startup.chronos.preload_skipped")
+        yield
+        log.info("shutdown.complete")
+
+    app = FastAPI(
+        title="PRISMA ML Inference",
+        version="0.2.0",
+        lifespan=lifespan,
+    )
+
+    # ── health ────────────────────────────────────────────────────────────
+    @app.get("/health")
+    async def health() -> dict:
+        return {
+            "status": "ok",
+            "service": "prisma-ml-inference",
+            "chronos_preloaded": getattr(app.state, "chronos_ready", False),
+            "chronos_repo": settings.chronos_repo,
+            "device": settings.device,
+        }
+
+    # ── primary forecast endpoint ─────────────────────────────────────────
+    @app.post("/forecast", response_model=ForecastResponse)
+    async def forecast(req: ForecastRequest) -> ForecastResponse:
+        # 1. Try trained artifact unless the caller forces zero-shot
+        artifact_dir: Path | None = None
+        if not req.force_zero_shot:
+            artifact_dir = _resolve_artifact_dir(settings, req)
+
+        if artifact_dir is not None:
+            log.info(
+                "forecast.trained.start",
+                tenant=str(req.tenant_id),
+                industry=req.industry,
+                horizon=req.horizon,
+                artifact=str(artifact_dir),
+            )
+            try:
+                result = service.forecast(
+                    req.tenant_id, req.industry, artifact_dir, req.horizon
+                )
+            except FileNotFoundError as exc:
+                # Artifact dir exists but ensemble.joblib is missing — log and
+                # fall through to zero-shot rather than 500'ing.
+                log.warning(
+                    "forecast.trained.artifact_incomplete",
+                    artifact=str(artifact_dir),
+                    error=str(exc),
+                )
+                artifact_dir = None
+            except Exception as exc:
+                log.exception("forecast.trained.failed")
+                raise HTTPException(status_code=500, detail=str(exc)) from exc
+            else:
+                return ForecastResponse(
+                    run_id=result.run_id,
+                    n_predictions=len(result.forecast.unique_id),
+                    source="trained",
+                    context_source="artifact",
+                    n_series=len(set(result.forecast.unique_id)),
+                    rows=_rows_from_quantiles(result.forecast),
+                )
+
+        # 2. Zero-shot fallback
+        log.info(
+            "forecast.zero_shot.fallback",
+            tenant=str(req.tenant_id),
+            industry=req.industry,
+            horizon=req.horizon,
+            model=req.zero_shot_model,
+            reason="forced" if req.force_zero_shot else "no_artifact",
+        )
+        try:
+            zs = zero_shot.forecast(
+                tenant_id=req.tenant_id,
+                industry=req.industry,
+                horizon=req.horizon,
+                model=req.zero_shot_model,
+                series_context=req.series_context,
+                num_samples=req.num_samples,
+            )
+        except ValueError as exc:
+            # No history at all → genuinely cannot forecast. 422 surfaces in UI cleanly.
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            # Foundation model package missing or failed to load.
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        except Exception as exc:
+            log.exception("forecast.zero_shot.failed")
+            raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+        # Persist alongside trained runs for audit parity
+        try:
+            run_id = service.persist_forecast(
+                tenant_id=req.tenant_id,
+                industry=req.industry,
+                fc=zs.forecast,
+                horizon=req.horizon,
+                model_stack=[zs.source_model],
+                run_metadata={
+                    "mode": "zero_shot",
+                    "model": zs.source_model,
+                    "context_source": zs.context_source,
+                    "n_series": zs.n_series,
+                    "used_observations": zs.used_observations,
+                },
+            )
+        except Exception as exc:
+            # Persistence failure is not fatal — return the forecast anyway with
+            # a synthetic run_id so the client still gets results.
+            log.warning("forecast.zero_shot.persist_failed", error=str(exc))
+            run_id = uuid.uuid4()
+
+        return ForecastResponse(
+            run_id=run_id,
+            n_predictions=len(zs.forecast.unique_id),
+            source=zs.source_model,  # type: ignore[arg-type]
+            context_source=zs.context_source,  # type: ignore[arg-type]
+            n_series=zs.n_series,
+            rows=_rows_from_quantiles(zs.forecast),
+        )
+
+    # ── explicit zero-shot endpoint ───────────────────────────────────────
+    @app.post("/forecast/zero-shot", response_model=ForecastResponse)
+    async def zero_shot_endpoint(req: ZeroShotForecastRequest) -> ForecastResponse:
+        try:
+            zs = zero_shot.forecast(
+                tenant_id=req.tenant_id,
+                industry=req.industry,
+                horizon=req.horizon,
+                model=req.model,
+                series_context=req.series_context,
+                num_samples=req.num_samples,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        except Exception as exc:
+            log.exception("forecast.zero_shot.failed")
+            raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+        try:
+            run_id = service.persist_forecast(
+                tenant_id=req.tenant_id,
+                industry=req.industry,
+                fc=zs.forecast,
+                horizon=req.horizon,
+                model_stack=[zs.source_model],
+                run_metadata={
+                    "mode": "zero_shot_explicit",
+                    "model": zs.source_model,
+                    "context_source": zs.context_source,
+                    "n_series": zs.n_series,
+                },
+            )
+        except Exception as exc:
+            log.warning("forecast.zero_shot.persist_failed", error=str(exc))
+            run_id = uuid.uuid4()
+
+        return ForecastResponse(
+            run_id=run_id,
+            n_predictions=len(zs.forecast.unique_id),
+            source=zs.source_model,  # type: ignore[arg-type]
+            context_source=zs.context_source,  # type: ignore[arg-type]
+            n_series=zs.n_series,
+            rows=_rows_from_quantiles(zs.forecast),
+        )
+
+    return app
+
+
+app = create_app()

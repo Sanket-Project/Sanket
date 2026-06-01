@@ -1,0 +1,48 @@
+# ── Secrets / environment ────────────────────────────────────────────────
+# Never commit real secrets. Use .env.example as the documented template.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+# Firebase service-account credentials — must never be committed.
+**/firebase-service-account*.json
+**/serviceAccount*.json
+firebase-credentials*.json
+
+# ── Python ───────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# ── Node / frontend ──────────────────────────────────────────────────────
+node_modules/
+dist/
+*.tsbuildinfo
+
+# ── Editor / OS ──────────────────────────────────────────────────────────
+.DS_Store
+.idea/
+.vscode/
+
+# ── ML artifacts / experiment tracking ────────────────────────────────────
+mlruns/
+artifacts/
+.cache/
+**/*.joblib
+*.ckpt
+
+# ── Database / backups ─────────────────────────────────────────────────────
+*.dump
+*.sql.gz
+
+# ── Local agent / tooling state ────────────────────────────────────────────
+.claude/settings.local.json
+
+# ── Build output ───────────────────────────────────────────────────────────
+*.log

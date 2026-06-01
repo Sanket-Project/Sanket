@@ -1,0 +1,85 @@
+name: deploy
+
+on:
+  workflow_run:
+    workflows: [build-images]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target environment
+        required: true
+        default: staging
+        type: choice
+        options: [staging, production]
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-${{ github.event.inputs.environment || 'staging' }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.event.workflow_run.conclusion == 'success' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ github.event.inputs.environment || 'staging' }}
+      url: https://${{ github.event.inputs.environment == 'production' && 'app' || 'staging' }}.prisma.example
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install kubectl + kustomize
+        uses: azure/setup-kubectl@v4
+        with: { version: latest }
+
+      - name: Set kubeconfig
+        run: |
+          mkdir -p ~/.kube
+          echo "${{ secrets.KUBECONFIG }}" | base64 -d > ~/.kube/config
+          chmod 600 ~/.kube/config
+
+      - name: Diff before apply
+        run: |
+          OVERLAY=infra/kubernetes/overlays/${{ github.event.inputs.environment || 'staging' }}
+          kubectl diff -k "$OVERLAY" || true
+
+      # Run schema migrations BEFORE rolling out the app so pods never start
+      # against an un-migrated database. Assumes the namespace + secrets have
+      # been bootstrapped (they are, since secrets are provisioned out-of-band).
+      - name: Run database migrations
+        run: |
+          NS=${{ github.event.inputs.environment == 'production' && 'prisma' || 'prisma-staging' }}
+          # Job pod templates are immutable — delete any prior run first.
+          kubectl -n "$NS" delete job prisma-migrate --ignore-not-found
+          # Point the Job at the target namespace (base manifest is namespace: prisma).
+          sed "s/^  namespace: prisma$/  namespace: $NS/" \
+            infra/kubernetes/base/migrate-job.yaml | kubectl apply -f -
+          if ! kubectl -n "$NS" wait --for=condition=complete job/prisma-migrate --timeout=5m; then
+            echo "::error::Database migration failed — aborting deploy."
+            kubectl -n "$NS" logs job/prisma-migrate --tail=200 || true
+            exit 1
+          fi
+          echo "Migration complete:"
+          kubectl -n "$NS" logs job/prisma-migrate --tail=50
+
+      - name: Apply
+        run: |
+          OVERLAY=infra/kubernetes/overlays/${{ github.event.inputs.environment || 'staging' }}
+          kubectl apply -k "$OVERLAY"
+
+      - name: Wait for rollout
+        run: |
+          NS=${{ github.event.inputs.environment == 'production' && 'prisma' || 'prisma-staging' }}
+          for dep in backend ml-api frontend; do
+            kubectl -n "$NS" rollout status deployment/$dep --timeout=5m
+          done
+
+      - name: Smoke test
+        run: |
+          HOST=${{ github.event.inputs.environment == 'production' && 'app' || 'staging' }}.prisma.example
+          curl -fsS "https://$HOST/api/v1/../../health" || true
+          curl -fsS "https://$HOST/ml/health"

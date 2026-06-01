@@ -1,0 +1,26 @@
+import { apiClient } from "@/api/client";
+import type {
+  AuthConfig,
+  DevLoginResponse,
+  LoginRequest,
+  SessionInfo,
+} from "@/types/api";
+
+export const authApi = {
+  /** Public: which auth mode the backend is running (Firebase vs dev fallback). */
+  config: () => apiClient.get<AuthConfig>("/auth/config").then((r) => r.data),
+
+  /** Exchange a verified bearer token for the user's tenant context. */
+  session: (token: string) =>
+    apiClient
+      .post<SessionInfo>("/auth/session", null, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      .then((r) => r.data),
+
+  /** Local dev-only login (returns a short-lived dev token). */
+  devLogin: (body: LoginRequest) =>
+    apiClient.post<DevLoginResponse>("/auth/dev-login", body).then((r) => r.data),
+
+  logout: () => apiClient.post("/auth/logout").then((r) => r.data),
+};

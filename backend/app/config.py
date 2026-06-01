@@ -1,0 +1,171 @@
+from __future__ import annotations
+
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import Field, field_validator, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Known-weak defaults that must never reach production
+_WEAK_JWT_SECRETS = {
+    "dev-secret-please-rotate-in-prod-min-32-chars",
+    "changeme",
+    "secret",
+    "password",
+}
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        extra="ignore",
+    )
+
+    # ── Application ──────────────────────────────────────────────────────────
+    app_name: str = "PRISMA"
+    app_version: str = "0.1.0"
+    app_env: Literal["development", "staging", "production"] = "development"
+    app_debug: bool = False
+    allowed_origins: list[str] = Field(default=["http://localhost:3000"])
+
+    # ── Database ─────────────────────────────────────────────────────────────
+    database_url: str = Field(
+        default="postgresql+asyncpg://prisma_app:changeme@localhost:5432/prisma"
+    )
+    db_pool_size: int = Field(default=20, ge=1, le=100)
+    db_max_overflow: int = Field(default=10, ge=0, le=50)
+    db_pool_timeout: int = Field(default=30, ge=5)
+    db_echo: bool = False
+
+    # ── JWT ──────────────────────────────────────────────────────────────────
+    # In Firebase mode the request bearer is a Firebase ID token verified with
+    # Google's public keys. The jwt_secret below is only used to sign/verify the
+    # local dev-fallback identity tokens when Firebase is not configured.
+    jwt_secret: str = Field(min_length=32)
+    jwt_algorithm: str = "HS256"
+    jwt_access_token_expire_minutes: int = Field(default=60, ge=5, le=1440)
+    jwt_refresh_token_expire_days: int = Field(default=30, ge=1, le=90)
+
+    # ── Firebase Authentication ──────────────────────────────────────────────
+    # When either of these is set, the backend verifies real Firebase ID tokens.
+    # When both are empty (local dev), the dev-fallback identity provider is used
+    # (POST /auth/dev-login issues HS256 tokens in the same claim shape).
+    firebase_project_id: str | None = None
+    firebase_credentials_path: str | None = None  # path to service-account JSON
+    firebase_web_api_key: str | None = None        # optional, surfaced to clients
+
+    # ── Security ─────────────────────────────────────────────────────────────
+    argon2_time_cost: int = Field(default=3, ge=1)
+    argon2_memory_cost: int = Field(default=65536, ge=8192)
+    argon2_parallelism: int = Field(default=4, ge=1)
+
+    # ── Logging ──────────────────────────────────────────────────────────────
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
+    log_format: Literal["json", "console"] = "json"
+
+    # ── Features ─────────────────────────────────────────────────────────────
+    timescaledb_enabled: bool = False
+
+    # ── Observability ────────────────────────────────────────────────────────
+    otlp_endpoint: str | None = None  # e.g. "http://otel-collector:4317"
+    metrics_enabled: bool = True
+
+    # ── Rate limiting ────────────────────────────────────────────────────────
+    rate_limit_per_minute: int = 600  # per IP per minute on /api/*
+    # Number of trusted reverse-proxy / load-balancer hops in front of the app.
+    # The client IP is taken as the Nth-from-rightmost entry of X-Forwarded-For
+    # so callers cannot spoof their IP by injecting extra header values.
+    # 0 = ignore X-Forwarded-For entirely and trust only the socket peer.
+    trusted_proxy_count: int = 1
+
+    # ── Real-time / Redis ────────────────────────────────────────────────────
+    redis_url: str | None = None  # e.g. redis://redis:6379/0; None = in-process only
+
+    # ── Multi-region ─────────────────────────────────────────────────────────
+    deploy_region: str = "us-east"   # cell identifier for this deployment
+
+    # ── Billing (Stripe) ─────────────────────────────────────────────────────
+    stripe_secret_key: str | None = None
+    stripe_webhook_secret: str | None = None
+
+    # ── Webhook delivery ─────────────────────────────────────────────────────
+    webhook_retry_worker_enabled: bool = True
+    webhook_retry_interval_s: int = 30
+
+    # ── Phase 6: external signal ingestion ───────────────────────────────────
+    signal_pipeline_enabled: bool = True
+    signal_pipeline_interval_s: int = 900  # 15 min default
+    fred_api_key: str | None = None        # optional, falls back to synthetic
+    reddit_client_id: str | None = None
+    reddit_client_secret: str | None = None
+    # RSS — no key required; connector uses feedparser with public feed URLs
+    rss_extra_feeds_fashion: str | None = None    # JSON list of extra feed URLs
+    rss_extra_feeds_electronics: str | None = None
+    rss_extra_feeds_pharma: str | None = None
+    rss_extra_feeds_agrocenter: str | None = None
+    serpapi_key: str | None = None
+    # Pinterest Trends — requires a Pinterest business access token (OAuth2 Bearer)
+    pinterest_access_token: str | None = None
+
+    # ── Phase 7: ML inference service URL ────────────────────────────────────
+    ml_api_url: str = "http://localhost:8001"
+    ml_api_timeout_s: float = 30.0
+
+    @field_validator("allowed_origins", mode="before")
+    @classmethod
+    def parse_origins(cls, v: str | list[str]) -> list[str]:
+        if isinstance(v, str):
+            return [o.strip() for o in v.split(",") if o.strip()]
+        return v
+
+    @field_validator("jwt_secret", mode="after")
+    @classmethod
+    def reject_weak_jwt_secret(cls, v: str, info) -> str:  # type: ignore[override]
+        app_env = (info.data or {}).get("app_env", "development")
+        if app_env == "production" and v in _WEAK_JWT_SECRETS:
+            raise ValueError(
+                "jwt_secret is set to a known-weak development value. "
+                "Generate a strong secret: openssl rand -hex 32"
+            )
+        if v in _WEAK_JWT_SECRETS:
+            import structlog as _structlog
+            _structlog.get_logger(__name__).warning(
+                "config.jwt_secret.weak_default",
+                note="Replace JWT_SECRET before deploying to production",
+            )
+        return v
+
+    @model_validator(mode="after")
+    def require_firebase_in_production(self) -> "Settings":
+        """The local dev identity fallback must never be active in production."""
+        if self.app_env == "production" and not self.firebase_enabled:
+            raise ValueError(
+                "Firebase is not configured (FIREBASE_PROJECT_ID / "
+                "FIREBASE_CREDENTIALS_PATH) but APP_ENV=production. The local "
+                "dev-login fallback is disabled in production — configure Firebase."
+            )
+        return self
+
+    @property
+    def firebase_enabled(self) -> bool:
+        """True when real Firebase credentials are configured.
+
+        When False the backend falls back to the local dev identity provider
+        so the app still runs end-to-end without a Firebase project.
+        """
+        return bool(self.firebase_project_id or self.firebase_credentials_path)
+
+    @property
+    def is_production(self) -> bool:
+        return self.app_env == "production"
+
+    @property
+    def is_development(self) -> bool:
+        return self.app_env == "development"
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    return Settings()
