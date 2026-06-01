@@ -52,11 +52,14 @@ jobs:
       # been bootstrapped (they are, since secrets are provisioned out-of-band).
       - name: Run database migrations
         run: |
-          NS=${{ github.event.inputs.environment == 'production' && 'prisma' || 'prisma-staging' }}
+          ENV=${{ github.event.inputs.environment || 'staging' }}
+          if [ "$ENV" = "production" ]; then NS=prisma; TAG=stable; else NS=prisma-staging; TAG=staging; fi
           # Job pod templates are immutable — delete any prior run first.
           kubectl -n "$NS" delete job prisma-migrate --ignore-not-found
-          # Point the Job at the target namespace (base manifest is namespace: prisma).
-          sed "s/^  namespace: prisma$/  namespace: $NS/" \
+          # Point the Job at the target namespace + the same image tag being
+          # deployed (base manifest defaults to namespace: prisma / tag: latest).
+          sed -e "s/^  namespace: prisma$/  namespace: $NS/" \
+              -e "s#ghcr.io/prisma/backend:latest#ghcr.io/prisma/backend:$TAG#" \
             infra/kubernetes/base/migrate-job.yaml | kubectl apply -f -
           if ! kubectl -n "$NS" wait --for=condition=complete job/prisma-migrate --timeout=5m; then
             echo "::error::Database migration failed — aborting deploy."
