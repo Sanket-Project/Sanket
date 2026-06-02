@@ -104,6 +104,47 @@ class Database:
             log.error("database.healthcheck.failed", error=str(exc))
             return False
 
+    async def check_migration_version(self) -> bool:
+        """Compare the DB's applied Alembic revision against the migration head.
+
+        Logs a loud warning when the database is behind the latest migration
+        (a common dev-machine footgun, since only the deploy pipeline runs
+        `alembic upgrade head` automatically). Returns True when up to date.
+
+        Never raises — a check failure should not block startup.
+        """
+        from pathlib import Path
+
+        from alembic.config import Config
+        from alembic.script import ScriptDirectory
+
+        try:
+            # backend/app/core/database.py -> backend/alembic.ini
+            ini_path = Path(__file__).resolve().parents[2] / "alembic.ini"
+            script = ScriptDirectory.from_config(Config(str(ini_path)))
+            heads = set(script.get_heads())
+
+            async with self._engine.connect() as conn:
+                result = await conn.execute(
+                    text("SELECT version_num FROM alembic_version")
+                )
+                applied = {row[0] for row in result}
+        except Exception as exc:
+            log.warning("database.migration_check.skipped", error=str(exc))
+            return True
+
+        if applied == heads:
+            log.info("database.migration_check.ok", revision=sorted(heads))
+            return True
+
+        log.warning(
+            "database.migration_check.behind",
+            applied=sorted(applied),
+            expected=sorted(heads),
+            hint="Run: python -m alembic upgrade head  (from the backend/ directory)",
+        )
+        return False
+
     async def close(self) -> None:
         await self._engine.dispose()
         log.info("database.engine.disposed")

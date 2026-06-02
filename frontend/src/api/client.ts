@@ -50,7 +50,17 @@ apiClient.interceptors.response.use(
       _retry?: boolean;
     };
     if (!error.response) {
-      dedupeToast("network", "Network error — backend unreachable");
+      // No response can mean a true network failure OR a client-side timeout
+      // (axios aborts long requests). Distinguish them so a slow forecast isn't
+      // mislabelled as the backend being down.
+      if (error.code === "ECONNABORTED" || /timeout/i.test(error.message)) {
+        dedupeToast(
+          "timeout",
+          "Request timed out — the server is taking longer than expected",
+        );
+      } else {
+        dedupeToast("network", "Network error — backend unreachable");
+      }
       return Promise.reject(error);
     }
     const status = error.response.status;

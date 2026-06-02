@@ -30,6 +30,9 @@ from app.services.external_signals.visual_connector import (
     TikTokConnector,
 )
 from app.services.external_signals.weather_connector import WeatherConnector
+from app.services.external_signals.fda_connector import FdaConnector
+from app.services.external_signals.logistics_connector import LogisticsConnector
+from app.services.external_signals.regional_demand_connector import RegionalDemandConnector
 
 if TYPE_CHECKING:
     from app.core.database import Database
@@ -61,6 +64,9 @@ class SignalIngestionPipeline:
             InstagramConnector(),
             WeatherConnector(),
             CompetitorPriceConnector(),
+            FdaConnector(),
+            LogisticsConnector(),
+            RegionalDemandConnector(),
         ]
         self.poll_interval_s = poll_interval_s
         self._task: asyncio.Task | None = None

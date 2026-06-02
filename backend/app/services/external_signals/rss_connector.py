@@ -43,6 +43,9 @@ INDUSTRY_FEEDS: dict[str, list[tuple[str, list[str], str]]] = {
         ("https://www.refinery29.com/rss.xml", ["fast_fashion", "millennial"], "US"),
         ("https://fashionista.com/.rss/full", ["editorial", "industry"], "US"),
         ("https://hypebeast.com/feed", ["streetwear", "drops"], "WW"),
+        # India feeds
+        ("https://www.vogue.in/feed/rss", ["editorial", "luxury"], "IN"),
+        ("https://in.fashionnetwork.com/rss/news/", ["retail", "trade"], "IN"),
     ],
     "electronics": [
         ("https://www.theverge.com/rss/index.xml", ["consumer_tech", "reviews"], "US"),
@@ -50,18 +53,25 @@ INDUSTRY_FEEDS: dict[str, list[tuple[str, list[str], str]]] = {
         ("https://feeds.arstechnica.com/arstechnica/gadgets", ["enthusiast", "analysis"], "WW"),
         ("https://www.gsmarena.com/rss-news-reviews.php3", ["mobile", "reviews"], "WW"),
         ("https://www.tomsguide.com/feeds/all", ["consumer", "buying_guide"], "US"),
+        # India feeds
+        ("https://economictimes.indiatimes.com/rssfeedstopstories.cms", ["business", "general"], "IN"),
+        ("https://www.thehindubusinessline.com/news/national/feeder/default.rss", ["macro", "news"], "IN"),
     ],
     "pharma": [
         ("https://www.fiercepharma.com/rss/xml", ["trade", "industry"], "WW"),
         ("https://www.statnews.com/feed/", ["research", "clinical"], "US"),
         ("https://www.pharmaceutical-technology.com/feed/", ["manufacturing"], "WW"),
         ("https://www.drugdiscoverynews.com/feed", ["research", "pipeline"], "US"),
+        # India feeds
+        ("https://www.expresspharma.in/feed/", ["industry", "manufacturing"], "IN"),
     ],
     "agrocenter": [
         ("https://www.agriculture.com/rss/news.xml", ["trade", "general"], "US"),
         ("https://www.agweb.com/rss/news", ["trade", "commodity"], "US"),
         ("https://feedstuffs.com/rss.xml", ["feed", "livestock"], "US"),
         ("https://www.croplife.com/feed/", ["pesticide", "input"], "WW"),
+        # India feeds
+        ("https://krishijagran.com/rss/news/", ["trade", "agri_news"], "IN"),
     ],
 }
 

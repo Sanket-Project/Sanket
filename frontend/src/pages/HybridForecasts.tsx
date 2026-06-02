@@ -1,9 +1,10 @@
-import { useState } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { AlertTriangle, Play, Sparkles, TrendingDown, TrendingUp } from "lucide-react";
 import clsx from "clsx";
 import toast from "react-hot-toast";
 import { hybridForecastApi } from "@/api/hybridForecast";
+import { useWebSocket } from "@/hooks/useWebSocket";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
@@ -16,6 +17,15 @@ import { fmtCompact } from "@/utils/format";
 import { ForecastExplainer } from "@/components/charts/ForecastExplainer";
 import type { HybridForecast } from "@/types/api";
 
+const STAGE_LABEL: Record<string, string> = {
+  queued: "Queued — waiting for a worker…",
+  data: "Loading SKUs…",
+  fit: "Running ML baseline (Chronos)…",
+  ensemble: "Fusing trend signals…",
+  validate: "Scanning for shortages…",
+  persist: "Finalizing…",
+};
+
 const SCENARIO_COLOR: Record<string, string> = {
   pessimistic: "border-rose-500/20 bg-rose-500/5 text-rose-600 dark:text-rose-400 shadow-rose-500/5",
   base: "border-violet-500/20 bg-violet-500/5 text-violet-600 dark:text-violet-400 shadow-violet-500/5",
@@ -27,23 +37,86 @@ export const HybridForecastsPage = () => {
   const [horizon, setHorizon] = useState(12);
   const [includeAlerts, setIncludeAlerts] = useState(true);
   const [result, setResult] = useState<HybridForecast | null>(null);
+  const [runId, setRunId] = useState<string | null>(null);
+  const [stage, setStage] = useState<string | null>(null);
+  const { subscribe } = useWebSocket();
 
-  const run = useMutation({
+  // Enqueue a run; the actual compute happens in the background worker.
+  const start = useMutation({
     mutationFn: () =>
-      hybridForecastApi.run({
+      hybridForecastApi.create({
         horizon_weeks: horizon,
         include_alerts: includeAlerts,
       }),
-    onSuccess: (r) => {
-      setResult(r);
-      toast.success(
-        `Hybrid forecast generated — ${r.series.length} SKUs, ${r.alerts_generated} alerts`,
-      );
+    onSuccess: ({ run_id }) => {
+      setResult(null);
+      setStage("queued");
+      setRunId(run_id);
     },
     onError: (e: { response?: { data?: { detail?: string } } }) => {
-      toast.error(e?.response?.data?.detail ?? "Hybrid forecast failed");
+      toast.error(e?.response?.data?.detail ?? "Could not start forecast");
     },
   });
+
+  // Fallback: poll the run status until it reaches a terminal state. This covers
+  // the case where the WebSocket is disconnected. refetchInterval stops once
+  // the run completes/fails (or when there's no active run).
+  const { data: runStatus } = useQuery({
+    queryKey: ["hybridRun", runId],
+    enabled: !!runId,
+    queryFn: () => hybridForecastApi.get(runId!),
+    refetchInterval: (q) => {
+      const s = q.state.data?.status;
+      return s === "completed" || s === "failed" ? false : 3000;
+    },
+  });
+
+  // Primary: react to live WebSocket events for this run (instant, no polling lag).
+  useEffect(() => {
+    if (!runId) return;
+    return subscribe((event) => {
+      if ((event.data as { run_id?: string })?.run_id !== runId) return;
+      if (event.type === "forecast.run.progress") {
+        setStage((event.data as { stage?: string }).stage ?? null);
+      } else if (event.type === "forecast.run.completed") {
+        void hybridForecastApi.get(runId).then((s) => {
+          if (s.result) finishRun(s);
+        });
+      } else if (event.type === "forecast.run.failed") {
+        const err = (event.data as { error?: string }).error;
+        toast.error(err ?? "Hybrid forecast failed");
+        setRunId(null);
+        setStage(null);
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [runId, subscribe]);
+
+  // React to the polling fallback reaching a terminal state.
+  const finishedRef = useRef<string | null>(null);
+  function finishRun(s: { run_id: string; result: HybridForecast | null; error: string | null }) {
+    if (finishedRef.current === s.run_id) return; // de-dupe WS + poll both firing
+    finishedRef.current = s.run_id;
+    if (s.result) {
+      setResult(s.result);
+      toast.success(
+        `Hybrid forecast generated — ${s.result.series.length} SKUs, ${s.result.alerts_generated} alerts`,
+      );
+    } else if (s.error) {
+      toast.error(s.error);
+    }
+    setRunId(null);
+    setStage(null);
+  }
+  useEffect(() => {
+    if (runStatus?.status === "completed" || runStatus?.status === "failed") {
+      finishRun(runStatus);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [runStatus?.status]);
+
+  // Busy whenever we're enqueueing or a run is in flight.
+  const busy = start.isPending || (!!runId && finishedRef.current !== runId);
 
   const accent = industryAccent[industry];
   const visibleSeries = result?.series.slice(0, 6) ?? [];
@@ -167,8 +240,8 @@ export const HybridForecastsPage = () => {
           <div className="flex items-end">
             <Button
               icon={<Play size={14} className="group-hover:translate-x-0.5 transition-transform" />}
-              loading={run.isPending}
-              onClick={() => run.mutate()}
+              loading={busy}
+              onClick={() => start.mutate()}
               className="w-full btn-primary group tactile-press py-3 font-semibold"
             >
               Run hybrid forecast
@@ -178,7 +251,7 @@ export const HybridForecastsPage = () => {
       </Card>
 
       {/* ── Running/Pending State ── */}
-      {run.isPending && (
+      {busy && (
         <div
           className="rounded-3xl border p-12 flex flex-col items-center gap-5 glass animate-pulse"
           style={{
@@ -193,16 +266,16 @@ export const HybridForecastsPage = () => {
             />
           </div>
           <div className="text-center max-w-sm">
-            <p className="text-base font-bold text-slate-800 dark:text-white">Synthesizing Demand Projections…</p>
+            <p className="text-base font-bold text-slate-800 dark:text-white">{STAGE_LABEL[stage ?? "queued"] ?? "Synthesizing Demand Projections…"}</p>
             <p className="text-xs text-slate-400 dark:text-slate-500 mt-1 leading-relaxed">
-              Applying macroeconomic indices and real-time social sentiment weights over baseline demand curves…
+              Running in the background — this can take up to a minute. You can keep working; results appear here automatically.
             </p>
           </div>
         </div>
       )}
 
       {/* ── Result Deck ── */}
-      {result && !run.isPending && (
+      {result && !busy && (
         <div className="space-y-6">
           {/* Top-row scenarios */}
           <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 animate-fade-in stagger-3">
@@ -300,7 +373,7 @@ export const HybridForecastsPage = () => {
       )}
 
       {/* ── Empty State ── */}
-      {!result && !run.isPending && (
+      {!result && !busy && (
         <div
           className="rounded-3xl border p-12 flex flex-col items-center justify-center text-center animate-fade-in stagger-3"
           style={{

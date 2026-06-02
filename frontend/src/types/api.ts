@@ -260,6 +260,24 @@ export interface HybridForecastRequest {
   inventory_overrides?: Record<string, { on_hand_units?: number; inbound_units?: number }>;
 }
 
+export type HybridRunStatusValue = "pending" | "running" | "completed" | "failed";
+
+export interface HybridRunAccepted {
+  run_id: string;
+  status: HybridRunStatusValue;
+}
+
+export interface HybridRunStatus {
+  run_id: string;
+  status: HybridRunStatusValue;
+  horizon_weeks: number;
+  industry: IndustryCode;
+  created_at: string;
+  completed_at: string | null;
+  error: string | null;
+  result: HybridForecast | null;
+}
+
 export interface ShortageAlert {
   id: string;
   tenant_id: string;

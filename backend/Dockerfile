@@ -20,7 +20,7 @@ WORKDIR /build
 COPY pyproject.toml ./
 RUN python -m venv /opt/venv \
  && /opt/venv/bin/pip install --upgrade pip wheel \
- && /opt/venv/bin/pip install .
+ && /opt/venv/bin/pip install ".[signals]"
 
 # ── runtime ─────────────────────────────────────────────────────────────────
 FROM python:${PYTHON_VERSION} AS runtime

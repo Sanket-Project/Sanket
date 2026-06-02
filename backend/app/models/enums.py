@@ -84,6 +84,8 @@ class TrendSignalSource(str, enum.Enum):
     instagram = "instagram"
     weather = "weather"
     competitor_price = "competitor_price"
+    fda = "fda"
+    logistics = "logistics"
     synthetic = "synthetic"
 
 

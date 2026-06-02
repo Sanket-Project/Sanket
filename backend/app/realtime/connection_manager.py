@@ -44,6 +44,23 @@ class ConnectionManager:
         self._pubsub_task = asyncio.create_task(self._consume_redis())
         log.info("realtime.redis.connected", url=self._redis_url.split("@")[-1])
 
+    async def connect_publisher(self) -> None:
+        """Attach a Redis client for publish-only use (no local WS consumer).
+
+        Used by out-of-process workers (e.g. the arq forecast worker) that emit
+        events to be fanned out by the API replicas, but hold no WebSocket
+        connections of their own and so must not start a consumer loop.
+        """
+        if not self._redis_url or self._redis is not None:
+            return
+        try:
+            import redis.asyncio as redis  # type: ignore
+        except ImportError:
+            log.warning("realtime.redis.import_failed", msg="pip install redis>=5 for fan-out")
+            return
+        self._redis = redis.from_url(self._redis_url, decode_responses=True)
+        log.info("realtime.redis.publisher_attached")
+
     async def shutdown(self) -> None:
         if self._pubsub_task:
             self._pubsub_task.cancel()

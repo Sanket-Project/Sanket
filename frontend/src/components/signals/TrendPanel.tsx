@@ -1,6 +1,8 @@
-import { TrendingDown, TrendingUp, Minus, Sparkles } from "lucide-react";
+import { useState } from "react";
+import { TrendingDown, TrendingUp, Minus, Sparkles, ChevronDown } from "lucide-react";
 import clsx from "clsx";
 import type { TrendScore } from "@/types/api";
+import { groupDrivers } from "@/utils/driverGroups";
 
 interface Props {
   score: TrendScore | null | undefined;
@@ -221,12 +223,15 @@ export const TrendPanel = ({ score, loading }: Props) => {
 interface DriverListProps {
   title: string;
   hint: string;
-  items: { series_key: string; source: string; score: number }[];
+  items: { series_key: string; source: string; score: number; weight?: number }[];
   max: number;
   subtle?: boolean;
 }
 
 function DriverList({ title, hint, items, max, subtle }: DriverListProps) {
+  const groups = groupDrivers(items, cleanDriverLabel, sourceTag).slice(0, max);
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+
   return (
     <div className="mt-5 pt-4 border-t border-slate-200/70">
       <div className="text-[10px] uppercase tracking-wider text-slate-500">
@@ -234,30 +239,69 @@ function DriverList({ title, hint, items, max, subtle }: DriverListProps) {
       </div>
       <div className="text-[11px] text-slate-400 mb-2.5">{hint}</div>
       <ul className="space-y-2">
-        {items.slice(0, max).map((d, i) => {
-          const dir = dirOf(d.score);
+        {groups.map((g, i) => {
+          const dir = dirOf(g.consensus);
           const DIcon = dir === "up" ? TrendingUp : dir === "down" ? TrendingDown : Minus;
           const dColor = dir === "up" ? "text-emerald-500" : dir === "down" ? "text-rose-500" : "text-slate-400";
           const dBg = dir === "up" ? "bg-emerald-50" : dir === "down" ? "bg-rose-50" : "bg-slate-50";
-          const label = cleanDriverLabel(d.series_key) || d.source.replace(/_/g, " ");
+          const multi = g.sources.length > 1;
+          const isOpen = open[g.label] ?? false;
+
           return (
-            <li key={i} className="flex items-start gap-2">
-              <div className={clsx("mt-0.5 w-5 h-5 rounded-md flex items-center justify-center shrink-0", subtle ? "bg-slate-50" : dBg)}>
-                <DIcon size={11} className={subtle ? "text-slate-400" : dColor} />
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <span className={clsx("text-xs font-medium leading-tight truncate", subtle ? "text-slate-500" : "text-slate-700")}>
-                    {label}
-                  </span>
-                  <span className="text-[9px] uppercase tracking-wide text-slate-400 bg-slate-100 rounded px-1 py-px shrink-0">
-                    {sourceTag(d.series_key, d.source)}
-                  </span>
+            <li key={i}>
+              <div
+                className={clsx("flex items-start gap-2", multi && "cursor-pointer")}
+                onClick={() => multi && setOpen((o) => ({ ...o, [g.label]: !isOpen }))}
+              >
+                <div className={clsx("mt-0.5 w-5 h-5 rounded-md flex items-center justify-center shrink-0", subtle ? "bg-slate-50" : dBg)}>
+                  <DIcon size={11} className={subtle ? "text-slate-400" : dColor} />
                 </div>
-                <div className={clsx("text-[10px] font-medium mt-0.5", subtle ? "text-slate-400" : dColor)}>
-                  {strengthLabel(d.score)}
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span className={clsx("text-xs font-medium leading-tight truncate", subtle ? "text-slate-500" : "text-slate-700")}>
+                      {g.label}
+                    </span>
+                    {multi ? (
+                      <span
+                        className={clsx(
+                          "inline-flex items-center gap-1 text-[9px] uppercase tracking-wide rounded px-1 py-px shrink-0",
+                          g.conflict ? "bg-amber-100 text-amber-700" : "bg-emerald-100 text-emerald-700",
+                        )}
+                      >
+                        {g.conflict ? "Mixed" : "Agree"} · {g.sources.length}
+                      </span>
+                    ) : (
+                      <span className="text-[9px] uppercase tracking-wide text-slate-400 bg-slate-100 rounded px-1 py-px shrink-0">
+                        {g.sources[0]?.tag}
+                      </span>
+                    )}
+                    {multi && (
+                      <ChevronDown size={11} className={clsx("text-slate-400 transition-transform shrink-0", isOpen && "rotate-180")} />
+                    )}
+                  </div>
+                  <div className={clsx("text-[10px] font-medium mt-0.5", subtle ? "text-slate-400" : dColor)}>
+                    {strengthLabel(g.consensus)}
+                    {g.conflict && <span className="text-amber-600"> · sources disagree</span>}
+                  </div>
                 </div>
               </div>
+
+              {multi && isOpen && (
+                <ul className="mt-1.5 ml-7 space-y-1">
+                  {g.sources.map((s, si) => {
+                    const sDir = dirOf(s.score);
+                    const sColor = sDir === "up" ? "text-emerald-500" : sDir === "down" ? "text-rose-500" : "text-slate-400";
+                    const SIcon = sDir === "up" ? TrendingUp : sDir === "down" ? TrendingDown : Minus;
+                    return (
+                      <li key={si} className="flex items-center gap-1.5">
+                        <SIcon size={10} className={clsx("shrink-0", sColor)} />
+                        <span className="text-[10px] text-slate-500 flex-1 truncate">{s.tag}</span>
+                        <span className={clsx("text-[10px] font-medium", sColor)}>{strengthLabel(s.score)}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
             </li>
           );
         })}

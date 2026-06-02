@@ -13,8 +13,6 @@ import {
   AlertOctagon,
   Zap,
   DollarSign,
-  FlaskConical,
-  GitBranch,
   BarChart3,
   Warehouse,
 } from "lucide-react";
@@ -37,8 +35,6 @@ const NAV_INTELLIGENCE = [
 
 const NAV_ANALYTICS = [
   { to: "/workspace/financial",            label: "Financial Impact",    icon: DollarSign },
-  { to: "/workspace/scenarios",            label: "What-if Scenarios",   icon: FlaskConical },
-  { to: "/workspace/alerts/cross-industry", label: "Cross-Industry",    icon: GitBranch },
   { to: "/workspace/forecast-accuracy",    label: "Forecast Accuracy",   icon: BarChart3 },
 ];
 

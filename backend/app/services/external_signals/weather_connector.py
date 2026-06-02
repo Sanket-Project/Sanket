@@ -1,7 +1,7 @@
 """Weather signal connector using Open-Meteo (free, no API key required).
 
-Fetches 7-day temperature and precipitation forecasts for industry-relevant
-locations, normalises deviations from seasonal baseline into [-1, +1] scores.
+Fetches 7-day temperature and precipitation forecasts for global and nationwide Indian
+relevant locations, normalising deviations from seasonal baseline into [-1, +1] scores.
 """
 from __future__ import annotations
 
@@ -16,45 +16,81 @@ from app.services.external_signals.base import SignalConnector, SignalSample, cl
 
 log = structlog.get_logger(__name__)
 
-# Industry → list of (label, lat, lon) locations
+# Blended Industry → list of (label, lat, lon) locations including Nationwide India
 INDUSTRY_LOCATIONS: dict[str, list[tuple[str, float, float]]] = {
     "fashion": [
+        # Global Fashion capitals
         ("NYC", 40.71, -74.01),
         ("London", 51.51, -0.13),
         ("Milan", 45.46, 9.19),
+        # India Fashion hubs (South, West, North, East)
+        ("Bangalore", 12.97, 77.59),
+        ("Mumbai", 19.08, 72.88),
+        ("Delhi NCR", 28.61, 77.21),
+        ("Kolkata", 22.57, 88.36),
     ],
     "electronics": [
+        # Global tech hubs
         ("San Jose", 37.34, -121.89),
         ("Shenzhen", 22.54, 114.06),
         ("Seoul", 37.57, 126.98),
+        # India Tech hubs
+        ("Bangalore", 12.97, 77.59),
+        ("Hyderabad", 17.39, 78.49),
+        ("Chennai", 13.08, 80.27),
+        ("Pune", 18.52, 73.85),
     ],
     "pharma": [
+        # Global pharma hubs
         ("Boston", 42.36, -71.06),
         ("Basel", 47.56, 7.59),
+        # India Pharma hubs
+        ("Hyderabad", 17.39, 78.49),
         ("Mumbai", 19.08, 72.88),
+        ("Ahmedabad", 23.02, 72.57),
+        ("Siddipet", 18.10, 78.85),
     ],
     "agrocenter": [
-        ("Iowa City", 41.66, -91.53),    # US corn belt
-        ("Sao Paulo", -23.55, -46.63),   # Brazilian agri hub
-        ("Punjab", 31.15, 75.34),        # South Asian farmland
+        # Global agri hubs
+        ("Iowa City", 41.66, -91.53),
+        ("Sao Paulo", -23.55, -46.63),
+        # India Agri hubs (covering various zones)
+        ("Punjab", 31.15, 75.34),
+        ("Siddipet", 18.10, 78.85),
+        ("Lucknow", 26.85, 80.95),
+        ("Bhopal", 23.25, 77.41),
+        ("Patna", 25.59, 85.14),
     ],
 }
 
-# Seasonal temperature baselines (°C) per month for each location key
-# Deviation from baseline drives the score.
+# Blended Seasonal temperature baselines (°C) per month for each location key
 SEASONAL_TEMP_BASELINE: dict[str, list[float]] = {
-    "NYC":       [0, 2, 7, 13, 18, 23, 26, 25, 21, 15, 9, 2],
-    "London":    [5, 5, 8, 11, 14, 17, 19, 19, 16, 12, 8, 5],
-    "Milan":     [3, 5, 9, 14, 18, 22, 25, 24, 20, 14, 8, 4],
-    "San Jose":  [9, 11, 12, 14, 16, 19, 21, 21, 20, 17, 13, 9],
-    "Shenzhen":  [14, 15, 18, 22, 26, 28, 29, 29, 27, 24, 20, 15],
-    "Seoul":     [-3, 0, 5, 13, 18, 22, 25, 26, 21, 14, 6, -1],
-    "Boston":    [-1, 1, 5, 11, 17, 22, 25, 24, 20, 14, 8, 1],
-    "Basel":     [2, 3, 7, 12, 16, 19, 22, 21, 17, 12, 6, 3],
-    "Mumbai":    [24, 25, 27, 29, 31, 29, 27, 27, 27, 29, 27, 25],
-    "Iowa City": [-7, -5, 2, 10, 17, 22, 25, 24, 19, 12, 4, -4],
-    "Sao Paulo": [23, 23, 23, 21, 19, 18, 17, 18, 19, 21, 22, 23],
-    "Punjab":    [13, 15, 21, 28, 33, 36, 35, 34, 33, 28, 21, 14],
+    # Global
+    "NYC":        [0, 2, 7, 13, 18, 23, 26, 25, 21, 15, 9, 2],
+    "London":     [5, 5, 8, 11, 14, 17, 19, 19, 16, 12, 8, 5],
+    "Milan":      [3, 5, 9, 14, 18, 22, 25, 24, 20, 14, 8, 4],
+    "San Jose":   [9, 11, 12, 14, 16, 19, 21, 21, 20, 17, 13, 9],
+    "Shenzhen":   [14, 15, 18, 22, 26, 28, 29, 29, 27, 24, 20, 15],
+    "Seoul":      [-3, 0, 5, 13, 18, 22, 25, 26, 21, 14, 6, -1],
+    "Boston":     [-1, 1, 5, 11, 17, 22, 25, 24, 20, 14, 8, 1],
+    "Basel":      [2, 3, 7, 12, 16, 19, 22, 21, 17, 12, 6, 3],
+    "Iowa City":  [-7, -5, 2, 10, 17, 22, 25, 24, 19, 12, 4, -4],
+    "Sao Paulo":  [23, 23, 23, 21, 19, 18, 17, 18, 19, 21, 22, 23],
+    
+    # India (Localized grid)
+    "Bangalore":  [21, 23, 26, 28, 27, 24, 23, 23, 23, 23, 22, 20],
+    "Mumbai":     [24, 25, 27, 29, 31, 29, 27, 27, 27, 29, 27, 25],
+    "Delhi NCR":  [14, 17, 22, 28, 33, 34, 31, 30, 29, 26, 20, 15],
+    "Kolkata":    [20, 23, 28, 31, 31, 30, 29, 29, 29, 28, 24, 20],
+    "Hyderabad":  [23, 25, 29, 32, 33, 29, 27, 26, 26, 26, 24, 22],
+    "Chennai":    [25, 26, 28, 31, 33, 33, 31, 30, 30, 29, 27, 25],
+    "Pune":       [21, 23, 27, 30, 31, 26, 24, 24, 24, 26, 23, 21],
+    "Ahmedabad":  [20, 23, 28, 32, 33, 31, 28, 27, 28, 29, 25, 21],
+    "Siddipet":   [22, 25, 29, 32, 33, 29, 27, 26, 26, 26, 23, 21],
+    "Punjab":     [13, 15, 21, 28, 33, 36, 35, 34, 33, 28, 21, 14],
+    "Lucknow":    [15, 18, 24, 30, 34, 34, 31, 30, 29, 27, 21, 16],
+    "Bhopal":     [18, 21, 26, 32, 35, 31, 26, 25, 26, 26, 22, 19],
+    "Patna":      [16, 19, 25, 31, 33, 32, 30, 30, 29, 27, 22, 17],
 }
 
 OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"

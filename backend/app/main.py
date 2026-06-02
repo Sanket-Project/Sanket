@@ -67,6 +67,24 @@ async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
     await manager.startup()
     fastapi_app.state.realtime = manager
 
+    # arq job queue — durable background execution for slow forecast runs.
+    # Requires Redis; without it the forecast endpoint degrades to in-process.
+    arq_pool = None
+    if settings.redis_url:
+        try:
+            from arq import create_pool
+            from arq.connections import RedisSettings
+            arq_pool = await create_pool(RedisSettings.from_dsn(settings.redis_url))
+            log.info("startup.arq.connected")
+        except Exception as exc:
+            log.warning("startup.arq.unavailable", error=str(exc))
+    else:
+        log.warning(
+            "startup.arq.disabled",
+            note="REDIS_URL unset — hybrid forecasts run in-process (not durable)",
+        )
+    fastapi_app.state.arq = arq_pool
+
     # Shared async HTTP client — connection pool reused across requests
     import httpx as _httpx
     http_client = _httpx.AsyncClient(
@@ -112,6 +130,7 @@ async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
         # Do not raise — let the process start and surface errors on first request
     else:
         log.info("startup.db.ok")
+        await db.check_migration_version()
         try:
             from app.core.database import seed_database_if_empty
             await seed_database_if_empty()
@@ -128,6 +147,8 @@ async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
 
     if retry_task is not None:
         retry_task.cancel()
+    if arq_pool is not None:
+        await arq_pool.close()
     await signal_pipeline.stop()
     await manager.shutdown()
     await http_client.aclose()

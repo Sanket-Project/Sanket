@@ -111,7 +111,10 @@ class Settings(BaseSettings):
 
     # ── Phase 7: ML inference service URL ────────────────────────────────────
     ml_api_url: str = "http://localhost:8001"
-    ml_api_timeout_s: float = 30.0
+    # Chronos-t5-large zero-shot inference can take ~60s+ on CPU. Keep this
+    # comfortably above observed latency so the real ML baseline actually
+    # completes instead of timing out and silently falling back to synthetic.
+    ml_api_timeout_s: float = 120.0
 
     @field_validator("allowed_origins", mode="before")
     @classmethod

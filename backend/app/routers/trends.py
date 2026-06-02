@@ -122,6 +122,8 @@ async def economic_indicators(
             .where(
                 TrendSignal.industry == industry,
                 TrendSignal.kind == TrendSignalKind.economic_indicator,
+                ~TrendSignal.series_key.like("logistics:%"),
+                ~TrendSignal.series_key.like("weather:%"),
             )
             .order_by(TrendSignal.captured_at.desc())
             .limit(limit)
@@ -147,6 +149,56 @@ async def social_signals(
                 TrendSignal.kind.in_(
                     [TrendSignalKind.social_buzz, TrendSignalKind.search_interest]
                 ),
+                ~TrendSignal.series_key.like("trends:regional_demand:%"),
+            )
+            .order_by(TrendSignal.captured_at.desc())
+            .limit(limit)
+        )
+        rows = await session.execute(q)
+        return list(rows.scalars().all()) if hasattr(rows, "scalars") else list(rows or [])
+
+
+@router.get("/supply-chain", response_model=list[TrendSignalOut])
+async def supply_chain_signals(
+    request: Request,
+    ctx: ActiveIndustry,
+    tenant_id: TenantId,
+    limit: int = Query(default=50, ge=1, le=200),
+) -> list[Any]:
+    """Retrieve logistics routing corridors and localized weather factor signals for the active industry."""
+    db = request.app.state.db
+    industry = IndustryCode(ctx.code)
+    async with db.session(str(tenant_id)) as session:
+        q = (
+            select(TrendSignal)
+            .where(
+                TrendSignal.industry == industry,
+                (TrendSignal.series_key.like("logistics:%") | TrendSignal.series_key.like("weather:%")),
+            )
+            .order_by(TrendSignal.captured_at.desc())
+            .limit(limit)
+        )
+        rows = await session.execute(q)
+        return list(rows.scalars().all()) if hasattr(rows, "scalars") else list(rows or [])
+
+
+@router.get("/regional", response_model=list[TrendSignalOut])
+async def list_regional_signals(
+    request: Request,
+    ctx: ActiveIndustry,
+    tenant_id: TenantId,
+    limit: int = Query(default=300, ge=1, le=1000),
+) -> list[Any]:
+    """Retrieve regional demand trends for the active industry."""
+    db = request.app.state.db
+    industry = IndustryCode(ctx.code)
+
+    async with db.session(str(tenant_id)) as session:
+        q = (
+            select(TrendSignal)
+            .where(
+                TrendSignal.industry == industry,
+                TrendSignal.series_key.like("trends:regional_demand:%"),
             )
             .order_by(TrendSignal.captured_at.desc())
             .limit(limit)

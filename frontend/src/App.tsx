@@ -62,12 +62,6 @@ const ShortageAlertsPage = lazy(() =>
 const FinancialImpactPage = lazy(() =>
   import("@/pages/FinancialImpact").then((m) => ({ default: m.FinancialImpactPage }))
 );
-const WhatIfScenarioPage = lazy(() =>
-  import("@/pages/WhatIfScenario").then((m) => ({ default: m.WhatIfScenarioPage }))
-);
-const CrossIndustryCorrelationPage = lazy(() =>
-  import("@/pages/CrossIndustryCorrelation").then((m) => ({ default: m.CrossIndustryCorrelationPage }))
-);
 const ForecastAccuracyPage = lazy(() =>
   import("@/pages/ForecastAccuracy").then((m) => ({ default: m.ForecastAccuracyPage }))
 );
@@ -151,9 +145,7 @@ export default function App() {
             <Route path="forecasts" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><ForecastsPage /></Suspense></ErrorBoundary>} />
             <Route path="forecasts/hybrid" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><HybridForecastsPage /></Suspense></ErrorBoundary>} />
             <Route path="alerts" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><ShortageAlertsPage /></Suspense></ErrorBoundary>} />
-            <Route path="alerts/cross-industry" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><CrossIndustryCorrelationPage /></Suspense></ErrorBoundary>} />
             <Route path="financial" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><FinancialImpactPage /></Suspense></ErrorBoundary>} />
-            <Route path="scenarios" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><WhatIfScenarioPage /></Suspense></ErrorBoundary>} />
             <Route path="forecast-accuracy" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><ForecastAccuracyPage /></Suspense></ErrorBoundary>} />
             <Route path="pharma/batches" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><PharmaBatchesPage /></Suspense></ErrorBoundary>} />
             <Route path="billing" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><BillingPage /></Suspense></ErrorBoundary>} />

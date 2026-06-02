@@ -86,3 +86,23 @@ class HybridForecastOut(BaseModel):
             "'zero_shot' (Chronos fallback), 'synthetic' (ML API unreachable)."
         ),
     )
+
+
+class HybridRunAccepted(BaseModel):
+    """202 response when an async hybrid forecast run is enqueued."""
+
+    run_id: uuid.UUID
+    status: str = "pending"
+
+
+class HybridRunStatus(BaseModel):
+    """Poll target for an async hybrid forecast run."""
+
+    run_id: uuid.UUID
+    status: str = Field(description="pending | running | completed | failed")
+    horizon_weeks: int
+    industry: IndustryCode
+    created_at: datetime
+    completed_at: Optional[datetime] = None
+    error: Optional[str] = None
+    result: Optional[HybridForecastOut] = None

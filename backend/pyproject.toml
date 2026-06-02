@@ -48,6 +48,9 @@ dependencies = [
     "redis>=5.1.0",
     "stripe>=11.0.0",
     "websockets>=13.1",
+
+    # Async job queue (durable background forecast runs)
+    "arq>=0.26.0",
 ]
 
 [project.optional-dependencies]

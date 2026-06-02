@@ -66,12 +66,20 @@ class HybridForecastRun(UUIDPrimaryKey, Base):
     )
     base_run_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True))
     horizon_weeks: Mapped[int] = mapped_column(nullable=False)
-    trend_score: Mapped[Decimal] = mapped_column(Numeric(6, 4), nullable=False)
-    signal_volatility: Mapped[Decimal] = mapped_column(Numeric(5, 4), nullable=False)
-    alpha: Mapped[Decimal] = mapped_column(Numeric(5, 4), nullable=False)
-    beta: Mapped[Decimal] = mapped_column(Numeric(5, 4), nullable=False)
+    # Job lifecycle: pending → running → completed | failed
+    status: Mapped[str] = mapped_column(Text, nullable=False, default="pending")
+    request_params: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    # Compute outputs — null until the job finishes.
+    trend_score: Mapped[Optional[Decimal]] = mapped_column(Numeric(6, 4), nullable=True)
+    signal_volatility: Mapped[Optional[Decimal]] = mapped_column(Numeric(5, 4), nullable=True)
+    alpha: Mapped[Optional[Decimal]] = mapped_column(Numeric(5, 4), nullable=True)
+    beta: Mapped[Optional[Decimal]] = mapped_column(Numeric(5, 4), nullable=True)
     scenarios: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     drivers: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    # Full HybridForecastOut payload, so status polling / history avoid recompute.
+    result: Mapped[Optional[dict]] = mapped_column(JSONB, nullable=True)
+    error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=datetime.utcnow
     )

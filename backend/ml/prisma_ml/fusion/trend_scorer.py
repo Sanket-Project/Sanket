@@ -162,6 +162,9 @@ class TrendScorer:
             for contrib, s, w in contributions:
                 if s.kind not in kinds or s.series_key in seen:
                     continue
+                # Exclude granular regional demand signals from the overall top drivers
+                if s.series_key.startswith("trends:regional_demand:"):
+                    continue
                 seen.add(s.series_key)
                 out.append(
                     {

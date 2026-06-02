@@ -7,6 +7,16 @@ export const trendsApi = {
       .get<TrendSignal[]>("/trends/live", { params })
       .then((r) => r.data),
 
+  regional: () =>
+    apiClient
+      .get<TrendSignal[]>("/trends/regional")
+      .then((r) => r.data),
+
+  supplyChain: () =>
+    apiClient
+      .get<TrendSignal[]>("/trends/supply-chain")
+      .then((r) => r.data),
+
   score: (params?: { horizon_days?: number; lookback_hours?: number }) =>
     apiClient
       .get<TrendScore>("/trends/score", { params })
