@@ -27,7 +27,6 @@ import toast from "react-hot-toast";
 import { productsApi, type ProductCreateBody } from "@/api/products";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
-import { Modal } from "@/components/ui/Modal";
 import { ImportModal } from "@/components/ui/ImportModal";
 import { fmtRelative } from "@/utils/format";
 import type { Product, ProductStatus, IndustryCode } from "@/types/api";
@@ -274,8 +273,8 @@ export const ProductsPage = () => {
   const [viewMode, setViewMode] = useState<ViewMode>("grid");
   const [filterStatus, setFilterStatus] = useState<FilterStatus>("all");
   const [filterCategory, setFilterCategory] = useState("all");
-  const [open, setOpen] = useState(false);
-  const [importOpen, setImportOpen] = useState(false);
+  const [addProductOpen, setAddProductOpen] = useState(false);
+  const [modalTab, setModalTab] = useState<"manual" | "import">("manual");
   const [uploadFile, setUploadFile] = useState<string | null>(null);
   const qc = useQueryClient();
   const { images, uploadImage } = useProductImagesStore();
@@ -296,7 +295,7 @@ export const ProductsPage = () => {
       toast.success("Product created");
       if (uploadFile && newProduct?.id) uploadImage(newProduct.id, uploadFile);
       qc.invalidateQueries({ queryKey: ["products"] });
-      setOpen(false);
+      setAddProductOpen(false);
       setUploadFile(null);
     },
     onError: () => toast.error("Failed to create product"),
@@ -368,14 +367,20 @@ export const ProductsPage = () => {
           <Button
             variant="secondary"
             icon={<FileSpreadsheet size={14} />}
-            onClick={() => setImportOpen(true)}
+            onClick={() => {
+              setAddProductOpen(true);
+              setModalTab("import");
+            }}
             className="glass border border-slate-200 dark:border-slate-700"
           >
             Import CSV
           </Button>
           <Button
             icon={<Plus size={14} />}
-            onClick={() => setOpen(true)}
+            onClick={() => {
+              setAddProductOpen(true);
+              setModalTab("manual");
+            }}
             className="btn-primary"
           >
             New Product
@@ -520,108 +525,14 @@ export const ProductsPage = () => {
         Showing <strong className="text-slate-600 dark:text-slate-300">{filtered.length}</strong> of <strong className="text-slate-600 dark:text-slate-300">{products.length}</strong> products
       </p>
 
-      {/* ── Create Modal ── */}
-      <Modal
-        open={open}
-        onClose={() => setOpen(false)}
-        title="Create Product"
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button
-              loading={create.isPending}
-              onClick={() => {
-                const form = document.getElementById("create-product-form") as HTMLFormElement;
-                form?.requestSubmit();
-              }}
-            >
-              Create
-            </Button>
-          </>
-        }
-      >
-        <form
-          id="create-product-form"
-          className="space-y-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const fd = new FormData(e.currentTarget);
-            create.mutate({
-              name: String(fd.get("name") ?? ""),
-              brand: (fd.get("brand") as string) || undefined,
-              category: String(fd.get("category") ?? ""),
-              subcategory: (fd.get("subcategory") as string) || undefined,
-              external_id: (fd.get("external_id") as string) || undefined,
-            });
-          }}
-        >
-          {/* Image upload */}
-          <div className="space-y-2">
-            <span className="label">Product Image (optional)</span>
-            <div className="flex items-center gap-4">
-              <div className="h-16 w-16 rounded-2xl border border-slate-200 dark:border-slate-700 overflow-hidden bg-slate-50 dark:bg-slate-800/60 flex items-center justify-center shadow-inner shrink-0 relative group/upload">
-                {uploadFile ? (
-                  <>
-                    <img src={uploadFile} alt="Preview" className="h-full w-full object-cover" />
-                    <button
-                      type="button"
-                      onClick={() => setUploadFile(null)}
-                      className="absolute inset-0 bg-black/50 opacity-0 group-hover/upload:opacity-100 transition-opacity flex items-center justify-center text-white text-[10px] font-bold cursor-pointer border-none"
-                    >
-                      Remove
-                    </button>
-                  </>
-                ) : (
-                  <ImageIcon size={20} className="text-slate-300 dark:text-slate-600" />
-                )}
-              </div>
-              <label className="flex-1 flex flex-col items-center justify-center border border-dashed border-slate-200/80 dark:border-slate-700/60 rounded-2xl py-3 px-4 hover:border-violet-400 hover:bg-violet-50/10 transition-all duration-200 cursor-pointer select-none">
-                <Upload size={14} className="text-violet-500 mb-1" />
-                <span className="text-xs font-bold text-slate-700 dark:text-slate-200">Choose Image</span>
-                <span className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">PNG, JPG or WEBP</span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (file) {
-                      const reader = new FileReader();
-                      reader.onloadend = () => setUploadFile(reader.result as string);
-                      reader.readAsDataURL(file);
-                    }
-                  }}
-                  className="hidden"
-                />
-              </label>
-            </div>
-          </div>
-
-          <Input name="name" label="Product Name" required placeholder={`e.g. ${MOCK_PRODUCTS[industry][0]?.name ?? "My Product"}`} />
-          <div className="grid grid-cols-2 gap-3">
-            <Input name="brand" label="Brand" placeholder="e.g. Apex Tech" />
-            <Input name="external_id" label="External ID" placeholder="Your internal ID" />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <label className="label">Category</label>
-              <select
-                name="category"
-                required
-                className="input w-full bg-white dark:bg-slate-900/50"
-              >
-                <option value="">Select category…</option>
-                {categoryHints.map((c) => <option key={c} value={c}>{c}</option>)}
-              </select>
-            </div>
-            <Input name="subcategory" label="Subcategory" placeholder="Optional" />
-          </div>
-        </form>
-      </Modal>
-
-      {/* ── Import Modal ── */}
+      {/* ── Unified Add / Import Modal ── */}
       <ImportModal
-        open={importOpen}
-        onClose={() => setImportOpen(false)}
+        open={addProductOpen}
+        onClose={() => {
+          setAddProductOpen(false);
+          setUploadFile(null);
+        }}
+        defaultTab={modalTab}
         title="Import Products"
         description="Upload a CSV or Excel file to bulk-add products from your warehouse catalog"
         requiredColumns={PRODUCT_REQUIRED_COLUMNS}
@@ -642,6 +553,95 @@ export const ProductsPage = () => {
             toast.success(`${result.created} product${result.created !== 1 ? "s" : ""} imported`);
           }
           return result;
+        }}
+        manualEntry={{
+          label: "Single Product",
+          submitLabel: "Create Product",
+          isSubmitting: create.isPending,
+          onSubmit: () => {
+            const form = document.getElementById("create-product-form") as HTMLFormElement;
+            form?.requestSubmit();
+          },
+          content: (
+            <form
+              id="create-product-form"
+              className="space-y-4"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const fd = new FormData(e.currentTarget);
+                create.mutate({
+                  name: String(fd.get("name") ?? ""),
+                  brand: (fd.get("brand") as string) || undefined,
+                  category: String(fd.get("category") ?? ""),
+                  subcategory: (fd.get("subcategory") as string) || undefined,
+                  external_id: (fd.get("external_id") as string) || undefined,
+                });
+              }}
+            >
+              {/* Image upload */}
+              <div className="space-y-2">
+                <span className="label">Product Image (optional)</span>
+                <div className="flex items-center gap-4">
+                  <div className="h-16 w-16 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden bg-slate-50 dark:bg-slate-900/60 flex items-center justify-center shadow-inner shrink-0 relative group/upload">
+                    {uploadFile ? (
+                      <>
+                        <img src={uploadFile} alt="Preview" className="h-full w-full object-cover" />
+                        <button
+                          type="button"
+                          onClick={() => setUploadFile(null)}
+                          className="absolute inset-0 bg-black/50 opacity-0 group-hover/upload:opacity-100 transition-opacity flex items-center justify-center text-white text-[10px] font-bold cursor-pointer border-none"
+                        >
+                          Remove
+                        </button>
+                      </>
+                    ) : (
+                      <ImageIcon size={20} className="text-slate-300 dark:text-slate-600" />
+                    )}
+                  </div>
+                  <label className="flex-1 flex flex-col items-center justify-center border border-dashed border-slate-200/80 dark:border-slate-800/60 rounded-2xl py-3 px-4 hover:border-violet-400 hover:bg-violet-50/10 transition-all duration-200 cursor-pointer select-none">
+                    <Upload size={14} className="text-violet-500 mb-1" />
+                    <span className="text-xs font-bold text-slate-705 dark:text-slate-200">Choose Image</span>
+                    <span className="text-[10px] text-slate-400 dark:text-slate-550 mt-0.5">PNG, JPG or WEBP</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) {
+                          const reader = new FileReader();
+                          reader.onloadend = () => setUploadFile(reader.result as string);
+                          reader.readAsDataURL(file);
+                        }
+                      }}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+              </div>
+
+              <Input name="name" label="Product Name" required placeholder={`e.g. ${MOCK_PRODUCTS[industry][0]?.name ?? "My Product"}`} />
+              
+              <div className="grid grid-cols-2 gap-3">
+                <Input name="brand" label="Brand" placeholder="e.g. Apex Tech" />
+                <Input name="external_id" label="External ID" placeholder="Your internal ID" />
+              </div>
+              
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="label">Category</label>
+                  <select
+                    name="category"
+                    required
+                    className="input w-full bg-white dark:bg-slate-900/50"
+                  >
+                    <option value="">Select category…</option>
+                    {categoryHints.map((c) => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                </div>
+                <Input name="subcategory" label="Subcategory" placeholder="Optional" />
+              </div>
+            </form>
+          ),
         }}
       />
     </div>

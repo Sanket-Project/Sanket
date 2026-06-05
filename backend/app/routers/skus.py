@@ -110,6 +110,65 @@ async def create_sku(
     return new_sku
 
 
+@router.delete("/{sku_id}")
+async def delete_sku(
+    sku_id: str,
+    request: Request,
+    ctx: ActiveIndustry,
+    tenant_id: TenantId,
+    user_id: UserId,
+) -> dict[str, Any]:
+    """Hard-delete a SKU.
+
+    Blocked for SKUs that carry pharma batch records — those are GxP / 21 CFR
+    Part 11 retained records and must never be silently cascade-deleted. The
+    caller should deactivate (is_active=false) instead.
+    """
+    from app.models.pharma import PharmaBatch
+
+    db = request.app.state.db
+    sid = uuid.UUID(sku_id)
+
+    async with db.session(str(tenant_id)) as session:
+        sku = await session.scalar(
+            select(Sku).where(Sku.id == sid, Sku.tenant_id == tenant_id)
+        )
+        if sku is None:
+            raise NotFoundError("Sku")
+
+        batch_count = await session.scalar(
+            select(func.count(PharmaBatch.id)).where(
+                PharmaBatch.sku_id == sid, PharmaBatch.tenant_id == tenant_id
+            )
+        ) or 0
+        if batch_count:
+            raise ConflictError(
+                f"Cannot delete SKU '{sku.sku_code}': it has {batch_count} pharma "
+                "batch record(s) that must be retained (GxP). Deactivate it instead."
+            )
+
+        snapshot = {
+            "sku_code": sku.sku_code,
+            "product_id": str(sku.product_id),
+            "is_active": sku.is_active,
+        }
+        await audit.record(
+            session,
+            tenant_id=tenant_id,
+            user_id=user_id,
+            action="sku.delete",
+            entity_type="sku",
+            entity_id=str(sid),
+            industry=sku.industry,
+            old_value=snapshot,
+            request_id=getattr(request.state, "request_id", None),
+        )
+        await session.delete(sku)
+
+    log.info("sku.deleted", sku_id=str(sid))
+    return {"deleted": True, "id": str(sid)}
+
+
 @router.get("/{sku_id}", response_model=SkuOut)
 async def get_sku(
     sku_id: str, request: Request, ctx: ActiveIndustry, tenant_id: TenantId

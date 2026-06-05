@@ -39,7 +39,17 @@ export const HybridForecastsPage = () => {
   const [result, setResult] = useState<HybridForecast | null>(null);
   const [runId, setRunId] = useState<string | null>(null);
   const [stage, setStage] = useState<string | null>(null);
+  const [staleQueue, setStaleQueue] = useState(false);
   const { subscribe } = useWebSocket();
+
+  // If a run is still only "queued" after a while, no worker is consuming the
+  // job — surface that instead of spinning forever with no explanation.
+  useEffect(() => {
+    setStaleQueue(false);
+    if (!runId || stage !== "queued") return;
+    const t = window.setTimeout(() => setStaleQueue(true), 40_000);
+    return () => window.clearTimeout(t);
+  }, [runId, stage]);
 
   // Enqueue a run; the actual compute happens in the background worker.
   const start = useMutation({
@@ -258,18 +268,27 @@ export const HybridForecastsPage = () => {
             borderColor: "rgba(124,58,237,0.15)",
           }}
         >
-          <div className="relative h-16 w-16">
+          <div className="relative h-16 w-16 flex items-center justify-center">
             <div className="absolute inset-0 rounded-full border-4 border-violet-100 dark:border-slate-800 border-t-violet-500 animate-spin" />
-            <Sparkles
-              size={20}
-              className="text-violet-500 absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 animate-bounce"
-            />
+            <Sparkles size={20} className="text-violet-500 animate-bounce" />
           </div>
           <div className="text-center max-w-sm">
             <p className="text-base font-bold text-slate-800 dark:text-white">{STAGE_LABEL[stage ?? "queued"] ?? "Synthesizing Demand Projections…"}</p>
             <p className="text-xs text-slate-400 dark:text-slate-500 mt-1 leading-relaxed">
               Running in the background — this can take up to a minute. You can keep working; results appear here automatically.
             </p>
+            {staleQueue && (
+              <div className="mt-4 flex items-start gap-2 rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800/40 px-3 py-2.5 text-left">
+                <AlertTriangle size={14} className="text-amber-500 shrink-0 mt-0.5" />
+                <p className="text-[11px] text-amber-700 dark:text-amber-400 leading-relaxed">
+                  Still queued after 40s — the background forecast worker may not be running. Start it
+                  alongside the API:{" "}
+                  <code className="font-mono bg-amber-100 dark:bg-amber-900/40 px-1 rounded">
+                    python -m arq app.workers.forecast_worker.WorkerSettings
+                  </code>
+                </p>
+              </div>
+            )}
           </div>
         </div>
       )}

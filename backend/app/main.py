@@ -243,6 +243,7 @@ def create_app() -> FastAPI:
     from app.routers.anomaly import router as anomaly_router
     from app.routers.inventory import router as inventory_router
     from app.routers.financial import router as financial_router
+    from app.routers.sales_analytics import router as sales_analytics_router
     from app.routers.export import router as export_router
     from app.routers.cross_industry import router as cross_industry_router
     from app.routers.forecast_accuracy import router as forecast_accuracy_router
@@ -270,6 +271,7 @@ def create_app() -> FastAPI:
     app.include_router(anomaly_router, prefix=api_prefix)
     app.include_router(inventory_router, prefix=api_prefix)
     app.include_router(financial_router, prefix=api_prefix)
+    app.include_router(sales_analytics_router, prefix=api_prefix)
     app.include_router(export_router, prefix=api_prefix)
     app.include_router(forecast_accuracy_router, prefix=api_prefix)
     # WebSocket is mounted at /ws, not under /api/v1

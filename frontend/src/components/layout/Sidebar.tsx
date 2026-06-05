@@ -34,6 +34,7 @@ const NAV_INTELLIGENCE = [
 ];
 
 const NAV_ANALYTICS = [
+  { to: "/workspace/sales-analytics",      label: "Sales Analytics",     icon: Activity },
   { to: "/workspace/financial",            label: "Financial Impact",    icon: DollarSign },
   { to: "/workspace/forecast-accuracy",    label: "Forecast Accuracy",   icon: BarChart3 },
 ];

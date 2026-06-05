@@ -30,6 +30,8 @@ export const skusApi = {
       .then((r) => r.data),
   update: (id: string, body: Partial<SkuCreateBody> & { is_active?: boolean }) =>
     apiClient.patch<Sku>(`/skus/${id}`, body).then((r) => r.data),
+  remove: (id: string) =>
+    apiClient.delete<{ deleted: boolean; id: string }>(`/skus/${id}`).then((r) => r.data),
 
   bulkCreate: async (
     rows: ParsedRow[],

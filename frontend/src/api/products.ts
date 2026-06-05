@@ -32,6 +32,10 @@ export const productsApi = {
     apiClient.post<Product>("/products", body).then((r) => r.data),
   update: (id: string, body: Partial<ProductCreateBody>) =>
     apiClient.patch<Product>(`/products/${id}`, body).then((r) => r.data),
+  remove: (id: string) =>
+    apiClient
+      .delete<{ deleted: boolean; id: string; cascaded_skus: number }>(`/products/${id}`)
+      .then((r) => r.data),
 
   bulkCreate: async (
     rows: ParsedRow[],

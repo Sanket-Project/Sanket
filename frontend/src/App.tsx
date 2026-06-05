@@ -62,6 +62,9 @@ const ShortageAlertsPage = lazy(() =>
 const FinancialImpactPage = lazy(() =>
   import("@/pages/FinancialImpact").then((m) => ({ default: m.FinancialImpactPage }))
 );
+const SalesAnalyticsPage = lazy(() =>
+  import("@/pages/SalesAnalytics").then((m) => ({ default: m.SalesAnalyticsPage }))
+);
 const ForecastAccuracyPage = lazy(() =>
   import("@/pages/ForecastAccuracy").then((m) => ({ default: m.ForecastAccuracyPage }))
 );
@@ -145,6 +148,7 @@ export default function App() {
             <Route path="forecasts" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><ForecastsPage /></Suspense></ErrorBoundary>} />
             <Route path="forecasts/hybrid" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><HybridForecastsPage /></Suspense></ErrorBoundary>} />
             <Route path="alerts" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><ShortageAlertsPage /></Suspense></ErrorBoundary>} />
+            <Route path="sales-analytics" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><SalesAnalyticsPage /></Suspense></ErrorBoundary>} />
             <Route path="financial" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><FinancialImpactPage /></Suspense></ErrorBoundary>} />
             <Route path="forecast-accuracy" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><ForecastAccuracyPage /></Suspense></ErrorBoundary>} />
             <Route path="pharma/batches" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><PharmaBatchesPage /></Suspense></ErrorBoundary>} />

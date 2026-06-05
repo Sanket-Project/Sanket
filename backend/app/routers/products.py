@@ -5,10 +5,10 @@ from typing import Any
 
 import structlog
 from fastapi import APIRouter, Request
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.core.exceptions import ConflictError, NotFoundError
-from app.models.product import Product
+from app.models.product import Product, Sku
 from app.routers.industry_router import ActiveIndustry, TenantId, UserId
 from app.schemas.product import ProductCreate, ProductOut, ProductUpdate
 from app.services import audit
@@ -100,6 +100,67 @@ async def get_product(
         if product is None:
             raise NotFoundError("Product")
     return product
+
+
+@router.delete("/{product_id}")
+async def delete_product(
+    product_id: str,
+    request: Request,
+    ctx: ActiveIndustry,
+    tenant_id: TenantId,
+    user_id: UserId,
+) -> dict[str, Any]:
+    """Hard-delete a product. Its SKUs cascade-delete via the FK.
+
+    Blocked if any SKU under the product carries pharma batch records (GxP
+    retention) — those must be preserved, so the product can't be removed
+    until they are handled.
+    """
+    from app.models.enums import IndustryCode
+    from app.models.pharma import PharmaBatch
+
+    db = request.app.state.db
+    pid = uuid.UUID(product_id)
+
+    async with db.session(str(tenant_id)) as session:
+        product = await session.scalar(
+            select(Product).where(Product.id == pid, Product.tenant_id == tenant_id)
+        )
+        if product is None:
+            raise NotFoundError("Product")
+
+        batch_count = await session.scalar(
+            select(func.count(PharmaBatch.id))
+            .join(Sku, Sku.id == PharmaBatch.sku_id)
+            .where(Sku.product_id == pid, Sku.tenant_id == tenant_id)
+        ) or 0
+        if batch_count:
+            raise ConflictError(
+                f"Cannot delete product '{product.name}': {batch_count} pharma batch "
+                "record(s) under its SKUs must be retained (GxP)."
+            )
+
+        sku_count = await session.scalar(
+            select(func.count(Sku.id)).where(
+                Sku.product_id == pid, Sku.tenant_id == tenant_id
+            )
+        ) or 0
+
+        await audit.record(
+            session,
+            tenant_id=tenant_id,
+            user_id=user_id,
+            action="product.delete",
+            entity_type="product",
+            entity_id=str(pid),
+            industry=IndustryCode(ctx.code),
+            old_value={"name": product.name, "cascaded_skus": sku_count},
+            request_id=getattr(request.state, "request_id", None),
+        )
+        await session.delete(product)  # SKUs cascade via ON DELETE CASCADE
+
+    log.info("product.deleted", product_id=str(pid), cascaded_skus=sku_count)
+    return {"deleted": True, "id": str(pid), "cascaded_skus": sku_count}
 
 
 @router.patch("/{product_id}", response_model=ProductOut)

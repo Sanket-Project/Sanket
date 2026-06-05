@@ -14,6 +14,7 @@ EVENT_SIGNAL_VALIDATED = "signal.validated"
 EVENT_BATCH_RELEASED = "pharma_batch.released"
 EVENT_BATCH_RECALLED = "pharma_batch.recalled"
 EVENT_USAGE_QUOTA = "usage.quota_warning"
+EVENT_SALE_CREATED = "sale.created"
 
 
 class RealtimeEvent(BaseModel):
@@ -62,3 +63,13 @@ class UsageQuotaData(BaseModel):
     limit: float
     pct: float        # 0..1
     severity: Literal["warning", "exceeded"]
+
+
+class SaleCreatedData(BaseModel):
+    sale_id: uuid.UUID
+    sku_id: uuid.UUID
+    units_sold: int
+    gross_revenue: float | None = None
+    net_revenue: float | None = None
+    channel: str = "unknown"
+    sale_time: datetime

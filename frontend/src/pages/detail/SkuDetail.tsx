@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useParams, Link } from "react-router-dom";
+import { useParams, Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
@@ -35,6 +35,7 @@ import { format, parseISO } from "date-fns";
 import { skusApi } from "@/api/skus";
 import { forecastsApi } from "@/api/forecasts";
 import { Button } from "@/components/ui/Button";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { PageLoader } from "@/components/ui/Spinner";
 import { useAuthStore } from "@/stores/auth";
 import { useIndustryStore } from "@/stores/industry";
@@ -198,8 +199,10 @@ function SkuForecastChart({ rows, accent, skuCode }: { rows: ForecastRow[]; acce
 // ─────────────────────────────────────────────────────────────────────────────
 export const SkuDetailPage = () => {
   const { id = "" } = useParams<{ id: string }>();
+  const navigate = useNavigate();
   const { formatPrice, activeCurrency } = useFormattedCurrency();
   const qc = useQueryClient();
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const tenantId = useAuthStore((s) => s.tenantId);
   const industry = useIndustryStore((s) => s.activeIndustry);
   const accent = industryAccent[industry];
@@ -224,6 +227,21 @@ export const SkuDetailPage = () => {
       toast.success("SKU updated");
       qc.invalidateQueries({ queryKey: ["sku", id] });
       qc.invalidateQueries({ queryKey: ["skus"] });
+    },
+  });
+
+  const remove = useMutation({
+    mutationFn: () => skusApi.remove(id),
+    onSuccess: () => {
+      toast.success("SKU deleted");
+      qc.invalidateQueries({ queryKey: ["skus"] });
+      navigate("/workspace/skus");
+    },
+    onError: (err: unknown) => {
+      const detail = (err as { response?: { data?: { detail?: string } } })?.response?.data
+        ?.detail;
+      toast.error(detail ?? "Could not delete this SKU");
+      setConfirmDelete(false);
     },
   });
 
@@ -287,8 +305,35 @@ export const SkuDetailPage = () => {
           >
             {sku.is_active ? "Deactivate" : "Activate"}
           </Button>
+          <Button
+            variant="danger"
+            size="sm"
+            icon={<Trash2 size={13} />}
+            onClick={() => setConfirmDelete(true)}
+            className="font-semibold"
+          >
+            Delete
+          </Button>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={confirmDelete}
+        title="Delete this SKU?"
+        confirmLabel="Delete SKU"
+        loading={remove.isPending}
+        onConfirm={() => remove.mutate()}
+        onClose={() => setConfirmDelete(false)}
+        message={
+          <>
+            <p>
+              Permanently delete <strong className="font-mono">{sku.sku_code}</strong>? This
+              removes it from the catalogue and forecasting. Historical sales records are kept.
+            </p>
+            <p className="mt-2 text-xs text-slate-400">This action cannot be undone.</p>
+          </>
+        }
+      />
 
       {/* ── Hero card ── */}
       <div className="glass rounded-2xl overflow-hidden">

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   RefreshCw,
@@ -1321,9 +1322,9 @@ function StateDetailModal({
   const maxDistrict = Math.max(1, ...detail.districts.map((d) => Math.abs(d.score)));
   const idxColor = detail.avgIndex >= 5 ? "#10b981" : detail.avgIndex <= -5 ? "#ef4444" : "#94a3b8";
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/50 backdrop-blur-sm animate-fade-in"
+      className="fixed inset-0 z-50 flex items-end sm:items-start justify-center p-0 sm:p-4 sm:pt-[6vh] overflow-y-auto bg-slate-900/50 backdrop-blur-sm animate-fade-in"
       onClick={onClose}
     >
       <div
@@ -1461,7 +1462,8 @@ function StateDetailModal({
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

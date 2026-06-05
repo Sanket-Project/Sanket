@@ -1,5 +1,6 @@
+import { useState } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   Camera,
@@ -24,6 +25,7 @@ import clsx from "clsx";
 import { productsApi } from "@/api/products";
 import { skusApi } from "@/api/skus";
 import { Button } from "@/components/ui/Button";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { PageLoader } from "@/components/ui/Spinner";
 import { fmtDate, fmtNumber, fmtRelative } from "@/utils/format";
 import type { Sku, ProductStatus, IndustryCode } from "@/types/api";
@@ -126,12 +128,34 @@ function SkuMiniCard({ sku, gradient, onClick }: {
 export const ProductDetailPage = () => {
   const { id = "" } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const qc = useQueryClient();
   const { } = useFormattedCurrency();
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   const { data: product, isLoading } = useQuery({
     queryKey: ["product", id],
     queryFn: () => productsApi.get(id),
     enabled: !!id,
+  });
+
+  const remove = useMutation({
+    mutationFn: () => productsApi.remove(id),
+    onSuccess: (res) => {
+      toast.success(
+        res.cascaded_skus > 0
+          ? `Product and ${res.cascaded_skus} SKU${res.cascaded_skus !== 1 ? "s" : ""} deleted`
+          : "Product deleted",
+      );
+      qc.invalidateQueries({ queryKey: ["products"] });
+      qc.invalidateQueries({ queryKey: ["skus"] });
+      navigate("/workspace/products");
+    },
+    onError: (err: unknown) => {
+      const detail = (err as { response?: { data?: { detail?: string } } })?.response?.data
+        ?.detail;
+      toast.error(detail ?? "Could not delete this product");
+      setConfirmDelete(false);
+    },
   });
 
   const { data: allSkus } = useQuery({
@@ -183,8 +207,44 @@ export const ProductDetailPage = () => {
           <span className={clsx("inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full border", status.cls)}>
             {status.icon} {status.label}
           </span>
+          <Button
+            variant="danger"
+            size="sm"
+            icon={<Trash2 size={13} />}
+            onClick={() => setConfirmDelete(true)}
+            className="font-semibold"
+          >
+            Delete
+          </Button>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={confirmDelete}
+        title="Delete this product?"
+        confirmLabel="Delete product"
+        loading={remove.isPending}
+        onConfirm={() => remove.mutate()}
+        onClose={() => setConfirmDelete(false)}
+        message={
+          <>
+            <p>
+              Permanently delete <strong>{product.name}</strong>?
+              {skus.length > 0 && (
+                <>
+                  {" "}
+                  This also deletes its{" "}
+                  <strong>
+                    {skus.length} linked SKU{skus.length !== 1 ? "s" : ""}
+                  </strong>
+                  .
+                </>
+              )}
+            </p>
+            <p className="mt-2 text-xs text-slate-400">This action cannot be undone.</p>
+          </>
+        }
+      />
 
       {/* ── Hero card ── */}
       <div className="glass rounded-2xl overflow-hidden">
