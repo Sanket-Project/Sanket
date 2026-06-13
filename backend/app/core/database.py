@@ -80,18 +80,17 @@ class Database:
 
     @asynccontextmanager
     async def session_no_rls(self) -> AsyncIterator[AsyncSession]:
-        """Open a session WITHOUT setting the tenant GUC.
+        """Open a session WITHOUT setting the tenant GUC, but with RLS bypassed.
 
-        Use for cross-tenant background work (signal ingest, retry workers,
-        seeding). The role used by the connection should be a superuser or
-        a role that bypasses RLS — `prisma_app` in this project does NOT
-        bypass RLS, so most policies will return zero rows. For workers
-        that genuinely need cross-tenant writes, either use a separate
-        privileged DSN or set the GUC explicitly to NULL.
+        Used for cross-tenant background work (signal ingest, retry workers,
+        seeding, login). Sets the local `app.bypass_rls` GUC to 'true'.
         """
         async with self._sessionmaker() as session:
             try:
                 async with session.begin():
+                    await session.execute(
+                        text("SELECT set_config('app.bypass_rls', 'true', true)")
+                    )
                     yield session
             except Exception:
                 raise
