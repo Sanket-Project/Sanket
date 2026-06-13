@@ -1,37 +1,83 @@
 import type { IndustryCode, SignalStatus, GxPBatchStatus } from "@/types/api";
 
-export const industryAccent: Record<IndustryCode, string> = {
-  fashion: "#E91E63",
-  electronics: "#00BCD4",
-  pharma: "#4CAF50",
-  agrocenter: "#16a34a",
+/* ════════════════════════════════════════════════════════════════════════════
+   Single source of truth for industry accents.
+   These hexes MUST stay in sync with the [data-industry] blocks in
+   styles/index.css (which drive the --accent CSS variable for the whole shell).
+   ════════════════════════════════════════════════════════════════════════════ */
+
+export interface IndustryTheme {
+  /** Solid accent (light mode) */
+  accent: string;
+  /** Darker accent for hovers / strong text */
+  accentStrong: string;
+  /** Linear gradient used for hero icon tiles, logos, etc. */
+  gradient: string;
+  /** Human-readable workspace name */
+  display: string;
+}
+
+export const INDUSTRY_THEME: Record<IndustryCode, IndustryTheme> = {
+  fashion: {
+    accent: "#e11d74",
+    accentStrong: "#c01563",
+    gradient: "linear-gradient(135deg, #e11d74 0%, #f0509a 100%)",
+    display: "Apparel & Fashion",
+  },
+  electronics: {
+    accent: "#0891b2",
+    accentStrong: "#0e7490",
+    gradient: "linear-gradient(135deg, #0891b2 0%, #22b8d8 100%)",
+    display: "Consumer Electronics",
+  },
+  pharma: {
+    accent: "#059669",
+    accentStrong: "#047857",
+    gradient: "linear-gradient(135deg, #059669 0%, #2bbf8a 100%)",
+    display: "Pharmaceuticals",
+  },
+  agrocenter: {
+    accent: "#16a34a",
+    accentStrong: "#15803d",
+    gradient: "linear-gradient(135deg, #16a34a 0%, #34c759 100%)",
+    display: "Agricultural Inputs",
+  },
+  hardware: {
+    accent: "#ea580c",
+    accentStrong: "#c2410c",
+    gradient: "linear-gradient(135deg, #ea580c 0%, #fb7a37 100%)",
+    display: "Hardware & Industrial Supply",
+  },
 };
 
-export const industryGradient: Record<IndustryCode, string> = {
-  fashion: "linear-gradient(135deg, #E91E63 0%, #F06292 100%)",
-  electronics: "linear-gradient(135deg, #00BCD4 0%, #26C6DA 100%)",
-  pharma: "linear-gradient(135deg, #4CAF50 0%, #66BB6A 100%)",
-  agrocenter: "linear-gradient(135deg, #16a34a 0%, #22c55e 100%)",
-};
+export const industryTheme = (code: IndustryCode): IndustryTheme =>
+  INDUSTRY_THEME[code] ?? INDUSTRY_THEME.fashion;
 
-export const industryDisplay: Record<IndustryCode, string> = {
-  fashion: "Apparel & Fashion",
-  electronics: "Consumer Electronics",
-  pharma: "Pharmaceuticals",
-  agrocenter: "Agricultural Inputs",
-};
+// ── Backwards-compatible flat maps (derive from INDUSTRY_THEME) ──────────────
+export const industryAccent: Record<IndustryCode, string> = Object.fromEntries(
+  (Object.keys(INDUSTRY_THEME) as IndustryCode[]).map((k) => [k, INDUSTRY_THEME[k].accent]),
+) as Record<IndustryCode, string>;
 
+export const industryGradient: Record<IndustryCode, string> = Object.fromEntries(
+  (Object.keys(INDUSTRY_THEME) as IndustryCode[]).map((k) => [k, INDUSTRY_THEME[k].gradient]),
+) as Record<IndustryCode, string>;
+
+export const industryDisplay: Record<IndustryCode, string> = Object.fromEntries(
+  (Object.keys(INDUSTRY_THEME) as IndustryCode[]).map((k) => [k, INDUSTRY_THEME[k].display]),
+) as Record<IndustryCode, string>;
+
+// ── Status badge styles (refined for light + dark) ───────────────────────────
 export const signalStatusColor: Record<SignalStatus, string> = {
-  pending: "bg-yellow-500/20 text-yellow-300 border-yellow-500/30",
-  validated: "bg-emerald-500/20 text-emerald-300 border-emerald-500/30",
-  rejected: "bg-rose-500/20 text-rose-300 border-rose-500/30",
-  expired: "bg-slate-500/20 text-slate-300 border-slate-500/30",
+  pending: "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30",
+  validated: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30",
+  rejected: "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30",
+  expired: "bg-slate-100 text-slate-600 border-slate-200 dark:bg-white/5 dark:text-slate-400 dark:border-white/10",
 };
 
 export const gxpStatusColor: Record<GxPBatchStatus, string> = {
-  quarantine: "bg-yellow-500/20 text-yellow-300 border-yellow-500/30",
-  released: "bg-emerald-500/20 text-emerald-300 border-emerald-500/30",
-  rejected: "bg-rose-500/20 text-rose-300 border-rose-500/30",
-  recalled: "bg-red-600/30 text-red-300 border-red-500/40",
-  expired: "bg-slate-500/20 text-slate-300 border-slate-500/30",
+  quarantine: "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30",
+  released: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30",
+  rejected: "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30",
+  recalled: "bg-red-100 text-red-700 border-red-300 dark:bg-red-500/20 dark:text-red-300 dark:border-red-500/40",
+  expired: "bg-slate-100 text-slate-600 border-slate-200 dark:bg-white/5 dark:text-slate-400 dark:border-white/10",
 };

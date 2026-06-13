@@ -18,6 +18,7 @@ import { IndustryHero } from "@/components/dashboard/IndustryHero";
 import { InsightCallout } from "@/components/dashboard/InsightCallout";
 import { RankedCategories } from "@/components/dashboard/RankedCategories";
 import { fmtCompact } from "@/utils/format";
+import { industryAccent } from "@/utils/colors";
 
 // ── Rich mock data ──────────────────────────────────────────────────────────
 const MOCK_FORECAST = Array.from({ length: 12 }).map((_, i) => {
@@ -175,11 +176,11 @@ export const ElectronicsDashboard = () => {
           title="Demand Forecast"
           description="P10/P50/P90 · Component-risk adjusted · Weekly resolution"
         >
-          <ForecastChart rows={MOCK_FORECAST} history={MOCK_HISTORY} accent="#00BCD4" />
+          <ForecastChart rows={MOCK_FORECAST} history={MOCK_HISTORY} accent={industryAccent.electronics} />
         </Card>
 
         <Card title="Top Product Categories" description="Active SKU distribution">
-          <RankedCategories data={MOCK_CATEGORIES} accent="#00BCD4" />
+          <RankedCategories data={MOCK_CATEGORIES} />
         </Card>
       </div>
 
@@ -192,20 +193,18 @@ export const ElectronicsDashboard = () => {
           {RISK_SIGNALS.map((r) => (
             <div
               key={r.component}
-              className="flex flex-col gap-2 p-3.5 rounded-xl border bg-slate-50/60 dark:bg-slate-800/30 dark:border-slate-700/40 border-slate-200/60"
+              className="flex flex-col gap-2 p-3.5 rounded-xl border border-line bg-surface-2"
             >
               <div className="flex items-center justify-between">
-                <div className="h-8 w-8 rounded-lg bg-slate-100 dark:bg-slate-700/50 text-slate-500 dark:text-slate-400 flex items-center justify-center">
-                  <Package size={14} />
+                <div className="h-8 w-8 rounded-lg bg-surface-3 text-content-muted grid place-items-center">
+                  <Package size={15} />
                 </div>
                 <Badge variant={RISK_BADGE[r.risk]}>{r.risk} Risk</Badge>
               </div>
               <div>
-                <p className="text-xs font-semibold text-slate-700 dark:text-slate-200 leading-snug">
-                  {r.component}
-                </p>
-                <div className="flex items-center gap-1 mt-1 text-[10px] text-slate-500 dark:text-slate-400">
-                  <Clock size={10} />
+                <p className="text-[13px] font-semibold text-content leading-snug">{r.component}</p>
+                <div className="flex items-center gap-1 mt-1 text-xs text-content-subtle tabular-figs">
+                  <Clock size={12} />
                   <span>Lead time: {r.leadTime}</span>
                 </div>
               </div>

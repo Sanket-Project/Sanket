@@ -73,7 +73,8 @@ class FirebaseVerifier:
         if not firebase_admin._apps:
             cred_path = self._settings.firebase_credentials_path
             project_id = self._settings.firebase_project_id
-            if cred_path:
+            import os
+            if cred_path and os.path.exists(cred_path):
                 cred = credentials.Certificate(cred_path)
                 self._app = firebase_admin.initialize_app(
                     cred, {"projectId": project_id} if project_id else None
@@ -98,7 +99,7 @@ class FirebaseVerifier:
         on any failure (expired, tampered, wrong signer, missing claims).
         """
         decoded = self._decode(token)
-        source = "firebase" if self._settings.firebase_enabled else "dev"
+        source = "dev" if decoded.get(DEV_IDENTITY_MARKER) else "firebase"
         return self._normalize(decoded, source=source)
 
     def verify_identity(self, token: str) -> dict[str, Any]:
@@ -113,6 +114,21 @@ class FirebaseVerifier:
         return decoded
 
     def _decode(self, token: str) -> dict[str, Any]:
+        # 1. Try dev token decode first if we are not in production
+        if not self._settings.is_production:
+            try:
+                decoded = jwt.decode(
+                    token,
+                    self._settings.jwt_secret,
+                    algorithms=["HS256"],
+                    options={"require": ["sub", "exp", "iat"]},
+                )
+                if decoded.get(DEV_IDENTITY_MARKER):
+                    return decoded
+            except jwt.PyJWTError:
+                pass  # Not a valid dev token, proceed to Firebase
+
+        # 2. Real Firebase ID token verification
         if self._settings.firebase_enabled:
             self._ensure_admin()
             from firebase_admin import auth as fb_auth
@@ -126,19 +142,8 @@ class FirebaseVerifier:
                 raise TokenVerificationError("dev token rejected in firebase mode")
             return decoded
 
-        # Dev fallback
-        try:
-            decoded = jwt.decode(
-                token,
-                self._settings.jwt_secret,
-                algorithms=["HS256"],
-                options={"require": ["sub", "exp", "iat"]},
-            )
-        except jwt.PyJWTError as exc:
-            raise TokenVerificationError(f"dev token verify failed: {exc}") from exc
-        if not decoded.get(DEV_IDENTITY_MARKER):
-            raise TokenVerificationError("missing dev_identity marker")
-        return decoded
+        # 3. Fallback when Firebase is disabled and dev token failed to decode
+        raise TokenVerificationError("Invalid token or dev fallback disabled")
 
     @staticmethod
     def _normalize(decoded: dict[str, Any], *, source: str) -> NormalizedIdentity:
@@ -182,8 +187,8 @@ class FirebaseVerifier:
         Only callable in dev-fallback mode; raises in Firebase mode so it can
         never be used as a backdoor in production.
         """
-        if self._settings.firebase_enabled:
-            raise RuntimeError("dev tokens are disabled when Firebase is configured")
+        if self._settings.is_production:
+            raise RuntimeError("dev tokens are disabled in production")
         ttl_minutes = (
             self._settings.jwt_access_token_expire_minutes or _DEV_TOKEN_TTL_MINUTES_DEFAULT
         )
@@ -248,6 +253,32 @@ class FirebaseVerifier:
                 email_verified=False,
             )
             return created.uid
+
+    def get_uid_by_email(self, email: str) -> str | None:
+        """Return the Firebase UID for an email, or None if no such user. Real
+        mode only — returns None in dev mode (no Firebase project)."""
+        if not self._settings.firebase_enabled:
+            return None
+        self._ensure_admin()
+        from firebase_admin import auth as fb_auth
+
+        try:
+            return fb_auth.get_user_by_email(email).uid
+        except fb_auth.UserNotFoundError:
+            return None
+
+    def create_custom_token(self, uid: str) -> str:
+        """Mint a Firebase custom token the SPA can exchange for a real ID token
+        via ``signInWithCustomToken``. Used to start the public demo sandbox
+        session without ever sending a password to the browser. Real mode only.
+        """
+        if not self._settings.firebase_enabled:
+            raise RuntimeError("create_custom_token requires Firebase to be configured")
+        self._ensure_admin()
+        from firebase_admin import auth as fb_auth
+
+        # firebase_admin returns the signed JWT as bytes.
+        return fb_auth.create_custom_token(uid).decode("utf-8")
 
     def revoke_refresh_tokens(self, uid: str) -> None:
         """Invalidate all of a user's refresh tokens (logout / lockout). No-op in

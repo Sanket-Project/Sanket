@@ -82,8 +82,8 @@ A documented full-cell DR rehearsal is performed quarterly.
 
 The only operations that legitimately cross cells:
 - **Marketing site / login redirector** — global, no PII
-- **Billing webhooks from Stripe** — Stripe webhook hits the cell that
-  registered the customer (encoded in `metadata.tenant_id` on the Stripe
+- **Billing webhooks from Razorpay** — Razorpay webhook hits the cell that
+  registered the customer (encoded in `notes.tenant_id` on the Razorpay
   customer); routing decisions happen at the ingress
 - **Aggregate metrics** — Prometheus federation pulls anonymized counters,
   never per-tenant rows
@@ -94,5 +94,5 @@ The only operations that legitimately cross cells:
 2. `kubectl apply -k infra/kubernetes/overlays/<new-region>`
 3. Insert the row into the `regions` table on the control-plane DB
 4. Add an entry in DNS for `<region>.prisma.example` → cell ingress IP
-5. Annotate the Stripe customer metadata key so Stripe webhooks land here
+5. Annotate the Razorpay customer notes key so Razorpay webhooks land here
 6. Update the marketing site's region picker

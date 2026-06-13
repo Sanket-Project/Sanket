@@ -18,28 +18,35 @@ export const Card = ({
   children,
   ...rest
 }: Props) => {
-  const padCls = { none: "p-0", sm: "p-4", md: "p-6", lg: "p-8" }[padding];
+  const padCls = { none: "p-0", sm: "p-4", md: "p-5", lg: "p-7" }[padding];
 
   return (
     <div
       {...rest}
       className={clsx(
-        "glass rounded-2xl shadow-lg shadow-slate-200/70",
+        "rounded-2xl bg-surface border border-line shadow-sm transition-shadow duration-200 hover:shadow-md",
         padCls,
         className,
       )}
     >
       {(title || description || action) && (
-        <div className="flex items-start justify-between gap-4 mb-5">
-          <div>
+        <div
+          className={clsx(
+            "flex items-start justify-between gap-4",
+            padding === "none" ? "px-5 pt-5 mb-4" : "mb-5",
+          )}
+        >
+          <div className="min-w-0">
             {title && (
-              <h3 className="text-base font-semibold text-slate-900">{title}</h3>
+              <h3 className="font-heading text-[15px] font-semibold text-content tracking-tight">
+                {title}
+              </h3>
             )}
             {description && (
-              <p className="text-sm text-slate-500 mt-0.5">{description}</p>
+              <p className="text-xs text-content-subtle mt-1 leading-relaxed">{description}</p>
             )}
           </div>
-          {action}
+          {action && <div className="shrink-0">{action}</div>}
         </div>
       )}
       {children}

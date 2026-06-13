@@ -1,6 +1,22 @@
 import { useState, useEffect, useRef } from "react";
-import { LogOut, User as UserIcon, Bell, Shield, Mail, Building, Briefcase, ExternalLink, AlertOctagon, AlertTriangle, Info, CheckCircle2, Sun, Moon } from "lucide-react";
-import { Link } from "react-router-dom";
+import {
+  LogOut,
+  User as UserIcon,
+  Bell,
+  Shield,
+  Mail,
+  Building,
+  Briefcase,
+  ExternalLink,
+  AlertOctagon,
+  AlertTriangle,
+  Info,
+  CheckCircle2,
+  Sun,
+  Moon,
+  Menu,
+} from "lucide-react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { useAuthStore } from "@/stores/auth";
 import { IndustrySwitcher } from "@/components/layout/IndustrySwitcher";
@@ -10,13 +26,22 @@ import { Badge } from "@/components/ui/Badge";
 import { useCurrencyStore } from "@/stores/currency";
 import { shortageAlertsApi } from "@/api/shortageAlerts";
 import { useIndustryStore } from "@/stores/industry";
+import { useSidebarStore } from "@/stores/sidebar";
 import { fmtRelative } from "@/utils/format";
 
 export const TopBar = () => {
   const { logout, role, decodeToken } = useAuthStore();
   const { data: ctx } = useIndustryContext();
+  const navigate = useNavigate();
+
+  const handleSignOut = async () => {
+    navigate("/", { replace: true });
+    await logout();
+  };
   const { currency, setCurrency } = useCurrencyStore();
   const activeIndustry = useIndustryStore((s) => s.activeIndustry);
+  const toggleMobile = useSidebarStore((s) => s.toggleMobile);
+  const location = useLocation();
 
   const [darkMode, setDarkMode] = useState(() => {
     const theme = localStorage.getItem("prisma.theme");
@@ -39,166 +64,187 @@ export const TopBar = () => {
   const notificationRef = useRef<HTMLDivElement>(null);
   const profileRef = useRef<HTMLDivElement>(null);
 
-  // Decode access token to retrieve email and name
   const decoded = decodeToken();
 
-  // Fetch active open shortage alerts (up to 5)
   const { data: openAlerts } = useQuery({
     queryKey: ["alerts", activeIndustry, "open", "top-bar"],
-    queryFn: () =>
-      shortageAlertsApi.list({
-        status: "open",
-        hours: 168,
-        limit: 5,
-      }),
+    queryFn: () => shortageAlertsApi.list({ status: "open", hours: 168, limit: 5 }),
     refetchInterval: 30_000,
     enabled: !!activeIndustry,
   });
 
-  // Handle click outside to close dropdowns
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       const target = event.target as HTMLElement;
-      if (
-        notificationRef.current &&
-        !notificationRef.current.contains(target)
-      ) {
-        setShowNotifications(false);
-      }
-      if (
-        profileRef.current &&
-        !profileRef.current.contains(target)
-      ) {
-        setShowProfile(false);
-      }
+      if (notificationRef.current && !notificationRef.current.contains(target)) setShowNotifications(false);
+      if (profileRef.current && !profileRef.current.contains(target)) setShowProfile(false);
     };
     document.addEventListener("mousedown", handleClickOutside);
-    return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
-    };
+    return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
   const SEVERITY_ICONS = {
-    critical: <AlertOctagon size={14} className="text-rose-500 shrink-0 mt-0.5" />,
-    warning: <AlertTriangle size={14} className="text-amber-500 shrink-0 mt-0.5" />,
-    info: <Info size={14} className="text-cyan-500 shrink-0 mt-0.5" />,
+    critical: <AlertOctagon size={15} className="text-rose-500 shrink-0 mt-0.5" />,
+    warning: <AlertTriangle size={15} className="text-amber-500 shrink-0 mt-0.5" />,
+    info: <Info size={15} className="text-cyan-500 shrink-0 mt-0.5" />,
   };
 
+  const getBreadcrumbs = (pathname: string) => {
+    const parts = pathname.split("/").filter(Boolean);
+    if (parts.length <= 1) return [{ label: "Dashboard", href: "/workspace" }];
+    const list: { label: string; href?: string }[] = [];
+    const sub = parts[1];
+    if (sub === "products") {
+      list.push({ label: "Core", href: "/workspace" }, { label: "Products", href: "/workspace/products" });
+      if (parts[2]) list.push({ label: "Detail" });
+    } else if (sub === "skus") {
+      list.push({ label: "Core", href: "/workspace" }, { label: "SKUs", href: "/workspace/skus" });
+      if (parts[2]) list.push({ label: "Detail" });
+    } else if (sub === "inventory") {
+      list.push({ label: "Core", href: "/workspace" }, { label: "Inventory" });
+    } else if (sub === "signals") {
+      list.push({ label: "Core", href: "/workspace" }, { label: "Signals" });
+    } else if (sub === "trends") {
+      list.push({ label: "Intelligence", href: "/workspace/trends" }, { label: "Market Trends" });
+    } else if (sub === "forecasts") {
+      list.push({ label: "Intelligence", href: "/workspace/forecasts" });
+      list.push({ label: parts[2] === "hybrid" ? "Hybrid Forecasts" : "Forecasts" });
+    } else if (sub === "alerts") {
+      list.push({ label: "Intelligence", href: "/workspace/alerts" }, { label: "Shortage Alerts" });
+    } else if (sub === "sales-analytics") {
+      list.push({ label: "Analytics", href: "/workspace/sales-analytics" }, { label: "Sales Analytics" });
+    } else if (sub === "financial") {
+      list.push({ label: "Analytics", href: "/workspace/financial" }, { label: "Financial Impact" });
+    } else if (sub === "forecast-accuracy") {
+      list.push({ label: "Analytics", href: "/workspace/forecast-accuracy" }, { label: "Forecast Accuracy" });
+    } else if (sub === "pharma") {
+      list.push({ label: "Compliance", href: "/workspace/pharma/batches" }, { label: "GxP Batches" });
+    } else if (sub === "billing") {
+      list.push({ label: "Billing" });
+    } else if (sub === "settings") {
+      list.push({ label: "Settings" });
+    } else {
+      list.push({ label: sub.charAt(0).toUpperCase() + sub.slice(1) });
+    }
+    return list;
+  };
+
+  const iconBtn =
+    "relative h-9 w-9 grid place-items-center rounded-xl border border-line bg-surface text-content-muted hover:text-content hover:bg-surface-2 transition-all duration-150 tactile-press shrink-0";
+
   return (
-    <header
-      className="h-14 px-6 flex items-center justify-between relative z-30 shrink-0"
-      style={{
-        background: "rgba(255,255,255,0.80)",
-        backdropFilter: "blur(20px) saturate(160%)",
-        WebkitBackdropFilter: "blur(20px) saturate(160%)",
-        borderBottom: "1px solid rgba(226,232,240,0.75)",
-        boxShadow: "0 1px 12px rgba(0,0,0,0.04), inset 0 -1px 0 rgba(226,232,240,0.5)",
-      }}
-    >
-      {/* Left: industry switcher + context badges */}
-      <div className="flex items-center gap-3">
+    <header className="h-16 px-6 flex items-center justify-between relative z-30 shrink-0 border-b border-line bg-surface">
+      {/* Left: workspace selector + breadcrumbs */}
+      <div className="flex items-center gap-4 min-w-0">
+        <button
+          onClick={toggleMobile}
+          className="lg:hidden h-9 w-9 grid place-items-center rounded-xl border border-line bg-surface text-content-muted hover:text-content hover:bg-surface-2 transition-all duration-150 tactile-press shrink-0"
+          title="Menu"
+          aria-label="Open navigation"
+        >
+          <Menu size={18} />
+        </button>
         <IndustrySwitcher />
+        <div className="h-6 w-px bg-line hidden md:block" />
+        <div className="hidden md:flex items-center gap-1.5 text-[13px] font-medium select-none min-w-0">
+          {getBreadcrumbs(location.pathname).map((bc, idx, arr) => (
+            <div key={idx} className="flex items-center gap-1.5">
+              {bc.href ? (
+                <Link to={bc.href} className="text-content-subtle hover:text-content transition-colors">
+                  {bc.label}
+                </Link>
+              ) : (
+                <span className="font-heading font-semibold text-content">{bc.label}</span>
+              )}
+              {idx < arr.length - 1 && <span className="text-content-subtle">/</span>}
+            </div>
+          ))}
+        </div>
         {ctx?.is_gxp && (
-          <Badge variant="success" className="text-[10px] font-bold tracking-wide">
-            GxP • 21 CFR Part 11
+          <Badge variant="success" className="hidden lg:inline-flex">
+            GxP · 21 CFR Part 11
           </Badge>
-        )}
-        {ctx && !ctx.is_gxp && (
-          <span
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold text-violet-600 border border-violet-200/60"
-            style={{ background: "rgba(124,58,237,0.06)" }}
-          >
-            {ctx.default_horizon_weeks}w horizon
-          </span>
         )}
       </div>
 
-      {/* Right: user area */}
-      <div className="flex items-center gap-2">
-        {/* Currency Switcher */}
+      {/* Right: controls */}
+      <div className="flex items-center gap-2.5">
+        {/* Currency */}
         <button
           onClick={() => setCurrency(currency === "USD" ? "INR" : "USD")}
-          className="relative h-8 px-2.5 flex items-center gap-1.5 rounded-lg text-[10px] uppercase font-bold border border-slate-200/80 text-slate-500 hover:text-violet-600 hover:border-violet-300 hover:bg-violet-50/20 transition-all duration-200 active:scale-95 shadow-sm bg-white shrink-0 cursor-pointer select-none"
+          className="h-9 px-3 flex items-center gap-1.5 rounded-xl border border-line bg-surface text-content-muted hover:text-content hover:bg-surface-2 transition-all duration-150 tactile-press shrink-0"
           title="Switch currency profile"
         >
-          <span className="text-[9px] text-violet-500 font-mono tracking-wider font-extrabold">{currency === "USD" ? "$" : "₹"}</span>
-          <span>{currency}</span>
+          <span className="font-mono text-xs font-semibold" style={{ color: "var(--accent)" }}>
+            {currency === "USD" ? "$" : "₹"}
+          </span>
+          <span className="text-xs font-semibold tracking-wide">{currency}</span>
         </button>
 
-        {/* Dark Mode Toggle */}
-        <button
-          onClick={() => setDarkMode(!darkMode)}
-          className="relative h-8 w-8 flex items-center justify-center rounded-lg border border-slate-200/80 text-slate-400 hover:text-violet-650 hover:border-violet-300 hover:bg-violet-50/20 transition-all duration-200 active:scale-95 shadow-sm bg-white shrink-0 cursor-pointer select-none tactile-press"
-          title={darkMode ? "Switch to light mode" : "Switch to dark mode"}
-        >
-          {darkMode ? <Sun size={15} className="text-amber-500" /> : <Moon size={15} className="text-violet-600" />}
+        {/* Dark mode */}
+        <button onClick={() => setDarkMode(!darkMode)} className={iconBtn} title={darkMode ? "Light mode" : "Dark mode"}>
+          {darkMode ? <Sun size={16} className="text-amber-500" /> : <Moon size={16} />}
         </button>
 
-        {/* Notification bell and dropdown */}
+        {/* Notifications */}
         <div className="relative" ref={notificationRef}>
           <button
             onClick={() => {
               setShowNotifications(!showNotifications);
               setShowProfile(false);
             }}
-            className={`relative h-8 w-8 flex items-center justify-center rounded-lg transition-all duration-200 cursor-pointer ${
-              showNotifications ? "bg-slate-100 text-slate-700" : "text-slate-400 hover:text-slate-600 hover:bg-slate-100/80"
-            }`}
+            className={`${iconBtn} hover-bell-shake ${showNotifications ? "!bg-surface-2 !text-content" : ""}`}
             title="Notifications"
           >
             <Bell size={16} />
             {openAlerts && openAlerts.length > 0 && (
-              <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-white animate-pulse" />
+              <span className="absolute top-2 right-2 h-1.5 w-1.5 rounded-full bg-rose-500 ring-2 ring-[var(--surface)]" />
             )}
           </button>
 
           {showNotifications && (
-            <div className="absolute right-0 mt-2 w-80 bg-white rounded-xl border border-slate-200/80 shadow-2xl shadow-slate-200/50 backdrop-blur-md overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200 z-50">
-              <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between bg-slate-50/60">
-                <span className="font-semibold text-xs text-slate-800 tracking-wide uppercase">Shortage Warnings</span>
-                {openAlerts && openAlerts.length > 0 && (
-                  <Badge variant="warning" className="text-[10px] font-extrabold px-1.5 py-0.5">
-                    {openAlerts.length} open
-                  </Badge>
-                )}
+            <div className="absolute right-0 mt-2 w-80 rounded-2xl border border-line bg-surface shadow-lg overflow-hidden animate-slide-up z-50">
+              <div className="px-4 py-3 border-b border-line flex items-center justify-between">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-content-subtle">
+                  System Warnings
+                </span>
+                {openAlerts && openAlerts.length > 0 && <Badge variant="warning">{openAlerts.length} open</Badge>}
               </div>
               <div className="max-h-[300px] overflow-y-auto">
                 {openAlerts && openAlerts.length > 0 ? (
-                  <div className="divide-y divide-slate-100">
+                  <div className="divide-y divide-line">
                     {openAlerts.map((alert) => (
                       <Link
                         key={alert.id}
                         to="/workspace/alerts"
                         onClick={() => setShowNotifications(false)}
-                        className="flex gap-2.5 p-3.5 hover:bg-slate-50/50 transition-colors duration-150 text-left items-start group"
+                        className="flex gap-3 p-4 hover:bg-surface-2 transition-colors text-left items-start group"
                       >
                         {SEVERITY_ICONS[alert.severity as keyof typeof SEVERITY_ICONS] || SEVERITY_ICONS.info}
                         <div className="flex-1 min-w-0">
-                          <p className="text-[11.5px] font-bold text-slate-700 leading-tight group-hover:text-violet-600 transition-colors duration-150">
+                          <p className="text-[13px] font-semibold text-content leading-snug group-hover:text-[var(--accent)] transition-colors">
                             {alert.title}
                           </p>
-                          <p className="text-[10px] text-slate-400 mt-1 line-clamp-2 leading-relaxed">
-                            {alert.message}
-                          </p>
-                          <p className="text-[9px] font-medium text-slate-400/85 mt-1.5 flex items-center gap-1">
-                            <span>{fmtRelative(alert.fired_at)}</span>
-                          </p>
+                          <p className="text-xs text-content-muted mt-0.5 line-clamp-2 leading-normal">{alert.message}</p>
+                          <p className="text-[11px] font-medium text-content-subtle mt-1.5">{fmtRelative(alert.fired_at)}</p>
                         </div>
                       </Link>
                     ))}
                   </div>
                 ) : (
-                  <div className="flex flex-col items-center justify-center py-8 px-4 text-center">
-                    <CheckCircle2 size={24} className="text-emerald-500 stroke-[1.5] mb-2" />
-                    <p className="text-[11px] font-bold text-slate-700">All Systems Healthy</p>
-                    <p className="text-[10px] text-slate-400 mt-0.5 max-w-[200px]">No active inventory shortages or trend volatility risks detected.</p>
+                  <div className="flex flex-col items-center justify-center py-10 px-4 text-center">
+                    <CheckCircle2 size={24} className="text-emerald-500 mb-2" />
+                    <p className="text-[13px] font-semibold text-content">All Systems Healthy</p>
+                    <p className="text-xs text-content-subtle mt-1 max-w-[220px] leading-relaxed">
+                      No active inventory shortages or trend volatility risks detected.
+                    </p>
                   </div>
                 )}
               </div>
               <Link
                 to="/workspace/alerts"
                 onClick={() => setShowNotifications(false)}
-                className="block text-center py-2.5 text-[10.5px] font-extrabold uppercase tracking-wider text-slate-500 hover:text-violet-600 bg-slate-50/40 hover:bg-slate-50 border-t border-slate-100 transition-all duration-150"
+                className="block text-center py-3 text-[11px] font-semibold uppercase tracking-wider text-content-muted hover:text-[var(--accent)] bg-surface-2 border-t border-line transition-colors"
               >
                 View all alerts
               </Link>
@@ -206,127 +252,99 @@ export const TopBar = () => {
           )}
         </div>
 
-        {/* Divider */}
-        <div className="w-px h-5 bg-slate-200/80 mx-1" />
+        <div className="w-px h-5 bg-line mx-0.5 shrink-0 hidden sm:block" />
 
-        {/* Role badge */}
+        {/* Role */}
         <span
-          className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider text-violet-600 border border-violet-200/60"
-          style={{ background: "rgba(124,58,237,0.07)" }}
+          className="hidden sm:inline-flex items-center px-2.5 py-1 rounded-lg text-[11px] font-semibold uppercase tracking-wider"
+          style={{ background: "var(--accent-soft)", color: "var(--accent)" }}
         >
           {role}
         </span>
 
-        {/* Avatar and Profile Menu */}
+        {/* Profile */}
         <div className="relative" ref={profileRef}>
           <button
             onClick={() => {
               setShowProfile(!showProfile);
               setShowNotifications(false);
             }}
-            className="h-8 w-8 rounded-full flex items-center justify-center shadow-sm ring-2 ring-white hover:ring-violet-300 transition-all duration-200 cursor-pointer select-none outline-none active:scale-95 shrink-0"
-            style={{
-              background: "linear-gradient(135deg, #7c3aed 0%, #a855f7 100%)",
-            }}
+            className="h-9 w-9 rounded-full grid place-items-center text-white shadow-sm ring-2 ring-[var(--surface)] transition-all duration-150 tactile-press shrink-0"
+            style={{ background: "var(--accent)" }}
           >
-            <UserIcon size={14} className="text-white" />
+            <UserIcon size={15} />
           </button>
 
           {showProfile && (
-            <div className="absolute right-0 mt-2 w-72 bg-white rounded-xl border border-slate-200/80 shadow-2xl shadow-slate-200/50 backdrop-blur-md overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200 z-50">
-              {/* Profile Card Header */}
-              <div className="p-4 border-b border-slate-100 flex flex-col items-center text-center bg-slate-50/60">
-                <div
-                  className="h-12 w-12 rounded-full flex items-center justify-center shadow-md ring-4 ring-white mb-2"
-                  style={{
-                    background: "linear-gradient(135deg, #7c3aed 0%, #a855f7 100%)",
-                  }}
-                >
-                  <UserIcon size={20} className="text-white" />
+            <div className="absolute right-0 mt-2 w-72 rounded-2xl border border-line bg-surface shadow-lg overflow-hidden animate-slide-up z-50">
+              <div className="p-4 flex flex-col items-center text-center border-b border-line">
+                <div className="h-12 w-12 rounded-full grid place-items-center text-white shadow-sm mb-2" style={{ background: "var(--accent)" }}>
+                  <UserIcon size={20} />
                 </div>
-                <h4 className="font-bold text-xs.5 text-slate-800 leading-tight">
+                <h4 className="font-heading font-semibold text-sm text-content leading-tight">
                   {decoded?.name || "Platform Owner"}
                 </h4>
-                <p className="text-[10px] text-slate-400 mt-0.5 break-all flex items-center gap-1 font-medium justify-center">
-                  <Mail size={10} className="shrink-0 text-slate-350" />
+                <p className="text-xs text-content-subtle mt-1 break-all flex items-center gap-1 justify-center">
+                  <Mail size={11} className="shrink-0" />
                   <span>{decoded?.email || "owner@prisma-dev.com"}</span>
                 </p>
               </div>
 
-              {/* User Context Details */}
-              <div className="p-3.5 space-y-2 text-left">
-                <div className="flex items-center gap-2 px-2 py-1.5 rounded-lg border border-slate-100/50 bg-slate-50/30">
-                  <Shield size={11} className="text-violet-500 shrink-0" />
-                  <div className="min-w-0">
-                    <p className="text-[9px] uppercase font-bold text-slate-400 leading-none">Security Role</p>
-                    <p className="text-[10px] font-bold text-slate-700 uppercase mt-0.5">{decoded?.role || role || "owner"}</p>
+              <div className="p-2 space-y-1.5">
+                {[
+                  { icon: Shield, label: "Security Role", value: (decoded?.role || role || "owner").toString().toUpperCase() },
+                  { icon: Building, label: "Organization ID", value: decoded?.tid || "prisma-dev-tenant", mono: true },
+                  { icon: Briefcase, label: "Workspace Sector", value: ctx?.display_name || activeIndustry || "fashion" },
+                ].map(({ icon: Icon, label, value, mono }) => (
+                  <div key={label} className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl border border-line bg-surface-2">
+                    <Icon size={13} className="shrink-0" style={{ color: "var(--accent)" }} />
+                    <div className="min-w-0">
+                      <p className="text-[11px] uppercase font-semibold text-content-subtle leading-none">{label}</p>
+                      <p className={`text-xs font-semibold text-content mt-1 truncate ${mono ? "font-mono" : ""}`} title={value}>
+                        {value}
+                      </p>
+                    </div>
                   </div>
-                </div>
-
-                <div className="flex items-center gap-2 px-2 py-1.5 rounded-lg border border-slate-100/50 bg-slate-50/30">
-                  <Building size={11} className="text-violet-500 shrink-0" />
-                  <div className="min-w-0">
-                    <p className="text-[9px] uppercase font-bold text-slate-400 leading-none">Organization ID</p>
-                    <p className="text-[10px] font-mono font-bold text-slate-500 truncate mt-0.5" title={decoded?.tid || ""}>
-                      {decoded?.tid || "prisma-dev-tenant"}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2 px-2 py-1.5 rounded-lg border border-slate-100/50 bg-slate-50/30">
-                  <Briefcase size={11} className="text-violet-500 shrink-0" />
-                  <div className="min-w-0">
-                    <p className="text-[9px] uppercase font-bold text-slate-400 leading-none">Workspace Sector</p>
-                    <p className="text-[10px] font-bold text-slate-700 uppercase mt-0.5 flex items-center gap-1.5">
-                      <span>{ctx?.display_name || activeIndustry || "fashion"}</span>
-                      {ctx?.is_gxp && <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" title="GxP Compliant Pipeline" />}
-                    </p>
-                  </div>
-                </div>
+                ))}
               </div>
 
-              {/* Navigation Action Links */}
-              <div className="px-3 border-t border-slate-100 py-1.5 bg-slate-50/20">
-                <Link
-                  to="/workspace/billing"
-                  onClick={() => setShowProfile(false)}
-                  className="flex items-center justify-between p-2 rounded-lg text-[10.5px] font-bold text-slate-600 hover:text-violet-600 hover:bg-slate-50 transition-colors duration-150"
-                >
-                  <span>Subscription Plan</span>
-                  <ExternalLink size={10} className="text-slate-400" />
-                </Link>
-                <Link
-                  to="/workspace/settings"
-                  onClick={() => setShowProfile(false)}
-                  className="flex items-center justify-between p-2 rounded-lg text-[10.5px] font-bold text-slate-600 hover:text-violet-600 hover:bg-slate-50 transition-colors duration-150"
-                >
-                  <span>Platform Settings</span>
-                  <ExternalLink size={10} className="text-slate-400" />
-                </Link>
+              <div className="px-2 pb-2 border-t border-line pt-2">
+                {[
+                  { to: "/workspace/billing", label: "Subscription Plan" },
+                  { to: "/workspace/settings", label: "Platform Settings" },
+                ].map(({ to, label }) => (
+                  <Link
+                    key={to}
+                    to={to}
+                    onClick={() => setShowProfile(false)}
+                    className="flex items-center justify-between p-2.5 rounded-xl text-xs font-semibold text-content-muted hover:text-[var(--accent)] hover:bg-surface-2 transition-colors"
+                  >
+                    <span>{label}</span>
+                    <ExternalLink size={12} className="text-content-subtle" />
+                  </Link>
+                ))}
               </div>
 
-              {/* Logout Button */}
               <button
                 onClick={() => {
                   setShowProfile(false);
-                  logout();
+                  handleSignOut();
                 }}
-                className="w-full py-3 bg-rose-50/40 hover:bg-rose-50 text-rose-600 text-[10.5px] font-extrabold uppercase tracking-wider border-t border-slate-100 transition-all duration-150 flex items-center justify-center gap-1.5 cursor-pointer"
+                className="w-full py-3 text-xs font-semibold uppercase tracking-wider text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 border-t border-line transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                <LogOut size={12} />
-                <span>Sign out from account</span>
+                <LogOut size={13} />
+                <span>Sign out</span>
               </button>
             </div>
           )}
         </div>
 
-        {/* Sign out */}
         <Button
           variant="ghost"
           size="sm"
           icon={<LogOut size={13} />}
-          onClick={() => logout()}
-          className="text-slate-400 hover:text-slate-700 text-xs hidden sm:inline-flex"
+          onClick={() => handleSignOut()}
+          className="hidden sm:inline-flex"
         >
           Sign out
         </Button>

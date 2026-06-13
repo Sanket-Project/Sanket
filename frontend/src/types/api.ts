@@ -1,4 +1,4 @@
-export type IndustryCode = "fashion" | "electronics" | "pharma" | "agrocenter";
+export type IndustryCode = "fashion" | "electronics" | "pharma" | "agrocenter" | "hardware";
 export type UserRole = "owner" | "admin" | "analyst" | "viewer" | "api_service";
 export type TenantStatus = "trial" | "active" | "suspended" | "cancelled";
 export type ProductStatus =
@@ -30,6 +30,10 @@ export interface LoginRequest {
   tenant_slug: string;
 }
 
+export interface SignUpRequest extends LoginRequest {
+  name: string;
+}
+
 /** Identity + tenant context returned by POST /auth/session and /auth/dev-login. */
 export interface SessionInfo {
   user_id: string;
@@ -45,6 +49,20 @@ export interface DevLoginResponse extends SessionInfo {
   access_token: string;
   token_type: string;
   expires_in: number;
+}
+
+/**
+ * Response from POST /auth/sandbox-session — starts the shared public demo
+ * session server-side so no credentials ship in the browser bundle.
+ * `mode: "dev"` carries an `access_token` bearer; `mode: "firebase"` carries a
+ * `custom_token` to exchange via signInWithCustomToken.
+ */
+export interface SandboxSessionResponse extends SessionInfo {
+  mode: "dev" | "firebase";
+  access_token?: string | null;
+  custom_token?: string | null;
+  token_type: string;
+  expires_in?: number | null;
 }
 
 /** Public auth-mode config from GET /auth/config. */

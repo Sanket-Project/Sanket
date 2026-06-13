@@ -1,11 +1,13 @@
 import { create } from "zustand";
 import {
   onIdTokenChanged,
+  signInWithCustomToken,
   signInWithEmailAndPassword,
   signOut,
 } from "firebase/auth";
 import { authApi } from "@/api/auth";
 import { firebaseAuth, firebaseEnabled } from "@/lib/firebase";
+import toast from "react-hot-toast";
 import type {
   IndustryCode,
   LoginRequest,
@@ -30,7 +32,10 @@ interface AuthState {
   isAuthenticated: boolean;
 
   bootstrap: () => void;
-  login: (body: LoginRequest) => Promise<SessionInfo>;
+  login: (body: LoginRequest, forceDev?: boolean) => Promise<SessionInfo>;
+  /** Start the shared public demo session — no credentials touch the client. */
+  loginSandbox: () => Promise<SessionInfo>;
+  verifySession: (token: string) => Promise<SessionInfo>;
   logout: () => Promise<void>;
   /** Returns a valid (auto-refreshed in Firebase mode) bearer, or null. */
   getToken: () => Promise<string | null>;
@@ -60,6 +65,18 @@ const CLEARED = {
 } as const;
 
 let bootstrapped = false;
+
+// First sign-in fans out into concurrent /auth/session calls (the explicit
+// login() call races the onIdTokenChanged listener the sign-in triggers). They
+// would each auto-provision the user and collide on uq_users_tenant_email, so
+// we collapse any overlapping verifications into a single in-flight request.
+let inflightSession: Promise<SessionInfo> | null = null;
+const verifySessionOnce = (token: string): Promise<SessionInfo> => {
+  inflightSession ??= authApi.session(token).finally(() => {
+    inflightSession = null;
+  });
+  return inflightSession;
+};
 
 export const useAuthStore = create<AuthState>()((set, get) => ({
   ready: false,
@@ -93,10 +110,13 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
           const token = await user.getIdToken();
           set({ accessToken: token });
           if (!get().isAuthenticated) {
-            const s = await authApi.session(token);
+            const s = await verifySessionOnce(token);
             get().setSession(s, token);
           }
-        } catch {
+        } catch (err) {
+          console.error("Firebase session bootstrap failed:", err);
+          const detail = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
+          toast.error(detail || "Backend session verification failed. Please try again.");
           set({ ...CLEARED });
         } finally {
           set({ ready: true });
@@ -119,8 +139,8 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     set({ ready: true });
   },
 
-  login: async (body) => {
-    if (firebaseEnabled && firebaseAuth) {
+  login: async (body, forceDev = false) => {
+    if (!forceDev && firebaseEnabled && firebaseAuth) {
       const cred = await signInWithEmailAndPassword(
         firebaseAuth,
         body.email,
@@ -128,7 +148,7 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
       );
       // Force-refresh so freshly-provisioned custom claims are in the token.
       const token = await cred.user.getIdToken(true);
-      const s = await authApi.session(token);
+      const s = await verifySessionOnce(token);
       get().setSession(s, token);
       return s;
     }
@@ -142,6 +162,49 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     }
     get().setSession(r, r.access_token);
     return r;
+  },
+
+  loginSandbox: async () => {
+    // Auth happens server-side: the backend returns a Firebase custom token
+    // (real mode) or a dev token (local) — never a password. We never embed
+    // demo credentials in the bundle.
+    const r = await authApi.sandboxSession();
+
+    if (r.mode === "firebase" && r.custom_token && firebaseEnabled && firebaseAuth) {
+      const cred = await signInWithCustomToken(firebaseAuth, r.custom_token);
+      // Force-refresh so the custom claims stamped server-side are in the token.
+      const token = await cred.user.getIdToken(true);
+      const s = await verifySessionOnce(token);
+      get().setSession(s, token);
+      return s;
+    }
+
+    if (r.mode === "dev" && r.access_token) {
+      const session: SessionInfo = {
+        user_id: r.user_id,
+        tenant_id: r.tenant_id,
+        role: r.role,
+        active_industry: r.active_industry,
+        email: r.email,
+        full_name: r.full_name,
+      };
+      try {
+        localStorage.setItem(DEV_TOKEN_KEY, r.access_token);
+        localStorage.setItem(DEV_SESSION_KEY, JSON.stringify(session));
+      } catch {
+        /* storage may be unavailable; session still works for this tab */
+      }
+      get().setSession(session, r.access_token);
+      return session;
+    }
+
+    throw new Error("Unexpected sandbox session response");
+  },
+
+  verifySession: async (token) => {
+    const s = await verifySessionOnce(token);
+    get().setSession(s, token);
+    return s;
   },
 
   logout: async () => {

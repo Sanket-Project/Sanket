@@ -8,6 +8,7 @@ class IndustryCode(str, enum.Enum):
     electronics = "electronics"
     pharma = "pharma"
     agrocenter = "agrocenter"
+    hardware = "hardware"
 
 
 class TenantTier(str, enum.Enum):

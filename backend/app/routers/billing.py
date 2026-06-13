@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import uuid
 from datetime import UTC, datetime
 from typing import Annotated, Any
@@ -14,7 +15,7 @@ from app.core.exceptions import NotFoundError, PermissionDeniedError
 from app.models.billing import MeterKind, Plan, Subscription
 from app.routers.industry_router import TenantId, UserId
 from app.services import usage
-from app.services.billing import SubscriptionManager, get_stripe_client
+from app.services.billing import SubscriptionManager, get_razorpay_client
 
 log = structlog.get_logger(__name__)
 router = APIRouter(prefix="/billing", tags=["billing"])
@@ -92,7 +93,7 @@ async def start_subscription(
     if role not in ("owner", "admin"):
         raise PermissionDeniedError("Only owner/admin can manage billing")
     db = request.app.state.db
-    mgr = SubscriptionManager(get_stripe_client(settings))
+    mgr = SubscriptionManager(get_razorpay_client(settings))
     async with db.session(str(tenant_id)) as session:
         try:
             sub = await mgr.start_subscription(
@@ -106,10 +107,14 @@ async def start_subscription(
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         except RuntimeError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
+        # short_url is the Razorpay-hosted page where the customer authorizes
+        # the mandate / makes the first payment. The frontend redirects here.
+        short_url = (sub.subscription_metadata or {}).get("short_url")
     return {
         "id": str(sub.id),
         "plan_id": sub.plan_id,
         "status": sub.status.value,
+        "short_url": short_url,
     }
 
 
@@ -124,7 +129,7 @@ async def cancel_subscription(
     if role not in ("owner", "admin"):
         raise PermissionDeniedError("Only owner/admin can manage billing")
     db = request.app.state.db
-    mgr = SubscriptionManager(get_stripe_client(settings))
+    mgr = SubscriptionManager(get_razorpay_client(settings))
     async with db.session(str(tenant_id)) as session:
         try:
             sub = await mgr.cancel(session, tenant_id=tenant_id, at_period_end=body.at_period_end)
@@ -141,20 +146,32 @@ async def billing_portal(
     tenant_id: TenantId,
     settings: SettingsDep,
 ) -> dict[str, str]:
+    # Razorpay has no Stripe-style billing portal. We return the subscription's
+    # hosted `short_url`, where the customer can view/authorize/manage it.
     db = request.app.state.db
     async with db.session(str(tenant_id)) as session:
         sub = await session.scalar(
             select(Subscription)
-            .where(Subscription.tenant_id == tenant_id, Subscription.stripe_customer_id.is_not(None))
+            .where(
+                Subscription.tenant_id == tenant_id,
+                Subscription.razorpay_subscription_id.is_not(None),
+            )
             .order_by(Subscription.created_at.desc())
             .limit(1)
         )
-    if sub is None or not sub.stripe_customer_id:
-        raise NotFoundError("Stripe customer")
-    url = await get_stripe_client(settings).create_billing_portal_session(
-        customer_id=sub.stripe_customer_id, return_url=body.return_url
-    )
-    return {"url": url}
+        short_url = (sub.subscription_metadata or {}).get("short_url") if sub else None
+        rzp_sub_id = sub.razorpay_subscription_id if sub else None
+
+    if sub is None or not rzp_sub_id:
+        raise NotFoundError("Razorpay subscription")
+
+    # Backfill short_url from Razorpay if it wasn't captured at creation time.
+    if not short_url:
+        fetched = await get_razorpay_client(settings).fetch_subscription(rzp_sub_id)
+        short_url = fetched.short_url
+    if not short_url:
+        raise NotFoundError("Razorpay subscription page")
+    return {"url": short_url}
 
 
 @router.get("/usage")
@@ -186,22 +203,24 @@ async def get_usage(request: Request, tenant_id: TenantId) -> dict[str, Any]:
     return out
 
 
-# ── Stripe webhook receiver (unauthenticated; signature-verified) ──
-@router.post("/stripe/webhook", include_in_schema=False)
-async def stripe_webhook(request: Request, settings: SettingsDep) -> dict[str, str]:
-    secret = getattr(settings, "stripe_webhook_secret", None)
+# ── Razorpay webhook receiver (unauthenticated; signature-verified) ──
+@router.post("/razorpay/webhook", include_in_schema=False)
+async def razorpay_webhook(request: Request, settings: SettingsDep) -> dict[str, str]:
+    secret = getattr(settings, "razorpay_webhook_secret", None)
     if not secret:
-        raise HTTPException(status_code=503, detail="Stripe webhook not configured")
-    signature = request.headers.get("Stripe-Signature", "")
+        raise HTTPException(status_code=503, detail="Razorpay webhook not configured")
+    signature = request.headers.get("X-Razorpay-Signature", "")
     body = await request.body()
+    client = get_razorpay_client(settings)
     try:
-        event = get_stripe_client(settings).verify_webhook_signature(body, signature, secret)
+        client.verify_webhook_signature(body, signature, secret)
     except Exception as exc:
-        log.warning("billing.stripe.webhook.bad_signature", error=str(exc))
+        log.warning("billing.razorpay.webhook.bad_signature", error=str(exc))
         raise HTTPException(status_code=400, detail="invalid signature") from exc
 
+    event = json.loads(body)
     db = request.app.state.db
-    mgr = SubscriptionManager(get_stripe_client(settings))
+    mgr = SubscriptionManager(client)
     async with db.session_no_rls() as session:
-        await mgr.handle_stripe_event(session, event)
+        await mgr.handle_razorpay_event(session, event)
     return {"received": "ok"}

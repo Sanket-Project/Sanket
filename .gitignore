@@ -46,3 +46,9 @@ artifacts/
 
 # ── Build output ───────────────────────────────────────────────────────────
 *.log
+
+# ── Local secrets/configs (Cloud Run deployments) ──────────────────────────
+backend/cloudrun-env.yaml
+backend/ml/mlrun-env.yaml
+.firebase/
+

@@ -182,6 +182,13 @@ async def _seed_demo_catalog(db: Database, tenant_id: str) -> None:
             ("AGRO-SEED", "Hybrid Corn Seed", "seed", ["Gen-3 Resistant", "Drought Resistant"]),
             ("AGRO-PEST", "Broad-Spectrum Herbicide", "pesticide", ["Standard Concentrate", "Selective Premium"]),
         ],
+        "hardware": [
+            ("HW-DRILL", "Cordless Hammer Drill 18V", "Power Tools", ["Bare Tool", "2-Battery Kit"]),
+            ("HW-FAST", "Hex Bolt Assortment", "Fasteners", ["M8 Grade 8.8", "M10 Stainless A2"]),
+            ("HW-WIRE", "THHN Building Wire", "Electrical", ["12 AWG", "10 AWG"]),
+            ("HW-PIPE", "PVC Pressure Pipe", "Plumbing", ["25mm Class 9", "50mm Class 12"]),
+            ("HW-CEMENT", "Rapid-Set Cement 25kg", "Building Materials", ["Standard", "High-Early"]),
+        ],
     }
 
     async with db.session(str(tenant_id)) as session:
@@ -320,7 +327,7 @@ async def seed_database_if_empty() -> None:
                     display_name="PRISMA Dev Tenant",
                     tier=TenantTier.growth,
                     status=TenantStatus.active,
-                    industries=["fashion", "electronics", "pharma"],
+                    industries=["fashion", "electronics", "pharma", "agrocenter", "hardware"],
                     active_industry=IndustryCode.fashion,
                     max_skus=999999,
                     max_users=50,

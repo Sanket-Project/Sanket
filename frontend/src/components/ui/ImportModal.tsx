@@ -102,6 +102,7 @@ const INDUSTRY_CATEGORY_GUIDELINES: Record<string, string[]> = {
   electronics: ["Smartphones", "Laptops", "Audio", "Smart Home", "Tablets", "Accessories"],
   pharma: ["Oncology", "Allergy", "Metabolic", "Antibiotics", "Cardiovascular"],
   agrocenter: ["Fertilizers", "Seeds", "Pesticides", "Irrigation", "Soil Amendments"],
+  hardware: ["Power Tools", "Fasteners", "Electrical", "Plumbing", "Building Materials", "Safety"],
 };
 
 // ─── Main component ───────────────────────────────────────────────────────────

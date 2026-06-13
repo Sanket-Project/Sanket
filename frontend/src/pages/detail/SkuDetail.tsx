@@ -53,6 +53,7 @@ const HORIZON_PRESETS: Record<IndustryCode, { label: string; weeks: number; reco
   electronics: [{ label: "8w", weeks: 8 }, { label: "12w", weeks: 12, recommended: true }, { label: "26w", weeks: 26 }],
   fashion: [{ label: "4w", weeks: 4 }, { label: "8w", weeks: 8 }, { label: "12w", weeks: 12, recommended: true }],
   pharma: [{ label: "13w", weeks: 13 }, { label: "26w", weeks: 26 }, { label: "52w", weeks: 52, recommended: true }],
+  hardware: [{ label: "8w", weeks: 8 }, { label: "16w", weeks: 16, recommended: true }, { label: "26w", weeks: 26 }],
 };
 
 // ─────────────────────────────────────────────────────────────────────────────

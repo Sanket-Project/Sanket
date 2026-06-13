@@ -6,6 +6,7 @@ from app.models.billing import Plan, Subscription, UsageEvent
 from app.models.demo_request import DemoRequest
 from app.models.forecast import ForecastResult, ForecastRun
 from app.models.industry import Industry, IndustryProfile
+from app.models.integration import IntegrationConnection
 from app.models.inventory import InventoryLevel
 from app.models.pharma import PharmaBatch
 from app.models.product import Product, Sku
@@ -26,6 +27,7 @@ __all__ = [
     "HybridForecastRun",
     "Industry",
     "IndustryProfile",
+    "IntegrationConnection",
     "InventoryLevel",
     "PharmaBatch",
     "Plan",

@@ -8,6 +8,7 @@ import {
   Cpu,
   Shirt,
   Pill,
+  Wrench,
   TrendingUp,
   Package,
   Clock,
@@ -45,6 +46,7 @@ const INDUSTRY_ICONS: Record<IndustryCode, React.ReactNode> = {
   electronics: <Cpu size={16} />,
   fashion: <Shirt size={16} />,
   pharma: <Pill size={16} />,
+  hardware: <Wrench size={16} />,
 };
 
 const INDUSTRY_FIELD_LABELS: Record<IndustryCode, { cost: string; price: string; lead: string; moq: string; safety: string; reorder: string }> = {
@@ -52,6 +54,7 @@ const INDUSTRY_FIELD_LABELS: Record<IndustryCode, { cost: string; price: string;
   electronics: { cost: "Unit Cost", price: "Retail Price", lead: "Component Lead", moq: "Min. Order Qty", safety: "Safety Stock", reorder: "Reorder Point" },
   fashion: { cost: "COGS/Unit", price: "Retail Price", lead: "Production Lead", moq: "Min. Run Qty", safety: "Safety Stock", reorder: "Reorder Point" },
   pharma: { cost: "COGS/Unit", price: "WAC Price", lead: "Manufacturing Lead", moq: "Min. Batch Qty", safety: "Safety Level", reorder: "Reorder Signal" },
+  hardware: { cost: "Unit Cost", price: "Trade Price", lead: "Supplier Lead", moq: "Min. Order Qty", safety: "Safety Stock", reorder: "Reorder Point" },
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -87,6 +90,13 @@ const MOCK_SKUS: Record<IndustryCode, Sku[]> = {
     { id: "pha-3", tenant_id: "t1", product_id: "p3", industry: "pharma", sku_code: "PHA-INS-002", external_id: "INS002", gtin: null, description: "Insulin Glargine Vials 10mL 100U/mL", unit_cost: 28.0, unit_price: 64.0, currency: "USD", lead_time_days: 45, moq: 100, safety_stock: 3000, reorder_point: 4500, attributes: { strength: "100U/mL", storage: "2–8°C", cold_chain: "yes" }, is_active: true, created_at: daysAgo(180), updated_at: daysAgo(3) },
     { id: "pha-4", tenant_id: "t1", product_id: "p4", industry: "pharma", sku_code: "PHA-ANT-009", external_id: "ANT009", gtin: "0123456789021", description: "Amoxicillin 500mg Capsules × 21ct", unit_cost: 1.8, unit_price: 5.2, currency: "USD", lead_time_days: 14, moq: 1000, safety_stock: 20000, reorder_point: 30000, attributes: { strength: "500mg", pack_size: "21ct", form: "capsule" }, is_active: true, created_at: daysAgo(240), updated_at: daysAgo(7) },
     { id: "pha-5", tenant_id: "t1", product_id: "p5", industry: "pharma", sku_code: "PHA-MET-014", external_id: "MET014", gtin: "0123456789022", description: "Metformin 850mg Tablets × 60ct", unit_cost: 2.1, unit_price: 6.8, currency: "USD", lead_time_days: 18, moq: 800, safety_stock: 16000, reorder_point: 24000, attributes: { strength: "850mg", pack_size: "60ct", form: "tablet" }, is_active: false, created_at: daysAgo(400), updated_at: daysAgo(45) },
+  ],
+  hardware: [
+    { id: "hwk-1", tenant_id: "t1", product_id: "p1", industry: "hardware", sku_code: "HW-DRILL-02", external_id: "DRILL02", gtin: null, description: "Cordless Hammer Drill 18V — 2-Battery Kit", unit_cost: 110.0, unit_price: 219.0, currency: "USD", lead_time_days: 42, moq: 30, safety_stock: 55, reorder_point: 90, attributes: { voltage: "18V", power_rating_w: 450, certification: "CE" }, is_active: true, created_at: daysAgo(120), updated_at: daysAgo(2) },
+    { id: "hwk-2", tenant_id: "t1", product_id: "p2", industry: "hardware", sku_code: "HW-FAST-01", external_id: "FAST01", gtin: null, description: "Hex Bolt M8 Grade 8.8 — Box of 100", unit_cost: 12.0, unit_price: 29.0, currency: "USD", lead_time_days: 21, moq: 200, safety_stock: 320, reorder_point: 480, attributes: { material: "carbon steel", grade: "8.8", finish: "zinc", dimensions: "M8 x 50mm" }, is_active: true, created_at: daysAgo(200), updated_at: daysAgo(5) },
+    { id: "hwk-3", tenant_id: "t1", product_id: "p3", industry: "hardware", sku_code: "HW-WIRE-01", external_id: "WIRE01", gtin: null, description: "THHN Building Wire 12 AWG — 100m Roll", unit_cost: 45.0, unit_price: 92.0, currency: "USD", lead_time_days: 30, moq: 60, safety_stock: 110, reorder_point: 170, attributes: { material: "copper", voltage: "600V", certification: "UL", dimensions: "12 AWG" }, is_active: true, created_at: daysAgo(90), updated_at: daysAgo(1) },
+    { id: "hwk-4", tenant_id: "t1", product_id: "p4", industry: "hardware", sku_code: "HW-PIPE-02", external_id: "PIPE02", gtin: null, description: "PVC Pressure Pipe 50mm Class 12 — 3m", unit_cost: 15.0, unit_price: 36.0, currency: "USD", lead_time_days: 24, moq: 80, safety_stock: 140, reorder_point: 210, attributes: { material: "PVC", grade: "Class 12", certification: "ISI", dimensions: "50mm" }, is_active: true, created_at: daysAgo(60), updated_at: daysAgo(8) },
+    { id: "hwk-5", tenant_id: "t1", product_id: "p6", industry: "hardware", sku_code: "HW-PPE-02", external_id: "PPE02", gtin: null, description: "Safety Helmet — Hi-Vis Orange EN397", unit_cost: 7.0, unit_price: 18.0, currency: "USD", lead_time_days: 17, moq: 140, safety_stock: 240, reorder_point: 360, attributes: { material: "HDPE", finish: "hi-vis", certification: "EN397" }, is_active: false, created_at: daysAgo(150), updated_at: daysAgo(12) },
   ],
 };
 

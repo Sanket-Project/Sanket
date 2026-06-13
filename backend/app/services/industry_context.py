@@ -164,11 +164,50 @@ AGROCENTER = IndustryContext(
     audit_level="standard",
 )
 
+HARDWARE = IndustryContext(
+    code=IndustryCode.hardware.value,
+    display_name="Hardware & Industrial Supply",
+    default_horizon_weeks=16,
+    granularity_dimensions=["category", "region", "channel", "brand"],
+    required_signal_types=[
+        "competitor_price",
+        "macro_economic",
+        "supplier_lead",
+        "logistics_disruption",
+    ],
+    sku_attribute_schema={
+        "product_type": {
+            "type": "string",
+            "enum": [
+                "tool",
+                "fastener",
+                "building_material",
+                "electrical",
+                "plumbing",
+                "paint",
+                "safety",
+            ],
+        },
+        "material": {"type": "string"},
+        "finish": {"type": "string"},
+        "dimensions": {"type": "string"},
+        "grade": {"type": "string"},
+        "voltage": {"type": "string"},
+        "power_rating_w": {"type": "integer"},
+        "certification": {"type": "string"},
+        "pack_size": {"type": "integer"},
+    },
+    forecast_models=["TimesFM", "TFT", "N-HiTS", "LightGBM", "Chronos"],
+    optimization_models=["OR-Tools", "safety-stock-optimizer", "RLlib-replenishment"],
+    audit_level="standard",
+)
+
 INDUSTRY_REGISTRY: dict[str, IndustryContext] = {
     IndustryCode.fashion.value: FASHION,
     IndustryCode.electronics.value: ELECTRONICS,
     IndustryCode.pharma.value: PHARMA,
     IndustryCode.agrocenter.value: AGROCENTER,
+    IndustryCode.hardware.value: HARDWARE,
 }
 
 

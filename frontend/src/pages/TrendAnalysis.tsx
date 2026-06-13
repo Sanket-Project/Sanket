@@ -11,6 +11,7 @@ import {
   Cpu,
   Shirt,
   Pill,
+  Wrench,
   Globe,
   MessageSquare,
   BarChart2,
@@ -90,6 +91,16 @@ const INDUSTRY_CONFIG: Record<
     gradient: "from-teal-500 to-cyan-600",
     description:
       "Tracks disease prevalence, regulatory approvals, generic competition, and healthcare spend indicators.",
+  },
+  hardware: {
+    label: "Hardware & Industrial Supply",
+    icon: <Wrench size={18} />,
+    accent: "text-orange-600 dark:text-orange-400",
+    accentLight: "bg-orange-50 dark:bg-orange-900/20",
+    accentBorder: "border-orange-200 dark:border-orange-800/50",
+    gradient: "from-orange-500 to-amber-600",
+    description:
+      "Monitors commodity prices (steel, copper), freight & supplier lead times, construction activity, and competitor pricing across hardware categories.",
   },
 };
 
@@ -198,6 +209,31 @@ const MOCK_SCORES: Record<IndustryCode, TrendScore> = {
     horizon_days: 90,
     as_of: new Date().toISOString(),
   },
+  hardware: {
+    industry: "hardware",
+    score: 0.14,
+    volatility: 0.27,
+    sample_count: 156,
+    by_kind: {
+      economic_indicator: 0.16,
+      commodity_price: 0.29,
+      search_interest: 0.12,
+      news_sentiment: -0.07,
+    },
+    drivers: [
+      { series_key: "commodity:steel_index", source: "fred", score: 0.34 },
+      { series_key: "commodity:copper_price", source: "fred", score: 0.31 },
+      { series_key: "fred:HOUST", source: "fred", score: 0.22 },
+      { series_key: "logistics:container_freight_rate", source: "logistics", score: -0.26 },
+      { series_key: "competitor:big_box_price_cut", source: "synthetic", score: -0.12 },
+    ],
+    demand_factors: [
+      { series_key: "fred:TTLCONS", source: "fred", score: 0.19 },
+      { series_key: "fred:INDPRO", source: "fred", score: 0.11 },
+    ],
+    horizon_days: 90,
+    as_of: new Date().toISOString(),
+  },
 };
 
 const MOCK_ECONOMIC: Record<IndustryCode, TrendSignal[]> = {
@@ -226,6 +262,13 @@ const MOCK_ECONOMIC: Record<IndustryCode, TrendSignal[]> = {
     { id: "e2", tenant_id: null, industry: "pharma", source: "fred", kind: "economic_indicator", series_key: "UNRATE", category_tags: [], sku_tags: [], region: null, raw_value: 4.1, normalized_score: -0.06, confidence: 0.92, captured_at: new Date().toISOString(), payload: {} },
     { id: "e3", tenant_id: null, industry: "pharma", source: "fred", kind: "economic_indicator", series_key: "PCE", category_tags: [], sku_tags: [], region: null, raw_value: 19284.5, normalized_score: 0.07, confidence: 0.85, captured_at: new Date().toISOString(), payload: {} },
     { id: "e4", tenant_id: null, industry: "pharma", source: "fred", kind: "economic_indicator", series_key: "PPIACO", category_tags: [], sku_tags: [], region: null, raw_value: 132.4, normalized_score: 0.11, confidence: 0.88, captured_at: new Date().toISOString(), payload: {} },
+  ],
+  hardware: [
+    { id: "e1", tenant_id: null, industry: "hardware", source: "fred", kind: "commodity_price", series_key: "WPU101", category_tags: [], sku_tags: [], region: null, raw_value: 287.4, normalized_score: 0.29, confidence: 0.9, captured_at: new Date().toISOString(), payload: {} },
+    { id: "e2", tenant_id: null, industry: "hardware", source: "fred", kind: "economic_indicator", series_key: "HOUST", category_tags: [], sku_tags: [], region: null, raw_value: 1.42, normalized_score: 0.22, confidence: 0.86, captured_at: new Date().toISOString(), payload: {} },
+    { id: "e3", tenant_id: null, industry: "hardware", source: "fred", kind: "economic_indicator", series_key: "TTLCONS", category_tags: [], sku_tags: [], region: null, raw_value: 2104.6, normalized_score: 0.19, confidence: 0.84, captured_at: new Date().toISOString(), payload: {} },
+    { id: "e4", tenant_id: null, industry: "hardware", source: "fred", kind: "commodity_price", series_key: "PCU3315103315101", category_tags: [], sku_tags: [], region: null, raw_value: 421.0, normalized_score: 0.31, confidence: 0.87, captured_at: new Date().toISOString(), payload: {} },
+    { id: "e5", tenant_id: null, industry: "hardware", source: "fred", kind: "economic_indicator", series_key: "INDPRO", category_tags: [], sku_tags: [], region: null, raw_value: 103.8, normalized_score: 0.11, confidence: 0.85, captured_at: new Date().toISOString(), payload: {} },
   ],
 };
 
@@ -258,6 +301,12 @@ const MOCK_SOCIAL: Record<IndustryCode, TrendSignal[]> = {
     { id: "s4", tenant_id: null, industry: "pharma", source: "news_api", kind: "news_sentiment", series_key: "news:generic_competition_metformin", category_tags: [], sku_tags: [], region: null, raw_value: null, normalized_score: -0.22, confidence: 0.78, captured_at: new Date().toISOString(), payload: {} },
     { id: "s5", tenant_id: null, industry: "pharma", source: "news_api", kind: "news_sentiment", series_key: "news:insurance_coverage_change", category_tags: [], sku_tags: [], region: null, raw_value: null, normalized_score: 0.11, confidence: 0.73, captured_at: new Date().toISOString(), payload: {} },
   ],
+  hardware: [
+    { id: "s1", tenant_id: null, industry: "hardware", source: "google_trends", kind: "search_interest", series_key: "google:cordless drill deals", category_tags: [], sku_tags: [], region: null, raw_value: 81, normalized_score: 0.27, confidence: 0.82, captured_at: new Date().toISOString(), payload: {} },
+    { id: "s2", tenant_id: null, industry: "hardware", source: "news_api", kind: "news_sentiment", series_key: "news:construction activity rebound", category_tags: [], sku_tags: [], region: null, raw_value: null, normalized_score: 0.19, confidence: 0.76, captured_at: new Date().toISOString(), payload: {} },
+    { id: "s3", tenant_id: null, industry: "hardware", source: "google_trends", kind: "search_interest", series_key: "google:pvc pipe price", category_tags: [], sku_tags: [], region: null, raw_value: 68, normalized_score: 0.16, confidence: 0.78, captured_at: new Date().toISOString(), payload: {} },
+    { id: "s4", tenant_id: null, industry: "hardware", source: "synthetic", kind: "news_sentiment", series_key: "competitor:big_box_price_cut", category_tags: [], sku_tags: [], region: null, raw_value: null, normalized_score: -0.12, confidence: 0.7, captured_at: new Date().toISOString(), payload: {} },
+  ],
 };
 
 const MOCK_SUPPLY_CHAIN: Record<IndustryCode, TrendSignal[]> = {
@@ -281,6 +330,10 @@ const MOCK_SUPPLY_CHAIN: Record<IndustryCode, TrendSignal[]> = {
   agrocenter: [
     { id: "sc1", tenant_id: null, industry: "agrocenter", source: "synthetic", kind: "economic_indicator", series_key: "weather:siddipet:temp_deviation", category_tags: [], sku_tags: [], region: "IN", raw_value: 6.2, normalized_score: 0.62, confidence: 0.92, captured_at: new Date().toISOString(), payload: {} },
   ],
+  hardware: [
+    { id: "sc1", tenant_id: null, industry: "hardware", source: "synthetic", kind: "economic_indicator", series_key: "logistics:shenzhen_to_rotterdam_tools:transit_efficiency", category_tags: [], sku_tags: [], region: "NL", raw_value: 11.2, normalized_score: -0.142, confidence: 0.86, captured_at: new Date().toISOString(), payload: {} },
+    { id: "sc2", tenant_id: null, industry: "hardware", source: "synthetic", kind: "commodity_price", series_key: "commodity:steel_index", category_tags: [], sku_tags: [], region: "GLOBAL", raw_value: 287.4, normalized_score: 0.29, confidence: 0.9, captured_at: new Date().toISOString(), payload: {} },
+  ],
 };
 
 const INDUSTRY_PRODUCTS: Record<IndustryCode, { kw: string; label: string }[]> = {
@@ -303,6 +356,11 @@ const INDUSTRY_PRODUCTS: Record<IndustryCode, { kw: string; label: string }[]> =
     { kw: "pesticides", label: "Pesticides (Agri Inputs)" },
     { kw: "urea fertilizer", label: "Urea Fertilizer (Commodities)" },
     { kw: "tractors", label: "Tractors (Machinery)" },
+  ],
+  hardware: [
+    { kw: "cordless drill", label: "Cordless Drill (Power Tools)" },
+    { kw: "pvc pipe", label: "PVC Pipe (Plumbing)" },
+    { kw: "electrical wire", label: "Electrical Wire (Electrical)" },
   ],
 };
 
@@ -346,6 +404,14 @@ const MOCK_REGIONAL: Record<IndustryCode, TrendSignal[]> = {
     { id: "reg5", tenant_id: null, industry: "agrocenter", source: "google_trends", kind: "search_interest", series_key: "trends:regional_demand:lucknow:pesticides", category_tags: [], sku_tags: [], region: "IN-Tier2-Lucknow", raw_value: 73, normalized_score: 0.46, confidence: 0.78, captured_at: new Date().toISOString(), payload: { city: "Lucknow", state: "Uttar Pradesh", tier: "TIER2", product: "pesticides", category: "Agricultural Inputs", relative_search_interest: 73 } },
     { id: "reg6", tenant_id: null, industry: "agrocenter", source: "google_trends", kind: "search_interest", series_key: "trends:regional_demand:bhopal:urea_fertilizer", category_tags: [], sku_tags: [], region: "IN-Tier2-Bhopal", raw_value: 70, normalized_score: 0.4, confidence: 0.74, captured_at: new Date().toISOString(), payload: { city: "Bhopal", state: "Madhya Pradesh", tier: "TIER2", product: "urea fertilizer", category: "Commodity Inputs", relative_search_interest: 70 } },
     { id: "reg7", tenant_id: null, industry: "agrocenter", source: "google_trends", kind: "search_interest", series_key: "trends:regional_demand:bangalore:pesticides", category_tags: [], sku_tags: [], region: "IN-Tier1-Bangalore", raw_value: 39, normalized_score: -0.22, confidence: 0.7, captured_at: new Date().toISOString(), payload: { city: "Bangalore", state: "Karnataka", tier: "TIER1", product: "pesticides", category: "Agricultural Inputs", relative_search_interest: 39 } },
+  ],
+  hardware: [
+    { id: "reg1", tenant_id: null, industry: "hardware", source: "google_trends", kind: "search_interest", series_key: "trends:regional_demand:mumbai:cordless_drill", category_tags: [], sku_tags: [], region: "IN-Tier1-Mumbai", raw_value: 88, normalized_score: 0.76, confidence: 0.83, captured_at: new Date().toISOString(), payload: { city: "Mumbai", state: "Maharashtra", tier: "TIER1", product: "cordless drill", category: "Power Tools", relative_search_interest: 88 } },
+    { id: "reg2", tenant_id: null, industry: "hardware", source: "google_trends", kind: "search_interest", series_key: "trends:regional_demand:pune:pvc_pipe", category_tags: [], sku_tags: [], region: "IN-Tier1-Pune", raw_value: 81, normalized_score: 0.62, confidence: 0.8, captured_at: new Date().toISOString(), payload: { city: "Pune", state: "Maharashtra", tier: "TIER1", product: "pvc pipe", category: "Plumbing", relative_search_interest: 81 } },
+    { id: "reg3", tenant_id: null, industry: "hardware", source: "google_trends", kind: "search_interest", series_key: "trends:regional_demand:ahmedabad:electrical_wire", category_tags: [], sku_tags: [], region: "IN-Tier1-Ahmedabad", raw_value: 79, normalized_score: 0.58, confidence: 0.79, captured_at: new Date().toISOString(), payload: { city: "Ahmedabad", state: "Gujarat", tier: "TIER1", product: "electrical wire", category: "Electrical", relative_search_interest: 79 } },
+    { id: "reg4", tenant_id: null, industry: "hardware", source: "google_trends", kind: "search_interest", series_key: "trends:regional_demand:surat:pvc_pipe", category_tags: [], sku_tags: [], region: "IN-Tier2-Surat", raw_value: 67, normalized_score: 0.34, confidence: 0.74, captured_at: new Date().toISOString(), payload: { city: "Surat", state: "Gujarat", tier: "TIER2", product: "pvc pipe", category: "Plumbing", relative_search_interest: 67 } },
+    { id: "reg5", tenant_id: null, industry: "hardware", source: "google_trends", kind: "search_interest", series_key: "trends:regional_demand:nagpur:cordless_drill", category_tags: [], sku_tags: [], region: "IN-Tier2-Nagpur", raw_value: 58, normalized_score: 0.18, confidence: 0.71, captured_at: new Date().toISOString(), payload: { city: "Nagpur", state: "Maharashtra", tier: "TIER2", product: "cordless drill", category: "Power Tools", relative_search_interest: 58 } },
+    { id: "reg6", tenant_id: null, industry: "hardware", source: "google_trends", kind: "search_interest", series_key: "trends:regional_demand:siddipet:electrical_wire", category_tags: [], sku_tags: [], region: "IN-Tier3-Siddipet", raw_value: 36, normalized_score: -0.28, confidence: 0.64, captured_at: new Date().toISOString(), payload: { city: "Siddipet", state: "Telangana", tier: "TIER3", product: "electrical wire", category: "Electrical", relative_search_interest: 36 } },
   ],
 };
 
@@ -1267,6 +1333,11 @@ function HowItWorksCard({ industry }: { industry: IndustryCode }) {
       { color: "teal", title: "Disease Prevalence Tracking", desc: "Flu-season forecasts, allergy indices, and CDC prevalence reports are integrated to shift demand projections for relevant drug categories." },
       { color: "cyan", title: "Regulatory Event Detection", desc: "FDA approval announcements and patent-cliff events are automatically flagged and mapped to affected SKUs for proactive stock adjustment." },
       { color: "emerald", title: "Generic Competition Signals", desc: "Generic entry detection (patent expirations + first-to-file ANDA filings) triggers automatic downside scenario modelling for branded SKUs." },
+    ],
+    hardware: [
+      { color: "orange", title: "Commodity Price Tracking", desc: "Live steel, copper, and PVC resin indices are normalised and weighted to adjust baseline cost and demand quantiles for affected hardware categories." },
+      { color: "amber", title: "Lead-Time & Freight Sensing", desc: "Supplier lead-time feeds and container freight rates are merged to detect supply-side constraints before they impact shelf availability." },
+      { color: "yellow", title: "Construction-Cycle Integration", desc: "Housing-starts and construction-spend indicators are overlaid on the forecast band to anticipate project-season demand swings." },
     ],
   };
 

@@ -10,6 +10,7 @@ const INDUSTRY_COLORS: Record<string, string> = {
   electronics: "bg-cyan-100 text-cyan-700",
   pharma: "bg-emerald-100 text-emerald-700",
   agrocenter: "bg-green-100 text-green-700",
+  hardware: "bg-orange-100 text-orange-700",
 };
 
 interface Correlation {
@@ -31,7 +32,7 @@ interface CrossIndustryResponse {
 const fetchCrossIndustry = (days: number): Promise<CrossIndustryResponse> =>
   apiClient.get("/alerts/cross-industry", { params: { window_days: days } }).then((r) => r.data);
 
-const INDUSTRIES = ["fashion", "electronics", "pharma", "agrocenter"];
+const INDUSTRIES = ["fashion", "electronics", "pharma", "agrocenter", "hardware"];
 
 export const CrossIndustryCorrelationPage = () => {
   const [windowDays, setWindowDays] = useState(7);

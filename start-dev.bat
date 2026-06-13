@@ -1,22 +1,22 @@
 @echo off
-REM ─────────────────────────────────────────────────────────────────────────
-REM  PRISMA — one-command local dev startup
-REM  Opens three separate terminal windows: frontend, backend API, ML API.
+REM =========================================================================
+REM  PRISMA - one-command local dev startup
+REM  Opens separate terminal windows: backend API, worker, ML API, frontend.
 REM  Optionally starts PostgreSQL via Docker if it's not already running.
-REM ─────────────────────────────────────────────────────────────────────────
+REM =========================================================================
 
 setlocal
 set "ROOT=%~dp0"
 cd /d "%ROOT%"
 
 echo.
-echo  ╔═══════════════════════════════════════════════════════════╗
-echo  ║              PRISMA — local dev startup                   ║
-echo  ╚═══════════════════════════════════════════════════════════╝
+echo  ===========================================================
+echo                PRISMA - local dev startup
+echo  ===========================================================
 echo.
 
-REM ── 1. PostgreSQL ────────────────────────────────────────────────────────
-echo  [1/4] Checking PostgreSQL on port 5432...
+REM -- 1. PostgreSQL --------------------------------------------------------
+echo  [1/5] Checking PostgreSQL on port 5432...
 netstat -an | findstr ":5432" | findstr "LISTENING" >nul 2>&1
 if errorlevel 1 (
     echo        Not running. Trying docker compose up -d postgres...
@@ -32,34 +32,37 @@ if errorlevel 1 (
         timeout /t 8 /nobreak >nul
     )
 ) else (
-    echo        OK — already listening.
+    echo        OK - already listening.
 )
 
-REM ── 2. Backend API (port 8000) ───────────────────────────────────────────
-echo  [2/4] Launching backend API ........... http://localhost:8000/docs
-set "BACKEND_CMD=cd /d "%ROOT%backend" && (if exist .venv\Scripts\activate.bat call .venv\Scripts\activate.bat) && uvicorn app.main:app --reload --port 8000"
-start "PRISMA backend :8000" cmd /k "%BACKEND_CMD%"
+REM -- 2. Backend API (port 8000) -------------------------------------------
+echo  [2/5] Launching backend API ........... http://localhost:8000/docs
+start "PRISMA backend :8000" cmd /k "cd /d "%ROOT%backend" && (if exist .venv\Scripts\activate.bat call .venv\Scripts\activate.bat) && python -m uvicorn app.main:app --reload --port 8000"
 
-REM ── 3. ML Inference API (port 8001) ──────────────────────────────────────
-echo  [3/4] Launching ML inference .......... http://localhost:8001/health
-set "ML_CMD=cd /d "%ROOT%backend\ml" && (if exist venv\Scripts\activate.bat (call venv\Scripts\activate.bat) else (if exist .venv\Scripts\activate.bat call .venv\Scripts\activate.bat)) && uvicorn prisma_ml.inference.api:app --reload --port 8001"
-start "PRISMA ml-api :8001" cmd /k "%ML_CMD%"
+REM -- 3. Background Worker -------------------------------------------------
+echo  [3/5] Launching background worker ...... arq forecast worker
+start "PRISMA worker" cmd /k "cd /d "%ROOT%backend" && (if exist .venv\Scripts\activate.bat call .venv\Scripts\activate.bat) && python -m arq app.workers.forecast_worker.WorkerSettings"
 
-REM ── 4. Frontend (port 5173) ──────────────────────────────────────────────
-echo  [4/4] Launching frontend .............. http://localhost:5173
+REM -- 4. ML Inference API (port 8001) --------------------------------------
+echo  [4/5] Launching ML inference .......... http://localhost:8001/health
+start "PRISMA ml-api :8001" cmd /k "cd /d "%ROOT%backend\ml" && (if exist venv\Scripts\activate.bat (call venv\Scripts\activate.bat) else (if exist .venv\Scripts\activate.bat call .venv\Scripts\activate.bat)) && python -m uvicorn prisma_ml.inference.api:app --reload --port 8001"
+
+REM -- 5. Frontend (port 5173) ----------------------------------------------
+echo  [5/5] Launching frontend .............. http://localhost:5173
 start "PRISMA frontend :5173" cmd /k "cd /d "%ROOT%frontend" && npm run dev"
 
 echo.
-echo  ╔═══════════════════════════════════════════════════════════╗
-echo  ║  All services starting in separate windows.               ║
-echo  ║                                                           ║
-echo  ║    Frontend  →  http://localhost:5173                     ║
-echo  ║    Backend   →  http://localhost:8000/docs                ║
-echo  ║    ML API    →  http://localhost:8001/health              ║
-echo  ║                                                           ║
-echo  ║  Close any service window to stop just that service,      ║
-echo  ║  or run stop-dev.bat to kill all of them.                 ║
-echo  ╚═══════════════════════════════════════════════════════════╝
+echo  ===========================================================
+echo    All services starting in separate windows.
+echo.
+echo      Frontend  =^>  http://localhost:5173
+echo      Backend   =^>  http://localhost:8000/docs
+echo      ML API    =^>  http://localhost:8001/health
+echo      Worker    =^>  arq background worker
+echo.
+echo    Close any service window to stop just that service,
+echo    or run stop-dev.bat to kill all of them.
+echo  ===========================================================
 echo.
 
 endlocal

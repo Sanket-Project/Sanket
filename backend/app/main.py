@@ -105,6 +105,18 @@ async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
         await signal_pipeline.start()
     fastapi_app.state.signal_pipeline = signal_pipeline
 
+    # Near-real-time Shopify sales poller (localhost-friendly live sales path)
+    from app.services.integrations.shopify_poller import ShopifySalesPoller
+    shopify_poller = ShopifySalesPoller(
+        db=db,
+        realtime=manager,
+        poll_interval_s=settings.shopify_poll_interval_s,
+        api_version=settings.shopify_api_version,
+    )
+    if settings.shopify_poll_enabled:
+        await shopify_poller.start()
+    fastapi_app.state.shopify_poller = shopify_poller
+
     # Optional background worker that retries `pending` webhook deliveries
     import asyncio
 
@@ -150,6 +162,7 @@ async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
     if arq_pool is not None:
         await arq_pool.close()
     await signal_pipeline.stop()
+    await shopify_poller.stop()
     await manager.shutdown()
     await http_client.aclose()
     if fastapi_app.state.redis is not None:
@@ -228,6 +241,7 @@ def create_app() -> FastAPI:
     from app.routers.industries.agrocenter import router as agrocenter_router
     from app.routers.industries.electronics import router as electronics_router
     from app.routers.industries.fashion import router as fashion_router
+    from app.routers.industries.hardware import router as hardware_router
     from app.routers.industries.pharma import router as pharma_router
     from app.routers.products import router as products_router
     from app.routers.signals import router as signals_router
@@ -247,6 +261,7 @@ def create_app() -> FastAPI:
     from app.routers.export import router as export_router
     from app.routers.cross_industry import router as cross_industry_router
     from app.routers.forecast_accuracy import router as forecast_accuracy_router
+    from app.routers.integrations import router as integrations_router
 
     api_prefix = "/api/v1"
 
@@ -259,6 +274,7 @@ def create_app() -> FastAPI:
     app.include_router(electronics_router, prefix=api_prefix)
     app.include_router(pharma_router, prefix=api_prefix)
     app.include_router(agrocenter_router, prefix=api_prefix)
+    app.include_router(hardware_router, prefix=api_prefix)
     app.include_router(demo_request_router, prefix=api_prefix)
     app.include_router(billing_router, prefix=api_prefix)
     app.include_router(webhooks_router, prefix=api_prefix)
@@ -274,6 +290,7 @@ def create_app() -> FastAPI:
     app.include_router(sales_analytics_router, prefix=api_prefix)
     app.include_router(export_router, prefix=api_prefix)
     app.include_router(forecast_accuracy_router, prefix=api_prefix)
+    app.include_router(integrations_router, prefix=api_prefix)
     # WebSocket is mounted at /ws, not under /api/v1
     app.include_router(ws_router)
 

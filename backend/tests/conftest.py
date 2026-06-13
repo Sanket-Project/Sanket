@@ -22,6 +22,14 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 SQL_DIR = Path(__file__).resolve().parents[1] / "sql"
 
 
+@pytest.fixture(scope="session", autouse=True)
+def mock_env():
+    """Ensure Firebase is disabled for all test runs to prevent test pollution."""
+    os.environ["FIREBASE_PROJECT_ID"] = ""
+    os.environ["FIREBASE_CREDENTIALS_PATH"] = ""
+    os.environ["FIREBASE_WEB_API_KEY"] = ""
+
+
 @pytest.fixture(scope="session")
 def event_loop():
     loop = asyncio.new_event_loop()

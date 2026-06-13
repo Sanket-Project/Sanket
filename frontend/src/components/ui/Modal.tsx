@@ -50,23 +50,23 @@ export const Modal = ({
     >
       <div
         className={clsx(
-          "w-full rounded-2xl p-7 animate-slide-up shadow-2xl shadow-slate-900/15 border border-slate-200/80 bg-white/95 backdrop-blur-2xl",
+          "w-full rounded-2xl p-7 animate-slide-up shadow-lg border border-line bg-surface",
           sz,
         )}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between mb-5">
-          <h2 className="text-xl font-bold text-slate-800 tracking-tight">{title}</h2>
+          <h2 className="font-heading text-xl font-semibold text-content tracking-tight">{title}</h2>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition"
+            className="p-1.5 rounded-lg text-content-subtle hover:text-content hover:bg-surface-3 transition"
           >
             <X size={18} />
           </button>
         </div>
-        <div className="text-slate-600 text-sm leading-relaxed">{children}</div>
+        <div className="text-content-muted text-sm leading-relaxed">{children}</div>
         {footer && (
-          <div className="mt-6 pt-5 border-t border-slate-100 flex justify-end gap-3">
+          <div className="mt-6 pt-5 border-t border-line flex justify-end gap-3">
             {footer}
           </div>
         )}

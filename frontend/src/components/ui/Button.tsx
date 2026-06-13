@@ -23,7 +23,7 @@ export const Button = ({
     secondary: "btn-secondary",
     ghost: "btn-ghost",
     danger:
-      "btn bg-rose-500/90 text-white hover:bg-rose-500 focus:ring-rose-500/60",
+      "btn bg-rose-600 text-white hover:bg-rose-700 focus-visible:ring-2 focus-visible:ring-rose-400/50",
   }[variant];
   const sizeCls = {
     sm: "px-3 py-1.5 text-xs",
@@ -38,7 +38,7 @@ export const Button = ({
       className={clsx(variantCls, sizeCls, className)}
     >
       {loading ? (
-        <span className="h-4 w-4 rounded-full border-2 border-white/30 border-t-white animate-spin" />
+        <span className="h-4 w-4 rounded-full border-2 border-current/30 border-t-current animate-spin" />
       ) : (
         icon
       )}

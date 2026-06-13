@@ -23,17 +23,17 @@ export const ExpiryTimeline = ({ batches, count }: Props) => {
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between mb-3">
-        <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 dark:text-slate-500">
+        <p className="text-[11px] font-semibold uppercase tracking-wider text-content-subtle">
           Expiry Timeline
         </p>
-        <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 flex items-center gap-1">
-          <Clock size={10} />
+        <span className="text-xs font-medium text-content-muted flex items-center gap-1">
+          <Clock size={12} />
           {count} batches within 90d
         </span>
       </div>
 
       {sorted.length === 0 ? (
-        <div className="text-center py-6 text-sm text-slate-500 dark:text-slate-400">
+        <div className="text-center py-6 text-sm text-content-subtle">
           No batches expiring within 90 days.
         </div>
       ) : (
@@ -52,7 +52,7 @@ export const ExpiryTimeline = ({ batches, count }: Props) => {
                   ? "border-rose-200/80 bg-rose-50/60 dark:border-rose-700/40 dark:bg-rose-900/15"
                   : isAmber
                   ? "border-amber-200/80 bg-amber-50/60 dark:border-amber-700/40 dark:bg-amber-900/15"
-                  : "border-slate-200/60 bg-slate-50/40 dark:border-slate-700/40 dark:bg-slate-800/20"
+                  : "border-line bg-surface-2"
               )}
             >
               <div className="flex items-start justify-between gap-2">
@@ -64,16 +64,14 @@ export const ExpiryTimeline = ({ batches, count }: Props) => {
                         className="text-rose-500 shrink-0"
                       />
                     )}
-                    <span className="font-mono text-[11px] font-semibold text-slate-700 dark:text-slate-200 truncate">
+                    <span className="font-mono text-xs font-semibold text-content truncate">
                       {b.lot_number}
                     </span>
                     {b.ndc_code && (
-                      <span className="text-[10px] text-slate-400 dark:text-slate-500">
-                        · {b.ndc_code}
-                      </span>
+                      <span className="font-mono text-[11px] text-content-subtle">· {b.ndc_code}</span>
                     )}
                   </div>
-                  <div className="flex items-center gap-3 text-[10px] text-slate-500 dark:text-slate-400">
+                  <div className="flex items-center gap-3 text-[11px] text-content-muted tabular-figs">
                     <span>Exp {fmtDate(b.expiry_date)}</span>
                     <span>·</span>
                     <span>{fmtCompact(b.quantity_remaining)} units</span>
@@ -90,12 +88,12 @@ export const ExpiryTimeline = ({ batches, count }: Props) => {
 
                 <span
                   className={clsx(
-                    "shrink-0 text-[11px] font-bold px-2 py-0.5 rounded-lg",
+                    "shrink-0 font-mono text-[11px] font-semibold px-2 py-0.5 rounded-lg tabular-figs",
                     isRed
-                      ? "bg-rose-100 text-rose-700 dark:bg-rose-900/50 dark:text-rose-300"
+                      ? "bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300"
                       : isAmber
-                      ? "bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-300"
-                      : "bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300"
+                      ? "bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300"
+                      : "bg-surface-3 text-content-muted"
                   )}
                 >
                   {days}d
@@ -103,7 +101,7 @@ export const ExpiryTimeline = ({ batches, count }: Props) => {
               </div>
 
               {/* Urgency fill bar */}
-              <div className="mt-2 h-1 rounded-full bg-slate-200/60 dark:bg-slate-700/60 overflow-hidden">
+              <div className="mt-2 h-1 rounded-full bg-surface-3 overflow-hidden">
                 <div
                   className="h-1 rounded-full transition-all duration-700"
                   style={{

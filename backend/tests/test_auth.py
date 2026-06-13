@@ -104,6 +104,15 @@ async def test_dev_login_unknown_tenant_returns_401(client: AsyncClient) -> None
 async def test_dev_login_lockout_after_five_failures(
     client: AsyncClient, db_session: AsyncSession, test_tenant_id: uuid.UUID
 ) -> None:
+    # Clear Redis keys to avoid test pollution when Redis is running
+    app = getattr(client, "_transport", None) and getattr(client._transport, "app", None)
+    if app is not None:
+        redis_client = getattr(app.state, "redis", None)
+        if redis_client is not None:
+            await redis_client.delete("lf:login_attempt:test-tenant:lockme@test.com")
+            await redis_client.delete("lf:login_attempt:ip:127.0.0.1")
+            await redis_client.delete("lf:login_attempt:ip:unknown")
+
     await _seed_user(db_session, test_tenant_id, "lockme@test.com", "CorrectHorse1!")
     payload = {
         "email": "lockme@test.com",
@@ -117,6 +126,40 @@ async def test_dev_login_lockout_after_five_failures(
     r = await client.post("/api/v1/auth/dev-login", json=payload)
     assert r.status_code == 429
     assert "Retry-After" in r.headers
+
+
+# ── /auth/sandbox-session (server-side public demo login) ────────────────────
+
+
+async def test_sandbox_session_returns_dev_token(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    test_tenant_id: uuid.UUID,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The public sandbox authenticates entirely server-side: the client sends
+    no body and no credentials, yet gets a usable dev bearer back."""
+    await _seed_user(db_session, test_tenant_id, "sandbox@test.com", "Irrelevant1!")
+    settings = get_settings()
+    monkeypatch.setattr(settings, "sandbox_tenant_slug", "test-tenant")
+    monkeypatch.setattr(settings, "sandbox_email", "sandbox@test.com")
+
+    r = await client.post("/api/v1/auth/sandbox-session")
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["mode"] == "dev"
+    assert body["custom_token"] is None
+    assert len(body["access_token"]) > 50
+    assert body["email"] == "sandbox@test.com"
+    assert body["role"] == "admin"
+
+
+async def test_sandbox_session_disabled_returns_404(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(get_settings(), "sandbox_enabled", False)
+    r = await client.post("/api/v1/auth/sandbox-session")
+    assert r.status_code == 404
 
 
 # ── /auth/session + middleware token verification ────────────────────────────
@@ -194,3 +237,60 @@ async def test_security_headers_present(client: AsyncClient) -> None:
     assert r.headers.get("X-Content-Type-Options") == "nosniff"
     assert r.headers.get("X-Frame-Options") == "DENY"
     assert "Content-Security-Policy" in r.headers
+
+
+async def test_session_auto_provisions_unregistered_google_user(
+    client: AsyncClient, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 1. Create the 'prisma-dev' tenant in the test DB
+    tenant_id = uuid.uuid4()
+    await db_session.execute(
+        text(
+            """
+            INSERT INTO tenants (id, slug, display_name, tier, status,
+                                 industries, active_industry)
+            VALUES (:id, 'prisma-dev', 'PRISMA Dev Tenant', 'growth', 'active',
+                    ARRAY['fashion']::industry_code[], 'fashion')
+            ON CONFLICT (slug) DO NOTHING
+            """
+        ),
+        {"id": str(tenant_id)},
+    )
+    await db_session.commit()
+
+    # 2. Mock get_verifier().verify_identity to return a decoded Google token
+    mock_identity = {
+        "uid": "google-oauth2|1234567890",
+        "email": "new_google_user@prisma-dev.com",
+        "name": "New Google User",
+    }
+    
+    class MockVerifier:
+        def verify_identity(self, token: str):
+            return mock_identity
+
+    from app.routers import auth
+    monkeypatch.setattr(auth, "get_verifier", lambda: MockVerifier())
+
+    # 3. Call /auth/session with a dummy bearer token
+    r = await client.post(
+        "/api/v1/auth/session",
+        headers={"Authorization": "Bearer dummy-google-token"}
+    )
+
+    # 4. Assert response is 200 OK and contains the new user's details
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["email"] == "new_google_user@prisma-dev.com"
+    assert body["full_name"] == "New Google User"
+    assert body["role"] == "admin"
+
+    # 5. Verify user is in database
+    result = await db_session.execute(
+        text("SELECT email, firebase_uid, full_name FROM users WHERE email = 'new_google_user@prisma-dev.com'")
+    )
+    user = result.fetchone()
+    assert user is not None
+    assert user[1] == "google-oauth2|1234567890"
+    assert user[2] == "New Google User"
+

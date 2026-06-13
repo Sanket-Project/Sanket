@@ -1,101 +1,126 @@
+import { useState, useEffect, useRef } from "react";
 import clsx from "clsx";
-import { Shirt, Cpu, Pill, Sprout } from "lucide-react";
+import { Shirt, Cpu, Pill, Sprout, Wrench, ChevronDown, Check, type LucideIcon } from "lucide-react";
 import { useIndustryStore } from "@/stores/industry";
 import { useQueryClient } from "@tanstack/react-query";
 import type { IndustryCode } from "@/types/api";
+import { INDUSTRY_THEME } from "@/utils/colors";
 
 const OPTIONS: {
   code: IndustryCode;
   label: string;
-  Icon: typeof Shirt;
-  accent: string;
-  bg: string;
-  activeBg: string;
-  activeText: string;
+  description: string;
+  Icon: LucideIcon;
 }[] = [
-  {
-    code: "fashion",
-    label: "Fashion",
-    Icon: Shirt,
-    accent: "#7c3aed",
-    bg: "hover:bg-violet-50",
-    activeBg: "bg-white",
-    activeText: "text-violet-700",
-  },
-  {
-    code: "electronics",
-    label: "Electronics",
-    Icon: Cpu,
-    accent: "#0891b2",
-    bg: "hover:bg-cyan-50",
-    activeBg: "bg-white",
-    activeText: "text-cyan-700",
-  },
-  {
-    code: "pharma",
-    label: "Pharma",
-    Icon: Pill,
-    accent: "#059669",
-    bg: "hover:bg-emerald-50",
-    activeBg: "bg-white",
-    activeText: "text-emerald-700",
-  },
-  {
-    code: "agrocenter",
-    label: "Agrocenter",
-    Icon: Sprout,
-    accent: "#16a34a",
-    bg: "hover:bg-green-50",
-    activeBg: "bg-white",
-    activeText: "text-green-700",
-  },
+  { code: "fashion", label: "Fashion & Apparel", description: "Trend velocity & SS26 assortment tracking", Icon: Shirt },
+  { code: "electronics", label: "Consumer Electronics", description: "Component shortages & high-tech forecasts", Icon: Cpu },
+  { code: "pharma", label: "Pharmaceuticals", description: "GxP compliance & batch shelf-life analytics", Icon: Pill },
+  { code: "agrocenter", label: "Agrocenter", description: "Agricultural supply chain & crop yield logic", Icon: Sprout },
+  { code: "hardware", label: "Tools & Hardware", description: "Retail inventory & machinery logistics", Icon: Wrench },
 ];
 
 export const IndustrySwitcher = () => {
   const active = useIndustryStore((s) => s.activeIndustry);
   const set = useIndustryStore((s) => s.setIndustry);
   const qc = useQueryClient();
+  const [isOpen, setIsOpen] = useState(false);
+  const dropdownRef = useRef<HTMLDivElement>(null);
 
   const change = (code: IndustryCode) => {
     set(code);
     qc.invalidateQueries();
+    setIsOpen(false);
   };
 
+  const activeOption = OPTIONS.find((o) => o.code === active) || OPTIONS[0];
+  const ActiveIcon = activeOption.Icon;
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+        setIsOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
   return (
-    <div
-      className="inline-flex items-center p-1 rounded-xl gap-0.5"
-      style={{
-        background: "rgba(241,245,249,0.8)",
-        border: "1px solid rgba(226,232,240,0.8)",
-        boxShadow: "inset 0 1px 3px rgba(0,0,0,0.05)",
-      }}
-    >
-      {OPTIONS.map(({ code, label, Icon, activeBg, activeText, bg }) => {
-        const isActive = active === code;
-        return (
-          <button
-            key={code}
-            onClick={() => change(code)}
-            className={clsx(
-              "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-semibold transition-all duration-200 select-none",
-              isActive
-                ? clsx(activeBg, activeText, "shadow-sm")
-                : clsx("text-slate-400 hover:text-slate-700", bg),
-            )}
-            style={
-              isActive
-                ? {
-                    boxShadow:
-                      "0 1px 4px rgba(0,0,0,0.10), inset 0 1px 0 rgba(255,255,255,1)",
-                  }
-                : undefined
-            }
-          >
-            <Icon size={13} />
-            {label}
-          </button>
-        );
-      })}
+    <div className="relative" ref={dropdownRef}>
+      {/* Trigger */}
+      <button
+        onClick={() => setIsOpen(!isOpen)}
+        className={clsx(
+          "inline-flex items-center gap-2.5 pl-2 pr-3 py-1.5 rounded-xl text-left border transition-all duration-150 select-none cursor-pointer tactile-press",
+          isOpen
+            ? "border-line-strong bg-surface-2"
+            : "border-line bg-surface hover:bg-surface-2",
+        )}
+      >
+        <span
+          className="grid place-items-center h-7 w-7 rounded-lg text-white shrink-0"
+          style={{ background: INDUSTRY_THEME[active].gradient }}
+        >
+          <ActiveIcon size={15} />
+        </span>
+        <div className="min-w-[110px] leading-none">
+          <p className="text-[11px] font-medium uppercase tracking-wider text-content-subtle">
+            Workspace
+          </p>
+          <h4 className="font-heading text-[13px] font-semibold text-content mt-1 tracking-tight">
+            {activeOption.label}
+          </h4>
+        </div>
+        <ChevronDown
+          size={15}
+          className={clsx("text-content-subtle transition-transform duration-200 shrink-0", isOpen && "rotate-180")}
+        />
+      </button>
+
+      {/* Menu */}
+      {isOpen && (
+        <div className="absolute left-0 mt-2 w-80 rounded-2xl border border-line bg-surface shadow-lg overflow-hidden animate-slide-up z-50 p-2">
+          <p className="px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-content-subtle">
+            Switch industry segment
+          </p>
+          <div className="space-y-0.5 max-h-[340px] overflow-y-auto">
+            {OPTIONS.map(({ code, label, description, Icon }) => {
+              const isActive = active === code;
+              return (
+                <button
+                  key={code}
+                  onClick={() => change(code)}
+                  className={clsx(
+                    "w-full flex items-center justify-between gap-3 p-2.5 rounded-xl text-left transition-colors duration-150 cursor-pointer",
+                    isActive ? "bg-surface-3" : "hover:bg-surface-2",
+                  )}
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span
+                      className="grid place-items-center h-8 w-8 rounded-lg text-white shrink-0"
+                      style={{ background: INDUSTRY_THEME[code].gradient }}
+                    >
+                      <Icon size={16} />
+                    </span>
+                    <div className="min-w-0">
+                      <p
+                        className="font-heading text-[13px] font-semibold tracking-tight truncate"
+                        style={{ color: isActive ? INDUSTRY_THEME[code].accent : "var(--text)" }}
+                      >
+                        {label}
+                      </p>
+                      <p className="text-xs text-content-subtle mt-0.5 truncate">{description}</p>
+                    </div>
+                  </div>
+                  {isActive && (
+                    <Check size={16} className="shrink-0 stroke-[2.5]" style={{ color: INDUSTRY_THEME[code].accent }} />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

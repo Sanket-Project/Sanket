@@ -18,6 +18,7 @@ import {
   Cpu,
   Shirt,
   Pill,
+  Wrench,
   TrendingUp,
   ShieldCheck,
 } from "lucide-react";
@@ -50,6 +51,7 @@ const INDUSTRY_ICONS: Record<IndustryCode, React.ReactNode> = {
   electronics: <Cpu size={14} />,
   fashion: <Shirt size={14} />,
   pharma: <Pill size={14} />,
+  hardware: <Wrench size={14} />,
 };
 
 // ─────────────────────────────────────────────────────────────────────────────

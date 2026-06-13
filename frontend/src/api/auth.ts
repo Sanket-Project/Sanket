@@ -3,7 +3,9 @@ import type {
   AuthConfig,
   DevLoginResponse,
   LoginRequest,
+  SandboxSessionResponse,
   SessionInfo,
+  SignUpRequest,
 } from "@/types/api";
 
 export const authApi = {
@@ -21,6 +23,16 @@ export const authApi = {
   /** Local dev-only login (returns a short-lived dev token). */
   devLogin: (body: LoginRequest) =>
     apiClient.post<DevLoginResponse>("/auth/dev-login", body).then((r) => r.data),
+
+  /** Start the shared public demo session (auth happens server-side). */
+  sandboxSession: () =>
+    apiClient
+      .post<SandboxSessionResponse>("/auth/sandbox-session")
+      .then((r) => r.data),
+
+  /** Register a new user and tenant context. */
+  signUp: (body: SignUpRequest) =>
+    apiClient.post<{ status: string; user_id: string; tenant_id: string }>("/auth/signup", body).then((r) => r.data),
 
   logout: () => apiClient.post("/auth/logout").then((r) => r.data),
 };

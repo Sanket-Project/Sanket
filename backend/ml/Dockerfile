@@ -60,11 +60,7 @@ USER prisma
 EXPOSE 8001
 
 HEALTHCHECK --interval=30s --timeout=8s --start-period=60s --retries=3 \
-    CMD curl -fsS http://localhost:8001/health || exit 1
+    CMD curl -fsS http://localhost:${PORT:-8001}/health || exit 1
 
 ENTRYPOINT ["/usr/bin/tini", "--"]
-CMD ["uvicorn", "prisma_ml.inference.api:app", \
-     "--host", "0.0.0.0", \
-     "--port", "8001", \
-     "--workers", "2", \
-     "--proxy-headers"]
+CMD ["sh", "-c", "exec uvicorn prisma_ml.inference.api:app --host 0.0.0.0 --port ${PORT:-8001} --workers 2 --proxy-headers"]

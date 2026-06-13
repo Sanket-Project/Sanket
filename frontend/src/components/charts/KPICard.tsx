@@ -9,34 +9,18 @@ interface Props {
   icon?: ReactNode;
   tone?: "default" | "warning" | "danger" | "success";
   subtitle?: string;
-  sparkPoints?: number[]; // 7 data points for mini sparkline
+  sparkPoints?: number[]; // data points for mini sparkline
 }
 
-// Tone → visual properties
-const TONE_MAP = {
-  default: {
-    gradient: "from-violet-500/8 to-indigo-500/4",
-    dot: "bg-emerald-400",
-    dotLabel: "Healthy",
-  },
-  warning: {
-    gradient: "from-amber-500/10 to-amber-400/4",
-    dot: "bg-amber-400",
-    dotLabel: "Attention",
-  },
-  danger: {
-    gradient: "from-rose-500/12 to-rose-400/4",
-    dot: "bg-rose-500",
-    dotLabel: "Alert",
-  },
-  success: {
-    gradient: "from-emerald-500/10 to-teal-500/4",
-    dot: "bg-emerald-500",
-    dotLabel: "Good",
-  },
+// Tone → status dot
+const TONE_DOT = {
+  default: "bg-slate-300 dark:bg-slate-600",
+  warning: "bg-amber-500",
+  danger: "bg-rose-500",
+  success: "bg-emerald-500",
 };
 
-// Build an SVG polyline path from a list of 7 values
+// Build an SVG polyline path from a list of values
 function buildSparkPath(pts: number[]): string {
   if (pts.length < 2) return "";
   const min = Math.min(...pts);
@@ -53,10 +37,6 @@ function buildSparkPath(pts: number[]): string {
   return `M${coords.join(" L")}`;
 }
 
-// Default random-looking upward curve when no points provided
-const UP_PATH = "M2,22 C14,16 28,20 42,11 C58,5 72,14 88,7 L100,5";
-const DOWN_PATH = "M2,5 C14,11 28,8 42,17 C58,22 72,14 88,22 L100,24";
-
 export const KPICard = ({
   label,
   value,
@@ -66,85 +46,72 @@ export const KPICard = ({
   subtitle,
   sparkPoints,
 }: Props) => {
-  const { gradient, dot } = TONE_MAP[tone];
-  const isUp = delta == null || delta >= 0;
-  const sparkColor = isUp ? "#10b981" : "#ef4444";
-  const sparkPath = sparkPoints ? buildSparkPath(sparkPoints) : isUp ? UP_PATH : DOWN_PATH;
+  const sparkColor = "var(--accent)";
+  const sparkPath = sparkPoints ? buildSparkPath(sparkPoints) : null;
+  const gid = `spark-${label.replace(/\W/g, "")}`;
 
   return (
-    <div className="relative glass rounded-2xl p-5 overflow-hidden card-hover-premium group">
-      {/* Gradient tint overlay */}
-      <div className={clsx("absolute inset-0 bg-gradient-to-br pointer-events-none", gradient)} />
-
-      <div className="relative">
-        {/* Header row */}
-        <div className="flex items-center justify-between mb-3">
-          <span className="text-[10px] font-bold uppercase tracking-widest text-slate-500 dark:text-slate-400">
-            {label}
-          </span>
-          <div className="flex items-center gap-2">
-            {/* Status dot */}
-            <span className={clsx("h-2 w-2 rounded-full shrink-0", dot)} />
-            {icon && (
-              <div className="text-slate-400 dark:text-slate-500">{icon}</div>
-            )}
-          </div>
+    <div className="relative rounded-2xl bg-surface border border-line p-5 shadow-sm transition-all duration-200 hover:shadow-md hover:border-line-strong">
+      {/* Header row */}
+      <div className="flex items-center justify-between mb-3">
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-content-subtle">
+          {label}
+        </span>
+        <div className="flex items-center gap-2">
+          <span className={clsx("h-1.5 w-1.5 rounded-full shrink-0", TONE_DOT[tone])} />
+          {icon && <div className="text-content-subtle">{icon}</div>}
         </div>
+      </div>
 
-        {/* Value */}
-        <div className="text-3xl font-black text-slate-900 dark:text-white tracking-tight leading-none">
-          {value}
-        </div>
+      {/* Value */}
+      <div className="font-mono text-[28px] font-semibold text-content tracking-tight leading-none">
+        {value}
+      </div>
 
-        {subtitle && (
-          <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-1 font-medium">
-            {subtitle}
-          </p>
-        )}
+      {subtitle && (
+        <p className="text-xs text-content-subtle mt-1.5 font-medium">{subtitle}</p>
+      )}
 
-        {/* Sparkline */}
-        <div className="h-7 mt-3">
-          <svg
-            viewBox="0 0 100 28"
-            className="w-full h-full"
-            preserveAspectRatio="none"
-          >
-            {/* Fill area */}
-            <defs>
-              <linearGradient id={`spark-fill-${label}`} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={sparkColor} stopOpacity={0.25} />
-                <stop offset="100%" stopColor={sparkColor} stopOpacity={0} />
-              </linearGradient>
-            </defs>
-            <path
-              d={`${sparkPath} L100,28 L0,28 Z`}
-              fill={`url(#spark-fill-${label})`}
-            />
-            <path
-              d={sparkPath}
-              fill="none"
-              stroke={sparkColor}
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="animate-draw-line"
-            />
-          </svg>
-        </div>
-
-        {/* Delta pill */}
-        {delta != null && (
+      {/* Footer: delta + sparkline */}
+      <div className="flex items-end justify-between gap-3 mt-3">
+        {delta != null ? (
           <div
             className={clsx(
-              "inline-flex items-center gap-1 mt-2 px-2 py-0.5 rounded-full text-[10px] font-bold",
+              "inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-xs font-semibold tabular-figs",
               delta >= 0
-                ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300"
-                : "bg-rose-50 text-rose-700 dark:bg-rose-900/30 dark:text-rose-300"
+                ? "text-emerald-600 dark:text-emerald-400"
+                : "text-rose-600 dark:text-rose-400",
             )}
           >
-            {delta >= 0 ? <TrendingUp size={10} /> : <TrendingDown size={10} />}
+            {delta >= 0 ? <TrendingUp size={13} /> : <TrendingDown size={13} />}
             {delta >= 0 ? "+" : ""}
-            {(delta * 100).toFixed(1)}% vs prior
+            {(delta * 100).toFixed(1)}%
+          </div>
+        ) : (
+          <span />
+        )}
+
+        {sparkPath && (
+          <div className="h-7 w-24 shrink-0">
+            <svg viewBox="0 0 100 28" className="w-full h-full" preserveAspectRatio="none">
+              <defs>
+                <linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor={sparkColor} stopOpacity={0.22} />
+                  <stop offset="100%" stopColor={sparkColor} stopOpacity={0} />
+                </linearGradient>
+              </defs>
+              <path d={`${sparkPath} L100,28 L0,28 Z`} fill={`url(#${gid})`} />
+              <path
+                d={sparkPath}
+                fill="none"
+                stroke={sparkColor}
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="animate-draw-line"
+                vectorEffect="non-scaling-stroke"
+              />
+            </svg>
           </div>
         )}
       </div>

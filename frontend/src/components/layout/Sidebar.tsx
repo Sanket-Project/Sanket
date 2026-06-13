@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { NavLink } from "react-router-dom";
 import clsx from "clsx";
 import {
@@ -11,204 +12,210 @@ import {
   Activity,
   Sparkles,
   AlertOctagon,
-  Zap,
+  Warehouse,
+  Plug,
+  ShoppingCart,
   DollarSign,
   BarChart3,
-  Warehouse,
+  ChevronLeft,
+  ChevronRight,
+  type LucideIcon,
 } from "lucide-react";
 import { useIndustryStore } from "@/stores/industry";
+import { useSidebarStore } from "@/stores/sidebar";
 
-const NAV_MAIN = [
-  { to: "/workspace",                label: "Dashboard",       icon: LayoutDashboard, exact: true },
-  { to: "/workspace/products",       label: "Products",        icon: Package },
-  { to: "/workspace/skus",           label: "SKUs",            icon: Boxes },
-  { to: "/workspace/inventory",      label: "Inventory",       icon: Warehouse },
-  { to: "/workspace/signals",        label: "Signals",         icon: Radio },
+interface NavEntry {
+  to: string;
+  label: string;
+  icon: LucideIcon;
+  exact?: boolean;
+}
+
+const NAV_MAIN: NavEntry[] = [
+  { to: "/workspace", label: "Dashboard", icon: LayoutDashboard, exact: true },
+  { to: "/workspace/products", label: "Products", icon: Package },
+  { to: "/workspace/skus", label: "SKUs", icon: Boxes },
+  { to: "/workspace/inventory", label: "Inventory", icon: Warehouse },
+  { to: "/workspace/signals", label: "Signals", icon: Radio },
 ];
 
-const NAV_INTELLIGENCE = [
-  { to: "/workspace/trends",         label: "Market Trends",   icon: Activity },
-  { to: "/workspace/forecasts",      label: "Forecasts",       icon: LineChart, exact: true },
+const NAV_INTELLIGENCE: NavEntry[] = [
+  { to: "/workspace/trends", label: "Market Trends", icon: Activity },
+  { to: "/workspace/forecasts", label: "Forecasts", icon: LineChart, exact: true },
   { to: "/workspace/forecasts/hybrid", label: "Hybrid Forecasts", icon: Sparkles },
-  { to: "/workspace/alerts",         label: "Shortage Alerts", icon: AlertOctagon },
+  { to: "/workspace/alerts", label: "Shortage Alerts", icon: AlertOctagon },
 ];
 
-const NAV_ANALYTICS = [
-  { to: "/workspace/sales-analytics",      label: "Sales Analytics",     icon: Activity },
-  { to: "/workspace/financial",            label: "Financial Impact",    icon: DollarSign },
-  { to: "/workspace/forecast-accuracy",    label: "Forecast Accuracy",   icon: BarChart3 },
+const NAV_ANALYTICS: NavEntry[] = [
+  { to: "/workspace/live-sales", label: "Live Sales", icon: ShoppingCart },
+  { to: "/workspace/sales-analytics", label: "Sales Analytics", icon: Activity },
+  { to: "/workspace/financial", label: "Financial Impact", icon: DollarSign },
+  { to: "/workspace/forecast-accuracy", label: "Forecast Accuracy", icon: BarChart3 },
 ];
 
-const navItemClass = ({ isActive }: { isActive: boolean }) =>
-  clsx(
-    "flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 cursor-pointer select-none group tactile-press",
-    isActive
-      ? "text-violet-700 bg-gradient-to-r from-violet-50 to-purple-50/60 border border-violet-200/70 shadow-sm shadow-violet-100"
-      : "text-slate-500 hover:text-slate-800 hover:bg-slate-50/80",
+function NavItem({
+  entry,
+  collapsed,
+  onNavigate,
+}: {
+  entry: NavEntry;
+  collapsed: boolean;
+  onNavigate?: () => void;
+}) {
+  const { to, label, icon: Icon, exact } = entry;
+  return (
+    <NavLink
+      to={to}
+      end={exact}
+      onClick={onNavigate}
+      className={({ isActive }) =>
+        clsx(
+          "group relative flex items-center rounded-xl text-sm font-medium transition-all duration-150 tactile-press",
+          collapsed ? "justify-center h-10 w-10 mx-auto" : "gap-3 px-3 py-2.5 w-full",
+          isActive
+            ? "text-[var(--accent)] bg-[var(--accent-soft)] font-semibold"
+            : "text-content-muted hover:text-content hover:bg-surface-3",
+        )
+      }
+    >
+      {({ isActive }) => (
+        <>
+          {isActive && !collapsed && (
+            <span className="absolute left-0 top-1/2 -translate-y-1/2 h-5 w-[3px] rounded-r-full bg-[var(--accent)]" />
+          )}
+          <Icon
+            size={18}
+            className={clsx("shrink-0 transition-transform duration-150 group-hover:scale-105")}
+          />
+          {!collapsed && <span className="truncate">{label}</span>}
+          {collapsed && (
+            <span className="pointer-events-none absolute left-12 z-50 whitespace-nowrap rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs font-semibold text-content opacity-0 shadow-md transition-all duration-150 group-hover:translate-x-1 group-hover:opacity-100">
+              {label}
+            </span>
+          )}
+        </>
+      )}
+    </NavLink>
   );
+}
+
+function SectionLabel({ children, collapsed }: { children: string; collapsed: boolean }) {
+  if (collapsed) return <div className="my-2 mx-2 border-t border-line" />;
+  return (
+    <p className="px-3 mb-1.5 mt-4 text-[11px] font-semibold uppercase tracking-wider text-content-subtle">
+      {children}
+    </p>
+  );
+}
 
 export const Sidebar = () => {
   const industry = useIndustryStore((s) => s.activeIndustry);
+  const { collapsed, toggle, mobileOpen, setMobileOpen } = useSidebarStore();
   const isPharma = industry === "pharma";
+  const closeMobile = () => setMobileOpen(false);
+  // Rail collapse is a desktop concept; the mobile drawer always shows full nav.
+  const c = collapsed && !mobileOpen;
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === "/") {
+        e.preventDefault();
+        toggle();
+      }
+      if (e.key === "Escape") setMobileOpen(false);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [toggle, setMobileOpen]);
 
   return (
-    <aside
-      className="flex flex-col shrink-0 border-r relative z-20"
-      style={{
-        width: "var(--sidebar-w, 240px)",
-        background: "rgba(255,255,255,0.82)",
-        backdropFilter: "blur(24px) saturate(180%)",
-        WebkitBackdropFilter: "blur(24px) saturate(180%)",
-        borderRight: "1px solid rgba(226,232,240,0.8)",
-        boxShadow: "2px 0 20px rgba(0,0,0,0.04), inset -1px 0 0 rgba(255,255,255,0.7)",
-      }}
-    >
-      {/* ── Logo ── */}
-      <div className="px-5 py-5 flex items-center gap-3 border-b border-slate-100/80">
+    <>
+      {/* Mobile backdrop */}
+      {mobileOpen && (
         <div
-          className="h-9 w-9 rounded-xl flex items-center justify-center font-black text-white text-base shrink-0"
-          style={{
-            background: "linear-gradient(135deg, #7c3aed 0%, #a855f7 50%, #6366f1 100%)",
-            boxShadow: "0 4px 12px rgba(124,58,237,0.35), inset 0 1px 0 rgba(255,255,255,0.2)",
-          }}
+          className="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm lg:hidden animate-fade-in"
+          onClick={closeMobile}
+          aria-hidden
+        />
+      )}
+      <aside
+        className={clsx(
+          "flex flex-col shrink-0 h-screen border-r border-line bg-surface transition-transform duration-300 ease-in-out",
+          "fixed inset-y-0 left-0 z-50 w-[264px] lg:relative lg:z-20 lg:w-[var(--sb-w)] lg:translate-x-0",
+          mobileOpen ? "translate-x-0 shadow-lg" : "-translate-x-full",
+        )}
+        style={{ ["--sb-w" as string]: collapsed ? "72px" : "240px" }}
+      >
+      {/* Logo */}
+      <div
+        className={clsx(
+          "flex items-center border-b border-line py-4 transition-all duration-300",
+          c ? "px-3 justify-center" : "px-5 gap-3",
+        )}
+      >
+        <div
+          className="h-9 w-9 rounded-xl flex items-center justify-center font-display font-bold text-white text-base shrink-0"
+          style={{ background: "var(--accent)", boxShadow: "var(--shadow-sm)" }}
         >
           P
         </div>
-        <div>
-          <div className="font-bold text-slate-900 tracking-tight leading-none text-sm">
-            PRISMA
+        {!c && (
+          <div className="animate-slide-in leading-none">
+            <div className="font-display font-bold text-content tracking-tight text-sm">PRISMA</div>
+            <div className="mt-1 text-[11px] uppercase tracking-wider text-content-subtle font-medium">
+              Predictive OS
+            </div>
           </div>
-          <div className="text-[9px] uppercase tracking-[0.12em] text-slate-400 mt-0.5 font-semibold flex items-center gap-1">
-            <Zap size={8} className="text-violet-500 heartbeat-dot" />
-            Predictive OS
-          </div>
-        </div>
+        )}
       </div>
 
-      {/* ── Navigation ── */}
-      <nav className="flex-1 px-3 py-3 space-y-0.5 overflow-y-auto">
-        {/* Core */}
-        <p className="text-[9px] font-bold uppercase tracking-[0.12em] text-slate-300 px-3 mb-1.5 mt-1">
-          Core
-        </p>
-        {NAV_MAIN.map(({ to, label, icon: Icon, exact }) => (
-          <NavLink key={to} to={to} end={exact} className={navItemClass}>
-            {({ isActive }) => (
-              <>
-                <span
-                  className={clsx(
-                    "flex items-center justify-center h-7 w-7 rounded-lg transition-all duration-200",
-                    isActive
-                      ? "bg-violet-100 text-violet-600"
-                      : "text-slate-400 group-hover:text-slate-600 group-hover:bg-slate-100",
-                  )}
-                >
-                  <Icon size={15} />
-                </span>
-                {label}
-              </>
-            )}
-          </NavLink>
+      {/* Navigation */}
+      <nav className="flex-1 px-3 py-3 space-y-1 overflow-y-auto overflow-x-hidden">
+        <SectionLabel collapsed={c}>Core</SectionLabel>
+        {NAV_MAIN.map((e) => (
+          <NavItem key={e.to} entry={e} collapsed={c} onNavigate={closeMobile} />
         ))}
 
-        {/* Intelligence */}
-        <p className="text-[9px] font-bold uppercase tracking-[0.12em] text-slate-300 px-3 mb-1.5 mt-4">
-          Intelligence
-        </p>
-        {NAV_INTELLIGENCE.map(({ to, label, icon: Icon, exact }) => (
-          <NavLink key={to} to={to} end={exact} className={navItemClass}>
-            {({ isActive }) => (
-              <>
-                <span
-                  className={clsx(
-                    "flex items-center justify-center h-7 w-7 rounded-lg transition-all duration-200",
-                    isActive
-                      ? "bg-violet-100 text-violet-600"
-                      : "text-slate-400 group-hover:text-slate-600 group-hover:bg-slate-100",
-                  )}
-                >
-                  <Icon size={15} />
-                </span>
-                {label}
-              </>
-            )}
-          </NavLink>
+        <SectionLabel collapsed={c}>Intelligence</SectionLabel>
+        {NAV_INTELLIGENCE.map((e) => (
+          <NavItem key={e.to} entry={e} collapsed={c} onNavigate={closeMobile} />
         ))}
 
-        {/* Analytics */}
-        <p className="text-[9px] font-bold uppercase tracking-[0.12em] text-slate-300 px-3 mb-1.5 mt-4">
-          Analytics
-        </p>
-        {NAV_ANALYTICS.map(({ to, label, icon: Icon }) => (
-          <NavLink key={to} to={to} className={navItemClass}>
-            {({ isActive }) => (
-              <>
-                <span
-                  className={clsx(
-                    "flex items-center justify-center h-7 w-7 rounded-lg transition-all duration-200",
-                    isActive
-                      ? "bg-violet-100 text-violet-600"
-                      : "text-slate-400 group-hover:text-slate-600 group-hover:bg-slate-100",
-                  )}
-                >
-                  <Icon size={15} />
-                </span>
-                {label}
-              </>
-            )}
-          </NavLink>
+        <SectionLabel collapsed={c}>Analytics</SectionLabel>
+        {NAV_ANALYTICS.map((e) => (
+          <NavItem key={e.to} entry={e} collapsed={c} onNavigate={closeMobile} />
         ))}
 
-        {/* Pharma-only */}
         {isPharma && (
           <>
-            <p className="text-[9px] font-bold uppercase tracking-[0.12em] text-slate-300 px-3 mb-1.5 mt-4">
-              Compliance
-            </p>
-            <NavLink to="/workspace/pharma/batches" className={navItemClass}>
-              {({ isActive }) => (
-                <>
-                  <span
-                    className={clsx(
-                      "flex items-center justify-center h-7 w-7 rounded-lg transition-all duration-200",
-                      isActive
-                        ? "bg-emerald-100 text-emerald-600"
-                        : "text-slate-400 group-hover:text-slate-600 group-hover:bg-slate-100",
-                    )}
-                  >
-                    <ShieldCheck size={15} />
-                  </span>
-                  GxP Batches
-                </>
-              )}
-            </NavLink>
+            <SectionLabel collapsed={c}>Compliance</SectionLabel>
+            <NavItem
+              entry={{ to: "/workspace/pharma/batches", label: "GxP Batches", icon: ShieldCheck }}
+              collapsed={c}
+              onNavigate={closeMobile}
+            />
           </>
         )}
       </nav>
 
-      {/* ── Settings ── */}
-      <div
-        className="p-3 border-t border-slate-100/80"
-        style={{ boxShadow: "inset 0 1px 0 rgba(255,255,255,0.8)" }}
-      >
-        <NavLink to="/workspace/settings" className={navItemClass}>
-          {({ isActive }) => (
-            <>
-              <span
-                className={clsx(
-                  "flex items-center justify-center h-7 w-7 rounded-lg transition-all duration-200",
-                  isActive
-                    ? "bg-slate-100 text-slate-700"
-                    : "text-slate-400 group-hover:text-slate-600 group-hover:bg-slate-100",
-                )}
-              >
-                <SettingsIcon size={15} />
-              </span>
-              Settings
-            </>
+      {/* Footer */}
+      <div className="p-3 border-t border-line flex flex-col gap-1">
+        <NavItem entry={{ to: "/workspace/integrations", label: "Integrations", icon: Plug }} collapsed={c} onNavigate={closeMobile} />
+        <NavItem entry={{ to: "/workspace/settings", label: "Settings", icon: SettingsIcon }} collapsed={c} onNavigate={closeMobile} />
+
+        <button
+          onClick={toggle}
+          className={clsx(
+            "group relative hidden lg:flex items-center rounded-xl text-sm font-medium text-content-muted hover:text-content hover:bg-surface-3 transition-all duration-150 tactile-press",
+            c ? "justify-center h-10 w-10 mx-auto" : "gap-3 px-3 py-2.5 w-full",
           )}
-        </NavLink>
+          title={c ? "Expand sidebar (Ctrl + /)" : "Collapse sidebar (Ctrl + /)"}
+        >
+          {c ? <ChevronRight size={18} className="shrink-0" /> : <ChevronLeft size={18} className="shrink-0" />}
+          {!c && <span className="animate-slide-in">Collapse</span>}
+        </button>
       </div>
-    </aside>
+      </aside>
+    </>
   );
 };

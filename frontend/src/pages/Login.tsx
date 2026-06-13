@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from "react";
-import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import { useState, useEffect, type FormEvent } from "react";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { Lock, Mail, Building2, User, ArrowLeft, ArrowRight } from "lucide-react";
 import toast from "react-hot-toast";
 import clsx from "clsx";
@@ -9,6 +9,7 @@ import { useIndustryStore } from "@/stores/industry";
 import { firebaseAuth, firebaseEnabled } from "@/lib/firebase";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { authApi } from "@/api/auth";
 
 /** Map an axios (backend) or Firebase SDK auth error to a friendly message. */
 function extractAuthError(e: unknown): string {
@@ -36,15 +37,49 @@ function extractAuthError(e: unknown): string {
   return "Sign-in failed";
 }
 
+/** Small "by continuing you agree to…" notice linking to the legal pages. */
+const LegalConsent = ({ action }: { action: string }) => (
+  <p className="text-[11px] leading-relaxed text-center text-slate-500 dark:text-slate-400">
+    By {action} you agree to our{" "}
+    <Link
+      to="/terms"
+      target="_blank"
+      rel="noopener noreferrer"
+      className="text-violet-600 dark:text-violet-400 font-medium hover:underline"
+    >
+      Terms of Service
+    </Link>{" "}
+    and{" "}
+    <Link
+      to="/privacy"
+      target="_blank"
+      rel="noopener noreferrer"
+      className="text-violet-600 dark:text-violet-400 font-medium hover:underline"
+    >
+      Privacy Policy
+    </Link>
+    .
+  </p>
+);
+
 export const LoginPage = () => {
   const navigate = useNavigate();
-  const location = useLocation() as { state?: { from?: string } };
+  const location = useLocation() as { search: string; state?: { from?: string } };
   const isAuth = useAuthStore((s) => s.isAuthenticated);
   const login = useAuthStore((s) => s.login);
   const setIndustry = useIndustryStore((s) => s.setIndustry);
 
   // View state switcher (Sign In vs Sign Up)
-  const [isSignUp, setIsSignUp] = useState(false);
+  const [isSignUp, setIsSignUp] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get("mode") === "signup";
+  });
+
+  // Sync mode changes in URL if navigated
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    setIsSignUp(params.get("mode") === "signup");
+  }, [location.search]);
 
   // Sign In States
   const [tenant_slug, setSlug] = useState("prisma-dev");
@@ -84,11 +119,24 @@ export const LoginPage = () => {
     setError(null);
     setLoading(true);
     try {
-      // Simulate network request
-      await new Promise((resolve) => setTimeout(resolve, 800));
-      toast.error("Registration is invite-only in this beta. Please sign in with your developer credentials or use Google.");
-    } catch (e) {
-      setError(extractAuthError(e));
+      await authApi.signUp({
+        name: signUpName,
+        email: signUpEmail,
+        password: signUpPassword,
+        tenant_slug: signUpSlug,
+      });
+      toast.success("Account created successfully!");
+      // Automatically log in the user
+      const r = await login({
+        tenant_slug: signUpSlug,
+        email: signUpEmail,
+        password: signUpPassword,
+      });
+      setIndustry(r.active_industry);
+      toast.success(`Welcome to PRISMA, ${r.role}!`);
+      navigate(location.state?.from ?? "/workspace", { replace: true });
+    } catch (err) {
+      setError(extractAuthError(err));
     } finally {
       setLoading(false);
     }
@@ -104,7 +152,7 @@ export const LoginPage = () => {
       tenant_slug: "prisma-dev",
       email: "owner@prisma-dev.com",
       password: "Dev@Prisma2024!",
-    });
+    }, true);
     setIndustry(r.active_industry);
     toast.success(`Welcome back (Google Dev Mode), ${r.role}`);
     navigate(location.state?.from ?? "/workspace", { replace: true });
@@ -117,7 +165,11 @@ export const LoginPage = () => {
       if (firebaseEnabled && firebaseAuth) {
         try {
           const provider = new GoogleAuthProvider();
-          await signInWithPopup(firebaseAuth, provider);
+          const cred = await signInWithPopup(firebaseAuth, provider);
+          const token = await cred.user.getIdToken(true);
+          const verifySession = useAuthStore.getState().verifySession;
+          const s = await verifySession(token);
+          setIndustry(s.active_industry);
           toast.success("Successfully authenticated with Google");
           navigate(location.state?.from ?? "/workspace", { replace: true });
         } catch (firebaseError) {
@@ -152,7 +204,7 @@ export const LoginPage = () => {
       <div className="absolute bottom-1/4 right-1/4 w-72 md:w-96 h-72 md:h-96 rounded-full bg-cyan-500/10 blur-3xl pointer-events-none" />
 
       {/* Main card container */}
-      <div className="relative w-full max-w-md md:max-w-4xl h-[600px] glass-strong rounded-3xl shadow-2xl overflow-hidden flex bg-white/70 dark:bg-[#0d1321]/80 border border-slate-200/50 dark:border-white/10 transition-all duration-300">
+      <div className="relative w-full max-w-md md:max-w-4xl h-[660px] glass-strong rounded-3xl shadow-2xl overflow-hidden flex bg-white/70 dark:bg-[#0d1321]/80 border border-slate-200/50 dark:border-white/10 transition-all duration-300">
         
         {/* Left Side: Sign In Panel */}
         <div
@@ -163,10 +215,10 @@ export const LoginPage = () => {
               : "translate-x-0 opacity-100 z-10"
           )}
         >
-          <form onSubmit={onSubmit} className="space-y-4">
+          <form onSubmit={onSubmit} className="space-y-3">
             {/* Brand logo */}
-            <div className="flex items-center gap-2 mb-4">
-              <div className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-primary shadow-lg shadow-accent-primary/20">
+            <div className="flex items-center gap-2 mb-2">
+              <div className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-accent shadow-lg shadow-accent-primary/20">
                 <span className="text-lg font-bold text-white font-heading">P</span>
               </div>
               <span className="text-xl font-bold tracking-tight text-slate-800 dark:text-white font-heading">
@@ -183,7 +235,7 @@ export const LoginPage = () => {
               </p>
             </div>
 
-            <div className="space-y-3 pt-2">
+            <div className="space-y-2 pt-1">
               <Input
                 label="Workspace"
                 value={tenant_slug}
@@ -215,12 +267,12 @@ export const LoginPage = () => {
               />
             </div>
 
-            <div className="pt-2 space-y-3">
+            <div className="pt-1.5 space-y-2.5">
               <Button type="submit" loading={loading} className="w-full" size="md">
                 Sign In
               </Button>
 
-              <div className="flex items-center justify-center gap-2 py-1">
+              <div className="flex items-center justify-center gap-2 py-0.5">
                 <div className="h-px bg-slate-200 dark:bg-white/10 flex-grow" />
                 <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                   or connect with
@@ -243,6 +295,8 @@ export const LoginPage = () => {
                 </svg>
                 Sign in with Google
               </Button>
+
+              <LegalConsent action="signing in" />
             </div>
 
             {/* Switcher for mobile view */}
@@ -270,10 +324,10 @@ export const LoginPage = () => {
               : "translate-x-full opacity-0 pointer-events-none z-0"
           )}
         >
-          <form onSubmit={onSignUpSubmit} className="space-y-4">
+          <form onSubmit={onSignUpSubmit} className="space-y-3">
             {/* Brand logo */}
-            <div className="flex items-center gap-2 mb-4">
-              <div className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-primary shadow-lg shadow-accent-primary/20">
+            <div className="flex items-center gap-2 mb-2">
+              <div className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-accent shadow-lg shadow-accent-primary/20">
                 <span className="text-lg font-bold text-white font-heading">P</span>
               </div>
               <span className="text-xl font-bold tracking-tight text-slate-800 dark:text-white font-heading">
@@ -290,7 +344,7 @@ export const LoginPage = () => {
               </p>
             </div>
 
-            <div className="space-y-3 pt-2">
+            <div className="space-y-2 pt-1">
               <Input
                 label="Full Name"
                 value={signUpName}
@@ -330,12 +384,12 @@ export const LoginPage = () => {
               />
             </div>
 
-            <div className="pt-2 space-y-3">
+            <div className="pt-1.5 space-y-2.5">
               <Button type="submit" loading={loading} className="w-full" size="md">
                 Sign Up
               </Button>
 
-              <div className="flex items-center justify-center gap-2 py-1">
+              <div className="flex items-center justify-center gap-2 py-0.5">
                 <div className="h-px bg-slate-200 dark:bg-white/10 flex-grow" />
                 <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                   or connect with
@@ -358,6 +412,8 @@ export const LoginPage = () => {
                 </svg>
                 Sign in with Google
               </Button>
+
+              <LegalConsent action="creating an account" />
             </div>
 
             {/* Switcher for mobile view */}
@@ -379,7 +435,7 @@ export const LoginPage = () => {
         {/* Desktop Sliding Overlay */}
         <div
           className={clsx(
-            "absolute top-0 left-0 w-1/2 h-full overflow-hidden transition-transform duration-700 ease-in-out z-20 bg-gradient-primary shadow-xl hidden md:block",
+            "absolute top-0 left-0 w-1/2 h-full overflow-hidden transition-transform duration-700 ease-in-out z-20 bg-gradient-accent shadow-xl hidden md:block",
             isSignUp ? "translate-x-0" : "translate-x-full"
           )}
         >

@@ -2,10 +2,37 @@ import type { Config } from "tailwindcss";
 
 export default {
   content: ["./index.html", "./src/**/*.{ts,tsx}"],
+  darkMode: "class",
   theme: {
     extend: {
       colors: {
-        // PRISMA palette — matches marketing site
+        // Token-driven palette (CSS variables defined in styles/index.css)
+        canvas: "var(--canvas)",
+        surface: {
+          DEFAULT: "var(--surface)",
+          2: "var(--surface-2)",
+          3: "var(--surface-3)",
+        },
+        line: {
+          DEFAULT: "var(--border)",
+          strong: "var(--border-strong)",
+        },
+        content: {
+          DEFAULT: "var(--text)",
+          muted: "var(--text-muted)",
+          subtle: "var(--text-subtle)",
+        },
+        accent: {
+          DEFAULT: "var(--accent)",
+          strong: "var(--accent-strong)",
+          fg: "var(--accent-fg)",
+          soft: "var(--accent-soft)",
+          // legacy per-industry refs kept for any stragglers
+          fashion: "#e11d74",
+          electronics: "#0891b2",
+          pharma: "#059669",
+          primary: "var(--accent)",
+        },
         ink: {
           900: "#05060A",
           800: "#0B0D14",
@@ -13,38 +40,31 @@ export default {
           600: "#1A1F2B",
           500: "#252B3B",
         },
-        accent: {
-          fashion: "#E91E63",
-          electronics: "#00BCD4",
-          pharma: "#4CAF50",
-          primary: "#7C3AED",
-        },
       },
       fontFamily: {
-        sans: ['"Inter"', "system-ui", "sans-serif"],
-        mono: ['"JetBrains Mono"', "monospace"],
+        sans: ['"IBM Plex Sans"', "system-ui", "sans-serif"],
+        display: ['"Space Grotesk"', '"IBM Plex Sans"', "sans-serif"],
+        heading: ['"Space Grotesk"', '"IBM Plex Sans"', "sans-serif"],
+        mono: ['"IBM Plex Mono"', "ui-monospace", "monospace"],
+      },
+      borderRadius: {
+        xl: "var(--radius-sm)",
+        "2xl": "var(--radius)",
+      },
+      boxShadow: {
+        sm: "var(--shadow-sm)",
+        DEFAULT: "var(--shadow-sm)",
+        md: "var(--shadow-md)",
+        lg: "var(--shadow-lg)",
       },
       animation: {
-        "fade-in": "fadeIn 0.4s ease-out",
-        "slide-up": "slideUp 0.35s ease-out",
+        "fade-in": "fade-slide-up 0.4s ease-out both",
+        "slide-up": "slide-up-fade 0.4s ease-out both",
         shimmer: "shimmer 1.6s linear infinite",
       },
-      keyframes: {
-        fadeIn: { "0%": { opacity: "0" }, "100%": { opacity: "1" } },
-        slideUp: {
-          "0%": { opacity: "0", transform: "translateY(12px)" },
-          "100%": { opacity: "1", transform: "translateY(0)" },
-        },
-        shimmer: {
-          "0%": { backgroundPosition: "-200% 0" },
-          "100%": { backgroundPosition: "200% 0" },
-        },
-      },
       backgroundImage: {
-        "gradient-primary":
-          "linear-gradient(135deg, #7C3AED 0%, #4F46E5 100%)",
         "gradient-accent":
-          "linear-gradient(135deg, rgba(124,58,237,0.15), rgba(0,188,212,0.1))",
+          "linear-gradient(135deg, var(--accent) 0%, var(--accent-strong) 100%)",
       },
     },
   },

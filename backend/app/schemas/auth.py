@@ -37,9 +37,37 @@ class DevLoginResponse(SessionInfo):
     expires_in: int
 
 
+class SandboxSessionResponse(SessionInfo):
+    """Server-side response for the public demo sandbox.
+
+    Two shapes, distinguished by ``mode``:
+    * ``dev``  — ``access_token`` is a short-lived dev identity token the SPA
+      uses as a bearer directly (Firebase not configured).
+    * ``firebase`` — ``custom_token`` is a Firebase custom token the SPA
+      exchanges for an ID token via ``signInWithCustomToken``.
+
+    No password is ever involved, so nothing secret reaches the browser.
+    """
+
+    mode: str  # "dev" | "firebase"
+    access_token: str | None = None
+    custom_token: str | None = None
+    token_type: str = "bearer"
+    expires_in: int | None = None
+
+
 class FirebaseConfig(BaseModel):
     """Non-secret Firebase web config surfaced to the SPA (safe to expose)."""
 
     enabled: bool
     project_id: str | None = None
     api_key: str | None = None
+
+
+class SignUpRequest(BaseModel):
+    name: str = Field(min_length=2, max_length=100)
+    email: EmailStr
+    password: str = Field(min_length=8, max_length=128)
+    tenant_slug: str = Field(
+        min_length=2, max_length=63, pattern=r"^[a-z0-9][a-z0-9\-]*[a-z0-9]$"
+    )

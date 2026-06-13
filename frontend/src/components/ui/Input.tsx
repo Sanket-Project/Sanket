@@ -21,7 +21,7 @@ export const Input = forwardRef<HTMLInputElement, Props>(
         )}
         <div className="relative">
           {icon && (
-            <div className="absolute inset-y-0 left-3 flex items-center text-white/40 pointer-events-none">
+            <div className="absolute inset-y-0 left-3 flex items-center text-content-subtle pointer-events-none">
               {icon}
             </div>
           )}
@@ -32,16 +32,16 @@ export const Input = forwardRef<HTMLInputElement, Props>(
             className={clsx(
               "input",
               icon && "pl-10",
-              error && "border-rose-500/60 focus:ring-rose-500/40",
+              error && "!border-rose-500",
               className,
             )}
           />
         </div>
         {error && (
-          <p className="text-xs text-rose-400 mt-1.5">{error}</p>
+          <p className="text-xs text-rose-500 mt-1.5">{error}</p>
         )}
         {!error && hint && (
-          <p className="text-xs text-white/40 mt-1.5">{hint}</p>
+          <p className="text-xs text-content-subtle mt-1.5">{hint}</p>
         )}
       </div>
     );

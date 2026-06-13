@@ -51,7 +51,7 @@ CREATE TABLE plans (
     tier                tenant_tier NOT NULL,
     base_price_cents    INTEGER     NOT NULL,
     billing_interval    TEXT        NOT NULL DEFAULT 'month' CHECK (billing_interval IN ('month','year')),
-    stripe_price_id     TEXT,
+    razorpay_plan_id    TEXT,
     included_quotas     JSONB       NOT NULL DEFAULT '{}',  -- {forecast_row: 1000000, ...}
     overage_rates_cents JSONB       NOT NULL DEFAULT '{}',  -- {forecast_row: 1, ...}
     is_active           BOOLEAN     NOT NULL DEFAULT TRUE,
@@ -75,8 +75,8 @@ CREATE TABLE subscriptions (
     tenant_id               UUID                NOT NULL REFERENCES tenants (id) ON DELETE CASCADE,
     plan_id                 TEXT                NOT NULL REFERENCES plans (id),
     status                  subscription_status NOT NULL DEFAULT 'trialing',
-    stripe_customer_id      TEXT,
-    stripe_subscription_id  TEXT                UNIQUE,
+    razorpay_customer_id    TEXT,
+    razorpay_subscription_id TEXT               UNIQUE,
     current_period_start    TIMESTAMPTZ         NOT NULL DEFAULT now(),
     current_period_end      TIMESTAMPTZ         NOT NULL,
     cancel_at_period_end    BOOLEAN             NOT NULL DEFAULT FALSE,

@@ -7,6 +7,7 @@ import {
   Cpu,
   Shirt,
   Pill,
+  Wrench,
   TrendingUp,
   TrendingDown,
   Minus,
@@ -54,6 +55,7 @@ const INDUSTRY_ICONS: Record<IndustryCode, React.ReactNode> = {
   electronics: <Cpu size={18} />,
   fashion: <Shirt size={18} />,
   pharma: <Pill size={18} />,
+  hardware: <Wrench size={18} />,
 };
 
 const INDUSTRY_MODELS: Record<IndustryCode, { name: string; desc: string }[]> = {
@@ -77,6 +79,11 @@ const INDUSTRY_MODELS: Record<IndustryCode, { name: string; desc: string }[]> = 
     { name: "TFT", desc: "Temporal Fusion Transformer — long-horizon GxP mode" },
     { name: "ETS", desc: "Exponential smoothing with regulatory event flags" },
   ],
+  hardware: [
+    { name: "TFT", desc: "Temporal Fusion Transformer — supplier lead-time aware" },
+    { name: "LightGBM", desc: "Gradient boosting with commodity-price features" },
+    { name: "N-HiTS", desc: "Neural hierarchical interpolation for steady demand" },
+  ],
 };
 
 const INDUSTRY_HORIZON_HINT: Record<IndustryCode, string> = {
@@ -84,6 +91,7 @@ const INDUSTRY_HORIZON_HINT: Record<IndustryCode, string> = {
   electronics: "12–26w — aligns with component lead-time windows",
   fashion: "12w — matches seasonal sell-through planning cycle",
   pharma: "52w — GxP-compliant annual batch planning horizon",
+  hardware: "16w recommended — covers supplier lead-time + project season",
 };
 
 const INDUSTRY_INSIGHT: Record<IndustryCode, (horizon: number) => { text: string; tone: "up" | "down" | "flat" }> = {
@@ -91,6 +99,7 @@ const INDUSTRY_INSIGHT: Record<IndustryCode, (horizon: number) => { text: string
   electronics: (h) => ({ text: `Component lead-time risk elevated. Forecast band is wider than usual. ${h >= 16 ? "Supply chain window fully covered." : "Extend to 16w+ to cover full supply chain lag."}`, tone: "down" }),
   fashion: (h) => ({ text: `Trend momentum is strong — Q3 sell-through projected 12% above prior season. ${h >= 12 ? "Full season captured." : "12w horizon recommended for seasonal planning."}`, tone: "up" }),
   pharma: (h) => ({ text: `Demand stable with low volatility (P10–P90 band <8%). GxP batch planning horizon ${h >= 52 ? "is fully covered." : "should be extended to 52w for annual compliance."}`, tone: "flat" }),
+  hardware: (h) => ({ text: `Commodity-cost pressure on steel & copper is widening the forecast band. ${h >= 16 ? "Supplier lead-time window fully covered." : "Extend to 16w+ to cover full supplier lead time."}`, tone: "up" }),
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -121,6 +130,12 @@ function buildMockForecast(industry: IndustryCode, horizon: number): ForecastRes
       { id: "PHA-ALL-007", label: "Antihistamine Tabs 30ct", baseUnits: 6400, seasonalFn: (i) => 1 + 0.4 * Math.exp(-0.5 * Math.pow((i - 10) / 5, 2)) },
       { id: "PHA-INS-002", label: "Insulin Vials 10mL", baseUnits: 3100, seasonalFn: (i) => 1 + 0.03 * Math.sin(i / 6) },
       { id: "PHA-ANT-009", label: "Broad-Spectrum Antibiotic", baseUnits: 4200, seasonalFn: (i) => 1 + 0.1 * Math.cos(i / 4) },
+    ],
+    hardware: [
+      { id: "HW-DRILL-02", label: "Cordless Hammer Drill Kit", baseUnits: 1500, seasonalFn: (i) => 1 + 0.25 * Math.tanh((i - 6) / 5) },
+      { id: "HW-FAST-01", label: "Hex Bolt Assortment", baseUnits: 3600, seasonalFn: (i) => 1 + 0.12 * Math.sin(i / 4) },
+      { id: "HW-WIRE-01", label: "THHN Building Wire", baseUnits: 2200, seasonalFn: (i) => 1 + 0.18 * Math.cos(i / 5) + 0.05 },
+      { id: "HW-CEMENT-01", label: "Rapid-Set Cement 25kg", baseUnits: 4000, seasonalFn: (i) => 1 + 0.3 * Math.exp(-0.5 * Math.pow((i - 9) / 5, 2)) },
     ],
   };
 
@@ -180,6 +195,12 @@ const HORIZON_PRESETS: Record<IndustryCode, { label: string; weeks: number; reco
     { label: "26w", weeks: 26 },
     { label: "52w", weeks: 52, recommended: true },
     { label: "104w", weeks: 104 },
+  ],
+  hardware: [
+    { label: "8w", weeks: 8 },
+    { label: "16w", weeks: 16, recommended: true },
+    { label: "26w", weeks: 26 },
+    { label: "52w", weeks: 52 },
   ],
 };
 

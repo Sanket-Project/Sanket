@@ -19,6 +19,7 @@ import { IndustryHero } from "@/components/dashboard/IndustryHero";
 import { InsightCallout } from "@/components/dashboard/InsightCallout";
 import { ExpiryTimeline } from "@/components/dashboard/ExpiryTimeline";
 import { fmtCompact } from "@/utils/format";
+import { industryAccent } from "@/utils/colors";
 
 // ── Rich mock data ──────────────────────────────────────────────────────────
 const MOCK_FORECAST = Array.from({ length: 16 }).map((_, i) => {
@@ -215,7 +216,7 @@ export const PharmaDashboard = () => {
           title="Demand Forecast — Croston + TFT Blend"
           description="Intermittent-demand aware · 52-week horizon · Audit-trailed"
         >
-          <ForecastChart rows={MOCK_FORECAST} history={MOCK_HISTORY} accent="#10b981" />
+          <ForecastChart rows={MOCK_FORECAST} history={MOCK_HISTORY} accent={industryAccent.pharma} />
         </Card>
 
         <Card
@@ -237,13 +238,13 @@ export const PharmaDashboard = () => {
               key={stat.label}
               className={`flex items-center gap-4 p-4 rounded-xl border ${stat.bg} ${stat.border}`}
             >
-              <div className="h-11 w-11 rounded-xl bg-white/70 dark:bg-slate-800/50 flex items-center justify-center shadow-sm shrink-0">
+              <div className="h-11 w-11 rounded-xl bg-surface grid place-items-center shadow-sm shrink-0">
                 {stat.icon}
               </div>
               <div className="flex-1 min-w-0">
-                <div className="text-2xl font-black text-slate-900 dark:text-white">{stat.value}%</div>
-                <div className="text-xs font-semibold text-slate-600 dark:text-slate-300">{stat.label}</div>
-                <div className="h-1.5 mt-2 rounded-full bg-white/60 dark:bg-slate-700/50 overflow-hidden">
+                <div className="font-mono text-2xl font-semibold text-content tabular-figs">{stat.value}%</div>
+                <div className="text-xs font-semibold text-content-muted">{stat.label}</div>
+                <div className="h-1.5 mt-2 rounded-full bg-surface-3 overflow-hidden">
                   <div
                     className="h-1.5 rounded-full transition-all duration-700"
                     style={{ width: `${stat.value}%`, background: stat.color }}

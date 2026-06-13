@@ -25,7 +25,7 @@ log = structlog.get_logger(__name__)
 # tenant's home region after the slug lookup)
 _REGION_FREE_PATHS = (
     "/health", "/metrics", "/", "/ws",
-    "/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/billing/stripe/webhook",
+    "/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/billing/razorpay/webhook",
 )
 
 

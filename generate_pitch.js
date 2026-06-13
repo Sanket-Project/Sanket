@@ -714,6 +714,6 @@ const makeShadow = () => ({
 
 // ── Write file ──────────────────────────────────────────────
 pres
-  .writeFile({ fileName: "C:/Users/admin/Desktop/New folder/PRISMA_Investor_Pitch.pptx" })
+  .writeFile({ fileName: "./PRISMA_Investor_Pitch.pptx" })
   .then(() => console.log("SUCCESS: PRISMA_Investor_Pitch.pptx written"))
   .catch((err) => { console.error("ERROR:", err); process.exit(1); });

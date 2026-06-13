@@ -94,6 +94,27 @@ INSERT INTO industries (
     ARRAY['TimesFM','TFT','N-HiTS','LightGBM','Chronos'],
     ARRAY['OR-Tools','safety-stock-optimizer','seasonal-replenishment'],
     'standard'
+),
+(
+    'hardware',
+    'Hardware & Industrial Supply',
+    16,
+    ARRAY['category','region','channel','brand'],
+    ARRAY['competitor_price','macro_economic','supplier_lead','logistics_disruption']::signal_type[],
+    '{
+        "product_type":   {"type": "string", "enum": ["tool","fastener","building_material","electrical","plumbing","paint","safety"]},
+        "material":       {"type": "string"},
+        "finish":         {"type": "string"},
+        "dimensions":     {"type": "string"},
+        "grade":          {"type": "string"},
+        "voltage":        {"type": "string"},
+        "power_rating_w": {"type": "integer"},
+        "certification":  {"type": "string"},
+        "pack_size":      {"type": "integer"}
+    }'::jsonb,
+    ARRAY['TimesFM','TFT','N-HiTS','LightGBM','Chronos'],
+    ARRAY['OR-Tools','safety-stock-optimizer','RLlib-replenishment'],
+    'standard'
 )
 ON CONFLICT (code) DO UPDATE SET
     display_name            = EXCLUDED.display_name,
@@ -128,7 +149,7 @@ BEGIN
         'PRISMA Dev Tenant',
         'enterprise',
         'active',
-        ARRAY['fashion','electronics','pharma','agrocenter']::industry_code[],
+        ARRAY['fashion','electronics','pharma','agrocenter','hardware']::industry_code[],
         'fashion',
         999999,
         50,
@@ -172,7 +193,8 @@ BEGIN
         (v_tenant_id, 'fashion',     '{}', '{"markdown_optimizer": true, "assortment_planning": true}'),
         (v_tenant_id, 'electronics', '{}', '{"component_risk": true, "competitor_tracking": true}'),
         (v_tenant_id, 'pharma',      '{}', '{"gxp_mode": true, "shortage_alerts": true, "batch_tracking": true}'),
-        (v_tenant_id, 'agrocenter',  '{}', '{"seasonal_replenishment": true, "weather_signals": true, "input_coverage": true}')
+        (v_tenant_id, 'agrocenter',  '{}', '{"seasonal_replenishment": true, "weather_signals": true, "input_coverage": true}'),
+        (v_tenant_id, 'hardware',    '{}', '{"supply_risk": true, "competitor_tracking": true, "safety_stock_optimizer": true}')
     ON CONFLICT (tenant_id, industry) DO NOTHING;
 
     RAISE NOTICE 'Dev tenant seeded: tenant_id=%, owner_id=%', v_tenant_id, v_owner_id;

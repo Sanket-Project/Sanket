@@ -17,6 +17,12 @@ const LandingPage = lazy(() =>
 const LoginPage = lazy(() =>
   import("@/pages/Login").then((m) => ({ default: m.LoginPage }))
 );
+const TermsPage = lazy(() =>
+  import("@/pages/Legal").then((m) => ({ default: m.TermsPage }))
+);
+const PrivacyPolicyPage = lazy(() =>
+  import("@/pages/Legal").then((m) => ({ default: m.PrivacyPolicyPage }))
+);
 const Dashboard = lazy(() =>
   import("@/pages/Dashboard").then((m) => ({ default: m.Dashboard }))
 );
@@ -34,6 +40,12 @@ const ForecastsPage = lazy(() =>
 );
 const SettingsPage = lazy(() =>
   import("@/pages/Settings").then((m) => ({ default: m.SettingsPage }))
+);
+const IntegrationsPage = lazy(() =>
+  import("@/pages/Integrations").then((m) => ({ default: m.IntegrationsPage }))
+);
+const LiveSalesPage = lazy(() =>
+  import("@/pages/LiveSales").then((m) => ({ default: m.LiveSalesPage }))
 );
 const PharmaBatchesPage = lazy(() =>
   import("@/pages/PharmaBatches").then((m) => ({ default: m.PharmaBatchesPage }))
@@ -130,6 +142,26 @@ export default function App() {
             }
           />
           <Route
+            path="/terms"
+            element={
+              <ErrorBoundary>
+                <Suspense fallback={<PageFallback />}>
+                  <TermsPage />
+                </Suspense>
+              </ErrorBoundary>
+            }
+          />
+          <Route
+            path="/privacy"
+            element={
+              <ErrorBoundary>
+                <Suspense fallback={<PageFallback />}>
+                  <PrivacyPolicyPage />
+                </Suspense>
+              </ErrorBoundary>
+            }
+          />
+          <Route
             path="/workspace"
             element={
               <ProtectedRoute>
@@ -149,11 +181,13 @@ export default function App() {
             <Route path="forecasts/hybrid" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><HybridForecastsPage /></Suspense></ErrorBoundary>} />
             <Route path="alerts" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><ShortageAlertsPage /></Suspense></ErrorBoundary>} />
             <Route path="sales-analytics" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><SalesAnalyticsPage /></Suspense></ErrorBoundary>} />
+            <Route path="live-sales" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><LiveSalesPage /></Suspense></ErrorBoundary>} />
             <Route path="financial" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><FinancialImpactPage /></Suspense></ErrorBoundary>} />
             <Route path="forecast-accuracy" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><ForecastAccuracyPage /></Suspense></ErrorBoundary>} />
             <Route path="pharma/batches" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><PharmaBatchesPage /></Suspense></ErrorBoundary>} />
             <Route path="billing" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><BillingPage /></Suspense></ErrorBoundary>} />
             <Route path="webhooks" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><WebhooksPage /></Suspense></ErrorBoundary>} />
+            <Route path="integrations" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><IntegrationsPage /></Suspense></ErrorBoundary>} />
             <Route path="settings" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><SettingsPage /></Suspense></ErrorBoundary>} />
           </Route>
           {/* 404 — show a proper page instead of silently redirecting */}

@@ -18,6 +18,7 @@ import { IndustryHero } from "@/components/dashboard/IndustryHero";
 import { InsightCallout } from "@/components/dashboard/InsightCallout";
 import { RankedCategories } from "@/components/dashboard/RankedCategories";
 import { fmtCompact } from "@/utils/format";
+import { industryAccent } from "@/utils/colors";
 
 // ── Rich mock data ──────────────────────────────────────────────────────────
 const MOCK_FORECAST = Array.from({ length: 12 }).map((_, i) => {
@@ -157,11 +158,11 @@ export const FashionDashboard = () => {
           title="Aggregate Sell-Through Forecast"
           description="Median forecast with 80% prediction interval · Trend-adjusted"
         >
-          <ForecastChart rows={MOCK_FORECAST} history={MOCK_HISTORY} accent="#E91E63" />
+          <ForecastChart rows={MOCK_FORECAST} history={MOCK_HISTORY} accent={industryAccent.fashion} />
         </Card>
 
         <Card title="Top Trending Categories" description="Share of active SKU demand">
-          <RankedCategories data={MOCK_CATEGORIES} accent="#E91E63" />
+          <RankedCategories data={MOCK_CATEGORIES} />
         </Card>
       </div>
 
@@ -174,32 +175,33 @@ export const FashionDashboard = () => {
           {TREND_SIGNALS.map((tr) => (
             <div
               key={tr.signal}
-              className="flex flex-col gap-3 p-4 rounded-xl border border-pink-200/70 bg-pink-50/50 dark:border-pink-800/40 dark:bg-pink-900/10"
+              className="flex flex-col gap-3 p-4 rounded-xl border border-line bg-surface-2"
             >
               <div className="flex items-start justify-between gap-2">
-                <div className="h-8 w-8 rounded-lg bg-pink-100 dark:bg-pink-900/40 text-pink-600 dark:text-pink-400 flex items-center justify-center shrink-0">
+                <div
+                  className="h-8 w-8 rounded-lg grid place-items-center shrink-0"
+                  style={{ background: "var(--accent-soft)", color: "var(--accent)" }}
+                >
                   {tr.icon}
                 </div>
-                <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/30 px-1.5 py-0.5 rounded-md">
+                <span className="font-mono text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-500/15 px-1.5 py-0.5 rounded-md tabular-figs">
                   {tr.velocity}
                 </span>
               </div>
               <div>
-                <p className="text-xs font-semibold text-slate-800 dark:text-slate-100 leading-snug">
-                  {tr.signal}
-                </p>
-                <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">{tr.source}</p>
+                <p className="text-[13px] font-semibold text-content leading-snug">{tr.signal}</p>
+                <p className="text-xs text-content-subtle mt-0.5">{tr.source}</p>
               </div>
               {/* Sentiment bar */}
               <div>
-                <div className="flex items-center justify-between text-[9px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
+                <div className="flex items-center justify-between text-[11px] font-medium text-content-muted mb-1 tabular-figs">
                   <span>Sentiment</span>
                   <span>{tr.sentiment}%</span>
                 </div>
-                <div className="h-1.5 rounded-full bg-pink-100 dark:bg-pink-900/50 overflow-hidden">
+                <div className="h-2 rounded-full bg-surface-3 overflow-hidden">
                   <div
-                    className="h-1.5 rounded-full transition-all duration-700"
-                    style={{ width: `${tr.sentiment}%`, background: "#E91E63" }}
+                    className="h-2 rounded-full transition-all duration-700"
+                    style={{ width: `${tr.sentiment}%`, background: "var(--accent)" }}
                   />
                 </div>
               </div>

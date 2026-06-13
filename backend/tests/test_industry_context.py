@@ -12,8 +12,8 @@ from app.services.industry_context import (
 )
 
 
-def test_registry_contains_all_four() -> None:
-    assert set(INDUSTRY_REGISTRY.keys()) == {"fashion", "electronics", "pharma", "agrocenter"}
+def test_registry_contains_all_five() -> None:
+    assert set(INDUSTRY_REGISTRY.keys()) == {"fashion", "electronics", "pharma", "agrocenter", "hardware"}
 
 
 def test_pharma_is_gxp_level() -> None:

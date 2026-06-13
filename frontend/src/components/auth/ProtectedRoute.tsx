@@ -10,8 +10,8 @@ export const ProtectedRoute = ({ children }: { children: ReactNode }) => {
   // otherwise we'd briefly redirect an authenticated user to /login on reload.
   if (!ready) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-white/20 border-t-white/80" />
+      <div className="min-h-screen flex items-center justify-center bg-canvas">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-line border-t-[var(--accent)]" />
       </div>
     );
   }

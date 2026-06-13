@@ -40,10 +40,12 @@ export const billingApi = {
     trial_days?: number;
   }) =>
     apiClient
-      .post<{ id: string; plan_id: string; status: string }>(
-        "/billing/subscription",
-        body,
-      )
+      .post<{
+        id: string;
+        plan_id: string;
+        status: string;
+        short_url: string | null;
+      }>("/billing/subscription", body)
       .then((r) => r.data),
   cancel: (atPeriodEnd = true) =>
     apiClient

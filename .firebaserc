@@ -1,5 +1,7 @@
 {
-  "projects": {},
+  "projects": {
+    "default": "prisma-live-6bb9"
+  },
   "targets": {},
   "etags": {}
 }

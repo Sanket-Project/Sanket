@@ -11,6 +11,7 @@ import {
   Cpu,
   Shirt,
   Pill,
+  Wrench,
   ChevronRight,
   LayoutGrid,
   List,
@@ -49,6 +50,7 @@ const INDUSTRY_ICONS: Record<IndustryCode, React.ReactNode> = {
   electronics: <Cpu size={16} />,
   fashion: <Shirt size={16} />,
   pharma: <Pill size={16} />,
+  hardware: <Wrench size={16} />,
 };
 
 const INDUSTRY_CATEGORY_HINTS: Record<IndustryCode, string[]> = {
@@ -56,6 +58,7 @@ const INDUSTRY_CATEGORY_HINTS: Record<IndustryCode, string[]> = {
   electronics: ["Smartphones", "Laptops", "Audio", "Smart Home", "Tablets", "Accessories"],
   fashion: ["Women's Apparel", "Men's Apparel", "Footwear", "Accessories", "Bags"],
   pharma: ["Oncology", "Allergy", "Metabolic", "Antibiotics", "Cardiovascular"],
+  hardware: ["Power Tools", "Fasteners", "Electrical", "Plumbing", "Building Materials", "Safety"],
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -106,6 +109,14 @@ const MOCK_PRODUCTS: Record<IndustryCode, Product[]> = {
     { id: "php-4", tenant_id: "t1", industry: "pharma", external_id: "PHP-ANT009", name: "BroadSpec Antibiotic Series", brand: "MedPharm", category: "Antibiotics", subcategory: "Broad-Spectrum", status: "active", attributes: { prescription: "Rx only", generation: "3rd gen", fda_approved: "yes" }, created_at: daysAgo(240), updated_at: daysAgo(7) },
     { id: "php-5", tenant_id: "t1", industry: "pharma", external_id: "PHP-MET014", name: "CardioVital Cardiovascular Line", brand: "HeartCare Pharma", category: "Cardiovascular", subcategory: "Antihypertensives", status: "pre_launch", attributes: { trial_phase: "Phase III complete", nda_filed: "yes" }, created_at: daysAgo(20), updated_at: daysAgo(2) },
     { id: "php-6", tenant_id: "t1", industry: "pharma", external_id: "PHP-VIT099", name: "VitaSupport Supplement Range", brand: "NutriPharm", category: "Metabolic", subcategory: "Vitamins & Supplements", status: "discontinued", attributes: { reason: "formulation updated", successor: "VitaSupport Pro" }, created_at: daysAgo(600), updated_at: daysAgo(120) },
+  ],
+  hardware: [
+    { id: "hwp-1", tenant_id: "t1", industry: "hardware", external_id: "HW-DRILL", name: "Cordless Hammer Drill 18V Range", brand: "TorqueMax", category: "Power Tools", subcategory: "Drills & Drivers", status: "active", attributes: { voltage: "18V", certification: "CE", warranty: "3 years" }, created_at: daysAgo(120), updated_at: daysAgo(2) },
+    { id: "hwp-2", tenant_id: "t1", industry: "hardware", external_id: "HW-FAST", name: "Hex Bolt Assortment Line", brand: "BoltPro", category: "Fasteners", subcategory: "Bolts & Nuts", status: "active", attributes: { material: "carbon steel", grade: "8.8", finish: "zinc-plated" }, created_at: daysAgo(200), updated_at: daysAgo(5) },
+    { id: "hwp-3", tenant_id: "t1", industry: "hardware", external_id: "HW-WIRE", name: "THHN Building Wire Series", brand: "VoltLine", category: "Electrical", subcategory: "Wire & Cable", status: "active", attributes: { material: "copper", voltage: "600V", certification: "UL" }, created_at: daysAgo(90), updated_at: daysAgo(1) },
+    { id: "hwp-4", tenant_id: "t1", industry: "hardware", external_id: "HW-PIPE", name: "PVC Pressure Pipe Range", brand: "FlowCore", category: "Plumbing", subcategory: "Pipes & Fittings", status: "active", attributes: { material: "PVC", grade: "Class 12", certification: "ISI" }, created_at: daysAgo(60), updated_at: daysAgo(8) },
+    { id: "hwp-5", tenant_id: "t1", industry: "hardware", external_id: "HW-CEMENT", name: "Rapid-Set Cement 25kg", brand: "BuildRight", category: "Building Materials", subcategory: "Cement & Concrete", status: "seasonal", attributes: { grade: "53", pack_size: "25kg" }, created_at: daysAgo(40), updated_at: daysAgo(3) },
+    { id: "hwp-6", tenant_id: "t1", industry: "hardware", external_id: "HW-PPE", name: "Industrial Safety Helmet Line", brand: "GuardPro", category: "Safety", subcategory: "Head Protection", status: "active", attributes: { material: "HDPE", certification: "EN397" }, created_at: daysAgo(150), updated_at: daysAgo(12) },
   ],
 };
 

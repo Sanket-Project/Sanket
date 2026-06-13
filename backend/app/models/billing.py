@@ -41,7 +41,7 @@ class Plan(Base):
     tier: Mapped[str] = mapped_column(Text, nullable=False)
     base_price_cents: Mapped[int] = mapped_column(Integer, nullable=False)
     billing_interval: Mapped[str] = mapped_column(Text, nullable=False, default="month")
-    stripe_price_id: Mapped[Optional[str]] = mapped_column(Text)
+    razorpay_plan_id: Mapped[Optional[str]] = mapped_column(Text)
     included_quotas: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     overage_rates_cents: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
@@ -64,8 +64,8 @@ class Subscription(UUIDPrimaryKey, TimestampMixin, Base):
         nullable=False,
         default=SubscriptionStatus.trialing,
     )
-    stripe_customer_id: Mapped[Optional[str]] = mapped_column(Text)
-    stripe_subscription_id: Mapped[Optional[str]] = mapped_column(Text, unique=True)
+    razorpay_customer_id: Mapped[Optional[str]] = mapped_column(Text)
+    razorpay_subscription_id: Mapped[Optional[str]] = mapped_column(Text, unique=True)
     current_period_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     current_period_end: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     cancel_at_period_end: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)

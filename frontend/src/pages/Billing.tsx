@@ -10,11 +10,17 @@ import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import { PageLoader } from "@/components/ui/Spinner";
 import { fmtNumber } from "@/utils/format";
-import { useFormattedCurrency } from "@/hooks/useFormattedCurrency";
+
+// Billing is always shown in INR — Razorpay charges the fixed INR plan amount
+// configured in the dashboard, independent of the app's USD/INR display toggle.
+const inrFmt = new Intl.NumberFormat("en-IN", {
+  style: "currency",
+  currency: "INR",
+  maximumFractionDigits: 0,
+});
 
 export const BillingPage = () => {
-  const { formatPrice } = useFormattedCurrency();
-  const cents = (n: number) => formatPrice(n / 100, "USD");
+  const cents = (n: number) => inrFmt.format(n / 100);
   const qc = useQueryClient();
   const [pickPlan, setPickPlan] = useState<Plan | null>(null);
   const [email, setEmail] = useState("");
@@ -35,10 +41,16 @@ export const BillingPage = () => {
   const subscribe = useMutation({
     mutationFn: (body: { plan_id: string; billing_email: string }) =>
       billingApi.startSubscription(body),
-    onSuccess: () => {
-      toast.success("Subscription started");
+    onSuccess: (r) => {
       qc.invalidateQueries({ queryKey: ["billing"] });
       setPickPlan(null);
+      if (r.short_url) {
+        // Redirect to Razorpay's hosted page to authorize the mandate / pay.
+        toast.success("Redirecting to Razorpay to confirm payment…");
+        window.location.href = r.short_url;
+      } else {
+        toast.success("Subscription started");
+      }
     },
     onError: (e: { response?: { data?: { detail?: string } } }) => {
       toast.error(e?.response?.data?.detail ?? "Failed");
@@ -232,7 +244,8 @@ export const BillingPage = () => {
         }
       >
         <p className="text-sm text-slate-600 mb-4">
-          A 14-day trial begins immediately. You won't be charged until the trial ends.
+          A 14-day trial begins immediately. You'll be taken to Razorpay to
+          authorize your payment method — you won't be charged until the trial ends.
         </p>
         <Input
           label="Billing email"

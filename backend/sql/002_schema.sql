@@ -9,7 +9,8 @@ CREATE TYPE industry_code AS ENUM (
     'fashion',
     'electronics',
     'pharma',
-    'agrocenter'
+    'agrocenter',
+    'hardware'
 );
 
 CREATE TYPE tenant_tier AS ENUM (

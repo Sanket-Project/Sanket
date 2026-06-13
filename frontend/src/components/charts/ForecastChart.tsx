@@ -57,29 +57,31 @@ export const ForecastChart = ({
             <stop offset="100%" stopColor={accent} stopOpacity={0.05} />
           </linearGradient>
         </defs>
-        <CartesianGrid strokeDasharray="3 6" stroke="#e2e8f0" />
+        <CartesianGrid strokeDasharray="3 6" stroke="rgba(148,163,184,0.22)" vertical={false} />
         <XAxis
           dataKey="date"
           tickFormatter={(d) => format(parseISO(d), "MMM d")}
-          stroke="#94a3b8"
-          tick={{ fontSize: 11, fill: "#64748b" }}
+          stroke="rgba(148,163,184,0.4)"
+          tick={{ fontSize: 11, fill: "#94a3b8" }}
           tickLine={false}
         />
         <YAxis
-          stroke="#94a3b8"
-          tick={{ fontSize: 11, fill: "#64748b" }}
+          stroke="rgba(148,163,184,0.4)"
+          tick={{ fontSize: 11, fill: "#94a3b8" }}
           tickLine={false}
           axisLine={false}
+          width={44}
         />
         <Tooltip
           contentStyle={{
-            background: "#ffffff",
-            border: "1px solid #e2e8f0",
-            borderRadius: 8,
+            background: "var(--surface)",
+            border: "1px solid var(--border-strong)",
+            borderRadius: 12,
             fontSize: 12,
-            color: "#0f172a",
+            color: "var(--text)",
+            boxShadow: "var(--shadow-md)",
           }}
-          labelStyle={{ color: "#0f172a" }}
+          labelStyle={{ color: "var(--text)", fontWeight: 600 }}
           labelFormatter={(d) => format(parseISO(d as string), "MMM d, yyyy")}
         />
         <Area
@@ -94,7 +96,7 @@ export const ForecastChart = ({
         <Line
           type="monotone"
           dataKey="actual"
-          stroke="#334155"
+          stroke="#94a3b8"
           strokeWidth={2}
           dot={false}
           isAnimationActive={true}

@@ -18,6 +18,7 @@ import { IndustryHero } from "@/components/dashboard/IndustryHero";
 import { InsightCallout } from "@/components/dashboard/InsightCallout";
 import { RankedCategories } from "@/components/dashboard/RankedCategories";
 import { fmtCompact } from "@/utils/format";
+import { industryAccent } from "@/utils/colors";
 
 // ── Rich mock data ──────────────────────────────────────────────────────────
 const MOCK_FORECAST = Array.from({ length: 26 }).map((_, i) => {
@@ -150,11 +151,11 @@ export const AgrocenterdDashboard = () => {
           title="Seasonal Demand Forecast"
           description="80% prediction interval · Pre-planting peak visible in weeks 6–10"
         >
-          <ForecastChart rows={MOCK_FORECAST} history={MOCK_HISTORY} accent="#16a34a" />
+          <ForecastChart rows={MOCK_FORECAST} history={MOCK_HISTORY} accent={industryAccent.agrocenter} />
         </Card>
 
         <Card title="Top Input Categories" description="Share of active product count">
-          <RankedCategories data={MOCK_CATEGORIES} accent="#16a34a" />
+          <RankedCategories data={MOCK_CATEGORIES} />
         </Card>
       </div>
 
@@ -173,13 +174,9 @@ export const AgrocenterdDashboard = () => {
                 {ev.icon}
               </div>
               <div className="min-w-0">
-                <p className="text-xs font-semibold text-slate-700 dark:text-slate-200 leading-snug truncate">
-                  {ev.signal}
-                </p>
-                <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-                  {ev.category}
-                </p>
-                <span className="inline-block mt-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/30 px-1.5 py-0.5 rounded-md">
+                <p className="text-[13px] font-semibold text-content leading-snug truncate">{ev.signal}</p>
+                <p className="text-xs text-content-subtle mt-0.5 truncate">{ev.category}</p>
+                <span className="inline-block mt-1.5 font-mono text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-500/15 px-1.5 py-0.5 rounded-md tabular-figs">
                   Demand {ev.lift}
                 </span>
               </div>

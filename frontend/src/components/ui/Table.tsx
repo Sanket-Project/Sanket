@@ -28,7 +28,7 @@ export function Table<T>({
 }: Props<T>) {
   if (data.length === 0) {
     return (
-      <div className="text-center text-slate-400 py-12 text-sm font-medium border border-dashed border-slate-200/60 rounded-2xl bg-slate-50/30">
+      <div className="text-center text-content-subtle py-12 text-sm font-medium border border-dashed border-line rounded-2xl bg-surface-2">
         {empty ?? "No results."}
       </div>
     );
@@ -38,16 +38,16 @@ export function Table<T>({
     a === "right" ? "text-right" : a === "center" ? "text-center" : "text-left";
 
   return (
-    <div className={clsx("overflow-x-auto rounded-xl", className)}>
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="border-b border-slate-200/80">
+    <div className={clsx("overflow-x-auto rounded-xl border border-line", className)}>
+      <table className="w-full text-sm border-collapse">
+        <thead className="sticky top-0 z-10">
+          <tr className="bg-surface-2">
             {columns.map((c) => (
               <th
                 key={c.key}
                 style={c.width ? { width: c.width } : undefined}
                 className={clsx(
-                  "px-4 py-3 text-[10px] font-bold uppercase tracking-wider text-slate-400/90",
+                  "px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-content-subtle border-b border-line whitespace-nowrap",
                   alignCls(c.align),
                 )}
               >
@@ -57,19 +57,23 @@ export function Table<T>({
           </tr>
         </thead>
         <tbody>
-          {data.map((row) => (
+          {data.map((row, i) => (
             <tr
               key={rowKey(row)}
               onClick={() => onRowClick?.(row)}
               className={clsx(
-                "border-b border-slate-100 last:border-0 transition-all duration-200",
-                onRowClick && "cursor-pointer hover:bg-slate-50/60 hover:translate-x-px",
+                "border-b border-line last:border-0 transition-colors duration-150",
+                i % 2 === 1 && "bg-surface-2/50",
+                onRowClick && "cursor-pointer hover:bg-[var(--accent-soft)]",
               )}
             >
               {columns.map((c) => (
                 <td
                   key={c.key}
-                  className={clsx("px-4 py-3 text-slate-600 font-medium", alignCls(c.align))}
+                  className={clsx(
+                    "px-4 py-3 text-content-muted font-medium tabular-figs",
+                    alignCls(c.align),
+                  )}
                 >
                   {c.render(row)}
                 </td>

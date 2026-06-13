@@ -1,805 +1,2379 @@
-import React, { useState, useEffect, useRef } from "react";
-import { useNavigate, Link } from "react-router-dom";
-import { useAuthStore } from "@/stores/auth";
-import { useIndustryStore } from "@/stores/industry";
+import React, { useEffect, useRef, useState, useCallback } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import {
+  motion,
+  AnimatePresence,
+  useScroll,
+  useInView,
+  useTransform,
+  useMotionValue,
+  useSpring,
+} from "framer-motion";
 import axios from "axios";
 import toast from "react-hot-toast";
-import { X, ArrowRight, Check, Sparkles, RefreshCw, Sprout } from "lucide-react";
-import "@/styles/landing.css";
+import {
+  X,
+  ArrowRight,
+  ArrowUpRight,
+  Check,
+  RefreshCw,
+  Shirt,
+  Cpu,
+  Pill,
+  Sprout,
+  Wrench,
+  Database,
+  Zap,
+  Bell,
+  AlertCircle,
+  Menu,
+} from "lucide-react";
+import { useAuthStore } from "@/stores/auth";
+import { useIndustryStore } from "@/stores/industry";
+import type { IndustryCode } from "@/types/api";
 
-type IndustryTab = "fashion" | "electronics" | "pharma" | "agrocenter";
+type Ind = Exclude<IndustryCode, never>;
 
-const TAB_TITLE: Record<IndustryTab, string> = {
-  fashion: "apparel-fashion",
-  electronics: "consumer-electronics",
-  pharma: "pharmaceuticals",
-  agrocenter: "agrocenter-inputs",
+const inputCls =
+  "w-full rounded-none border-0 border-b border-white/15 bg-transparent px-0 py-2.5 text-sm text-white placeholder-white/25 outline-none transition focus:border-[#DEDBC8]/60 focus:ring-0";
+
+/** Tracks the user's `prefers-reduced-motion` setting (live). When true we skip
+ * the particle canvas, the intro loader, and autoplaying video. */
+const usePrefersReducedMotion = (): boolean => {
+  const [reduced, setReduced] = useState(false);
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    setReduced(mq.matches);
+    const onChange = (e: MediaQueryListEvent) => setReduced(e.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+  return reduced;
 };
 
-/* Count-up stat that animates when scrolled into view */
-const Stat = ({ to, decimals = 0, suffix = "", label }: { to: number; decimals?: number; suffix?: string; label: string }) => {
-  const ref = useRef<HTMLDivElement>(null);
-  const [val, setVal] = useState(0);
-  const done = useRef(false);
+const INDUSTRIES: { key: Ind; Icon: React.ComponentType<any>; name: string }[] = [
+  { key: "fashion", Icon: Shirt, name: "Fashion & Apparel" },
+  { key: "electronics", Icon: Cpu, name: "Consumer Electronics" },
+  { key: "pharma", Icon: Pill, name: "Pharmaceuticals" },
+  { key: "agrocenter", Icon: Sprout, name: "Agrocenter & Farm Inputs" },
+  { key: "hardware", Icon: Wrench, name: "Tools & Hardware" },
+];
 
+// ─────────────────────────────────────────────────────────────────────────────
+// UPGRADE 1 · Cinematic Intro Loader
+// ─────────────────────────────────────────────────────────────────────────────
+const IntroLoader = ({ onDone }: { onDone: () => void }) => {
   useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const obs = new IntersectionObserver(
-      (entries) => {
-        if (entries[0].isIntersecting && !done.current) {
-          done.current = true;
-          const start = performance.now();
-          const dur = 1500;
-          const tick = (now: number) => {
-            const p = Math.min((now - start) / dur, 1);
-            const eased = 1 - Math.pow(1 - p, 3);
-            setVal(to * eased);
-            if (p < 1) requestAnimationFrame(tick);
-          };
-          requestAnimationFrame(tick);
-        }
-      },
-      { threshold: 0.4 },
-    );
-    obs.observe(el);
-    return () => obs.disconnect();
-  }, [to]);
+    // Marketing page: keep the intro under a second so content isn't gated.
+    const t = setTimeout(onDone, 900);
+    return () => clearTimeout(t);
+  }, [onDone]);
 
   return (
-    <div className="stat" ref={ref}>
-      <div className="stat-v">{val.toFixed(decimals)}{suffix}</div>
-      <div className="stat-l">{label}</div>
+    <motion.div
+      onClick={onDone}
+      role="button"
+      tabIndex={0}
+      aria-label="Skip intro"
+      className="fixed inset-0 z-[200] flex items-center justify-center bg-black cursor-pointer"
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.4, ease: [0.76, 0, 0.24, 1] }}
+    >
+      {/* Horizontal wipe curtains */}
+      <motion.div
+        className="absolute inset-0 bg-black origin-left"
+        initial={{ scaleX: 1 }}
+        animate={{ scaleX: 0 }}
+        transition={{ duration: 0.7, ease: [0.76, 0, 0.24, 1], delay: 1.4 }}
+      />
+      {/* Logo */}
+      <div className="relative flex flex-col items-center gap-4">
+        <motion.div
+          initial={{ opacity: 0, y: 20, letterSpacing: "0.6em" }}
+          animate={{ opacity: 1, y: 0, letterSpacing: "0.35em" }}
+          transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1], delay: 0.2 }}
+          style={{ fontFamily: "'DM Serif Display', serif" }}
+          className="text-5xl sm:text-7xl font-light text-[#E8E5D0]"
+        >
+          PRISMA
+        </motion.div>
+        <motion.div
+          initial={{ scaleX: 0 }}
+          animate={{ scaleX: 1 }}
+          transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1], delay: 0.55 }}
+          className="h-px w-24 bg-[#DEDBC8]/30 origin-left"
+        />
+        <motion.p
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.6, delay: 0.9 }}
+          className="font-mono text-[9px] tracking-[0.4em] text-[#DEDBC8]/30 uppercase"
+        >
+          Predictive Intelligence
+        </motion.p>
+      </div>
+    </motion.div>
+  );
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// UPGRADE 3 · Scroll Progress Bar
+// ─────────────────────────────────────────────────────────────────────────────
+const ScrollProgress = () => {
+  const { scrollYProgress } = useScroll();
+  const scaleX = useSpring(scrollYProgress, { stiffness: 100, damping: 30 });
+  return (
+    <motion.div
+      style={{ scaleX, transformOrigin: "left" }}
+      className="fixed top-0 left-0 right-0 h-[1.5px] z-[150] bg-gradient-to-r from-[#DEDBC8]/60 via-[#DEDBC8] to-[#DEDBC8]/60"
+    />
+  );
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// UPGRADE 4 · Count-Up Component
+// ─────────────────────────────────────────────────────────────────────────────
+const CountUp = ({ to, suffix = "", prefix = "", decimals = 0, duration = 2.2 }: {
+  to: number; suffix?: string; prefix?: string; decimals?: number; duration?: number;
+}) => {
+  const ref = useRef<HTMLSpanElement>(null);
+  const inView = useInView(ref, { once: true, margin: "-80px" });
+  const [val, setVal] = useState(0);
+
+  useEffect(() => {
+    if (!inView) return;
+    let start: number | null = null;
+    const step = (ts: number) => {
+      if (!start) start = ts;
+      const progress = Math.min((ts - start) / (duration * 1000), 1);
+      const eased = 1 - Math.pow(1 - progress, 4);
+      setVal(eased * to);
+      if (progress < 1) requestAnimationFrame(step);
+      else setVal(to);
+    };
+    requestAnimationFrame(step);
+  }, [inView, to, duration]);
+
+  return (
+    <span ref={ref}>
+      {prefix}{val.toFixed(decimals)}{suffix}
+    </span>
+  );
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// UPGRADE 5 · Trust Marquee
+// ─────────────────────────────────────────────────────────────────────────────
+const TRUST_BRANDS = [
+  "SHOPIFY PLUS", "SAP ARIBA", "SALESFORCE", "ORACLE NETSUITE",
+  "SNOWFLAKE", "DATABRICKS", "AWS", "MICROSOFT AZURE",
+  "GOOGLE CLOUD", "RAZORPAY", "TWILIO", "TABLEAU",
+];
+
+const TrustMarquee = () => (
+  <div className="relative py-10 border-y border-white/[0.05] overflow-hidden select-none">
+    <p className="text-center font-mono text-[11px] tracking-[0.3em] text-white/70 uppercase mb-8">
+      Integrates with your stack
+    </p>
+    <div className="absolute left-0 top-0 bottom-0 w-24 z-10 bg-gradient-to-r from-[#060606] to-transparent pointer-events-none" />
+    <div className="absolute right-0 top-0 bottom-0 w-24 z-10 bg-gradient-to-l from-[#060606] to-transparent pointer-events-none" />
+    <div className="flex items-center" style={{ animation: "marquee 30s linear infinite" }}>
+      {[...TRUST_BRANDS, ...TRUST_BRANDS].map((brand, i) => (
+        <div key={i} className="flex items-center gap-8 mx-8 shrink-0">
+          <span className="font-mono text-[11px] tracking-[0.3em] text-white/35 uppercase whitespace-nowrap">{brand}</span>
+          <span className="w-1 h-1 rounded-full bg-white/[0.12] shrink-0" />
+        </div>
+      ))}
+    </div>
+    <div className="flex items-center mt-0" style={{ animation: "marquee 30s linear infinite reverse", animationDelay: "-15s", marginTop: "-2.5rem" }}>
+      {[...TRUST_BRANDS, ...TRUST_BRANDS].map((brand, i) => (
+        <div key={i} className="flex items-center gap-8 mx-8 shrink-0 opacity-50">
+          <span className="font-mono text-[11px] tracking-[0.3em] text-white/45 uppercase whitespace-nowrap">{brand}</span>
+          <span className="w-1 h-1 rounded-full bg-white/[0.08] shrink-0" />
+        </div>
+      ))}
+    </div>
+  </div>
+);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// UPGRADE 6 · How It Works
+// ─────────────────────────────────────────────────────────────────────────────
+const HOW_STEPS = [
+  {
+    num: "01",
+    icon: Database,
+    title: "Connect",
+    sub: "Ingest",
+    desc: "Connect your stores, ERP, POS, and warehouses in minutes — a secure, one-time setup with no engineering project and no disruption to your existing systems.",
+    tags: ["Shopify", "SAP", "NetSuite", "WooCommerce"],
+  },
+  {
+    num: "02",
+    icon: Zap,
+    title: "Forecast",
+    sub: "Predict",
+    desc: "Get a demand forecast for every SKU — with best-case, likely, and worst-case ranges so you can plan with confidence. Your full catalog refreshes in minutes, not days.",
+    tags: ["Every SKU", "Best / likely / worst case", "Market signals"],
+  },
+  {
+    num: "03",
+    icon: Bell,
+    title: "Act",
+    sub: "Respond",
+    desc: "Get an alert the moment a SKU is about to run short — with a ready-to-approve reorder and a markdown plan delivered straight into your workflow.",
+    tags: ["Shortage alerts", "Reorder proposals", "Markdown plans"],
+  },
+];
+
+const HowItWorks = ({ onCta }: { onCta: () => void }) => {
+  const ref = useRef(null);
+  const inView = useInView(ref, { once: true, margin: "-80px" });
+
+  return (
+    <section id="how-it-works" className="py-24 sm:py-28 px-6 sm:px-10">
+      <div className="max-w-6xl mx-auto">
+        <div className="mb-14">
+          <div className="flex items-center gap-3 mb-5">
+            <div className="w-4 h-px bg-[#DEDBC8]/30" />
+            <span className="font-mono text-xs tracking-[0.35em] text-[#DEDBC8]/60 uppercase">The Process</span>
+          </div>
+          <h2 className="text-4xl sm:text-5xl font-light tracking-tight"
+            style={{ fontFamily: "'DM Serif Display', serif", color: "#E8E5D0" }}>
+            From raw data to<br />
+            <span className="italic opacity-60">decisive action</span> — in minutes.
+          </h2>
+        </div>
+
+        <div ref={ref} className="relative grid grid-cols-1 md:grid-cols-3 gap-1.5">
+          {/* Connector lines (desktop) */}
+          <div className="hidden md:flex absolute top-20 left-[calc(33.33%-2rem)] right-[calc(33.33%-2rem)] h-px items-center">
+            <motion.div
+              className="flex-1 h-px bg-gradient-to-r from-[#DEDBC8]/20 to-[#DEDBC8]/20"
+              initial={{ scaleX: 0 }}
+              animate={inView ? { scaleX: 1 } : {}}
+              transition={{ duration: 1.2, ease: [0.22, 1, 0.36, 1], delay: 0.4 }}
+              style={{ transformOrigin: "left" }}
+            />
+          </div>
+
+          {HOW_STEPS.map((step, i) => (
+            <motion.div
+              key={i}
+              initial={{ opacity: 0, y: 30 }}
+              animate={inView ? { opacity: 1, y: 0 } : {}}
+              transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1], delay: i * 0.18 }}
+              className="relative group"
+            >
+              <div className="border border-white/[0.06] rounded-xl p-7 sm:p-8 h-full bg-[#0A0A0A] hover:border-[#DEDBC8]/25 hover:shadow-[0_15px_40px_rgba(0,0,0,0.5)] transition-all duration-500 relative overflow-hidden">
+                {/* glow */}
+                <div className="absolute -top-16 -right-16 w-32 h-32 rounded-full bg-[#DEDBC8]/[0.03] blur-2xl group-hover:bg-[#DEDBC8]/[0.08] transition-all duration-700" />
+
+                {/* Icon + number */}
+                <div className="flex items-start justify-between mb-8">
+                  <div className="w-10 h-10 rounded-lg border border-white/[0.08] flex items-center justify-center">
+                    <step.icon className="w-4 h-4 text-[#DEDBC8]/60" />
+                  </div>
+                  <span className="font-mono text-xs tracking-[0.25em] text-[#DEDBC8]/40">{step.num}</span>
+                </div>
+
+                {/* Text */}
+                <div className="mb-1">
+                  <span className="font-mono text-xs tracking-[0.3em] text-[#DEDBC8]/55 uppercase">{step.sub}</span>
+                </div>
+                <h3 className="text-2xl font-light mb-4" style={{ fontFamily: "'DM Serif Display', serif", color: "#E8E5D0" }}>
+                  {step.title}
+                </h3>
+                <p className="text-sm text-white/70 leading-relaxed mb-6">{step.desc}</p>
+
+                {/* Tags */}
+                <div className="flex flex-wrap gap-2">
+                  {step.tags.map((tag, j) => (
+                    <span key={j} className="font-mono text-[10px] tracking-wider text-[#DEDBC8]/50 border border-white/[0.08] rounded-full px-3 py-1 bg-white/[0.02]">
+                      {tag}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </motion.div>
+          ))}
+        </div>
+
+        {/* Mini CTA */}
+        <motion.div
+          initial={{ opacity: 0, y: 16 }}
+          animate={inView ? { opacity: 1, y: 0 } : {}}
+          transition={{ duration: 0.7, delay: 0.7 }}
+          className="mt-12 flex justify-center"
+        >
+          <button onClick={onCta}
+            className="flex items-center gap-2 font-mono text-xs tracking-[0.25em] uppercase text-white/60 hover:text-[#DEDBC8] transition-colors duration-300">
+            Try the Sandbox <ArrowRight className="w-3 h-3" />
+          </button>
+        </motion.div>
+      </div>
+    </section>
+  );
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// UPGRADE 7 · Testimonials
+// NOTE: These quotes are placeholders attributed to role + segment only (no real
+// names or company logos) and are tagged "Illustrative". Replace with real,
+// attributed customer quotes — with permission — before a public launch.
+// ─────────────────────────────────────────────────────────────────────────────
+const TESTIMONIALS = [
+  {
+    quote:
+      "We used to rebuild the demand plan in spreadsheets every Monday. Now the forecast is waiting for us, and we spend the time deciding what to do about it instead of arguing over the numbers.",
+    role: "VP of Supply Chain",
+    segment: "Mid-market apparel retailer",
+  },
+  {
+    quote:
+      "The shortage alerts caught two stockouts before they happened during our holiday peak. That alone paid for the platform several times over.",
+    role: "Director of Planning",
+    segment: "Consumer electronics brand",
+  },
+  {
+    quote:
+      "Onboarding connected our store and ERP the same afternoon. By the next morning we had forecasts for every SKU — no data team required.",
+    role: "Head of Operations",
+    segment: "Multi-vertical distributor",
+  },
+];
+
+const Testimonials = () => {
+  const ref = useRef(null);
+  const inView = useInView(ref, { once: true, margin: "-80px" });
+  return (
+    <section id="testimonials" className="py-24 sm:py-28 px-6 sm:px-10 border-t border-white/[0.05]">
+      <div className="max-w-6xl mx-auto">
+        <div className="mb-14 text-center max-w-2xl mx-auto">
+          <div className="flex items-center justify-center gap-3 mb-5">
+            <div className="w-4 h-px bg-[#DEDBC8]/30" />
+            <span className="font-mono text-xs tracking-[0.35em] text-[#DEDBC8]/70 uppercase">In their words</span>
+            <div className="w-4 h-px bg-[#DEDBC8]/30" />
+          </div>
+          <h2 className="text-4xl sm:text-5xl font-light tracking-tight"
+            style={{ fontFamily: "'DM Serif Display', serif", color: "#E8E5D0" }}>
+            Built for the people <span className="italic opacity-60">who plan.</span>
+          </h2>
+        </div>
+
+        <div ref={ref} className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
+          {TESTIMONIALS.map((t, i) => (
+            <motion.figure
+              key={i}
+              initial={{ opacity: 0, y: 24 }}
+              animate={inView ? { opacity: 1, y: 0 } : {}}
+              transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1], delay: i * 0.12 }}
+              className="border border-white/[0.07] bg-[#0A0A0A] rounded-2xl p-7 flex flex-col justify-between h-full"
+            >
+              <blockquote className="text-base text-white/80 leading-relaxed mb-6">
+                “{t.quote}”
+              </blockquote>
+              <figcaption className="flex items-center justify-between pt-5 border-t border-white/[0.06]">
+                <div>
+                  <div className="text-sm font-medium text-[#E8E5D0]">{t.role}</div>
+                  <div className="font-mono text-[11px] tracking-wide text-white/70">{t.segment}</div>
+                </div>
+                <span className="font-mono text-[9px] tracking-[0.15em] uppercase text-white/40 border border-white/[0.1] rounded-full px-2 py-0.5 shrink-0">
+                  Illustrative
+                </span>
+              </figcaption>
+            </motion.figure>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// UPGRADE 8 · Final CTA
+// ─────────────────────────────────────────────────────────────────────────────
+const FinalCTA = ({ onBook, onSandbox }: { onBook: () => void; onSandbox: () => void }) => {
+  const ref = useRef(null);
+  const inView = useInView(ref, { once: true, margin: "-80px" });
+  return (
+    <section ref={ref} className="relative py-24 sm:py-32 px-6 sm:px-10 overflow-hidden">
+      {/* Radial glow */}
+      <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+        <motion.div
+          initial={{ opacity: 0, scale: 0.7 }}
+          animate={inView ? { opacity: 1, scale: 1 } : {}}
+          transition={{ duration: 1.6, ease: [0.16, 1, 0.3, 1] }}
+          className="w-[600px] h-[600px] rounded-full"
+          style={{
+            background: "radial-gradient(circle, rgba(222,219,200,0.055) 0%, transparent 70%)",
+          }}
+        />
+      </div>
+      {/* Grid lines */}
+      <div className="absolute inset-0 grid-bg opacity-40 pointer-events-none" />
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_transparent_30%,_#060606_75%)] pointer-events-none" />
+
+      <div className="max-w-4xl mx-auto text-center relative z-10">
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={inView ? { opacity: 1 } : {}}
+          transition={{ duration: 0.6, delay: 0.1 }}
+          className="flex items-center justify-center gap-3 mb-8"
+        >
+          <div className="flex-1 max-w-[80px] h-px bg-gradient-to-r from-transparent to-[#DEDBC8]/20" />
+          <span className="font-mono text-xs tracking-[0.4em] text-[#DEDBC8]/55 uppercase">Start Now</span>
+          <div className="flex-1 max-w-[80px] h-px bg-gradient-to-l from-transparent to-[#DEDBC8]/20" />
+        </motion.div>
+
+        <motion.h2
+          initial={{ opacity: 0, y: 30 }}
+          animate={inView ? { opacity: 1, y: 0 } : {}}
+          transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1], delay: 0.2 }}
+          className="text-5xl sm:text-6xl md:text-7xl lg:text-8xl font-light tracking-tight leading-[0.9] mb-8"
+          style={{ fontFamily: "'DM Serif Display', serif", color: "#E8E5D0" }}
+        >
+          Your supply chain<br />
+          <span className="italic opacity-50">deserves certainty.</span>
+        </motion.h2>
+
+        <motion.p
+          initial={{ opacity: 0, y: 16 }}
+          animate={inView ? { opacity: 1, y: 0 } : {}}
+          transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1], delay: 0.4 }}
+          className="text-base font-light text-white/65 max-w-md mx-auto mb-12 leading-relaxed"
+        >
+          Join forward-thinking enterprises using PRISMA to eliminate guesswork and move at the speed of intelligence.
+        </motion.p>
+
+        <motion.div
+          initial={{ opacity: 0, y: 16 }}
+          animate={inView ? { opacity: 1, y: 0 } : {}}
+          transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1], delay: 0.55 }}
+          className="flex flex-col sm:flex-row items-center justify-center gap-3"
+        >
+          <button onClick={onBook}
+            className="px-8 py-4 bg-[#DEDBC8] hover:bg-[#E8E5D0] text-black text-xs font-medium tracking-widest uppercase rounded-full transition-all duration-300 flex items-center gap-2">
+            Book a Demo <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+          <button onClick={onSandbox}
+            className="px-8 py-4 border border-white/[0.15] hover:border-[#DEDBC8]/40 text-white/70 hover:text-[#DEDBC8] text-xs font-medium tracking-widest uppercase rounded-full transition-all duration-300 flex items-center gap-2 bg-black/10 backdrop-blur-sm">
+            Try the Sandbox <ArrowUpRight className="w-3.5 h-3.5" />
+          </button>
+        </motion.div>
+
+        {/* Micro trust line */}
+        <motion.p
+          initial={{ opacity: 0 }}
+          animate={inView ? { opacity: 1 } : {}}
+          transition={{ duration: 0.6, delay: 0.75 }}
+          className="mt-8 font-mono text-xs tracking-[0.25em] text-white/45 uppercase"
+        >
+          No credit card · Cancel anytime · Set up in minutes
+        </motion.p>
+      </div>
+    </section>
+  );
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// LIVE TICKER
+// ─────────────────────────────────────────────────────────────────────────────
+const LiveTicker = () => {
+  const actions = [
+    "Synced 1,420 new sales — inventory positions updated across all locations.",
+    "Refreshed demand forecasts for 8,200 SKUs ahead of next week's planning.",
+    "Shortage alert: SKU-8820 is down to 4 days of cover — reorder ready to approve.",
+  ];
+  const [idx, setIdx] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setIdx((p) => (p + 1) % actions.length), 4500);
+    return () => clearInterval(t);
+  }, []);
+
+  return (
+    <div className="absolute bottom-0 left-0 right-0 z-30 flex items-center gap-4 border-t border-white/[0.06] bg-black/50 backdrop-blur-xl px-6 md:px-10 py-3">
+      <div className="flex items-center gap-2 shrink-0">
+        <span className="relative flex h-1.5 w-1.5">
+          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+          <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500" />
+        </span>
+        <span className="font-mono text-xs tracking-[0.2em] text-[#DEDBC8]/80 uppercase">Live activity</span>
+      </div>
+      <div className="w-px h-3 bg-white/10 shrink-0" />
+      <div className="flex-1 overflow-hidden relative h-3.5">
+        <AnimatePresence mode="wait">
+          <motion.span
+            key={idx}
+            initial={{ y: 10, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: -10, opacity: 0 }}
+            transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+            className="absolute left-0 font-mono text-xs text-white/75 tracking-wide truncate w-full"
+          >
+            {actions[idx]}
+          </motion.span>
+        </AnimatePresence>
+      </div>
     </div>
   );
 };
 
+// ─────────────────────────────────────────────────────────────────────────────
+// PULL UP WORDS
+// ─────────────────────────────────────────────────────────────────────────────
+const PullUp = ({
+  text, className = "", delay = 0, showAsterisk = false, color = "#E8E5D0",
+}: { text: string; className?: string; delay?: number; showAsterisk?: boolean; color?: string }) => {
+  const ref = useRef(null);
+  const inView = useInView(ref, { once: true });
+  const words = text.split(" ");
+  return (
+    <span ref={ref} className={`inline-flex flex-wrap ${className}`}>
+      {words.map((word, i) => {
+        const isLast = i === words.length - 1;
+        return (
+          <span key={i} className="overflow-hidden inline-block mr-[0.22em] last:mr-0">
+            <motion.span
+              className="inline-block relative"
+              style={{ color }}
+              initial={{ y: "110%", opacity: 0 }}
+              animate={inView ? { y: "0%", opacity: 1 } : {}}
+              transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1], delay: delay + i * 0.07 }}
+            >
+              {word}
+              {isLast && showAsterisk && (
+                <sup className="absolute top-[0.7em] -right-[0.25em] text-[0.28em] font-light opacity-60">*</sup>
+              )}
+            </motion.span>
+          </span>
+        );
+      })}
+    </span>
+  );
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ANIM WORD
+// ─────────────────────────────────────────────────────────────────────────────
+const AnimWord = ({ word, progress, range }: { word: string; progress: any; range: [number, number] }) => {
+  const opacity = useTransform(progress, range, [0.15, 1]);
+  return <motion.span style={{ opacity }} className="inline-block mr-[0.22em] last:mr-0">{word}</motion.span>;
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// FLOATING PARTICLES (Hero Canvas)
+// ─────────────────────────────────────────────────────────────────────────────
+const FloatingParticles = () => {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    let animationFrameId: number;
+    let particles: Array<{
+      x: number;
+      y: number;
+      size: number;
+      speedX: number;
+      speedY: number;
+      opacity: number;
+    }> = [];
+
+    const resize = () => {
+      canvas.width = canvas.parentElement?.clientWidth || window.innerWidth;
+      canvas.height = canvas.parentElement?.clientHeight || window.innerHeight;
+    };
+
+    resize();
+    window.addEventListener("resize", resize);
+
+    const particleCount = 25;
+    for (let i = 0; i < particleCount; i++) {
+      particles.push({
+        x: Math.random() * canvas.width,
+        y: Math.random() * canvas.height,
+        size: Math.random() * 1.5 + 0.5,
+        speedX: (Math.random() - 0.5) * 0.12,
+        speedY: (Math.random() - 0.5) * 0.12 - 0.08,
+        opacity: Math.random() * 0.4 + 0.1,
+      });
+    }
+
+    const draw = () => {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      particles.forEach((p) => {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(222, 219, 200, ${p.opacity})`;
+        ctx.fill();
+
+        p.x += p.speedX;
+        p.y += p.speedY;
+
+        if (p.x < 0) p.x = canvas.width;
+        if (p.x > canvas.width) p.x = 0;
+        if (p.y < 0) p.y = canvas.height;
+        if (p.y > canvas.height) p.y = 0;
+      });
+
+      animationFrameId = requestAnimationFrame(draw);
+    };
+
+    draw();
+
+    return () => {
+      window.removeEventListener("resize", resize);
+      cancelAnimationFrame(animationFrameId);
+    };
+  }, []);
+
+  return <canvas ref={canvasRef} className="absolute inset-0 pointer-events-none w-full h-full z-0 opacity-50" />;
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// FADE CARD
+// ─────────────────────────────────────────────────────────────────────────────
+const FadeCard = ({ children, index }: { children: React.ReactNode; index: number }) => {
+  const ref = useRef(null);
+  const inView = useInView(ref, { once: true, margin: "-80px" });
+  return (
+    <motion.div ref={ref}
+      initial={{ opacity: 0, y: 24 }}
+      animate={inView ? { opacity: 1, y: 0 } : {}}
+      transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1], delay: index * 0.12 }}
+    >{children}</motion.div>
+  );
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// FEATURE CARD
+// ─────────────────────────────────────────────────────────────────────────────
+const FeatureCard = ({ icon, num, title, items, onClick }: {
+  icon: string; num: string; title: string; items: string[]; onClick?: () => void;
+}) => {
+  const cardRef = useRef<HTMLDivElement>(null);
+  const mx = useMotionValue(0.5);
+  const my = useMotionValue(0.5);
+  const rotateX = useSpring(useTransform(my, [0, 1], [8, -8]), { stiffness: 220, damping: 22 });
+  const rotateY = useSpring(useTransform(mx, [0, 1], [-8, 8]), { stiffness: 220, damping: 22 });
+
+  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!cardRef.current) return;
+    const rect = cardRef.current.getBoundingClientRect();
+    const width = rect.width;
+    const height = rect.height;
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    mx.set(x / width);
+    my.set(y / height);
+  };
+
+  const handleMouseLeave = () => {
+    mx.set(0.5);
+    my.set(0.5);
+  };
+
+  return (
+    <div
+      ref={cardRef}
+      onMouseMove={handleMouseMove}
+      onMouseLeave={handleMouseLeave}
+      style={{ perspective: 1000 }}
+      className="h-full"
+    >
+      <motion.div
+        style={{ rotateX, rotateY, transformStyle: "preserve-3d" }}
+        className="group relative bg-[#0C0C0C] border border-white/[0.06] rounded-xl overflow-hidden flex flex-col justify-between h-full transition-all duration-300 hover:border-[#DEDBC8]/25 hover:shadow-[0_20px_50px_rgba(0,0,0,0.6)]"
+      >
+        <div className="absolute inset-0 pointer-events-none opacity-[0.025]"
+          style={{ backgroundImage: "repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(255,255,255,1) 2px, rgba(255,255,255,1) 3px)" }} />
+        <div className="absolute -top-20 -left-20 w-40 h-40 rounded-full bg-[#DEDBC8]/[0.04] blur-3xl group-hover:bg-[#DEDBC8]/[0.09] transition-all duration-700 pointer-events-none" />
+        <div className="relative p-7 sm:p-8" style={{ transform: "translateZ(30px)" }}>
+          <div className="flex items-start justify-between mb-8">
+            <img src={icon} alt={title} className="w-9 h-9 rounded object-cover opacity-90 border border-white/[0.08]" />
+            <span className="font-mono text-xs text-white/40 tracking-[0.2em]">{num}</span>
+          </div>
+          <h3 className="text-base sm:text-lg font-semibold mb-5 tracking-tight group-hover:text-[#DEDBC8] transition-colors duration-300" style={{ color: "#E8E5D0" }}>{title}</h3>
+          <ul className="flex flex-col gap-3">
+            {items.map((item, i) => (
+              <li key={i} className="flex items-start gap-3">
+                <span className="mt-[3px] w-3.5 h-3.5 shrink-0 border border-[#DEDBC8]/30 rounded-sm flex items-center justify-center">
+                  <Check className="w-2 h-2 text-[#DEDBC8]/60" />
+                </span>
+                <span className="text-xs sm:text-sm text-white/60 leading-relaxed tracking-wide">{item}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div className="relative px-7 sm:px-8 pb-6" style={{ transform: "translateZ(20px)" }}>
+          <div className="w-full h-px bg-white/[0.05] mb-5" />
+          <button onClick={onClick} className="flex items-center gap-1.5 text-xs font-mono tracking-wider text-white/60 hover:text-[#DEDBC8] transition-colors duration-300 uppercase">
+            <span>Try the Sandbox</span>
+            <ArrowUpRight className="w-3 h-3" />
+          </button>
+        </div>
+      </motion.div>
+    </div>
+  );
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ARCHITECTURE CARD
+// ─────────────────────────────────────────────────────────────────────────────
+const ArchCard = ({ title, desc, num, tag }: { title: string; desc: string; num: string; tag: string }) => {
+  const ref = useRef(null);
+  const inView = useInView(ref, { once: true, margin: "-60px" });
+  return (
+    <motion.div ref={ref}
+      initial={{ opacity: 0, y: 30 }}
+      animate={inView ? { opacity: 1, y: 0 } : {}}
+      transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }}
+      className="group relative border-t border-white/[0.08] hover:border-[#DEDBC8]/25 pt-8 pb-6 pr-6 transition-colors duration-500"
+    >
+      <motion.div
+        initial={{ scaleY: 0 }}
+        animate={inView ? { scaleY: 1 } : {}}
+        transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1], delay: 0.2 }}
+        className="absolute left-0 top-0 bottom-0 w-px bg-gradient-to-b from-[#DEDBC8]/40 via-[#DEDBC8]/15 to-transparent origin-top group-hover:from-[#DEDBC8] group-hover:via-[#DEDBC8]/40 transition-all duration-500"
+      />
+      <div className="pl-6 group-hover:translate-x-1.5 transition-transform duration-500">
+        <div className="flex items-center gap-3 mb-5">
+          <span className="font-mono text-xs tracking-[0.25em] text-white/35 uppercase">{num}</span>
+          <div className="flex-1 h-px bg-white/[0.05]" />
+          <span className="font-mono text-xs tracking-[0.2em] text-[#DEDBC8]/55 uppercase">{tag}</span>
+        </div>
+        <h3 className="text-xl sm:text-2xl font-light tracking-tight mb-4 group-hover:text-[#DEDBC8] transition-colors duration-500"
+          style={{ color: "#E8E5D0", fontFamily: "'DM Serif Display', serif" }}>{title}</h3>
+        <p className="text-sm text-white/70 leading-relaxed tracking-wide">{desc}</p>
+      </div>
+    </motion.div>
+  );
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PLATFORM TOUR
+// ─────────────────────────────────────────────────────────────────────────────
+type TourTab = "forecasting" | "trends" | "inventory";
+
+const PlatformTour = ({ onBook }: { onBook: () => void }) => {
+  const [activeTab, setActiveTab] = useState<TourTab>("forecasting");
+  const [reorderLoading, setReorderLoading] = useState(false);
+  const [reorderApproved, setReorderApproved] = useState(false);
+
+  const handleApproveReorder = () => {
+    setReorderLoading(true);
+    setTimeout(() => {
+      setReorderLoading(false);
+      setReorderApproved(true);
+      toast.success("Purchase order PO-2026-8820 transmitted to SAP NetSuite!");
+    }, 1200);
+  };
+
+  const tabs: { id: TourTab; label: string; desc: string }[] = [
+    {
+      id: "forecasting",
+      label: "Demand Forecasting",
+      desc: "See a clear demand forecast for every SKU, with best-case, likely, and worst-case ranges — so you can plan inventory for the scenario you choose instead of guessing.",
+    },
+    {
+      id: "trends",
+      label: "Real-Time Market Signals",
+      desc: "PRISMA watches search interest, social trends, and economic indicators for you, and adjusts the forecast automatically when demand starts to shift — before it shows up in sales.",
+    },
+    {
+      id: "inventory",
+      label: "Inventory Control Tower",
+      desc: "Act the moment something needs attention. Turn alerts into ready-to-approve reorders and restock in a single click, synced straight back to your ERP.",
+    },
+  ];
+
+  return (
+    <section id="platform-tour" className="py-24 sm:py-28 px-6 sm:px-10 relative bg-[#070707]">
+      <div className="max-w-6xl mx-auto">
+        <div className="mb-14">
+          <div className="flex items-center gap-3 mb-5">
+            <div className="w-4 h-px bg-[#DEDBC8]/30" />
+            <span className="font-mono text-xs tracking-[0.35em] text-[#DEDBC8]/60 uppercase">Platform Tour</span>
+          </div>
+          <h2 className="text-4xl sm:text-5xl font-light tracking-tight"
+            style={{ fontFamily: "'DM Serif Display', serif", color: "#E8E5D0" }}>
+            Step inside the <span className="italic opacity-60">PRISMA Engine.</span>
+          </h2>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          {/* Tab Selector & Descriptions (Left Column) */}
+          <div className="lg:col-span-5 flex flex-col gap-4">
+            {tabs.map((tab) => (
+              <button
+                key={tab.id}
+                onClick={() => {
+                  setActiveTab(tab.id);
+                  if (tab.id !== "inventory") setReorderApproved(false);
+                }}
+                className={`text-left p-6 rounded-xl border transition-all duration-300 relative overflow-hidden ${
+                  activeTab === tab.id
+                    ? "border-[#DEDBC8]/30 bg-white/[0.02]"
+                    : "border-white/[0.05] bg-transparent hover:border-white/[0.12] hover:bg-white/[0.01]"
+                }`}
+              >
+                {activeTab === tab.id && (
+                  <motion.div
+                    layoutId="activeTabGlow"
+                    className="absolute inset-0 bg-[#DEDBC8]/[0.01] pointer-events-none"
+                    initial={false}
+                    transition={{ type: "spring", stiffness: 380, damping: 30 }}
+                  />
+                )}
+                <div className="flex items-center gap-3 mb-2">
+                  <span className={`font-mono text-xs ${activeTab === tab.id ? "text-[#DEDBC8]" : "text-white/35"}`}>
+                    {tab.id === "forecasting" ? "01" : tab.id === "trends" ? "02" : "03"}
+                  </span>
+                  <h3 className={`text-base font-medium tracking-tight ${activeTab === tab.id ? "text-[#E8E5D0]" : "text-white/60"}`}>
+                    {tab.label}
+                  </h3>
+                </div>
+                {activeTab === tab.id && (
+                  <motion.p
+                    initial={{ opacity: 0, y: 5 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.3 }}
+                    className="text-xs text-white/65 leading-relaxed pl-6"
+                  >
+                    {tab.desc}
+                  </motion.p>
+                )}
+              </button>
+            ))}
+            <button onClick={onBook} className="mt-4 px-6 py-3.5 bg-[#DEDBC8] hover:bg-[#E8E5D0] text-black text-xs font-semibold tracking-widest uppercase rounded-full transition-all duration-300 flex items-center justify-center gap-2 self-start">
+              Book a Demo <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          {/* Interactive Screen Display (Right Column) */}
+          <div className="lg:col-span-7 border border-white/[0.08] rounded-xl bg-[#090909] p-6 min-h-[380px] flex flex-col justify-between shadow-2xl relative overflow-hidden">
+            {/* Screen Header mock */}
+            <div className="flex items-center justify-between pb-4 border-b border-white/[0.06] mb-6 select-none">
+              <div className="flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-white/10" />
+                <span className="w-2.5 h-2.5 rounded-full bg-white/10" />
+                <span className="w-2.5 h-2.5 rounded-full bg-white/10" />
+                <span className="font-mono text-[10px] text-white/35 tracking-wider ml-4">
+                  {activeTab === "forecasting" ? "CORE // FORECAST_RUNNER" : activeTab === "trends" ? "FEEDS // SENTIMENT_SCRAPE" : "ALERTS // CONTROL_TOWER"}
+                </span>
+              </div>
+              <span className="font-mono text-[9px] text-[#DEDBC8]/60 border border-[#DEDBC8]/20 rounded px-2 py-0.5 uppercase">
+                Illustrative demo
+              </span>
+            </div>
+
+            <div className="flex-1 flex flex-col justify-center">
+              <AnimatePresence mode="wait">
+                {activeTab === "forecasting" && (
+                  <motion.div
+                    key="forecasting"
+                    initial={{ opacity: 0, scale: 0.98 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.98 }}
+                    transition={{ duration: 0.3 }}
+                    className="w-full h-full flex flex-col gap-6"
+                  >
+                    {/* SVG Chart mock */}
+                    <div className="relative h-44 border border-white/[0.06] bg-[#050505] rounded-xl p-2 overflow-hidden flex items-end shadow-inner select-none">
+                      {/* Subtle Background Grid Lines */}
+                      <svg className="absolute inset-0 w-full h-full z-0" viewBox="0 0 100 100" preserveAspectRatio="none">
+                        {/* Horizontal Gridlines */}
+                        <line x1="0" y1="20" x2="100" y2="20" stroke="rgba(255, 255, 255, 0.025)" strokeWidth="0.5" />
+                        <line x1="0" y1="40" x2="100" y2="40" stroke="rgba(255, 255, 255, 0.025)" strokeWidth="0.5" />
+                        <line x1="0" y1="60" x2="100" y2="60" stroke="rgba(255, 255, 255, 0.025)" strokeWidth="0.5" />
+                        <line x1="0" y1="80" x2="100" y2="80" stroke="rgba(255, 255, 255, 0.025)" strokeWidth="0.5" />
+                        
+                        {/* Vertical Gridlines */}
+                        <line x1="20" y1="0" x2="20" y2="100" stroke="rgba(255, 255, 255, 0.02)" strokeWidth="0.5" />
+                        <line x1="40" y1="0" x2="40" y2="100" stroke="rgba(255, 255, 255, 0.02)" strokeWidth="0.5" />
+                        <line x1="60" y1="0" x2="60" y2="100" stroke="rgba(255, 255, 255, 0.02)" strokeWidth="0.5" />
+                        <line x1="80" y1="0" x2="80" y2="100" stroke="rgba(255, 255, 255, 0.02)" strokeWidth="0.5" />
+                      </svg>
+
+                      <svg className="w-full h-full relative z-10" viewBox="0 0 100 100" preserveAspectRatio="none">
+                        <defs>
+                          {/* Glow filter for forecast corridor and pulse markers */}
+                          <filter id="corridorGlow" x="-20%" y="-20%" width="140%" height="140%">
+                            <feGaussianBlur stdDeviation="1.5" result="blur" />
+                            <feMerge>
+                              <feMergeNode in="blur" />
+                              <feMergeNode in="SourceGraphic" />
+                            </feMerge>
+                          </filter>
+                        </defs>
+
+                        {/* Shaded p10-p90 Forecast corridor with gold glow */}
+                        <path
+                          d="M 40,72 L 50,55 L 60,40 L 70,30 L 80,32 L 90,20 L 90,65 L 80,72 L 70,68 L 60,78 L 50,85 L 40,72 Z"
+                          fill="rgba(222, 219, 200, 0.05)"
+                          stroke="rgba(222, 219, 200, 0.12)"
+                          strokeWidth="0.5"
+                          filter="url(#corridorGlow)"
+                        />
+                        
+                        {/* Actual Sales Line (Historical) */}
+                        <path
+                          id="tourActualPath"
+                          d="M 10,75 L 20,80 L 30,60 L 40,72"
+                          fill="none"
+                          stroke="rgba(255, 255, 255, 0.85)"
+                          strokeWidth="1.5"
+                        />
+                        
+                        {/* p50 Base Forecast Line with dash animation */}
+                        <path
+                          id="tourForecastPath"
+                          d="M 40,72 L 50,68 L 60,56 L 70,48 L 80,50 L 90,38"
+                          fill="none"
+                          stroke="#DEDBC8"
+                          strokeDasharray="2,3"
+                          strokeWidth="1.8"
+                          style={{ animation: "marchingDashes 1.2s linear infinite" }}
+                        />
+
+                        {/* Timeline Divider TODAY */}
+                        <line x1="40" y1="5" x2="40" y2="95" stroke="rgba(222, 219, 200, 0.3)" strokeDasharray="2,2" strokeWidth="0.75" />
+
+                        {/* Animated Tracing Dots */}
+                        {/* Actual Sales Dot Tracer */}
+                        <circle r="2" fill="#fff" filter="url(#corridorGlow)">
+                          <animateMotion dur="3s" repeatCount="indefinite" path="M 10,75 L 20,80 L 30,60 L 40,72" />
+                        </circle>
+                        {/* Forecast p50 Dot Tracer */}
+                        <circle r="2.2" fill="#DEDBC8" filter="url(#corridorGlow)">
+                          <animateMotion dur="2.5s" repeatCount="indefinite" path="M 40,72 L 50,68 L 60,56 L 70,48 L 80,50 L 90,38" />
+                        </circle>
+                      </svg>
+
+                      {/* Timeline Divider Text Badge Overlay */}
+                      <div className="absolute top-[8%] left-[40%] -translate-x-1/2 bg-[#DEDBC8]/10 text-[#DEDBC8] font-mono text-[8px] tracking-wider px-1.5 py-0.5 rounded border border-[#DEDBC8]/25 backdrop-blur-sm select-none z-20">
+                        TODAY
+                      </div>
+
+                      {/* Interactive Chart Tooltip Badges */}
+                      <div className="absolute bottom-[24%] left-[16%] -translate-x-1/2 bg-[#0A0A0A]/90 border border-white/[0.05] rounded px-2 py-0.5 pointer-events-none select-none z-20 shadow-lg">
+                        <span className="font-mono text-[8px] text-white/35 block uppercase leading-none">actual</span>
+                        <span className="text-[9px] text-white/80 font-mono font-medium">$12,420</span>
+                      </div>
+
+                      <div className="absolute top-[28%] left-[68%] -translate-x-1/2 bg-[#0A0A0A]/95 border border-[#DEDBC8]/30 rounded px-2.5 py-1 pointer-events-none select-none z-20 shadow-[0_10px_25px_rgba(0,0,0,0.8)]">
+                        <span className="font-mono text-[8px] text-[#DEDBC8]/60 block uppercase leading-none">p50 forecast</span>
+                        <span className="text-[9px] text-[#DEDBC8] font-mono font-medium">$16,200</span>
+                      </div>
+
+                      {/* Confidence Corridor Labels */}
+                      <div className="absolute top-[12%] right-[4%] bg-[#0A0A0A]/80 border border-white/[0.05] rounded px-1.5 py-0.5 text-right z-20 select-none">
+                        <span className="font-mono text-[8px] text-white/30 block uppercase leading-none">quantile</span>
+                        <span className="text-[8px] text-white/60 font-mono">p90 (Bull)</span>
+                      </div>
+                      <div className="absolute bottom-[24%] right-[4%] bg-[#0A0A0A]/80 border border-white/[0.05] rounded px-1.5 py-0.5 text-right z-20 select-none">
+                        <span className="font-mono text-[8px] text-white/30 block uppercase leading-none">quantile</span>
+                        <span className="text-[8px] text-white/60 font-mono">p10 (Bear)</span>
+                      </div>
+
+                      {/* Interactive Legend */}
+                      <div className="absolute top-2.5 left-2.5 flex gap-4 select-none z-20 bg-black/40 backdrop-blur-sm px-2 py-1 rounded-md border border-white/[0.03]">
+                        <span className="flex items-center gap-1.5 font-mono text-[9px] text-white/70">
+                          <span className="w-2.5 h-0.5 bg-white/80 inline-block" /> Actual Sales
+                        </span>
+                        <span className="flex items-center gap-1.5 font-mono text-[9px] text-[#DEDBC8]">
+                          <span className="w-2.5 h-0.5 border-t border-dashed border-[#DEDBC8] inline-block" /> PRISMA Forecast
+                        </span>
+                      </div>
+                    </div>
+                    {/* Metrics Footer */}
+                    <div className="grid grid-cols-3 gap-3">
+                      <div className="border border-white/[0.04] rounded p-2.5 bg-white/[0.005]">
+                        <div className="font-mono text-[9px] text-white/45 uppercase mb-1">accuracy*</div>
+                        <div className="font-semibold text-sm text-[#DEDBC8]">94.2%</div>
+                      </div>
+                      <div className="border border-white/[0.04] rounded p-2.5 bg-white/[0.005]">
+                        <div className="font-mono text-[9px] text-white/45 uppercase mb-1">forecast refresh</div>
+                        <div className="font-semibold text-sm text-[#DEDBC8]">&lt; 5 min</div>
+                      </div>
+                      <div className="border border-white/[0.04] rounded p-2.5 bg-white/[0.005]">
+                        <div className="font-mono text-[9px] text-white/45 uppercase mb-1">planning horizon</div>
+                        <div className="font-semibold text-sm text-[#DEDBC8]">26 weeks</div>
+                      </div>
+                    </div>
+                  </motion.div>
+                )}
+
+                {activeTab === "trends" && (
+                  <motion.div
+                    key="trends"
+                    initial={{ opacity: 0, scale: 0.98 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.98 }}
+                    transition={{ duration: 0.3 }}
+                    className="w-full h-full flex flex-col gap-4"
+                  >
+                    <div className="font-mono text-[10px] text-white/70 mb-1">LIVE MARKET SIGNALS (REAL-TIME):</div>
+                    <div className="flex flex-col gap-2.5">
+                      {[
+                        { word: "Linen Shirts", source: "Google Trends / Reddit", volume: "+180%", status: "Positive", color: "text-emerald-400" },
+                        { word: "Overnight Repair Serum", source: "TikTok / Instagram", volume: "+340%", status: "Strong Positive", color: "text-emerald-400 font-medium" },
+                        { word: "Anodized Case Cover", source: "Google Shopping", volume: "-12%", status: "Neutral", color: "text-white/70" },
+                        { word: "Agro Feed Formula-3", source: "Economic & weather data", volume: "+72%", status: "Positive", color: "text-emerald-400" },
+                      ].map((t, idx) => (
+                        <div key={idx} className="flex items-center justify-between border border-white/[0.05] rounded-lg p-3 bg-white/[0.005] hover:border-white/10 transition-colors">
+                          <div>
+                            <div className="text-xs font-semibold text-white/85 flex items-center gap-2">
+                              {t.word}
+                              <span className="font-mono text-[9px] font-light text-white/30">via {t.source}</span>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-4 text-right">
+                            <div>
+                              <div className="font-mono text-[9px] text-white/30 uppercase">volume</div>
+                              <div className="text-[10px] font-semibold font-mono text-[#DEDBC8]">{t.volume}</div>
+                            </div>
+                            <div className="min-w-[80px]">
+                              <div className="font-mono text-[9px] text-white/30 uppercase">sentiment</div>
+                              <div className={`text-[10px] font-mono ${t.color}`}>{t.status}</div>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </motion.div>
+                )}
+
+                {activeTab === "inventory" && (
+                  <motion.div
+                    key="inventory"
+                    initial={{ opacity: 0, scale: 0.98 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.98 }}
+                    transition={{ duration: 0.3 }}
+                    className="w-full h-full flex flex-col gap-5"
+                  >
+                    <div className="font-mono text-[10px] text-white/40 mb-1">CRITICAL COVERAGE ALERTS:</div>
+                    <div className="border border-[#DEDBC8]/15 rounded-lg p-4 bg-[#DEDBC8]/[0.01] flex flex-col gap-4">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <AlertCircle size={14} className="text-amber-400 animate-pulse" />
+                          <span className="font-mono text-xs text-white/80 font-semibold">SKU-8820</span>
+                          <span className="text-[10px] text-white/40 font-mono">(Fashion & Apparel)</span>
+                        </div>
+                        <span className="font-mono text-[9px] px-2 py-0.5 rounded bg-amber-500/10 border border-amber-500/20 text-amber-400">
+                          Shortage Risk (4 Days Remaining)
+                        </span>
+                      </div>
+
+                      <div className="text-xs text-white/60 leading-relaxed border-t border-white/[0.04] pt-3">
+                        PRISMA recommends restocking now to avoid an estimated $142k in lost sales from this shortage.
+                      </div>
+
+                      <div className="flex items-center justify-between mt-2 pt-3 border-t border-white/[0.04]">
+                        <div className="flex items-center gap-6">
+                          <div>
+                            <div className="font-mono text-[9px] text-white/30 uppercase">reorder qty</div>
+                            <div className="text-[10px] font-semibold text-white/70">1,200 units</div>
+                          </div>
+                          <div>
+                            <div className="font-mono text-[9px] text-white/30 uppercase">lead time</div>
+                            <div className="text-[10px] font-semibold text-white/70">7 days</div>
+                          </div>
+                        </div>
+                        <button
+                          onClick={handleApproveReorder}
+                          disabled={reorderLoading || reorderApproved}
+                          className={`px-4 py-2 font-mono text-[9px] uppercase tracking-widest rounded-md border transition-all duration-300 flex items-center gap-2 ${
+                            reorderApproved
+                              ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-400"
+                              : "bg-[#DEDBC8] border-transparent text-black hover:bg-[#E8E5D0]"
+                          }`}
+                        >
+                          {reorderLoading ? (
+                            <>
+                              <RefreshCw size={10} className="animate-spin" /> Sending to ERP...
+                            </>
+                          ) : reorderApproved ? (
+                            <>✓ Approved</>
+                          ) : (
+                            <>Approve Auto-Reorder</>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// KNOWLEDGE GRAPH VISUALIZATION
+// ─────────────────────────────────────────────────────────────────────────────
+const KnowledgeGraph = () => {
+  return (
+    <div className="w-full max-w-[460px] aspect-square rounded-2xl border border-white/[0.08] bg-[#080808] p-6 relative overflow-hidden flex flex-col justify-between shadow-2xl select-none">
+      {/* Background glowing auroras */}
+      <div className="absolute -top-12 -left-12 w-36 h-36 rounded-full bg-[#DEDBC8]/[0.03] blur-3xl pointer-events-none" />
+      <div className="absolute -bottom-12 -right-12 w-36 h-36 rounded-full bg-indigo-500/[0.03] blur-3xl pointer-events-none" />
+      <div className="absolute inset-0 grid-bg opacity-[0.15] pointer-events-none" />
+
+      {/* Header telemetry info */}
+      <div className="flex items-center justify-between pb-3 border-b border-white/[0.05] relative z-10">
+        <span className="font-mono text-[9px] text-[#DEDBC8]/60 uppercase tracking-widest flex items-center gap-1.5">
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+          Core Data Flow
+        </span>
+        <span className="font-mono text-[8px] text-white/30">ID // PRISMA_EKG_V2</span>
+      </div>
+
+      {/* SVG Canvas for lines and flows */}
+      <div className="flex-1 relative my-4 min-h-[240px]">
+        <svg className="w-full h-full absolute inset-0 z-0" viewBox="0 0 100 100" preserveAspectRatio="none">
+          <defs>
+            <filter id="glow-heavy" x="-50%" y="-50%" width="200%" height="200%">
+              <feGaussianBlur stdDeviation="2.5" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+            
+            <linearGradient id="lineGradLeft" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="rgba(255, 255, 255, 0.15)" />
+              <stop offset="100%" stopColor="#DEDBC8" stopOpacity="0.8" />
+            </linearGradient>
+            <linearGradient id="lineGradRight" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#DEDBC8" stopOpacity="0.8" />
+              <stop offset="100%" stopColor="rgba(222, 219, 200, 0.15)" />
+            </linearGradient>
+          </defs>
+
+          {/* Core static connection paths */}
+          {/* Left inputs to center */}
+          <path d="M 20,25 Q 35,25 50,50" fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="1" />
+          <path d="M 15,50 Q 32.5,50 50,50" fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="1" />
+          <path d="M 20,75 Q 35,75 50,50" fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="1" />
+
+          {/* Center to right outputs */}
+          <path d="M 50,50 Q 65,25 80,25" fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="1" />
+          <path d="M 50,50 Q 65,50 85,50" fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="1" />
+          <path d="M 50,50 Q 65,75 80,75" fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="1" />
+
+          {/* Animated data pulse lines (marching dashes) */}
+          {/* Left inputs */}
+          <path d="M 20,25 Q 35,25 50,50" fill="none" stroke="url(#lineGradLeft)" strokeWidth="1.2" strokeDasharray="6, 18" strokeDashoffset="0" className="animate-dash" style={{ animation: "marchingDashes 2.5s linear infinite" }} />
+          <path d="M 15,50 Q 32.5,50 50,50" fill="none" stroke="url(#lineGradLeft)" strokeWidth="1.2" strokeDasharray="6, 18" strokeDashoffset="0" className="animate-dash" style={{ animation: "marchingDashes 2s linear infinite" }} />
+          <path d="M 20,75 Q 35,75 50,50" fill="none" stroke="url(#lineGradLeft)" strokeWidth="1.2" strokeDasharray="6, 18" strokeDashoffset="0" className="animate-dash" style={{ animation: "marchingDashes 3s linear infinite" }} />
+
+          {/* Right outputs */}
+          <path d="M 50,50 Q 65,25 80,25" fill="none" stroke="url(#lineGradRight)" strokeWidth="1.2" strokeDasharray="6, 18" strokeDashoffset="0" className="animate-dash" style={{ animation: "marchingDashes 2.2s linear infinite reverse" }} />
+          <path d="M 50,50 Q 65,50 85,50" fill="none" stroke="url(#lineGradRight)" strokeWidth="1.2" strokeDasharray="6, 18" strokeDashoffset="0" className="animate-dash" style={{ animation: "marchingDashes 1.8s linear infinite reverse" }} />
+          <path d="M 50,50 Q 65,75 80,75" fill="none" stroke="url(#lineGradRight)" strokeWidth="1.2" strokeDasharray="6, 18" strokeDashoffset="0" className="animate-dash" style={{ animation: "marchingDashes 2.6s linear infinite reverse" }} />
+
+          {/* Glowing central node */}
+          <circle cx="50" cy="50" r="8" fill="rgba(222, 219, 200, 0.15)" stroke="#DEDBC8" strokeWidth="1" filter="url(#glow-heavy)" className="animate-pulse" />
+          <circle cx="50" cy="50" r="3" fill="#DEDBC8" />
+
+          {/* Left node circles */}
+          <circle cx="20" cy="25" r="2" fill="#fff" opacity="0.8" />
+          <circle cx="15" cy="50" r="2" fill="#fff" opacity="0.8" />
+          <circle cx="20" cy="75" r="2" fill="#fff" opacity="0.8" />
+
+          {/* Right node circles */}
+          <circle cx="80" cy="25" r="2" fill="#DEDBC8" />
+          <circle cx="85" cy="50" r="2" fill="#DEDBC8" />
+          <circle cx="80" cy="75" r="2" fill="#DEDBC8" />
+        </svg>
+
+        {/* CSS animation style injected locally */}
+        <style>{`
+          @keyframes marchingDashes {
+            from { stroke-dashoffset: 24; }
+            to { stroke-dashoffset: 0; }
+          }
+        `}</style>
+
+        {/* Labels Overlay - Styled HTML for absolute clarity */}
+        {/* Left Inputs */}
+        <div className="absolute top-[18%] left-[2%] -translate-y-1/2 flex flex-col items-start bg-[#0A0A0A]/90 border border-white/[0.06] backdrop-blur-sm px-2.5 py-1 rounded">
+          <span className="font-mono text-[8px] text-white/35 uppercase tracking-wider">Source // ERP</span>
+          <span className="text-[10px] text-white/70 font-medium">Shopify / SAP</span>
+        </div>
+        <div className="absolute top-[50%] left-[0%] -translate-y-1/2 flex flex-col items-start bg-[#0A0A0A]/90 border border-white/[0.06] backdrop-blur-sm px-2.5 py-1 rounded">
+          <span className="font-mono text-[8px] text-white/35 uppercase tracking-wider">Feed // Macro</span>
+          <span className="text-[10px] text-white/70 font-medium">FRED Indicator</span>
+        </div>
+        <div className="absolute top-[82%] left-[2%] -translate-y-1/2 flex flex-col items-start bg-[#0A0A0A]/90 border border-white/[0.06] backdrop-blur-sm px-2.5 py-1 rounded">
+          <span className="font-mono text-[8px] text-white/35 uppercase tracking-wider">Feed // Social</span>
+          <span className="text-[10px] text-white/70 font-medium">Trends Scraper</span>
+        </div>
+
+        {/* Central Pipeline */}
+        <div className="absolute top-[34%] left-[50%] -translate-x-1/2 -translate-y-1/2 flex flex-col items-center bg-black/90 border border-[#DEDBC8]/30 backdrop-blur-md px-3 py-1.5 rounded-lg shadow-lg select-none">
+          <span className="font-mono text-[8px] text-[#DEDBC8] uppercase tracking-[0.2em] font-semibold">vector db</span>
+          <span className="text-[10px] text-white/95 font-mono">pgvector</span>
+        </div>
+
+        {/* Right Outputs */}
+        <div className="absolute top-[18%] right-[2%] -translate-y-1/2 flex flex-col items-end bg-[#0A0A0A]/90 border border-white/[0.06] backdrop-blur-sm px-2.5 py-1 rounded text-right">
+          <span className="font-mono text-[8px] text-[#DEDBC8]/50 uppercase tracking-wider">forecast core</span>
+          <span className="text-[10px] text-[#DEDBC8] font-medium">Chronos AI</span>
+        </div>
+        <div className="absolute top-[50%] right-[0%] -translate-y-1/2 flex flex-col items-end bg-[#0A0A0A]/90 border border-white/[0.06] backdrop-blur-sm px-2.5 py-1 rounded text-right">
+          <span className="font-mono text-[8px] text-[#DEDBC8]/50 uppercase tracking-wider">correlation</span>
+          <span className="text-[10px] text-[#DEDBC8] font-medium">Trend Scorer</span>
+        </div>
+        <div className="absolute top-[82%] right-[2%] -translate-y-1/2 flex flex-col items-end bg-[#0A0A0A]/90 border border-white/[0.06] backdrop-blur-sm px-2.5 py-1 rounded text-right">
+          <span className="font-mono text-[8px] text-[#DEDBC8]/50 uppercase tracking-wider">trigger engine</span>
+          <span className="text-[10px] text-[#DEDBC8] font-medium">Shortage Alerts</span>
+        </div>
+      </div>
+
+      {/* Telemetry Summary Footer */}
+      <div className="relative z-10 bg-black/50 border border-white/[0.05] backdrop-blur-md rounded-xl p-3 flex items-center justify-between">
+        <div className="flex flex-col gap-0.5">
+          <span className="font-mono text-[8px] tracking-[0.3em] text-[#DEDBC8]/70 uppercase">active ingestion telemetry</span>
+          <span className="text-[10px] text-white/65 leading-relaxed font-mono">
+            Pipeline: <span className="text-emerald-400">Online</span> · Ingesting 1,420 rows/sec
+          </span>
+        </div>
+        <span className="font-mono text-[9px] text-[#DEDBC8] bg-[#DEDBC8]/5 px-2.5 py-1 rounded border border-[#DEDBC8]/10">
+          768-D Vector Projection
+        </span>
+      </div>
+    </div>
+  );
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CASE STUDIES / SUCCESS STORIES
+// ─────────────────────────────────────────────────────────────────────────────
+const CaseStudies = () => {
+  const cases = [
+    {
+      metric: "−38%",
+      label: "Markdown Write-offs",
+      vertical: "Fashion & Apparel",
+      title: "Apparel Group Stock Distribution",
+      desc: "By forecasting localized demand quantiles, PRISMA prevented end-of-season overstocking and optimized transfer logistics across 12 distribution warehouses.",
+    },
+    {
+      metric: "Zero",
+      label: "Surging Stockouts",
+      vertical: "Consumer Electronics",
+      title: "Holiday Surge Management",
+      desc: "Integrated Google Trends and Reddit scraper caught consumer interest spikes 9 days before sales reflected, allowing pre-emptive factory restocking.",
+    },
+    {
+      metric: "14 Days",
+      label: "Lead-Time Reduction",
+      vertical: "Pharmaceuticals",
+      title: "GxP Compliant Auditing",
+      desc: "Automated batch release quarantine workflows and immutable ledger audits accelerated regulatory handshakes and distribution clearance.",
+    },
+  ];
+
+  return (
+    <section id="case-studies" className="py-24 sm:py-28 px-6 sm:px-10 relative border-t border-white/[0.05]">
+      <div className="max-w-6xl mx-auto">
+        <div className="mb-14 text-center max-w-2xl mx-auto">
+          <div className="flex items-center justify-center gap-3 mb-5">
+            <div className="w-4 h-px bg-[#DEDBC8]/30" />
+            <span className="font-mono text-xs tracking-[0.35em] text-[#DEDBC8]/60 uppercase">Outcomes</span>
+            <div className="w-4 h-px bg-[#DEDBC8]/30" />
+          </div>
+          <h2 className="text-4xl sm:text-5xl font-light tracking-tight"
+            style={{ fontFamily: "'DM Serif Display', serif", color: "#E8E5D0" }}>
+            What good looks like.
+          </h2>
+          <p className="text-sm text-white/70 leading-relaxed mt-5 max-w-md mx-auto">
+            Illustrative scenarios showing how PRISMA helps scaling operators and
+            compliance-driven networks take uncertainty out of the supply chain.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
+          {cases.map((c, i) => (
+            <div key={i} className="border border-white/[0.07] bg-[#0A0A0A] rounded-2xl p-7 flex flex-col justify-between h-full transition-all duration-300 hover:border-[#DEDBC8]/25 hover:shadow-[0_15px_40px_rgba(0,0,0,0.5)]">
+              <div>
+                <div className="flex items-center justify-between mb-4">
+                  <span className="font-mono text-[10px] tracking-[0.2em] uppercase text-[#DEDBC8]/60">
+                    {c.vertical}
+                  </span>
+                  <span className="font-mono text-[9px] tracking-[0.15em] uppercase text-white/40 border border-white/[0.1] rounded-full px-2 py-0.5">
+                    Illustrative
+                  </span>
+                </div>
+                <div className="flex items-baseline gap-2 mb-2">
+                  <span className="text-5xl font-light tracking-tight text-[#E8E5D0]" style={{ fontFamily: "'DM Serif Display', serif" }}>
+                    {c.metric}
+                  </span>
+                </div>
+                <div className="font-mono text-[10px] uppercase text-white/60 tracking-[0.2em] mb-6">
+                  {c.label}
+                </div>
+                <h3 className="text-lg font-medium text-white/90 mb-3 tracking-tight" style={{ fontFamily: "'DM Serif Display', serif" }}>
+                  {c.title}
+                </h3>
+                <p className="text-xs sm:text-sm text-white/70 leading-relaxed">
+                  {c.desc}
+                </p>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PRICING
+// ─────────────────────────────────────────────────────────────────────────────
+type PricingTier = {
+  tier: string;
+  monthly: number | "Custom";
+  annual: number | "Custom";
+  trialLabel?: string;
+  desc: string;
+  featured: boolean;
+  cta: string;
+  feats: string[];
+};
+
+const PRICING_TIERS: PricingTier[] = [
+  {
+    tier: "Starter",
+    monthly: 0,
+    annual: 0,
+    trialLabel: "14-day trial",
+    desc: "For small teams piloting demand forecasting on a single vertical.",
+    featured: false,
+    cta: "Try the Sandbox",
+    feats: [
+      "1 industry workspace",
+      "Up to 500 active SKUs",
+      "Forecasts for every SKU",
+      "Weekly shortage alerts",
+      "Community support",
+    ],
+  },
+  {
+    tier: "Growth",
+    monthly: 499,
+    annual: 4990,
+    desc: "For scaling operators who need real-time signals and automation.",
+    featured: true,
+    cta: "Book a Demo",
+    feats: [
+      "Up to 3 industry workspaces",
+      "Unlimited SKUs",
+      "Best / likely / worst-case forecasts",
+      "Real-time trend & market signals",
+      "Reorder + markdown automation",
+      "Priority email & chat support",
+    ],
+  },
+  {
+    tier: "Scale",
+    monthly: 1399,
+    annual: 13999,
+    desc: "For mid-market enterprises that need scale and multi-vertical analytics.",
+    featured: false,
+    cta: "Book a Demo",
+    feats: [
+      "Up to 10 industry workspaces",
+      "Up to 100,000 active SKUs",
+      "Custom models per vertical",
+      "Daily trend & sentiment tracking",
+      "Dedicated database replica option",
+      "Priority 24/7 support",
+    ],
+  },
+  {
+    tier: "Enterprise",
+    monthly: "Custom",
+    annual: "Custom",
+    desc: "For regulated, multi-region enterprises with compliance demands.",
+    featured: false,
+    cta: "Book a Demo",
+    feats: [
+      "Unlimited workspaces & seats",
+      "GxP 21 CFR Part 11 audit trails",
+      "Multi-region tenant routing",
+      "SSO / SAML + data isolation",
+      "Dedicated solutions engineer",
+      "Custom uptime SLA",
+    ],
+  },
+];
+
+const Pricing = ({ onBook, onSandbox }: { onBook: () => void; onSandbox: () => void }) => {
+  const ref = useRef(null);
+  const inView = useInView(ref, { once: true, margin: "-80px" });
+
+  const [billing, setBilling] = useState<"monthly" | "annual">("monthly");
+
+  const [currency, setCurrency] = useState<"USD" | "INR" | "EUR">(() => {
+    try {
+      const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      if (
+        timeZone.includes("Calcutta") ||
+        timeZone.includes("Kolkata") ||
+        timeZone.includes("Asia/Kolkata") ||
+        timeZone.includes("Asia/Calcutta")
+      ) {
+        return "INR";
+      }
+      if (timeZone.includes("Europe")) {
+        return "EUR";
+      }
+    } catch (e) {
+      console.error("Timezone detection failed, using fallback:", e);
+    }
+    return "USD";
+  });
+
+  const [exchangeRates, setExchangeRates] = useState<Record<string, number>>({
+    USD: 1.0,
+    INR: 83.5,
+    EUR: 0.92,
+  });
+
+  useEffect(() => {
+    // Fetch live exchange rates
+    axios
+      .get("https://open.er-api.com/v6/latest/USD")
+      .then((res) => {
+        if (res.data && res.data.rates) {
+          setExchangeRates({
+            USD: 1.0,
+            INR: res.data.rates.INR || 83.5,
+            EUR: res.data.rates.EUR || 0.92,
+          });
+        }
+      })
+      .catch((err) => {
+        console.error("Failed to fetch live exchange rates, using fallbacks:", err);
+      });
+
+    // Geolocation to refine currency based on region
+    axios
+      .get("https://ipapi.co/json/")
+      .then((res) => {
+        if (res.data && res.data.country_code) {
+          const country = res.data.country_code;
+          if (country === "IN") {
+            setCurrency("INR");
+          } else if (
+            [
+              "AT", "BE", "CY", "EE", "FI", "FR", "DE", "GR", "IE", "IT",
+              "LV", "LT", "LU", "MT", "NL", "PT", "SK", "SI", "ES", "EU"
+            ].includes(country)
+          ) {
+            setCurrency("EUR");
+          } else if (country === "US") {
+            setCurrency("USD");
+          }
+        }
+      })
+      .catch((err) => {
+        console.error("Geolocation check failed, sticking to timezone initial:", err);
+      });
+  }, []);
+
+  const formatPrice = (priceVal: number | string) => {
+    if (typeof priceVal === "string") return priceVal;
+    if (priceVal === 0) {
+      if (currency === "INR") return "₹0";
+      if (currency === "EUR") return "€0";
+      return "$0";
+    }
+
+    const rate = exchangeRates[currency] || 1.0;
+    const converted = priceVal * rate;
+
+    try {
+      const formatter = new Intl.NumberFormat(
+        currency === "INR" ? "en-IN" : currency === "EUR" ? "de-DE" : "en-US",
+        {
+          style: "currency",
+          currency: currency,
+          maximumFractionDigits: 0,
+          minimumFractionDigits: 0,
+        }
+      );
+      return formatter.format(converted);
+    } catch {
+      const symbol = currency === "INR" ? "₹" : currency === "EUR" ? "€" : "$";
+      return `${symbol}${Math.round(converted).toLocaleString()}`;
+    }
+  };
+
+  return (
+    <section id="pricing" className="py-24 sm:py-28 px-6 sm:px-10 relative">
+      <div className="max-w-6xl mx-auto">
+        <div className="mb-14 text-center max-w-2xl mx-auto">
+          <div className="flex items-center justify-center gap-3 mb-5">
+            <div className="w-4 h-px bg-[#DEDBC8]/30" />
+            <span className="font-mono text-xs tracking-[0.35em] text-[#DEDBC8]/60 uppercase">Plans & Pricing</span>
+            <div className="w-4 h-px bg-[#DEDBC8]/30" />
+          </div>
+          <h2 className="text-4xl sm:text-5xl font-light tracking-tight"
+            style={{ fontFamily: "'DM Serif Display', serif", color: "#E8E5D0" }}>
+            Pricing that scales <span className="italic opacity-60">with you.</span>
+          </h2>
+          <p className="text-sm text-white/65 leading-relaxed mt-5 max-w-md mx-auto">
+            Start free, upgrade when you are ready. No credit card required for the sandbox.
+          </p>
+
+          {/* Billing period + currency selectors */}
+          <div className="flex flex-col items-center gap-4 mt-8">
+            <div className="inline-flex items-center bg-white/[0.03] backdrop-blur-md border border-white/[0.08] rounded-full p-1 select-none">
+              {(["monthly", "annual"] as const).map((period) => (
+                <button
+                  key={period}
+                  onClick={() => setBilling(period)}
+                  className={`px-5 py-1.5 rounded-full text-xs font-mono tracking-wider capitalize transition-all duration-300 flex items-center gap-2 ${
+                    billing === period
+                      ? "bg-[#DEDBC8] text-black shadow-lg font-medium"
+                      : "text-white/55 hover:text-white/85"
+                  }`}
+                >
+                  {period}
+                  {period === "annual" && (
+                    <span className={`text-[9px] tracking-wide rounded-full px-1.5 py-0.5 ${billing === "annual" ? "bg-black/15" : "bg-[#DEDBC8]/15 text-[#DEDBC8]"}`}>
+                      2 months free
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+            <div className="inline-flex bg-white/[0.03] backdrop-blur-md border border-white/[0.08] rounded-full p-1 select-none">
+              {(["USD", "INR", "EUR"] as const).map((curr) => (
+                <button
+                  key={curr}
+                  onClick={() => setCurrency(curr)}
+                  className={`px-4 py-1.5 rounded-full text-xs font-mono tracking-wider transition-all duration-300 ${
+                    currency === curr
+                      ? "bg-[#DEDBC8] text-black shadow-lg font-medium"
+                      : "text-white/55 hover:text-white/85"
+                  }`}
+                >
+                  {curr} ({curr === "INR" ? "₹" : curr === "EUR" ? "€" : "$"})
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div ref={ref} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5 items-stretch">
+          {PRICING_TIERS.map((p, i) => (
+            <motion.div
+              key={p.tier}
+              initial={{ opacity: 0, y: 28 }}
+              animate={inView ? { opacity: 1, y: 0 } : {}}
+              transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1], delay: i * 0.12 }}
+              className={`relative rounded-2xl p-8 flex flex-col h-full backdrop-blur-sm transition-all duration-500 ${
+                p.featured
+                  ? "border border-[#DEDBC8]/40 bg-[#DEDBC8]/[0.04] shadow-[0_30px_70px_-30px_rgba(222,219,200,0.35)]"
+                  : "border border-white/[0.07] bg-white/[0.015] hover:border-[#DEDBC8]/20"
+              }`}
+            >
+              {p.featured && (
+                <span className="absolute -top-3 left-1/2 -translate-x-1/2 font-mono text-[10px] tracking-[0.2em] uppercase px-4 py-1 rounded-full bg-[#DEDBC8] text-black whitespace-nowrap">
+                  Most Popular
+                </span>
+              )}
+              <span className="font-mono text-xs tracking-[0.25em] uppercase text-[#DEDBC8]/75">{p.tier}</span>
+              {(() => {
+                // Free trial and Custom tiers ignore the billing toggle. Paid
+                // tiers always show an effective monthly price so they compare
+                // like-for-like; annual shows the discounted /mo + "billed annually".
+                const isCustom = p.monthly === "Custom";
+                const isFree = p.monthly === 0;
+                const effectiveMonthly =
+                  billing === "annual"
+                    ? Math.round((p.annual as number) / 12)
+                    : (p.monthly as number);
+                const priceText = isCustom
+                  ? "Custom"
+                  : isFree
+                  ? formatPrice(0)
+                  : formatPrice(effectiveMonthly);
+                const periodLabel = isCustom
+                  ? "annual"
+                  : isFree
+                  ? p.trialLabel
+                  : "mo";
+                return (
+                  <>
+                    <div className="flex items-baseline gap-2 mt-4">
+                      <span className="text-3xl sm:text-4xl md:text-5xl font-light tracking-tight" style={{ fontFamily: "'DM Serif Display', serif", color: "#E8E5D0" }}>
+                        {priceText}
+                      </span>
+                      <span className="font-mono text-xs text-white/50">/ {periodLabel}</span>
+                    </div>
+                    <div className="font-mono text-[11px] tracking-wide text-white/45 mt-1.5 h-4">
+                      {!isCustom && !isFree && billing === "annual"
+                        ? `${formatPrice(p.annual as number)} billed annually`
+                        : ""}
+                    </div>
+                  </>
+                );
+              })()}
+              <p className="text-sm text-white/70 leading-relaxed mt-4 mb-7">{p.desc}</p>
+
+              <ul className="flex flex-col gap-3 mb-8">
+                {p.feats.map((f) => (
+                  <li key={f} className="flex items-start gap-3">
+                    <span className="mt-[2px] w-4 h-4 shrink-0 border border-[#DEDBC8]/30 rounded-sm flex items-center justify-center">
+                      <Check className="w-2.5 h-2.5 text-[#DEDBC8]/70" />
+                    </span>
+                    <span className="text-[13px] text-white/65 leading-relaxed">{f}</span>
+                  </li>
+                ))}
+              </ul>
+
+              <button
+                onClick={p.featured ? onBook : p.tier === "Starter" ? onSandbox : onBook}
+                className={`mt-auto w-full rounded-full py-3 text-xs font-medium tracking-widest uppercase transition-all duration-300 ${
+                  p.featured
+                    ? "bg-[#DEDBC8] text-black hover:bg-[#E8E5D0]"
+                    : "border border-white/[0.12] text-white/60 hover:border-[#DEDBC8]/40 hover:text-[#DEDBC8]"
+                }`}
+              >
+                {p.cta}
+              </button>
+            </motion.div>
+          ))}
+        </div>
+
+        <p className="text-center font-mono text-xs tracking-[0.2em] text-white/45 uppercase mt-12">
+          Enterprise-grade security · Cancel anytime
+        </p>
+      </div>
+    </section>
+  );
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// MAIN PAGE
+// ─────────────────────────────────────────────────────────────────────────────
 export const LandingPage = () => {
   const navigate = useNavigate();
-  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
-  const login = useAuthStore((s) => s.login);
+  const loginSandbox = useAuthStore((s) => s.loginSandbox);
   const setIndustry = useIndustryStore((s) => s.setIndustry);
 
-  const [activeTab, setActiveTab] = useState<IndustryTab>("fashion");
-
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [modalType, setModalType] = useState<"book" | "sandbox">("book");
-
-  const [leadForm, setLeadForm] = useState({
-    name: "",
-    email: "",
-    company: "",
-    industry: "fashion",
-    tier: "growth",
-    message: "",
-  });
+  const [modal, setModal] = useState<null | "book" | "sandbox">(null);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [formLoading, setFormLoading] = useState(false);
   const [formSuccess, setFormSuccess] = useState(false);
-  const [launchLoading, setLaunchLoading] = useState(false);
-  const [openFaq, setOpenFaq] = useState<number | null>(null);
-  const [scrolled, setScrolled] = useState(false);
+  const [launching, setLaunching] = useState(false);
+  const [showLoader, setShowLoader] = useState(() => !sessionStorage.getItem("prisma_visited"));
+  const [lead, setLead] = useState({
+    name: "", email: "", company: "", industry: "fashion", tier: "growth", message: "",
+  });
 
-  const dashRef = useRef<HTMLDivElement>(null);
-  const scopeRef = useRef<HTMLDivElement>(null);
+  const reducedMotion = usePrefersReducedMotion();
 
-  // Navbar scroll state
-  useEffect(() => {
-    const handleScroll = () => setScrolled(window.scrollY > 50);
-    window.addEventListener("scroll", handleScroll);
-    return () => window.removeEventListener("scroll", handleScroll);
+  const aboutRef = useRef(null);
+  const { scrollYProgress: aboutProg } = useScroll({ target: aboutRef, offset: ["start 0.95", "start 0.35"] });
+
+  const handleLoaderDone = useCallback(() => {
+    sessionStorage.setItem("prisma_visited", "1");
+    setShowLoader(false);
   }, []);
 
-  // Scroll-reveal: toggle `.vis` on every `.rv` element as it enters the viewport
+  // Respect reduced-motion: never gate content behind the intro animation.
   useEffect(() => {
-    const root = scopeRef.current;
-    if (!root) return;
-    const els = Array.from(root.querySelectorAll<HTMLElement>(".rv"));
-    const obs = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((e) => {
-          if (e.isIntersecting) {
-            e.target.classList.add("vis");
-            obs.unobserve(e.target);
-          }
-        });
-      },
-      { threshold: 0.12, rootMargin: "0px 0px -8% 0px" },
-    );
-    els.forEach((el) => obs.observe(el));
-    return () => obs.disconnect();
-  }, []);
+    if (reducedMotion && showLoader) handleLoaderDone();
+  }, [reducedMotion, showLoader, handleLoaderDone]);
 
-  // 3D mouse-tilt on the hero dashboard
-  const handleTilt = (e: React.MouseEvent<HTMLDivElement>) => {
-    const el = dashRef.current;
-    if (!el) return;
-    const r = el.getBoundingClientRect();
-    const px = (e.clientX - r.left) / r.width - 0.5;
-    const py = (e.clientY - r.top) / r.height - 0.5;
-    el.style.setProperty("--ry", `${px * 12}deg`);
-    el.style.setProperty("--rx", `${-py * 10}deg`);
-  };
-  const resetTilt = () => {
-    const el = dashRef.current;
-    if (!el) return;
-    el.style.setProperty("--ry", "0deg");
-    el.style.setProperty("--rx", "0deg");
-  };
+  const aboutText = "Across five global verticals — Fashion, Electronics, Pharma, Hardware, and Agrocenter — PRISMA brings your sales, inventory, and market signals into one place, forecasts demand for every product, and tells you exactly what to reorder and when. Your team plans with confidence instead of spreadsheets, and acts on what's about to happen rather than what already did.";
+  const aboutWords = aboutText.split(" ");
 
-  const openDemoModal = (type: "book" | "sandbox") => {
-    setModalType(type);
-    setIsModalOpen(true);
-    setFormSuccess(false);
-  };
-
-  const handleBookDemoSubmit = async (e: React.FormEvent) => {
+  const submitDemo = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormLoading(true);
     try {
-      await axios.post("/api/v1/demo-requests", leadForm);
+      await axios.post("/api/v1/demo-requests", lead);
       setFormSuccess(true);
-      toast.success("Demo request submitted successfully!");
-      setLeadForm({ name: "", email: "", company: "", industry: "fashion", tier: "growth", message: "" });
-    } catch {
-      toast.error("Failed to submit request. Please try again.");
-    } finally {
-      setFormLoading(false);
-    }
+      toast.success("Demo request submitted!");
+      setLead({ name: "", email: "", company: "", industry: "fashion", tier: "growth", message: "" });
+    } catch { toast.error("Failed to submit. Please try again."); }
+    finally { setFormLoading(false); }
   };
 
-  const handleLaunchSandbox = async (industryCode: IndustryTab) => {
-    setLaunchLoading(true);
+  const launchSandbox = async (code: Ind) => {
+    setLaunching(true);
     try {
-      await login({
-        tenant_slug: "prisma-dev",
-        email: "owner@prisma-dev.com",
-        password: "Dev@Prisma2024!",
-      });
-      setIndustry(industryCode);
-      toast.success(`Sandbox launched for ${industryCode.toUpperCase()}!`);
-      setIsModalOpen(false);
+      // Auth runs server-side via /auth/sandbox-session — no demo credentials
+      // are shipped in the client bundle.
+      await loginSandbox();
+      setIndustry(code);
+      toast.success(`Sandbox launched!`);
+      setModal(null);
       navigate("/workspace", { replace: true });
-    } catch {
-      toast.error("Could not launch sandbox. Check if backend is running.");
-    } finally {
-      setLaunchLoading(false);
-    }
+    } catch { toast.error("Could not launch sandbox."); }
+    finally { setLaunching(false); }
   };
 
-  const toggleFaq = (index: number) => setOpenFaq(openFaq === index ? null : index);
+  const goToSection = (id: string) => {
+    document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
+    setMobileMenuOpen(false);
+  };
+  const sectionLinks = [
+    { label: "Platform", id: "features" },
+    { label: "How It Works", id: "how-it-works" },
+    { label: "Architecture", id: "architecture" },
+    { label: "Pricing", id: "pricing" },
+  ];
 
   return (
-    <div className="landing-scope" ref={scopeRef}>
-      {/* ═══════════════════════════════════════════════════ NAV */}
-      <nav className={scrolled ? "nav-scrolled" : ""}>
-        <div className="nav-in">
-          <Link to="/" className="nav-logo">
-            <svg className="nav-logo-mark" viewBox="0 0 32 32" fill="none">
-              <defs>
-                <linearGradient id="lg1" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0%" stopColor="#5b8def" />
-                  <stop offset="50%" stopColor="#8b5cf6" />
-                  <stop offset="100%" stopColor="#22d3ee" />
-                </linearGradient>
-              </defs>
-              <path d="M16 3 L28 10 L28 22 L16 29 L4 22 L4 10 Z" stroke="url(#lg1)" strokeWidth="2" strokeLinejoin="round" />
-              <path d="M16 3 L16 29 M4 10 L28 22 M28 10 L4 22" stroke="url(#lg1)" strokeWidth="1" opacity=".5" />
-            </svg>
-            <span>PRISMA</span>
-          </Link>
-          <ul className="nav-links">
-            <li><a href="#industries">Industries</a></li>
-            <li><a href="#platform">Platform</a></li>
-            <li><a href="#pricing">Pricing</a></li>
-            <li><a href="#faq">FAQ</a></li>
-          </ul>
-          <div className="nav-cta">
-            {isAuthenticated ? (
-              <Link to="/workspace" className="btn btn-primary">Go to Workspace</Link>
-            ) : (
-              <>
-                <Link to="/login" className="btn btn-ghost">Sign in</Link>
-                <button onClick={() => openDemoModal("book")} className="btn btn-primary">Request Demo</button>
-              </>
-            )}
-          </div>
-        </div>
-      </nav>
+    <div className="bg-[#060606] min-h-screen overflow-x-hidden relative" style={{ fontFamily: "'Space Grotesk', sans-serif" }}>
 
-      {/* ═══════════════════════════════════════════════════ HERO */}
-      <section className="hero">
-        <div className="hero-bg">
-          <div className="orb o1"></div>
-          <div className="orb o2"></div>
-          <div className="orb o3"></div>
-        </div>
-        <div className="hero-in">
-          <div className="hero-content">
-            <div className="eyebrow">
-              <span style={{ display: "inline-block", width: 6, height: 6, borderRadius: "50%", background: "var(--blue)", boxShadow: "0 0 8px var(--blue)" }} className="pulse"></span>
-              Enterprise Predictive Intelligence Platform
-            </div>
-            <h1 className="hero-ttl">One Platform.<br />Every Industry.<br /><span className="gtext">Infinite Foresight.</span></h1>
-            <p className="hero-sub">PRISMA is the unified predictive analytics &amp; supply chain optimization layer for global enterprises. Industry-tuned forecasting for Fashion, Electronics, Pharma, and Agricultural Inputs — configured to your vertical in minutes.</p>
-            <div className="hero-acts">
-              <button onClick={() => openDemoModal("sandbox")} className="btn btn-primary btn-lg">
-                <Sparkles size={16} /> See a Live Demo
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Space+Grotesk:wght@300;400;500;600&display=swap');
+        ::selection { background: rgba(222,219,200,0.12); color: #E8E5D0; }
+        .grid-bg {
+          background-image:
+            linear-gradient(to right, rgba(222,219,200,0.025) 1px, transparent 1px),
+            linear-gradient(to bottom, rgba(222,219,200,0.025) 1px, transparent 1px);
+          background-size: 80px 80px;
+        }
+        .glow-line { background: linear-gradient(90deg, transparent, rgba(222,219,200,0.3), transparent); }
+        @keyframes marquee {
+          from { transform: translateX(0); }
+          to { transform: translateX(-50%); }
+        }
+        @keyframes auroraDrift {
+          0%   { transform: translate3d(0, 0, 0) scale(1); }
+          50%  { transform: translate3d(-2%, 1.5%, 0) scale(1.06); }
+          100% { transform: translate3d(0, 0, 0) scale(1); }
+        }
+        .aurora-layer { animation: auroraDrift 26s ease-in-out infinite; }
+        html { scroll-behavior: smooth; }
+        @media (prefers-reduced-motion: reduce) {
+          *, *::before, *::after {
+            animation-duration: 0.001ms !important;
+            animation-iteration-count: 1 !important;
+            transition-duration: 0.001ms !important;
+            scroll-behavior: auto !important;
+          }
+          .aurora-layer { animation: none !important; }
+        }
+        ::-webkit-scrollbar { width: 3px; background: #060606; }
+        ::-webkit-scrollbar-thumb { background: rgba(222,219,200,0.12); border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(222,219,200,0.25); }
+      `}</style>
+
+      {/* ── Ambient page background (aurora glows + masked grid) ── */}
+      <div className="fixed inset-0 -z-10 pointer-events-none overflow-hidden">
+        <div
+          className="aurora-layer absolute inset-[-15%]"
+          style={{
+            background:
+              "radial-gradient(38% 30% at 16% 6%, rgba(222,219,200,0.08) 0%, transparent 60%)," +
+              "radial-gradient(44% 34% at 86% 18%, rgba(99,102,241,0.10) 0%, transparent 60%)," +
+              "radial-gradient(42% 34% at 12% 46%, rgba(124,58,237,0.07) 0%, transparent 60%)," +
+              "radial-gradient(48% 40% at 88% 64%, rgba(8,145,178,0.07) 0%, transparent 60%)," +
+              "radial-gradient(46% 40% at 30% 90%, rgba(222,219,200,0.06) 0%, transparent 60%)",
+          }}
+        />
+        <div
+          className="grid-bg absolute inset-0 opacity-100"
+          style={{
+            maskImage: "linear-gradient(to bottom, transparent 0%, #000 6%, #000 94%, transparent 100%)",
+            WebkitMaskImage: "linear-gradient(to bottom, transparent 0%, #000 6%, #000 94%, transparent 100%)",
+          }}
+        />
+      </div>
+
+      {/* ── Loader ── */}
+      <AnimatePresence>
+        {showLoader && !reducedMotion && <IntroLoader onDone={handleLoaderDone} />}
+      </AnimatePresence>
+
+      {/* ── Scroll Progress ── */}
+      <ScrollProgress />
+
+      {/* ══════════════════════ NAV ══════════════════════ */}
+      <header className="fixed top-0 left-0 right-0 z-50 flex flex-col items-center pt-5">
+        <motion.nav
+          initial={{ opacity: 0, y: -20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1], delay: showLoader ? 1.0 : 0 }}
+          className="flex items-center gap-1 bg-white/[0.04] backdrop-blur-2xl border border-white/[0.08] rounded-full px-2 py-2"
+        >
+          <span className="font-mono text-xs tracking-[0.3em] text-[#DEDBC8]/80 uppercase px-4">PRISMA</span>
+          <div className="w-px h-3 bg-white/10 mx-1" />
+
+          {/* Desktop section links */}
+          {sectionLinks.map((l) => (
+            <button
+              key={l.id}
+              onClick={() => goToSection(l.id)}
+              className="hidden md:inline-block px-4 py-1.5 rounded-full text-xs font-medium tracking-wide text-white/65 hover:text-white hover:bg-white/[0.05] transition-all duration-200"
+            >
+              {l.label}
+            </button>
+          ))}
+
+          {/* Sign in (desktop) */}
+          <button
+            onClick={() => navigate("/login")}
+            className="hidden md:inline-block px-4 py-1.5 rounded-full text-xs font-medium tracking-wide text-white/65 hover:text-white hover:bg-white/[0.05] transition-all duration-200"
+          >
+            Sign In
+          </button>
+
+          {/* Primary CTA */}
+          <button
+            onClick={() => setModal("book")}
+            className="px-4 py-1.5 rounded-full text-xs font-medium tracking-wide bg-[#DEDBC8] text-black hover:bg-[#E8E5D0] ml-1 transition-all duration-200"
+          >
+            Book a Demo
+          </button>
+
+          {/* Mobile menu toggle */}
+          <button
+            onClick={() => setMobileMenuOpen((o) => !o)}
+            aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
+            aria-expanded={mobileMenuOpen}
+            className="md:hidden w-8 h-8 rounded-full flex items-center justify-center text-white/70 hover:text-white hover:bg-white/[0.06] transition-all duration-200 ml-1"
+          >
+            {mobileMenuOpen ? <X size={16} /> : <Menu size={16} />}
+          </button>
+        </motion.nav>
+
+        {/* Mobile dropdown menu */}
+        <AnimatePresence>
+          {mobileMenuOpen && (
+            <motion.div
+              initial={{ opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.2 }}
+              className="md:hidden mt-2 w-[min(92vw,320px)] flex flex-col bg-[#0A0A0A]/95 backdrop-blur-2xl border border-white/[0.08] rounded-2xl p-2 shadow-2xl"
+            >
+              {sectionLinks.map((l) => (
+                <button
+                  key={l.id}
+                  onClick={() => goToSection(l.id)}
+                  className="text-left px-4 py-3 rounded-xl text-sm font-medium text-white/80 hover:text-white hover:bg-white/[0.05] transition-all duration-200"
+                >
+                  {l.label}
+                </button>
+              ))}
+              <button
+                onClick={() => { setMobileMenuOpen(false); navigate("/login"); }}
+                className="text-left px-4 py-3 rounded-xl text-sm font-medium text-white/80 hover:text-white hover:bg-white/[0.05] transition-all duration-200"
+              >
+                Sign In
               </button>
-              <button onClick={() => openDemoModal("book")} className="btn btn-outline btn-lg">
-                Book a Briefing
+              <button
+                onClick={() => { setMobileMenuOpen(false); setModal("sandbox"); }}
+                className="text-left px-4 py-3 rounded-xl text-sm font-medium text-white/80 hover:text-white hover:bg-white/[0.05] transition-all duration-200"
+              >
+                Try the Sandbox
               </button>
+              <button
+                onClick={() => { setMobileMenuOpen(false); setModal("book"); }}
+                className="mt-1 text-center px-4 py-3 rounded-xl text-sm font-semibold bg-[#DEDBC8] text-black hover:bg-[#E8E5D0] transition-all duration-200"
+              >
+                Book a Demo
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </header>
+
+      {/* ══════════════════════ HERO ══════════════════════ */}
+      <section id="hero" className="relative h-screen p-3 md:p-5">
+        <div className="relative h-full rounded-2xl md:rounded-3xl overflow-hidden flex flex-col justify-end">
+          {reducedMotion ? (
+            <img
+              src="/assets/predictive_model.png"
+              alt=""
+              className="absolute inset-0 w-full h-full object-cover"
+            />
+          ) : (
+            <>
+              <video
+                src="https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260405_170732_8a9ccda6-5cff-4628-b164-059c500a2b41.mp4"
+                autoPlay loop muted playsInline
+                poster="/assets/predictive_model.png"
+                preload="metadata"
+                className="absolute inset-0 w-full h-full object-cover"
+              />
+              <FloatingParticles />
+            </>
+          )}
+          <div className="absolute inset-0 bg-gradient-to-t from-black via-black/25 to-black/45" />
+          <div className="absolute inset-0 bg-gradient-to-r from-black/70 via-transparent to-transparent" />
+          <div className="noise-overlay opacity-[0.5] mix-blend-overlay pointer-events-none absolute inset-0" />
+
+          <div className="relative z-10 p-6 sm:p-10 md:p-16 pb-20 sm:pb-24">
+            <motion.div
+              initial={{ opacity: 0, x: -10 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ duration: 0.8, delay: showLoader ? 2.3 : 0.2 }}
+              className="flex items-center gap-3 mb-8"
+            >
+              <div className="w-6 h-px bg-[#DEDBC8]/50" />
+              <span className="font-mono text-xs tracking-[0.3em] text-[#DEDBC8]/70 uppercase">
+                AI Demand Forecasting for Supply Chains
+              </span>
+            </motion.div>
+
+            <div className="mb-10 max-w-4xl">
+              <h1 className="font-light leading-[0.95] tracking-[-0.02em]"
+                style={{
+                  fontFamily: "'DM Serif Display', serif",
+                  fontSize: "clamp(2.5rem, 7vw, 5.5rem)",
+                  color: "#E8E5D0",
+                }}>
+                <PullUp text="Stop guessing demand." delay={showLoader ? 1.3 : 0.1} color="#E8E5D0"
+                  className="text-[length:inherit] leading-[inherit] tracking-[inherit]" />
+                <br />
+                <span className="italic opacity-70">
+                  <PullUp text="Forecast every SKU." delay={showLoader ? 1.45 : 0.25} color="#E8E5D0"
+                    className="text-[length:inherit] leading-[inherit] tracking-[inherit]" />
+                </span>
+              </h1>
             </div>
-            <div className="hero-meta">
-              <div className="hero-meta-item"><span className="hero-meta-dot"></span>SOC 2 Type II</div>
-              <div className="hero-meta-item"><span className="hero-meta-dot" style={{ background: "var(--i-pharma)", boxShadow: "0 0 8px var(--i-pharma)" }}></span>HIPAA &amp; GxP-ready</div>
-              <div className="hero-meta-item"><span className="hero-meta-dot" style={{ background: "var(--violet)", boxShadow: "0 0 8px var(--violet)" }}></span>99.99% SLA</div>
-            </div>
-          </div>
 
-          {/* Interactive 3D Industry Dashboard */}
-          <div className="hero-vis" onMouseMove={handleTilt} onMouseLeave={resetTilt}>
-            <div className="dash-shell" ref={dashRef}>
-              <div className="dash-bar">
-                <div className="dots"><span></span><span></span><span></span></div>
-                <div className="dash-title">prisma.app / <strong>workspace</strong> / <span>{TAB_TITLE[activeTab]}</span></div>
-              </div>
-              <div className="ind-tabs" role="tablist">
-                <button className={`ind-tab ${activeTab === "fashion" ? "active" : ""}`} data-ind="fashion" onClick={() => setActiveTab("fashion")}><span className="tdot"></span>Fashion</button>
-                <button className={`ind-tab ${activeTab === "electronics" ? "active" : ""}`} data-ind="electronics" onClick={() => setActiveTab("electronics")}><span className="tdot"></span>Electronics</button>
-                <button className={`ind-tab ${activeTab === "pharma" ? "active" : ""}`} data-ind="pharma" onClick={() => setActiveTab("pharma")}><span className="tdot"></span>Pharma</button>
-                <button className={`ind-tab ${activeTab === "agrocenter" ? "active" : ""}`} data-ind="agrocenter" onClick={() => setActiveTab("agrocenter")}><span className="tdot"></span>Agrocenter</button>
-              </div>
-              <div className="dash-body">
-                {activeTab === "fashion" && (
-                  <div className="dash-section active">
-                    <div className="kpi-row">
-                      <div className="kpi"><div className="kpi-l">Sell-Through</div><div className="kpi-v" style={{ color: "var(--i-fashion-l)" }}>94.2%</div><div className="kpi-d">↑ 12.4 pp vs LY</div></div>
-                      <div className="kpi"><div className="kpi-l">Markdown Rate</div><div className="kpi-v" style={{ color: "var(--i-pharma-l)" }}>−38%</div><div className="kpi-d">$1.2M margin saved</div></div>
-                      <div className="kpi"><div className="kpi-l">Forecast MAPE</div><div className="kpi-v">5.8%</div><div className="kpi-d">SKU-level, weekly</div></div>
-                    </div>
-                    <div className="chart-wrap">
-                      <svg viewBox="0 0 400 90" preserveAspectRatio="none">
-                        <defs><linearGradient id="cg-f" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#ec4899" stopOpacity=".45" /><stop offset="100%" stopColor="#ec4899" stopOpacity="0" /></linearGradient></defs>
-                        <path d="M0 70 C30 60 50 72 80 56 C110 42 130 50 160 32 C190 14 220 24 250 18 C280 12 305 26 335 20 C358 16 378 28 400 22 L400 90 L0 90Z" fill="url(#cg-f)" />
-                        <path d="M0 70 C30 60 50 72 80 56 C110 42 130 50 160 32 C190 14 220 24 250 18 C280 12 305 26 335 20 C358 16 378 28 400 22" fill="none" stroke="#ec4899" strokeWidth="1.8" />
-                        <circle cx="400" cy="22" r="4" fill="#ec4899" />
-                      </svg>
-                    </div>
-                    <div className="row-hd"><span>Trending SKUs · Regional</span><span>Signal</span></div>
-                    <div className="row-item"><div className="rdot" style={{ background: "var(--i-fashion)" }}></div><div className="r-txt"><div className="r-name">Wide-Leg Linen Trouser</div><div className="r-det">SKU-4821 · NYC, LA, Miami</div></div><div className="r-val" style={{ color: "var(--i-fashion-l)" }}>↑ 89%</div><div className="pill p-hot">HOT</div></div>
-                    <div className="row-item"><div className="rdot" style={{ background: "var(--cyan)" }}></div><div className="r-txt"><div className="r-name">Oversized Denim Jacket</div><div className="r-det">SKU-2204 · Global</div></div><div className="r-val" style={{ color: "var(--cyan)" }}>↑ 67%</div><div className="pill p-rising">RISING</div></div>
-                  </div>
-                )}
+            <div className="flex flex-col sm:flex-row items-start sm:items-end gap-6 sm:gap-12">
+              <motion.p
+                initial={{ opacity: 0, y: 16 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1], delay: showLoader ? 1.7 : 0.6 }}
+                className="max-w-md text-base font-light tracking-wide leading-relaxed"
+                style={{ color: "rgba(232,229,208,0.9)" }}
+              >
+                PRISMA turns your sales, inventory, and live market signals into one
+                forecasting engine — so you order the right stock, cut markdowns,
+                and never get caught short.
+              </motion.p>
 
-                {activeTab === "electronics" && (
-                  <div className="dash-section active">
-                    <div className="kpi-row">
-                      <div className="kpi"><div className="kpi-l">NPI Ramp Accuracy</div><div className="kpi-v" style={{ color: "var(--i-electronics-l)" }}>96.1%</div><div className="kpi-d">vs 71% baseline</div></div>
-                      <div className="kpi"><div className="kpi-l">DOI Reduction</div><div className="kpi-v" style={{ color: "var(--i-pharma-l)" }}>−24%</div><div className="kpi-d">days inventory on-hand</div></div>
-                      <div className="kpi"><div className="kpi-l">BOM Risk</div><div className="kpi-v" style={{ color: "var(--amber)" }}>Low</div><div className="kpi-d">3 components flagged</div></div>
-                    </div>
-                    <div className="chart-wrap">
-                      <svg viewBox="0 0 400 90" preserveAspectRatio="none">
-                        <defs><linearGradient id="cg-e" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#06b6d4" stopOpacity=".45" /><stop offset="100%" stopColor="#06b6d4" stopOpacity="0" /></linearGradient></defs>
-                        <path d="M0 78 C25 75 50 65 80 50 C110 38 135 25 165 20 C195 18 220 22 250 28 C280 35 305 30 335 24 C360 19 380 26 400 30 L400 90 L0 90Z" fill="url(#cg-e)" />
-                        <path d="M0 78 C25 75 50 65 80 50 C110 38 135 25 165 20 C195 18 220 22 250 28 C280 35 305 30 335 24 C360 19 380 26 400 30" fill="none" stroke="#06b6d4" strokeWidth="1.8" />
-                        <circle cx="400" cy="30" r="4" fill="#06b6d4" />
-                      </svg>
-                    </div>
-                    <div className="row-hd"><span>Product Lines · Lifecycle Stage</span><span>Outlook</span></div>
-                    <div className="row-item"><div className="rdot" style={{ background: "var(--cyan)" }}></div><div className="r-txt"><div className="r-name">Pro Series Laptop · Q3 NPI</div><div className="r-det">SKU-LP14X · 8 channels</div></div><div className="r-val" style={{ color: "var(--cyan)" }}>+38%</div><div className="pill p-rising">RAMP</div></div>
-                    <div className="row-item"><div className="rdot" style={{ background: "var(--i-pharma)" }}></div><div className="r-txt"><div className="r-name">Earbuds Gen-3</div><div className="r-det">SKU-EB30 · End of Life</div></div><div className="r-val" style={{ color: "var(--t3)" }}>Steady</div><div className="pill p-ok">CLEARED</div></div>
-                  </div>
-                )}
-
-                {activeTab === "pharma" && (
-                  <div className="dash-section active">
-                    <div className="kpi-row">
-                      <div className="kpi"><div className="kpi-l">Shortage Deficit</div><div className="kpi-v" style={{ color: "var(--i-pharma-l)" }}>0%</div><div className="kpi-d">Perfect SLA, 24w out</div></div>
-                      <div className="kpi"><div className="kpi-l">Cold-Chain Violations</div><div className="kpi-v" style={{ color: "var(--i-pharma-l)" }}>0</div><div className="kpi-d">241 batches traced</div></div>
-                      <div className="kpi"><div className="kpi-l">Safety Stock</div><div className="kpi-v">99.8%</div><div className="kpi-d">Optimal compliance</div></div>
-                    </div>
-                    <div className="chart-wrap">
-                      <svg viewBox="0 0 400 90" preserveAspectRatio="none">
-                        <defs><linearGradient id="cg-p" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#10b981" stopOpacity=".45" /><stop offset="100%" stopColor="#10b981" stopOpacity="0" /></linearGradient></defs>
-                        <path d="M0 60 C30 50 60 55 90 40 C120 25 150 15 180 20 C210 25 240 38 270 30 C300 22 330 14 360 8 C375 5 385 12 400 10 L400 90 L0 90Z" fill="url(#cg-p)" />
-                        <path d="M0 60 C30 50 60 55 90 40 C120 25 150 15 180 20 C210 25 240 38 270 30 C300 22 330 14 360 8 C375 5 385 12 400 10" fill="none" stroke="#10b981" strokeWidth="1.8" />
-                        <circle cx="400" cy="10" r="4" fill="#10b981" />
-                      </svg>
-                    </div>
-                    <div className="row-hd"><span>Batch Lots · Traceability</span><span>Compliance</span></div>
-                    <div className="row-item"><div className="rdot" style={{ background: "var(--i-pharma)" }}></div><div className="r-txt"><div className="r-name">Insulin Glargine · Lot B229</div><div className="r-det">2-8°C refrigerated storage</div></div><div className="r-val" style={{ color: "var(--i-pharma-l)" }}>Traced</div><div className="pill p-ok">RELEASED</div></div>
-                    <div className="row-item"><div className="rdot" style={{ background: "var(--amber)" }}></div><div className="r-txt"><div className="r-name">Amoxicillin Capsule · Lot A481</div><div className="r-det">Ambient storage</div></div><div className="r-val" style={{ color: "var(--amber)" }}>Inspection</div><div className="pill p-watch">QA HOLD</div></div>
-                  </div>
-                )}
-
-                {activeTab === "agrocenter" && (
-                  <div className="dash-section active">
-                    <div className="kpi-row">
-                      <div className="kpi"><div className="kpi-l">Pre-Planting Fill</div><div className="kpi-v" style={{ color: "var(--i-agro-l)" }}>97.4%</div><div className="kpi-d">seasonal peak ready</div></div>
-                      <div className="kpi"><div className="kpi-l">Weather Signals</div><div className="kpi-v" style={{ color: "var(--cyan)" }}>128</div><div className="kpi-d">active region feeds</div></div>
-                      <div className="kpi"><div className="kpi-l">Reg. Compliance</div><div className="kpi-v" style={{ color: "var(--i-agro-l)" }}>100%</div><div className="kpi-d">EPA label validated</div></div>
-                    </div>
-                    <div className="chart-wrap">
-                      <svg viewBox="0 0 400 90" preserveAspectRatio="none">
-                        <defs><linearGradient id="cg-a" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#22c55e" stopOpacity=".45" /><stop offset="100%" stopColor="#22c55e" stopOpacity="0" /></linearGradient></defs>
-                        <path d="M0 76 C40 72 70 40 110 24 C150 10 175 14 200 30 C230 50 255 70 290 64 C320 58 350 66 400 70 L400 90 L0 90Z" fill="url(#cg-a)" />
-                        <path d="M0 76 C40 72 70 40 110 24 C150 10 175 14 200 30 C230 50 255 70 290 64 C320 58 350 66 400 70" fill="none" stroke="#22c55e" strokeWidth="1.8" />
-                        <circle cx="110" cy="24" r="4" fill="#22c55e" />
-                      </svg>
-                    </div>
-                    <div className="row-hd"><span>Input Categories · Season</span><span>Signal</span></div>
-                    <div className="row-item"><div className="rdot" style={{ background: "var(--i-agro)" }}></div><div className="r-txt"><div className="r-name">Nitrogen Fertilizer Blend</div><div className="r-det">SKU-NF40 · Midwest belt</div></div><div className="r-val" style={{ color: "var(--i-agro-l)" }}>↑ 74%</div><div className="pill p-hot">PEAK</div></div>
-                    <div className="row-item"><div className="rdot" style={{ background: "var(--cyan)" }}></div><div className="r-txt"><div className="r-name">Hybrid Corn Seed</div><div className="r-det">SKU-CS12 · Pre-planting</div></div><div className="r-val" style={{ color: "var(--cyan)" }}>↑ 52%</div><div className="pill p-rising">RISING</div></div>
-                  </div>
-                )}
-              </div>
+              <motion.button
+                onClick={() => setModal("sandbox")}
+                initial={{ opacity: 0, y: 16 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1], delay: showLoader ? 1.85 : 0.75 }}
+                className="group flex items-center gap-0 overflow-hidden border border-[#DEDBC8]/25 hover:border-[#DEDBC8]/60 transition-all duration-500 rounded-full bg-black/20 backdrop-blur-sm"
+              >
+                <span className="px-6 py-3 text-xs font-medium tracking-widest uppercase text-[#E8E5D0]/85 group-hover:text-[#E8E5D0] transition-colors duration-300">
+                  Try the Sandbox
+                </span>
+                <div className="w-10 h-10 rounded-full border-l border-[#DEDBC8]/15 flex items-center justify-center group-hover:bg-[#DEDBC8]/15 transition-all duration-300">
+                  <ArrowRight className="w-3.5 h-3.5 text-[#E8E5D0]/50 group-hover:text-[#E8E5D0] group-hover:translate-x-0.5 transition-all duration-300" />
+                </div>
+              </motion.button>
             </div>
           </div>
+          <LiveTicker />
         </div>
       </section>
 
-      {/* ═══════════════════════════════════════════════════ TRUST MARQUEE */}
-      <section className="trust">
-        <div className="trust-in">
-          <div className="trust-lbl">Trusted by global market leaders</div>
-          <div className="trust-track-wrap">
-            <div className="trust-logos">
-              {[...Array(2)].flatMap((_, dup) =>
-                ["LUMINOUS RETAIL", "NEXUS BIO", "AURA APPAREL", "VOLT ELECTRONICS", "TERRA AGRO", "MERIDIAN PHARMA"].map((n) => (
-                  <span className="tlogo" key={`${dup}-${n}`}>{n}</span>
-                )),
-              )}
+      {/* ══════════════════════ TRUST MARQUEE ══════════════════════ */}
+      <TrustMarquee />
+
+      {/* ══════════════════════ ABOUT ══════════════════════ */}
+      <section id="about" className="py-24 sm:py-28 px-6 sm:px-10">
+        <div className="max-w-6xl mx-auto">
+          <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-8 mb-14">
+            <div>
+              <div className="flex items-center gap-3 mb-5">
+                <div className="w-4 h-px bg-[#DEDBC8]/30" />
+                <span className="font-mono text-[9px] tracking-[0.35em] text-[#DEDBC8]/30 uppercase">About the Platform</span>
+              </div>
+              <h2 className="text-4xl sm:text-5xl md:text-6xl font-light leading-[1.05] tracking-tight"
+                style={{ fontFamily: "'DM Serif Display', serif", color: "#E8E5D0" }}>
+                <PullUp text="We build" delay={0} color="#E8E5D0" className="text-[length:inherit] leading-[inherit]" />
+                <br />
+                <span className="italic opacity-60">
+                  <PullUp text="intelligence," delay={0.1} color="#E8E5D0" className="text-[length:inherit] leading-[inherit]" />
+                </span>
+                <br />
+                <PullUp text="for the" delay={0.2} color="#E8E5D0" className="text-[length:inherit] leading-[inherit]" />
+                <br />
+                <PullUp text="predictive enterprise." delay={0.3} color="#E8E5D0" className="text-[length:inherit] leading-[inherit]" />
+              </h2>
+            </div>
+            <div className="max-w-xs">
+              <p className="text-sm font-light leading-relaxed tracking-wide text-white/75">
+                Five industries. One platform. Fewer stockouts, less markdown, and a plan you can trust.
+              </p>
             </div>
           </div>
-        </div>
-      </section>
 
-      {/* ═══════════════════════════════════════════════════ STATS BAND */}
-      <section className="stats">
-        <div className="stats-in">
-          <Stat to={94.2} decimals={1} suffix="%" label="Avg forecast accuracy" />
-          <Stat to={38} suffix="%" label="Markdown reduction" />
-          <Stat to={4} label="Industry verticals" />
-          <Stat to={300} suffix="+" label="Enterprise integrations" />
-        </div>
-      </section>
+          <div className="w-full h-px glow-line mb-14 opacity-40" />
 
-      {/* ═══════════════════════════════════════════════════ INDUSTRIES */}
-      <section id="industries">
-        <div className="container">
-          <div className="sec-hd rv">
-            <div className="eyebrow violet">Core Modules</div>
-            <h2 className="sec-ttl">Tuned for your <span className="gtext">industry vertical.</span></h2>
-            <p className="sec-sub">Generic algorithms fall short. PRISMA deploys industry-specialized neural architectures built specifically to address the unique dynamics of your operations.</p>
+          <div ref={aboutRef} className="max-w-4xl mx-auto">
+            <p className="text-2xl sm:text-3xl md:text-4xl font-light leading-relaxed tracking-tight select-none"
+              style={{ fontFamily: "'DM Serif Display', serif", color: "#E8E5D0" }}>
+              {aboutWords.map((word, i) => {
+                const p = i / aboutWords.length;
+                return (
+                  <React.Fragment key={i}>
+                    <AnimWord word={word} progress={aboutProg} range={[Math.max(0, p - 0.08), Math.min(1, p + 0.08)]} />
+                    {i < aboutWords.length - 1 && " "}
+                  </React.Fragment>
+                );
+              })}
+            </p>
           </div>
-          <div className="ind-grid">
-            <div className="ind-card rv" data-ind="fashion">
-              <div className="ind-card-bg" style={{ backgroundImage: "url('/assets/fashion_bg.png')" }}></div>
-              <div className="ind-icon" style={{ padding: 0 }}>
-                <img src="/assets/3d_fashion.png" alt="Fashion module 3D preview" className="w-full h-full object-cover" />
-              </div>
-              <div className="ind-tag">Fashion &amp; Apparel</div>
-              <h3 className="ind-ttl">Style &amp; Assortment forecasting</h3>
-              <p className="ind-dsc">Navigate short lifecycles, markdown optimizations, and viral trend surges. Integrates social sentiment, competitor catalog scraping, and localized weather factors.</p>
-              <div className="ind-spec">
-                <div className="ind-spec-row"><span className="ind-spec-l">Forecast Unit</span><span className="ind-spec-v">SKU/Color/Size/Region</span></div>
-                <div className="ind-spec-row"><span className="ind-spec-l">Models Active</span><span className="ind-spec-v">TimesFM, TFT, Croston</span></div>
-                <div className="ind-spec-row"><span className="ind-spec-l">Key Optimization</span><span className="ind-spec-v">Markdown &amp; Clearance Planning</span></div>
-              </div>
-            </div>
 
-            <div className="ind-card rv d1" data-ind="electronics">
-              <div className="ind-card-bg" style={{ backgroundImage: "url('/assets/electronics_bg.png')" }}></div>
-              <div className="ind-icon" style={{ padding: 0 }}>
-                <img src="/assets/3d_electronics.png" alt="Electronics module 3D preview" className="w-full h-full object-cover" />
-              </div>
-              <div className="ind-tag">Consumer Electronics</div>
-              <h3 className="ind-ttl">Component Risk &amp; NPI Optimization</h3>
-              <p className="ind-dsc">Synchronize New Product Introductions (NPI) and lifecycle transitions. Trace multi-tier Bill of Materials (BOM) risk against global shipping logs and macro-trends.</p>
-              <div className="ind-spec">
-                <div className="ind-spec-row"><span className="ind-spec-l">Forecast Unit</span><span className="ind-spec-v">Component/Model/Channel</span></div>
-                <div className="ind-spec-row"><span className="ind-spec-l">Models Active</span><span className="ind-spec-v">DeepAR, LightGBM, Chronos</span></div>
-                <div className="ind-spec-row"><span className="ind-spec-l">Key Optimization</span><span className="ind-spec-v">BOM Lead-time &amp; Supplier Risk</span></div>
-              </div>
-            </div>
-
-            <div className="ind-card rv d2" data-ind="pharma">
-              <div className="ind-card-bg" style={{ backgroundImage: "url('/assets/pharma_bg.png')" }}></div>
-              <div className="ind-icon" style={{ padding: 0 }}>
-                <img src="/assets/3d_pharma.png" alt="Pharma module 3D preview" className="w-full h-full object-cover" />
-              </div>
-              <div className="ind-tag">Pharmaceuticals</div>
-              <h3 className="ind-ttl">21 CFR Part 11 &amp; GxP Traceability</h3>
-              <p className="ind-dsc">Trace temperature compliance in cold-chains, batch lot expirations, and regulatory updates. Fully audit-logged and validated for GxP environments.</p>
-              <div className="ind-spec">
-                <div className="ind-spec-row"><span className="ind-spec-l">Forecast Unit</span><span className="ind-spec-v">NDC/Lot/Batch/Cold-chain</span></div>
-                <div className="ind-spec-row"><span className="ind-spec-l">Models Active</span><span className="ind-spec-v">N-HiTS, Croston, Chronos</span></div>
-                <div className="ind-spec-row"><span className="ind-spec-l">Key Optimization</span><span className="ind-spec-v">Shortage Deficit &amp; Safety Stock</span></div>
-              </div>
-            </div>
-
-            <div className="ind-card rv d3" data-ind="agrocenter">
-              <div className="ind-icon">
-                <Sprout size={28} />
-              </div>
-              <div className="ind-tag">Agrocenter &amp; Farm Inputs</div>
-              <h3 className="ind-ttl">Seasonal Input Demand Intelligence</h3>
-              <p className="ind-dsc">Anticipate pre-planting demand spikes for seed, fertilizer, and crop protection. Fuses regional weather models, soil cycles, and EPA regulatory signals into one forecast.</p>
-              <div className="ind-spec">
-                <div className="ind-spec-row"><span className="ind-spec-l">Forecast Unit</span><span className="ind-spec-v">SKU/Crop/Region/Season</span></div>
-                <div className="ind-spec-row"><span className="ind-spec-l">Models Active</span><span className="ind-spec-v">TimesFM, N-HiTS, Weather-Reg</span></div>
-                <div className="ind-spec-row"><span className="ind-spec-l">Key Optimization</span><span className="ind-spec-v">Seasonal Pre-Build &amp; Safety Stock</span></div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ═══════════════════════════════════════════════════ PLATFORM */}
-      <section id="platform">
-        <div className="container">
-          <div className="sec-hd rv">
-            <div className="eyebrow">Architecture</div>
-            <h2 className="sec-ttl">The Unified Enterprise <span className="gtext">Predictive Layer</span></h2>
-            <p className="sec-sub">PRISMA integrates directly with your enterprise ERP, loads external trends, compiles deep learning forecasts, and optimizes logistics workflows.</p>
-          </div>
-          <div className="arch-wrap">
-            <div className="arch-stack">
-              <div className="arch-layer arch-l1 rv">
-                <div className="arch-layer-lbl">
-                  <div className="arch-layer-ico" style={{ padding: 0 }}>
-                    <img src="/assets/decision_layer.png" alt="Decision Support" className="w-full h-full object-cover" />
-                  </div>
-                  <div>
-                    <div className="arch-layer-tt">Decision Support &amp; UI</div>
-                    <div className="arch-layer-st">Layer 4 · REST/GraphQL</div>
-                  </div>
-                </div>
-                <div className="arch-layer-content">
-                  <div className="arch-pill"><span className="arch-pill-dot" style={{ background: "var(--i-fashion)" }}></span>Assortment Planner</div>
-                  <div className="arch-pill"><span className="arch-pill-dot" style={{ background: "var(--i-electronics)" }}></span>Component Risk Map</div>
-                  <div className="arch-pill"><span className="arch-pill-dot" style={{ background: "var(--i-pharma)" }}></span>GxP Audit Log</div>
-                </div>
-              </div>
-
-              <div className="arch-layer arch-l2 rv">
-                <div className="arch-layer-lbl">
-                  <div className="arch-layer-ico" style={{ padding: 0 }}>
-                    <img src="/assets/optimization_engine.png" alt="Optimization Engine" className="w-full h-full object-cover" />
-                  </div>
-                  <div>
-                    <div className="arch-layer-tt">Optimization Engine</div>
-                    <div className="arch-layer-st">Layer 3 · OR-Tools / RL</div>
-                  </div>
-                </div>
-                <div className="arch-layer-content">
-                  <div className="arch-pill"><span className="arch-pill-dot" style={{ background: "var(--violet)" }}></span>Markdown Optimizer</div>
-                  <div className="arch-pill"><span className="arch-pill-dot" style={{ background: "var(--violet)" }}></span>Supplier Reorder Solver</div>
-                  <div className="arch-pill"><span className="arch-pill-dot" style={{ background: "var(--violet)" }}></span>Safety Stock Planner</div>
-                </div>
-              </div>
-
-              <div className="arch-layer arch-l3 rv">
-                <div className="arch-layer-lbl">
-                  <div className="arch-layer-ico" style={{ padding: 0 }}>
-                    <img src="/assets/predictive_model.png" alt="Predictive Models" className="w-full h-full object-cover" />
-                  </div>
-                  <div>
-                    <div className="arch-layer-tt">Predictive Models</div>
-                    <div className="arch-layer-st">Layer 2 · Foundation AI</div>
-                  </div>
-                </div>
-                <div className="arch-layer-content">
-                  <div className="arch-pill"><span className="arch-pill-dot" style={{ background: "var(--blue)" }}></span>TimesFM (Google)</div>
-                  <div className="arch-pill"><span className="arch-pill-dot" style={{ background: "var(--blue)" }}></span>Chronos (Amazon)</div>
-                  <div className="arch-pill"><span className="arch-pill-dot" style={{ background: "var(--blue)" }}></span>Temporal Fusion Transformer</div>
-                </div>
-              </div>
-
-              <div className="arch-layer arch-l4 rv">
-                <div className="arch-layer-lbl">
-                  <div className="arch-layer-ico" style={{ padding: 0 }}>
-                    <img src="/assets/data_pipeline.png" alt="Data Pipeline" className="w-full h-full object-cover" />
-                  </div>
-                  <div>
-                    <div className="arch-layer-tt">Data Pipeline &amp; Ingestion</div>
-                    <div className="arch-layer-st">Layer 1 · Real-Time Ingest</div>
-                  </div>
-                </div>
-                <div className="arch-layer-content">
-                  <div className="arch-pill"><span className="arch-pill-dot" style={{ background: "var(--cyan)" }}></span>ERP Ingest (SAP/Oracle)</div>
-                  <div className="arch-pill"><span className="arch-pill-dot" style={{ background: "var(--cyan)" }}></span>External Signals Feed</div>
-                  <div className="arch-pill"><span className="arch-pill-dot" style={{ background: "var(--cyan)" }}></span>PostgreSQL + pgvector</div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ═══════════════════════════════════════════════════ PRICING */}
-      <section id="pricing">
-        <div className="container">
-          <div className="sec-hd rv">
-            <div className="eyebrow violet">Pricing Tiers</div>
-            <h2 className="sec-ttl">Flexible models for <span className="gtext">global operations.</span></h2>
-            <p className="sec-sub">Select the tier pre-configured for your enterprise structure. All plans feature low-latency APIs and strict data privacy.</p>
-          </div>
-          <div className="price-grid">
-            <div className="pc rv">
-              <div className="pc-tier">Growth</div>
-              <div><span className="pc-amt">$4,995</span><span className="pc-per">/month</span></div>
-              <p className="pc-dsc">For mid-market brands and manufacturers establishing data-driven planning in a single vertical.</p>
-              <ul className="pc-feats">
-                <li><span className="chk"><Check size={10} /></span>One industry module</li>
-                <li><span className="chk"><Check size={10} /></span>Up to 50,000 active SKUs</li>
-                <li><span className="chk"><Check size={10} /></span>5 user seats</li>
-                <li><span className="chk"><Check size={10} /></span>50+ standard integrations</li>
-                <li><span className="chk"><Check size={10} /></span>26-week forecast horizon</li>
-              </ul>
-              <button onClick={() => openDemoModal("book")} className="btn btn-outline" style={{ width: "100%", marginTop: 20 }}>Start Trial</button>
-            </div>
-
-            <div className="pc feat rv d1">
-              <div className="pc-badge">Most Adopted</div>
-              <div className="pc-tier">Scale</div>
-              <div><span className="pc-amt">$14,995</span><span className="pc-per">/month</span></div>
-              <p className="pc-dsc">For enterprises operating across regions and channels with complex supply chain dependencies.</p>
-              <ul className="pc-feats">
-                <li><span className="chk"><Check size={10} /></span>Up to 2 industry modules</li>
-                <li><span className="chk"><Check size={10} /></span>Unlimited SKUs</li>
-                <li><span className="chk"><Check size={10} /></span>25 user seats · SSO</li>
-                <li><span className="chk"><Check size={10} /></span>All 300+ integrations</li>
-                <li><span className="chk"><Check size={10} /></span>52-week forecast horizon</li>
-              </ul>
-              <button onClick={() => openDemoModal("book")} className="btn btn-violet" style={{ width: "100%", marginTop: 20 }}>Talk to Sales</button>
-            </div>
-
-            <div className="pc rv d2">
-              <div className="pc-tier">Enterprise</div>
-              <div><span className="pc-amt" style={{ fontSize: 34 }}>Custom</span></div>
-              <p className="pc-dsc">For Fortune 500 enterprises and regulated industries requiring dedicated infrastructure and bespoke deployment.</p>
-              <ul className="pc-feats">
-                <li><span className="chk"><Check size={10} /></span>Unlimited industry modules</li>
-                <li><span className="chk"><Check size={10} /></span>Single-tenant VPC · on-prem</li>
-                <li><span className="chk"><Check size={10} /></span>Unlimited seats</li>
-                <li><span className="chk"><Check size={10} /></span>Custom model fine-tuning</li>
-                <li><span className="chk"><Check size={10} /></span>104-week forecast horizon</li>
-              </ul>
-              <button onClick={() => openDemoModal("book")} className="btn btn-primary" style={{ width: "100%", marginTop: 20 }}>Contact Sales</button>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ═══════════════════════════════════════════════════ FAQ */}
-      <section id="faq">
-        <div className="container">
-          <div className="sec-hd rv">
-            <div className="eyebrow">FAQ</div>
-            <h2 className="sec-ttl">Questions, <span className="gtext">answered.</span></h2>
-          </div>
-          <div className="faq-list">
+          {/* Count-up metrics */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-8 mt-16 pt-12 border-t border-white/[0.05]">
             {[
-              {
-                q: "How does PRISMA tailor itself to my specific industry?",
-                a: "During onboarding, you select one or more industry modules (Fashion, Consumer Electronics, Pharmaceuticals, Agrocenter). Each module ships with vertical-specific data schemas, KPI definitions, dashboard templates, model architectures, and external signal feeds. The same shared AI foundation drives all verticals — but the workspace, the metrics, and the recommendations are bespoke to your industry's operational reality."
-              },
-              {
-                q: "Can we operate multiple industries within one tenant?",
-                a: "Yes. Conglomerates with multiple verticals (e.g., a holding company spanning fashion and consumer electronics) can enable multiple modules under a single tenant. Each module operates in its own workspace with its own KPIs, dashboards, and access controls, but rolls up into consolidated executive reporting."
-              },
-              {
-                q: "How do you handle regulated environments like pharma?",
-                a: "For pharmaceutical and life-sciences deployments, PRISMA operates in GxP-validated environments with 21 CFR Part 11-compliant audit trails, full lot/batch-level traceability, and HIPAA-eligible infrastructure. We support fully on-premises or single-tenant private cloud deployments for the strictest regulatory contexts."
-              },
-              {
-                q: "Is our data used to train shared models?",
-                a: "No — never, without explicit written consent. The PRISMA foundation model is trained on public, licensed, and anonymized datasets. Your tenant data is used exclusively for your own fine-tuned models. We offer federated learning options for customers who want to contribute (and benefit from) aggregate intelligence without sharing raw data."
-              }
-            ].map((item, idx) => (
-              <div className={`faq-item rv ${openFaq === idx ? "open" : ""}`} key={idx}>
-                <div className="faq-q" onClick={() => toggleFaq(idx)}>
-                  {item.q}
-                  <div className="faq-tog">{openFaq === idx ? "−" : "+"}</div>
+              { val: 94.2, suffix: "%", decimals: 1, label: "Forecast Accuracy" },
+              { val: 38, prefix: "−", suffix: "%", decimals: 0, label: "Markdown Reduction" },
+              { val: 5, suffix: "", decimals: 0, label: "Industry Verticals" },
+              { val: 300, suffix: "+", decimals: 0, label: "Enterprise Integrations" },
+            ].map((m, i) => (
+              <FadeCard key={i} index={i}>
+                <div>
+                  <div className="font-mono text-3xl sm:text-4xl font-light tracking-tight mb-2" style={{ color: "#E8E5D0" }}>
+                    <CountUp to={m.val} suffix={m.suffix} prefix={m.prefix ?? ""} decimals={m.decimals} />
+                  </div>
+                  <div className="font-mono text-xs tracking-[0.25em] text-white/60 uppercase">{m.label}</div>
                 </div>
-                <div className="faq-a">{item.a}</div>
-              </div>
+              </FadeCard>
             ))}
           </div>
+          <p className="font-mono text-[11px] tracking-[0.15em] text-white/40 mt-6">
+            Illustrative figures from pilot modeling — not a guarantee of results.
+          </p>
         </div>
       </section>
 
-      {/* ═══════════════════════════════════════════════════ CTA */}
-      <section id="cta">
-        <div className="hero-bg"><div className="orb o1" style={{ opacity: .25, top: -180, left: "50%", transform: "translateX(-50%)" }}></div></div>
-        <div className="cta-in rv">
-          <div className="eyebrow violet" style={{ margin: "0 auto", display: "inline-flex" }}>Start with your industry</div>
-          <h2 className="cta-ttl">See PRISMA configured<br /><span className="gtext">for your vertical.</span></h2>
-          <p className="cta-sub">Book a 30-minute demo with a vertical specialist. We'll show you a live PRISMA workspace pre-configured for your industry, using a real dataset from a comparable enterprise.</p>
-          <div className="cta-acts">
-            <button onClick={() => openDemoModal("book")} className="btn btn-primary btn-lg">Request Enterprise Demo</button>
-            <button onClick={() => openDemoModal("sandbox")} className="btn btn-outline btn-lg">Launch Demo Sandbox</button>
+      {/* ══════════════════════ FEATURES ══════════════════════ */}
+      <section id="features" className="py-24 sm:py-28 px-6 sm:px-10">
+        <div className="max-w-6xl mx-auto">
+          <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-6 mb-12">
+            <div>
+              <div className="flex items-center gap-3 mb-5">
+                <div className="w-4 h-px bg-[#DEDBC8]/30" />
+                <span className="font-mono text-xs tracking-[0.35em] text-[#DEDBC8]/60 uppercase">Platform Modules</span>
+              </div>
+              <h2 className="text-3xl sm:text-4xl md:text-5xl font-light tracking-tight leading-tight"
+                style={{ fontFamily: "'DM Serif Display', serif", color: "#E8E5D0" }}>
+                Enterprise-grade infrastructure<br />
+                <span className="italic opacity-50">for vertical forecasting.</span>
+              </h2>
+            </div>
+            <p className="max-w-xs text-sm font-light text-white/65 leading-relaxed tracking-wide">
+              Built for pure precision. Powered by foundation AI and real-time market intelligence.
+            </p>
           </div>
-          <p className="cta-note">Demos available for Fashion · Electronics · Pharma · Agrocenter — and any combination thereof.</p>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-1.5">
+            <FadeCard index={0}>
+              <div className="relative rounded-xl overflow-hidden min-h-[380px] lg:min-h-[520px] border border-white/[0.06] group hover:border-[#DEDBC8]/25 transition-colors duration-300">
+                {reducedMotion ? (
+                  <img
+                    src="/assets/data_pipeline.png"
+                    alt=""
+                    className="absolute inset-0 w-full h-full object-cover"
+                  />
+                ) : (
+                  <video
+                    src="https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260406_133058_0504132a-0cf3-4450-a370-8ea3b05c95d4.mp4"
+                    autoPlay loop muted playsInline
+                    poster="/assets/data_pipeline.png"
+                    preload="none"
+                    className="absolute inset-0 w-full h-full object-cover"
+                  />
+                )}
+                <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-transparent" />
+                <div className="absolute bottom-0 left-0 right-0 p-7">
+                  <div className="font-mono text-xs tracking-[0.25em] text-white/65 uppercase mb-2">00</div>
+                  <h3 className="text-base font-light tracking-tight" style={{ color: "#E8E5D0", fontFamily: "'DM Serif Display', serif" }}>
+                    Your operational canvas.
+                  </h3>
+                </div>
+              </div>
+            </FadeCard>
+            <FadeCard index={1}>
+              <FeatureCard
+                icon="/assets/prisma_forecast_run.png"
+                num="01" title="Forecast every SKU."
+                items={["A demand forecast for every product", "Best-case, likely, and worst-case ranges", "Plan for the scenario you choose", "Forecasts from day one — no history needed"]}
+                onClick={() => setModal("sandbox")}
+              />
+            </FadeCard>
+            <FadeCard index={2}>
+              <FeatureCard
+                icon="/assets/prisma_trend_engine.png"
+                num="02" title="Catch demand shifts early."
+                items={["Tracks search, social, and economic signals", "Spots trends before they hit your sales", "Adjusts the forecast automatically"]}
+                onClick={() => setModal("sandbox")}
+              />
+            </FadeCard>
+            <FadeCard index={3}>
+              <FeatureCard
+                icon="/assets/prisma_secure_architecture.png"
+                num="03" title="Secure by design."
+                items={["Your data stays isolated from every other tenant", "Audit trails built for regulated industries", "Architected for SOC 2, HIPAA & GxP workflows"]}
+                onClick={() => setModal("sandbox")}
+              />
+            </FadeCard>
+          </div>
         </div>
       </section>
 
-      {/* ═══════════════════════════════════════════════════ FOOTER */}
-      <footer>
-        <div className="ft-in">
-          <div className="ft-top">
-            <div>
-              <div className="ft-logo">
-                <svg viewBox="0 0 32 32" fill="none" style={{ width: 26, height: 26 }}><defs><linearGradient id="lg2" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stopColor="#5b8def" /><stop offset="50%" stopColor="#8b5cf6" /><stop offset="100%" stopColor="#22d3ee" /></linearGradient></defs><path d="M16 3 L28 10 L28 22 L16 29 L4 22 L4 10 Z" stroke="url(#lg2)" strokeWidth="2" strokeLinejoin="round" /><path d="M16 3 L16 29 M4 10 L28 22 M28 10 L4 22" stroke="url(#lg2)" strokeWidth="1" opacity=".5" /></svg>
-                <span>PRISMA</span>
-              </div>
-              <p className="ft-tag">Enterprise predictive analytics, trend forecasting, and supply chain optimization — purpose-built for global industries.</p>
-              <div className="ft-certs">
-                <span className="ft-cert">SOC 2 Type II</span>
-                <span className="ft-cert">ISO 27001</span>
-                <span className="ft-cert">HIPAA</span>
-                <span className="ft-cert">GxP</span>
-              </div>
+      {/* ══════════════════════ PLATFORM TOUR ══════════════════════ */}
+      <PlatformTour onBook={() => setModal("book")} />
+
+      {/* ══════════════════════ HOW IT WORKS ══════════════════════ */}
+      <HowItWorks onCta={() => setModal("sandbox")} />
+
+      {/* ══════════════════════ ARCHITECTURE ══════════════════════ */}
+      <section id="architecture" className="py-24 sm:py-28 px-6 sm:px-10 relative">
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_transparent_30%,_rgba(6,6,6,0.55)_85%)] pointer-events-none" />
+        <div className="max-w-6xl mx-auto relative z-10">
+          <div className="mb-14">
+            <div className="flex items-center gap-3 mb-5">
+              <div className="w-4 h-px bg-[#DEDBC8]/30" />
+              <span className="font-mono text-xs tracking-[0.35em] text-[#DEDBC8]/60 uppercase">System Design</span>
             </div>
+            <h2 className="text-4xl sm:text-5xl md:text-6xl font-light tracking-tight"
+              style={{ fontFamily: "'DM Serif Display', serif", color: "#E8E5D0" }}>
+              <PullUp text="Designed for" delay={0} color="#E8E5D0" className="text-[length:inherit] leading-[inherit]" />
+              <br />
+              <span className="italic">
+                <PullUp text="high-scale isolation." delay={0.15} color="#E8E5D0" className="text-[length:inherit] leading-[inherit]" />
+              </span>
+            </h2>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+            {/* Left: System design cards */}
+            <div className="lg:col-span-7 grid grid-cols-1 gap-0 border-l border-white/[0.06]">
+              <ArchCard num="L-01" tag="Compute" title="Decoupled Compute"
+                desc="Isolated async FastAPI Backend and ML Inference microservices optimize inference pipelines via dedicated ports 8000 and 8001, ensuring zero cross-tenant latency contamination." />
+              <ArchCard num="L-02" tag="Data Layer" title="Bulletproof Multi-Tenancy"
+                desc="PostgreSQL 16 row-level security enforces strict contextual isolation at the database tier. Every query is tenant-scoped at the kernel, not the application layer." />
+              <ArchCard num="L-03" tag="Compliance" title="Immutable GxP Auditing"
+                desc="Append-only audit rules built for 21 CFR Part 11 compliance. Manual modifications are strict architectural no-ops — the ledger is immutable by design, not by convention." />
+            </div>
+            {/* Right: Telemetry/EKG network graph */}
+            <div className="lg:col-span-5 h-full flex items-center justify-center relative">
+              <KnowledgeGraph />
+            </div>
+          </div>
+
+          <div className="mt-20 pt-12 border-t border-white/[0.05] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-6">
+            <p className="font-mono text-xs tracking-[0.2em] text-white/70 uppercase max-w-sm">
+              Architected for SOC 2, HIPAA &amp; 21 CFR Part 11 workflows
+            </p>
+            <button onClick={() => setModal("book")}
+              className="flex items-center gap-2 border border-[#DEDBC8]/20 hover:border-[#DEDBC8]/50 rounded-full px-6 py-3 text-xs font-medium tracking-widest uppercase text-[#DEDBC8]/80 hover:text-[#DEDBC8] transition-all duration-400">
+              Book a Demo
+              <ArrowUpRight className="w-3 h-3" />
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* ══════════════════════ CASE STUDIES ══════════════════════ */}
+      <CaseStudies />
+
+      {/* ══════════════════════ TESTIMONIALS ══════════════════════ */}
+      <Testimonials />
+
+      {/* ══════════════════════ PRICING ══════════════════════ */}
+      <Pricing onBook={() => setModal("book")} onSandbox={() => setModal("sandbox")} />
+
+      {/* ══════════════════════ FINAL CTA ══════════════════════ */}
+      <FinalCTA onBook={() => setModal("book")} onSandbox={() => setModal("sandbox")} />
+
+      {/* ══════════════════════ FOOTER ══════════════════════ */}
+      <footer className="bg-[#060606] border-t border-white/[0.05] py-16 px-8">
+        <div className="max-w-6xl mx-auto">
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-10 md:gap-8">
+            {/* Brand */}
+            <div className="col-span-2 md:col-span-1">
+              <span className="font-mono text-xs tracking-[0.35em] text-white/70 uppercase">PRISMA</span>
+              <p className="text-sm text-white/55 leading-relaxed mt-3 max-w-[180px]">
+                Demand forecasting for supply chain teams.
+              </p>
+            </div>
+
+            {/* Product */}
             <div>
-              <div className="ft-col-ttl">Platform</div>
-              <ul className="ft-links">
-                <li><a href="#industries">Industries</a></li>
-                <li><a href="#platform">Architecture</a></li>
-                <li><a href="#pricing">Pricing</a></li>
+              <h3 className="font-mono text-[11px] tracking-[0.25em] text-white/45 uppercase mb-4">Product</h3>
+              <ul className="flex flex-col gap-2.5 text-sm text-white/65">
+                <li><button onClick={() => goToSection("features")} className="hover:text-[#DEDBC8] transition-colors">Platform</button></li>
+                <li><button onClick={() => goToSection("how-it-works")} className="hover:text-[#DEDBC8] transition-colors">How it works</button></li>
+                <li><button onClick={() => goToSection("pricing")} className="hover:text-[#DEDBC8] transition-colors">Pricing</button></li>
+                <li><button onClick={() => setModal("sandbox")} className="hover:text-[#DEDBC8] transition-colors">Try the sandbox</button></li>
               </ul>
             </div>
+
+            {/* Resources */}
             <div>
-              <div className="ft-col-ttl">Industries</div>
-              <ul className="ft-links">
-                <li><a href="#industries">Fashion &amp; Apparel</a></li>
-                <li><a href="#industries">Consumer Electronics</a></li>
-                <li><a href="#industries">Pharmaceuticals</a></li>
-                <li><a href="#industries">Agrocenter &amp; Farm Inputs</a></li>
+              <h3 className="font-mono text-[11px] tracking-[0.25em] text-white/45 uppercase mb-4">Resources</h3>
+              <ul className="flex flex-col gap-2.5 text-sm text-white/65">
+                <li><button onClick={() => goToSection("architecture")} className="hover:text-[#DEDBC8] transition-colors">Architecture</button></li>
+                <li><button onClick={() => goToSection("testimonials")} className="hover:text-[#DEDBC8] transition-colors">Customers</button></li>
+                <li><button onClick={() => setModal("book")} className="hover:text-[#DEDBC8] transition-colors">Book a demo</button></li>
+                <li><button onClick={() => navigate("/login")} className="hover:text-[#DEDBC8] transition-colors">Sign in</button></li>
               </ul>
             </div>
+
+            {/* Security & Compliance */}
             <div>
-              <div className="ft-col-ttl">Resources</div>
-              <ul className="ft-links">
-                <li><a href="#">Documentation</a></li>
-                <li><a href="#">API Reference</a></li>
-                <li><a href="#">Security Center</a></li>
+              <h3 className="font-mono text-[11px] tracking-[0.25em] text-white/45 uppercase mb-4">Security &amp; Compliance</h3>
+              <ul className="flex flex-col gap-2.5 text-sm text-white/65">
+                <li><button onClick={() => goToSection("architecture")} className="hover:text-[#DEDBC8] transition-colors">Security overview</button></li>
+                <li><span className="text-white/45">Tenant data isolation</span></li>
+                <li><span className="text-white/45">GxP audit trails</span></li>
+                <li><Link to="/privacy" className="hover:text-[#DEDBC8] transition-colors">Privacy policy</Link></li>
               </ul>
             </div>
+
+            {/* Company */}
             <div>
-              <div className="ft-col-ttl">Company</div>
-              <ul className="ft-links">
-                <li><a href="#">About</a></li>
-                <li><a href="#">Careers</a></li>
-                <li><a href="#">Contact</a></li>
+              <h3 className="font-mono text-[11px] tracking-[0.25em] text-white/45 uppercase mb-4">Company</h3>
+              <ul className="flex flex-col gap-2.5 text-sm text-white/65">
+                <li><button onClick={() => goToSection("about")} className="hover:text-[#DEDBC8] transition-colors">About</button></li>
+                <li><button onClick={() => setModal("book")} className="hover:text-[#DEDBC8] transition-colors">Contact</button></li>
+                <li><Link to="/terms" className="hover:text-[#DEDBC8] transition-colors">Terms of service</Link></li>
+                <li><Link to="/privacy" className="hover:text-[#DEDBC8] transition-colors">Privacy</Link></li>
               </ul>
             </div>
           </div>
-          <div className="ft-bot">
-            <div className="ft-copy">© 2026 PRISMA Technologies, Inc. All rights reserved.</div>
-            <div className="ft-legal">
-              <a href="#">Privacy</a>
-              <a href="#">Terms</a>
-              <a href="#">Security</a>
-            </div>
+
+          <div className="mt-14 pt-8 border-t border-white/[0.05] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div className="font-mono text-[10px] text-white/45 tracking-[0.2em] uppercase">© 2026 PRISMA Technologies — All rights reserved</div>
+            <div className="font-mono text-[10px] text-white/40 tracking-[0.2em] uppercase">Built for Fashion · Electronics · Pharma · Hardware · Agrocenter</div>
           </div>
         </div>
       </footer>
 
-      {/* ═══════════════════════════════════════════════════ MODAL */}
-      {isModalOpen && (
-        <div className="modal-overlay">
-          <div className="modal-card">
-            <button onClick={() => setIsModalOpen(false)} className="modal-close">
-              <X size={20} />
-            </button>
-
-            <div className="modal-tabs">
-              <button className={`ind-tab ${modalType === "book" ? "active" : ""}`} onClick={() => setModalType("book")} style={{ fontSize: 13, padding: "6px 12px" }}>
-                Book a Demo
+      {/* ══════════════════════ MODAL ══════════════════════ */}
+      <AnimatePresence>
+        {modal && (
+          <motion.div
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            onClick={() => setModal(null)}
+            className="fixed inset-0 z-[120] flex items-center justify-center bg-black/70 p-4 backdrop-blur-xl"
+          >
+            <motion.div
+              initial={{ opacity: 0, y: 20, scale: 0.97 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 20, scale: 0.97 }}
+              transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+              onClick={(e) => e.stopPropagation()}
+              className="relative w-full max-w-md border border-white/[0.08] bg-[#0A0A0A] rounded-2xl p-7 shadow-2xl"
+            >
+              <button onClick={() => setModal(null)}
+                className="absolute right-5 top-5 w-7 h-7 rounded-full border border-white/[0.08] flex items-center justify-center text-white/30 hover:text-white/70 hover:border-white/20 transition-all outline-none">
+                <X size={14} />
               </button>
-              <button className={`ind-tab ${modalType === "sandbox" ? "active" : ""}`} onClick={() => setModalType("sandbox")} style={{ fontSize: 13, padding: "6px 12px" }}>
-                Launch Demo Sandbox
-              </button>
-            </div>
 
-            {modalType === "book" ? (
-              <form onSubmit={handleBookDemoSubmit} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-                {formSuccess ? (
-                  <div style={{ textAlign: "center", padding: "24px 0" }}>
-                    <div style={{ width: 56, height: 56, borderRadius: "50%", background: "rgba(16,185,129,0.18)", color: "var(--i-pharma-l)", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 16px", fontSize: 24 }}>✓</div>
-                    <h3 className="modal-h" style={{ marginBottom: 8 }}>Demo Requested!</h3>
-                    <p style={{ color: "var(--t2)", fontSize: 13.5, lineHeight: 1.6 }}>We have registered your lead. A vertical specialist from our team will contact you at your email in the next 10 minutes to coordinate.</p>
-                    <button type="button" onClick={() => setIsModalOpen(false)} className="btn btn-outline" style={{ marginTop: 20, width: "100%" }}>Close</button>
+              <div className="flex gap-4 mb-7 pb-5 border-b border-white/[0.06]">
+                {(["book", "sandbox"] as const).map((t) => (
+                  <button key={t} onClick={() => setModal(t)}
+                    className={`font-mono text-[10px] tracking-[0.2em] uppercase transition-colors ${modal === t ? "text-[#DEDBC8]/80" : "text-white/45 hover:text-white/40"}`}>
+                    {t === "book" ? "Book Demo" : "Sandbox"}
+                  </button>
+                ))}
+              </div>
+
+              {modal === "book" ? (
+                formSuccess ? (
+                  <div className="py-8 text-center">
+                    <div className="w-12 h-12 rounded-full border border-[#DEDBC8]/20 flex items-center justify-center mx-auto mb-5 text-[#DEDBC8]/60 text-xl">✓</div>
+                    <h3 className="text-base font-light text-white/80 mb-2" style={{ fontFamily: "'DM Serif Display', serif" }}>Request Received</h3>
+                    <p className="text-xs text-white/65 leading-relaxed">A specialist will reach out within one business day.</p>
+                    <button onClick={() => setModal(null)} className="mt-6 w-full border border-white/[0.08] hover:border-white/20 text-white/30 hover:text-white/60 font-mono text-[10px] tracking-widest uppercase py-3 rounded-lg transition-all outline-none">Dismiss</button>
                   </div>
                 ) : (
-                  <>
-                    <h3 className="modal-h">Schedule a 30-Min Briefing</h3>
-                    <p className="modal-p">See PRISMA configured live with vertical datasets.</p>
-
-                    <div className="modal-grid2">
-                      <div>
-                        <label className="modal-label">Full Name</label>
-                        <input type="text" required value={leadForm.name} onChange={(e) => setLeadForm({ ...leadForm, name: e.target.value })} className="modal-input" placeholder="Jane Doe" />
-                      </div>
-                      <div>
-                        <label className="modal-label">Work Email</label>
-                        <input type="email" required value={leadForm.email} onChange={(e) => setLeadForm({ ...leadForm, email: e.target.value })} className="modal-input" placeholder="jane@company.com" />
-                      </div>
+                  <form onSubmit={submitDemo} className="flex flex-col gap-5">
+                    <h3 className="text-lg font-light text-white/80" style={{ fontFamily: "'DM Serif Display', serif" }}>Schedule a Technical Briefing</h3>
+                    <div className="grid gap-5 sm:grid-cols-2">
+                      <label className="block">
+                        <span className="font-mono text-[9px] tracking-[0.2em] text-white/45 uppercase block mb-2">Full Name</span>
+                        <input required value={lead.name} onChange={(e) => setLead({ ...lead, name: e.target.value })} className={inputCls} placeholder="Jane Doe" />
+                      </label>
+                      <label className="block">
+                        <span className="font-mono text-[9px] tracking-[0.2em] text-white/45 uppercase block mb-2">Work Email</span>
+                        <input type="email" required value={lead.email} onChange={(e) => setLead({ ...lead, email: e.target.value })} className={inputCls} placeholder="jane@company.com" />
+                      </label>
                     </div>
-
-                    <div className="modal-grid2">
-                      <div>
-                        <label className="modal-label">Company</label>
-                        <input type="text" required value={leadForm.company} onChange={(e) => setLeadForm({ ...leadForm, company: e.target.value })} className="modal-input" placeholder="Acme Corp" />
-                      </div>
-                      <div>
-                        <label className="modal-label">Target Industry</label>
-                        <select value={leadForm.industry} onChange={(e) => setLeadForm({ ...leadForm, industry: e.target.value })} className="modal-input">
-                          <option value="fashion">Apparel &amp; Fashion</option>
-                          <option value="electronics">Consumer Electronics</option>
-                          <option value="pharma">Pharmaceuticals</option>
-                          <option value="agrocenter">Agrocenter &amp; Farm Inputs</option>
-                        </select>
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="modal-label">Plan Tier</label>
-                      <select value={leadForm.tier} onChange={(e) => setLeadForm({ ...leadForm, tier: e.target.value })} className="modal-input">
-                        <option value="growth">Growth (mid-market)</option>
-                        <option value="scale">Scale (cross-channel)</option>
-                        <option value="enterprise">Enterprise (regulated/custom)</option>
+                    <label className="block">
+                      <span className="font-mono text-[9px] tracking-[0.2em] text-white/45 uppercase block mb-2">Company</span>
+                      <input required value={lead.company} onChange={(e) => setLead({ ...lead, company: e.target.value })} className={inputCls} placeholder="Acme Corp" />
+                    </label>
+                    <label className="block">
+                      <span className="font-mono text-[9px] tracking-[0.2em] text-white/45 uppercase block mb-2">Target Industry</span>
+                      <select value={lead.industry} onChange={(e) => setLead({ ...lead, industry: e.target.value })} className={inputCls}>
+                        <option value="fashion">Apparel & Fashion</option>
+                        <option value="electronics">Consumer Electronics</option>
+                        <option value="pharma">Pharmaceuticals</option>
+                        <option value="agrocenter">Agrocenter & Farm Inputs</option>
+                        <option value="hardware">Tools & Hardware</option>
                       </select>
-                    </div>
-
-                    <div>
-                      <label className="modal-label">Message (optional)</label>
-                      <textarea value={leadForm.message} onChange={(e) => setLeadForm({ ...leadForm, message: e.target.value })} className="modal-input" style={{ height: 60, resize: "none" }} placeholder="Tell us about your forecasting challenges..." />
-                    </div>
-
-                    <button type="submit" className="btn btn-primary" style={{ width: "100%", marginTop: 6 }} disabled={formLoading}>
-                      {formLoading ? "Registering lead..." : "Request Demo"} <ArrowRight size={14} />
+                    </label>
+                    <label className="block">
+                      <span className="font-mono text-[9px] tracking-[0.2em] text-white/45 uppercase block mb-2">Message</span>
+                      <textarea value={lead.message} onChange={(e) => setLead({ ...lead, message: e.target.value })} className={`${inputCls} h-14 resize-none`} placeholder="Your forecasting challenges..." />
+                    </label>
+                    <button type="submit" disabled={formLoading}
+                      className="mt-1 w-full bg-[#DEDBC8] hover:bg-[#E8E5D0] text-black font-medium text-xs tracking-widest uppercase py-3.5 rounded-lg flex items-center justify-center gap-2 disabled:opacity-50 transition-all outline-none">
+                      {formLoading ? "Sending…" : "Submit Request"} <ArrowRight size={12} />
                     </button>
-                  </>
-                )}
-              </form>
-            ) : (
-              <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-                <h3 className="modal-h">Explore a Live Sandbox</h3>
-                <p className="modal-p">Launch an active, fully loaded workspace sandbox instantly. Select your vertical:</p>
-
-                <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                  <button onClick={() => handleLaunchSandbox("fashion")} className="btn btn-outline sandbox-btn" style={{ borderColor: "rgba(236,72,153,.35)" }} disabled={launchLoading}>
-                    <span style={{ display: "flex", alignItems: "center", gap: 10 }}>👕 Apparel &amp; Fashion</span>
-                    <ArrowRight size={14} />
-                  </button>
-                  <button onClick={() => handleLaunchSandbox("electronics")} className="btn btn-outline sandbox-btn" style={{ borderColor: "rgba(6,182,212,.35)" }} disabled={launchLoading}>
-                    <span style={{ display: "flex", alignItems: "center", gap: 10 }}>🔌 Consumer Electronics</span>
-                    <ArrowRight size={14} />
-                  </button>
-                  <button onClick={() => handleLaunchSandbox("pharma")} className="btn btn-outline sandbox-btn" style={{ borderColor: "rgba(16,185,129,.35)" }} disabled={launchLoading}>
-                    <span style={{ display: "flex", alignItems: "center", gap: 10 }}>💊 Pharmaceuticals (GxP)</span>
-                    <ArrowRight size={14} />
-                  </button>
-                  <button onClick={() => handleLaunchSandbox("agrocenter")} className="btn btn-outline sandbox-btn" style={{ borderColor: "rgba(34,197,94,.35)" }} disabled={launchLoading}>
-                    <span style={{ display: "flex", alignItems: "center", gap: 10 }}>🌱 Agrocenter &amp; Farm Inputs</span>
-                    <ArrowRight size={14} />
-                  </button>
+                  </form>
+                )
+              ) : (
+                <div className="flex flex-col gap-3">
+                  <h3 className="text-lg font-light text-white/80 mb-1" style={{ fontFamily: "'DM Serif Display', serif" }}>Explore a Live Sandbox</h3>
+                  <p className="font-mono text-[10px] tracking-wide text-white/45 mb-3">Select your industry vertical to launch:</p>
+                  {INDUSTRIES.map(({ key, Icon, name }) => (
+                    <button key={key} onClick={() => launchSandbox(key)} disabled={launching}
+                      className="flex items-center justify-between border border-white/[0.06] hover:border-[#DEDBC8]/20 rounded-lg px-4 py-3 text-xs text-white/40 hover:text-white/70 transition-all disabled:opacity-40 outline-none">
+                      <span className="flex items-center gap-3"><Icon size={14} className="text-[#DEDBC8]/30" />{name}</span>
+                      <ArrowRight size={12} className="text-white/15" />
+                    </button>
+                  ))}
+                  {launching && (
+                    <div className="flex items-center justify-center gap-2 mt-2 text-[11px] font-mono text-[#DEDBC8]/40">
+                      <RefreshCw size={12} className="animate-spin" /> Authenticating…
+                    </div>
+                  )}
                 </div>
+              )}
 
-                {launchLoading && (
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 10, color: "var(--blue-l)", fontSize: 13, marginTop: 10 }}>
-                    <RefreshCw size={14} className="animate-spin" /> Authenticating secure guest session...
-                  </div>
-                )}
+              <div className="mt-6 pt-4 border-t border-white/[0.06] flex items-center justify-between text-[10px] font-mono tracking-wider">
+                <button onClick={() => { setModal(null); navigate("/login?mode=signup"); }} className="text-white/30 hover:text-white/60 transition-all uppercase outline-none">
+                  Create Account
+                </button>
+                <div className="w-px h-2 bg-white/10" />
+                <button onClick={() => { setModal(null); navigate("/login"); }} className="text-[#DEDBC8]/60 hover:text-[#DEDBC8] transition-all uppercase font-medium outline-none">
+                  Existing customer? Sign in
+                </button>
               </div>
-            )}
-          </div>
-        </div>
-      )}
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };

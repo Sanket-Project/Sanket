@@ -56,6 +56,31 @@ class Settings(BaseSettings):
     firebase_credentials_path: str | None = None  # path to service-account JSON
     firebase_web_api_key: str | None = None        # optional, surfaced to clients
 
+    # ── Public demo sandbox ──────────────────────────────────────────────────
+    # The marketing site's "Try the Sandbox" button authenticates a shared,
+    # read-only demo account *server-side* so no credentials ship in the browser
+    # bundle. The password is never referenced here — in dev mode the backend
+    # mints a dev token directly, and in Firebase mode it mints a custom token —
+    # so the demo account can (and should) have no usable password at all.
+    sandbox_enabled: bool = True
+    sandbox_tenant_slug: str = "prisma-dev"
+    sandbox_email: str = "owner@prisma-dev.com"
+
+    # ── Integrations (Shopify, etc.) ─────────────────────────────────────────
+    # Symmetric secret used to encrypt third-party access tokens at rest. Any
+    # string works (a Fernet key is derived from it via SHA-256). Falls back to
+    # jwt_secret when unset so local dev works without extra config.
+    integration_encryption_key: str | None = None
+    # Shopify Admin API version to pin requests to (YYYY-MM). Bump quarterly.
+    shopify_api_version: str = "2024-10"
+    # Near-real-time sales polling for connected Shopify stores.
+    shopify_poll_enabled: bool = True
+    shopify_poll_interval_s: int = Field(default=300, ge=60)
+    # Public HTTPS base URL Shopify can reach for webhooks (e.g. an ngrok or
+    # deployed host). When set, webhooks are auto-registered on connect; unset
+    # (local dev) falls back to polling only.
+    public_webhook_base_url: str | None = None
+
     # ── Security ─────────────────────────────────────────────────────────────
     argon2_time_cost: int = Field(default=3, ge=1)
     argon2_memory_cost: int = Field(default=65536, ge=8192)
@@ -86,9 +111,13 @@ class Settings(BaseSettings):
     # ── Multi-region ─────────────────────────────────────────────────────────
     deploy_region: str = "us-east"   # cell identifier for this deployment
 
-    # ── Billing (Stripe) ─────────────────────────────────────────────────────
-    stripe_secret_key: str | None = None
-    stripe_webhook_secret: str | None = None
+    # ── Billing (Razorpay) ───────────────────────────────────────────────────
+    razorpay_key_id: str | None = None
+    razorpay_key_secret: str | None = None
+    razorpay_webhook_secret: str | None = None
+    # Billing cycles a new subscription runs for before completing (Razorpay
+    # requires a finite total_count; ~10 years of monthly billing).
+    razorpay_total_count: int = 120
 
     # ── Webhook delivery ─────────────────────────────────────────────────────
     webhook_retry_worker_enabled: bool = True
@@ -105,6 +134,7 @@ class Settings(BaseSettings):
     rss_extra_feeds_electronics: str | None = None
     rss_extra_feeds_pharma: str | None = None
     rss_extra_feeds_agrocenter: str | None = None
+    rss_extra_feeds_hardware: str | None = None
     serpapi_key: str | None = None
     # Pinterest Trends — requires a Pinterest business access token (OAuth2 Bearer)
     pinterest_access_token: str | None = None
