@@ -231,6 +231,7 @@ class FirebaseDB:
                     firebase_admin.initialize_app(cred)
                     log.info("firebase.init.success", method="service_account", project=project_id)
                 elif project_id:
+                    os.environ["GOOGLE_CLOUD_PROJECT"] = project_id
                     firebase_admin.initialize_app(options={"projectId": project_id})
                     log.info("firebase.init.success", method="application_default", project=project_id)
                 else:

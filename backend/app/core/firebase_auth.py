@@ -82,6 +82,8 @@ class FirebaseVerifier:
                 log.info("firebase_auth.init", method="service_account", project=project_id)
             else:
                 # Application Default Credentials (e.g. workload identity on GCP)
+                if project_id:
+                    os.environ["GOOGLE_CLOUD_PROJECT"] = project_id
                 self._app = firebase_admin.initialize_app(
                     options={"projectId": project_id} if project_id else None
                 )
