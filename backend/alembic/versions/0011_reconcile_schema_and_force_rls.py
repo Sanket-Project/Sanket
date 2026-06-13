@@ -83,7 +83,9 @@ def _exec_if_missing(sentinel_table: str, sql_file: str) -> None:
         sa.text("SELECT to_regclass(:t)"), {"t": f"public.{sentinel_table}"}
     ).scalar()
     if exists is None:
-        op.execute(_read_sql(sql_file))
+        from app.core.sql_replay import exec_sql_script
+
+        exec_sql_script(_read_sql(sql_file))
 
 
 def upgrade() -> None:

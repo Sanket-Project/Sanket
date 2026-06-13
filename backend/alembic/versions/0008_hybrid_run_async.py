@@ -18,9 +18,7 @@ from __future__ import annotations
 
 from typing import Sequence, Union
 
-import sqlalchemy as sa
 from alembic import op
-from sqlalchemy.dialects import postgresql
 
 revision: str = "0008"
 down_revision: Union[str, None] = "0007"
@@ -29,35 +27,31 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    op.add_column(
-        "hybrid_forecast_runs",
-        sa.Column("status", sa.Text(), nullable=False, server_default="pending"),
+    # Idempotent: the phase-6 baseline snapshot (sql/006) predates these async
+    # columns, so they are genuinely added here — but guard with IF NOT EXISTS so
+    # the migration is also safe on a database that already has them.
+    op.execute(
+        "ALTER TABLE hybrid_forecast_runs "
+        "ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'pending'"
     )
-    op.add_column(
-        "hybrid_forecast_runs",
-        sa.Column("request_params", postgresql.JSONB(), nullable=False, server_default="{}"),
+    op.execute(
+        "ALTER TABLE hybrid_forecast_runs "
+        "ADD COLUMN IF NOT EXISTS request_params JSONB NOT NULL DEFAULT '{}'"
     )
-    op.add_column(
-        "hybrid_forecast_runs",
-        sa.Column("result", postgresql.JSONB(), nullable=True),
-    )
-    op.add_column(
-        "hybrid_forecast_runs",
-        sa.Column("error", sa.Text(), nullable=True),
-    )
-    op.add_column(
-        "hybrid_forecast_runs",
-        sa.Column("completed_at", sa.DateTime(timezone=True), nullable=True),
+    op.execute("ALTER TABLE hybrid_forecast_runs ADD COLUMN IF NOT EXISTS result JSONB")
+    op.execute("ALTER TABLE hybrid_forecast_runs ADD COLUMN IF NOT EXISTS error TEXT")
+    op.execute(
+        "ALTER TABLE hybrid_forecast_runs ADD COLUMN IF NOT EXISTS completed_at TIMESTAMPTZ"
     )
 
-    # Compute columns are unknown until the job completes.
+    # Compute columns are unknown until the job completes (DROP NOT NULL is a
+    # no-op when already nullable).
     for col in ("trend_score", "signal_volatility", "alpha", "beta"):
-        op.alter_column("hybrid_forecast_runs", col, nullable=True)
+        op.execute(f"ALTER TABLE hybrid_forecast_runs ALTER COLUMN {col} DROP NOT NULL")
 
-    op.create_index(
-        "idx_hybrid_runs_tenant_status",
-        "hybrid_forecast_runs",
-        ["tenant_id", "status"],
+    op.execute(
+        "CREATE INDEX IF NOT EXISTS idx_hybrid_runs_tenant_status "
+        "ON hybrid_forecast_runs (tenant_id, status)"
     )
 
     # Backfill: any pre-existing rows were synchronous successes.

@@ -15,7 +15,6 @@ from __future__ import annotations
 
 from typing import Sequence, Union
 
-import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0006"
@@ -25,10 +24,8 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    op.add_column(
-        "historical_sales",
-        sa.Column("in_stock", sa.Boolean(), nullable=True),
-    )
+    # Idempotent: present in the baseline snapshot (sql/002) on a fresh chain.
+    op.execute("ALTER TABLE historical_sales ADD COLUMN IF NOT EXISTS in_stock BOOLEAN")
 
 
 def downgrade() -> None:

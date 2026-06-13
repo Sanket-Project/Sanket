@@ -30,9 +30,6 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 SQL_DIR = BACKEND_DIR / "sql"
 
-# Password assigned to the prisma_app role by sql/003_rls_policies.sql in dev/CI.
-_PRISMA_APP_PASSWORD = "changeme"
-
 
 @pytest.fixture(scope="session", autouse=True)
 def mock_env():
@@ -89,17 +86,13 @@ async def setup_schema(postgres_container) -> None:
         )
 
 
-def _prisma_app_url() -> str:
-    """Derive the prisma_app (non-superuser) connection URL from DATABASE_URL.
-
-    The container's default role is a superuser, which *bypasses* RLS. Tenant
-    isolation must be asserted through prisma_app, which is NOSUPERUSER
-    NOBYPASSRLS, so its queries are subject to every policy.
-    """
-    from sqlalchemy.engine import make_url
-
-    url = make_url(os.environ["DATABASE_URL"])
-    return str(url.set(username="prisma_app", password=_PRISMA_APP_PASSWORD))
+# NOTE on testing RLS as prisma_app:
+# RLS policies are enforced for the *current role* only when it is neither a
+# superuser nor a BYPASSRLS role. The test container connects as a superuser, so
+# the isolation tests use `SET ROLE prisma_app` (see the `as_prisma_app` helper)
+# rather than a separate password-authenticated connection — a superuser that
+# SET ROLEs to prisma_app becomes subject to every policy, exactly as the
+# application is in production, with no dependency on the role's password.
 
 
 @pytest_asyncio.fixture
@@ -166,13 +159,13 @@ async def client(setup_schema) -> AsyncIterator[AsyncClient]:
 
 @pytest_asyncio.fixture
 async def rls_engine(setup_schema):
-    """Async engine connected as the non-privileged prisma_app role.
+    """Async engine for tenant-isolation tests.
 
-    RLS policies are only enforced for roles that are neither superuser nor the
-    table owner, so tenant-isolation assertions must run through this engine —
-    never through the container's superuser connection.
+    Connects as the container superuser but the tests immediately `SET ROLE
+    prisma_app` per transaction (see `as_prisma_app`), so every query is subject
+    to RLS exactly as the application is in production.
     """
-    engine = create_async_engine(_prisma_app_url())
+    engine = create_async_engine(os.environ["DATABASE_URL"])
     try:
         yield engine
     finally:

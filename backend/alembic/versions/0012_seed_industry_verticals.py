@@ -56,7 +56,9 @@ def _seed_if_missing(industry_code: str, sql_file: str) -> None:
         sa.text("SELECT 1 FROM industries WHERE code = :c"), {"c": industry_code}
     ).scalar()
     if exists is None:
-        op.execute(_read_without_add_value(sql_file))
+        from app.core.sql_replay import exec_sql_script
+
+        exec_sql_script(_read_without_add_value(sql_file))
 
 
 def upgrade() -> None:

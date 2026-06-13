@@ -19,29 +19,38 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
 
+async def _enter_tenant(conn, tenant_id) -> None:
+    """Within the current transaction, drop to the prisma_app role and scope to
+    a tenant — i.e. reproduce exactly what the application does per request."""
+    await conn.execute(text("SET LOCAL ROLE prisma_app"))
+    await conn.execute(
+        text("SELECT set_config('app.current_tenant_id', :t, true)"),
+        {"t": str(tenant_id)},
+    )
+
+
 async def _seed_tenant(conn, slug: str) -> uuid.UUID:
     tid = uuid.uuid4()
-    # Cross-tenant seeding is done with the GUC unset; prisma_app is subject to
-    # RLS, so we must set the tenant context to insert each tenant's own rows.
-    await conn.execute(
-        text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)}
-    )
+    # Insert each tenant's own rows under that tenant's RLS context (SET LOCAL
+    # ROLE prisma_app + tenant GUC), so the WITH CHECK clauses are exercised.
+    await _enter_tenant(conn, tid)
     await conn.execute(
         text(
             """
             INSERT INTO tenants (id, slug, display_name, tier, status,
                                  industries, active_industry)
-            VALUES (:id, :slug, :slug, 'enterprise', 'active',
+            VALUES (:id, :slug, :name, 'enterprise', 'active',
                     ARRAY['fashion']::industry_code[], 'fashion')
             """
         ),
-        {"id": str(tid), "slug": slug},
+        {"id": str(tid), "slug": slug, "name": slug},
     )
     await conn.execute(
         text(
             """
-            INSERT INTO products (id, tenant_id, industry, external_id, name, status, attributes)
-            VALUES (:id, :tid, 'fashion', :ext, :name, 'active', '{}'::jsonb)
+            INSERT INTO products (id, tenant_id, industry, external_id, name,
+                                  category, status, attributes)
+            VALUES (:id, :tid, 'fashion', :ext, :name, 'Test', 'active', '{}'::jsonb)
             """
         ),
         {"id": str(uuid.uuid4()), "tid": str(tid), "ext": f"{slug}-P1", "name": f"{slug} product"},
@@ -59,20 +68,14 @@ async def test_products_are_tenant_isolated(rls_engine):
 
     # Tenant A sees only its own product.
     async with rls_engine.begin() as conn:
-        await conn.execute(
-            text("SELECT set_config('app.current_tenant_id', :t, true)"),
-            {"t": str(tenant_a)},
-        )
+        await _enter_tenant(conn, tenant_a)
         rows = (await conn.execute(text("SELECT tenant_id FROM products"))).fetchall()
     assert rows, "tenant A should see its own product"
     assert all(str(r[0]) == str(tenant_a) for r in rows), "tenant A leaked another tenant's rows"
 
     # Tenant B sees only its own product — never tenant A's.
     async with rls_engine.begin() as conn:
-        await conn.execute(
-            text("SELECT set_config('app.current_tenant_id', :t, true)"),
-            {"t": str(tenant_b)},
-        )
+        await _enter_tenant(conn, tenant_b)
         rows = (await conn.execute(text("SELECT tenant_id FROM products"))).fetchall()
     assert all(str(r[0]) == str(tenant_b) for r in rows), "tenant B leaked another tenant's rows"
 
@@ -88,18 +91,16 @@ async def test_cannot_write_into_another_tenant(rls_engine):
 
     async def _attempt_cross_tenant_write() -> None:
         async with rls_engine.begin() as conn:
-            await conn.execute(
-                text("SELECT set_config('app.current_tenant_id', :t, true)"),
-                {"t": str(tenant_a)},
-            )
+            await _enter_tenant(conn, tenant_a)
             # Insert a product owned by a DIFFERENT tenant while the session is
             # scoped to tenant_a — the WITH CHECK clause must reject it.
             await conn.execute(
                 text(
                     """
                     INSERT INTO products (id, tenant_id, industry, external_id, name,
-                                          status, attributes)
-                    VALUES (:id, :other, 'fashion', 'evil-P1', 'evil', 'active', '{}'::jsonb)
+                                          category, status, attributes)
+                    VALUES (:id, :other, 'fashion', 'evil-P1', 'evil', 'Test', 'active',
+                            '{}'::jsonb)
                     """
                 ),
                 {"id": str(uuid.uuid4()), "other": str(other_tenant)},

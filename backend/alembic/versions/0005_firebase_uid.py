@@ -22,9 +22,22 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    op.add_column("users", sa.Column("firebase_uid", sa.Text(), nullable=True))
-    op.create_unique_constraint("uq_users_firebase_uid", "users", ["firebase_uid"])
-    op.alter_column("users", "password_hash", existing_type=sa.Text(), nullable=True)
+    # Idempotent: the baseline schema snapshot (sql/002) already defines these on
+    # a fresh `alembic upgrade head`, so guard every change. DROP NOT NULL is a
+    # no-op when the column is already nullable.
+    op.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS firebase_uid TEXT")
+    op.execute(
+        """
+        DO $$ BEGIN
+            IF NOT EXISTS (
+                SELECT 1 FROM pg_constraint WHERE conname = 'uq_users_firebase_uid'
+            ) THEN
+                ALTER TABLE users ADD CONSTRAINT uq_users_firebase_uid UNIQUE (firebase_uid);
+            END IF;
+        END $$;
+        """
+    )
+    op.execute("ALTER TABLE users ALTER COLUMN password_hash DROP NOT NULL")
 
 
 def downgrade() -> None:
