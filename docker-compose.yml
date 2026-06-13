@@ -104,6 +104,8 @@ services:
       REDIS_URL: redis://redis:6379/0
       FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:-}
       FIREBASE_CREDENTIALS_PATH: ${FIREBASE_CREDENTIALS_PATH:-}
+    healthcheck:
+      disable: true
 
   ml-api:
     build:

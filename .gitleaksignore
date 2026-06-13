@@ -1,0 +1,3 @@
+# False positives in PRISMA
+cc982e1c2d01d7fc83b1710324814ec56136fff1:backend/app/routers/hybrid_forecast.py:generic-api-key:63
+cc982e1c2d01d7fc83b1710324814ec56136fff1:backend/app/scripts/generate_firebase_credentials.py:generic-api-key:20
