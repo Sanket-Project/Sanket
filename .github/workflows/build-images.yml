@@ -63,7 +63,7 @@ jobs:
       # Report-to-dashboard scan (HIGH+CRITICAL) — always uploads SARIF so the
       # security tab tracks the full picture without failing the build.
       - name: Trivy vuln scan (report)
-        uses: aquasecurity/trivy-action@0.24.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: ${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/${{ matrix.name }}:sha-${{ github.sha }}
           format: sarif
@@ -80,7 +80,7 @@ jobs:
       # Gate: fail the build on any fixable CRITICAL vulnerability so we never
       # promote a critically-vulnerable image to deploy.
       - name: Trivy gate (fail on fixable CRITICAL)
-        uses: aquasecurity/trivy-action@0.24.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: ${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/${{ matrix.name }}:sha-${{ github.sha }}
           format: table
