@@ -1,17 +1,25 @@
 """Shared pytest fixtures.
 
-We spin up a real PostgreSQL via testcontainers, apply the baseline SQL
-(extensions + schema + RLS), seed an industries row, and yield a clean
-async session + an httpx AsyncClient bound to the FastAPI app.
+We spin up a real PostgreSQL via testcontainers and build the schema with the
+**real migration chain** (``alembic upgrade head``) — the exact DDL production
+runs — rather than hand-listing a subset of SQL files. This guarantees tests
+exercise the same schema (and the same FORCE-RLS tenant isolation) that ships.
+
+Fixtures yield a clean async session, an httpx AsyncClient bound to the FastAPI
+app, and ``rls_session`` — a session connected as the non-privileged
+``prisma_app`` role so row-level-security policies actually apply (a superuser
+connection bypasses RLS, so isolation must be asserted as ``prisma_app``).
 """
 
 from __future__ import annotations
 
 import asyncio
 import os
+import subprocess
+import sys
 import uuid
+from collections.abc import AsyncIterator
 from pathlib import Path
-from typing import AsyncIterator
 
 import pytest
 import pytest_asyncio
@@ -19,7 +27,11 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
-SQL_DIR = Path(__file__).resolve().parents[1] / "sql"
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+SQL_DIR = BACKEND_DIR / "sql"
+
+# Password assigned to the prisma_app role by sql/003_rls_policies.sql in dev/CI.
+_PRISMA_APP_PASSWORD = "changeme"
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -54,37 +66,40 @@ def postgres_container():
 
 @pytest_asyncio.fixture(scope="session")
 async def setup_schema(postgres_container) -> None:
-    """Apply the baseline and phase-specific SQL files exactly once per test session."""
-    url = os.environ["DATABASE_URL"]
-    engine = create_async_engine(url, isolation_level="AUTOCOMMIT")
-    async with engine.connect() as conn:
-        for fname in (
-            "001_extensions.sql",
-            "002_schema.sql",
-            "003_rls_policies.sql",
-            "005_phase5_realtime_billing.sql",
-            "006_phase6_trends_alerts.sql",
-        ):
-            sql = (SQL_DIR / fname).read_text(encoding="utf-8")
-            for stmt in _split_statements(sql):
-                if stmt.strip():
-                    await conn.exec_driver_sql(stmt)
-    await engine.dispose()
+    """Build the full schema via the real migration chain (``alembic upgrade head``).
+
+    Running Alembic — instead of hand-applying a subset of SQL files — means the
+    test database is byte-for-byte the production schema: every table, every RLS
+    policy, and the FORCE-ROW-LEVEL-SECURITY hardening from migration 0011. We
+    shell out so Alembic's own asyncio.run() doesn't collide with the test event
+    loop.
+    """
+    env = dict(os.environ)
+    env["DATABASE_URL"] = os.environ["DATABASE_URL"]
+    proc = subprocess.run(
+        [sys.executable, "-m", "alembic", "upgrade", "head"],
+        cwd=str(BACKEND_DIR),
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(
+            f"alembic upgrade head failed:\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
+        )
 
 
-def _split_statements(sql: str) -> list[str]:
-    """Naive SQL splitter that respects $$-quoted DO blocks."""
-    out, buf, in_dollar = [], [], False
-    for line in sql.splitlines():
-        if "$$" in line:
-            in_dollar = not in_dollar if line.count("$$") == 1 else in_dollar
-        buf.append(line)
-        if not in_dollar and line.rstrip().endswith(";"):
-            out.append("\n".join(buf))
-            buf = []
-    if buf:
-        out.append("\n".join(buf))
-    return out
+def _prisma_app_url() -> str:
+    """Derive the prisma_app (non-superuser) connection URL from DATABASE_URL.
+
+    The container's default role is a superuser, which *bypasses* RLS. Tenant
+    isolation must be asserted through prisma_app, which is NOSUPERUSER
+    NOBYPASSRLS, so its queries are subject to every policy.
+    """
+    from sqlalchemy.engine import make_url
+
+    url = make_url(os.environ["DATABASE_URL"])
+    return str(url.set(username="prisma_app", password=_PRISMA_APP_PASSWORD))
 
 
 @pytest_asyncio.fixture
@@ -147,3 +162,18 @@ async def client(setup_schema) -> AsyncIterator[AsyncClient]:
         # Trigger lifespan
         async with app.router.lifespan_context(app):
             yield ac
+
+
+@pytest_asyncio.fixture
+async def rls_engine(setup_schema):
+    """Async engine connected as the non-privileged prisma_app role.
+
+    RLS policies are only enforced for roles that are neither superuser nor the
+    table owner, so tenant-isolation assertions must run through this engine —
+    never through the container's superuser connection.
+    """
+    engine = create_async_engine(_prisma_app_url())
+    try:
+        yield engine
+    finally:
+        await engine.dispose()

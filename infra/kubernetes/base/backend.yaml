@@ -36,6 +36,9 @@ spec:
               valueFrom: { secretKeyRef: { name: prisma-secrets, key: JWT_SECRET } }
             - { name: ALLOWED_ORIGINS, value: "https://app.prisma.example" }
             - { name: OTLP_ENDPOINT, value: "http://otel-collector:4317" }
+            - { name: ML_API_URL, value: "http://ml-api:8001" }
+            - name: ML_SERVICE_TOKEN
+              valueFrom: { secretKeyRef: { name: prisma-secrets, key: ML_SERVICE_TOKEN } }
             # Firebase auth. Required in production (APP_ENV=production) or the
             # backend refuses to boot — see config.require_firebase_in_production.
             # optional:true so dev/staging (which blank these) stay on dev-login.

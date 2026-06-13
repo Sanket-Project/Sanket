@@ -41,7 +41,6 @@ import { forecastsApi } from "@/api/forecasts";
 import { exportApi } from "@/api/export";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { useAuthStore } from "@/stores/auth";
 import { useIndustryStore } from "@/stores/industry";
 import { industryAccent, industryDisplay, industryGradient } from "@/utils/colors";
 import { fmtCompact, fmtNumber } from "@/utils/format";
@@ -526,7 +525,6 @@ const SKU_LABELS: Record<string, string> = {
 // Main page
 // ─────────────────────────────────────────────────────────────────────────────
 export const ForecastsPage = () => {
-  const tenantId = useAuthStore((s) => s.tenantId);
   const industry = useIndustryStore((s) => s.activeIndustry);
   const accent = industryAccent[industry];
   const gradient = industryGradient[industry];
@@ -547,7 +545,7 @@ export const ForecastsPage = () => {
 
   const run = useMutation({
     mutationFn: () =>
-      forecastsApi.generate({ tenant_id: tenantId!, industry, horizon }),
+      forecastsApi.generate({ horizon }),
     onSuccess: (r) => {
       setResult(r);
       setIsMock(false);

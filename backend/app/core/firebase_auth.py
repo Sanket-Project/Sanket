@@ -137,7 +137,9 @@ class FirebaseVerifier:
             from firebase_admin import auth as fb_auth
 
             try:
-                decoded = fb_auth.verify_id_token(token, check_revoked=True)
+                decoded = fb_auth.verify_id_token(
+                    token, check_revoked=self._settings.firebase_check_revoked
+                )
             except Exception as exc:  # firebase raises a variety of subclasses
                 raise TokenVerificationError(f"firebase verify failed: {exc}") from exc
             # A locally-minted dev token must never be accepted in real mode.

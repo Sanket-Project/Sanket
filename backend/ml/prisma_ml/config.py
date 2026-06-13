@@ -17,6 +17,16 @@ class MLSettings(BaseSettings):
         env_prefix="ML_",
     )
 
+    # ── Service-to-service auth ──────────────────────────────────────────────
+    # The inference API is internal-only and must never be reached directly by a
+    # browser: every request body carries a tenant_id that is pushed into the RLS
+    # GUC, so an unauthenticated caller could read any tenant's data. The trusted
+    # PRISMA backend presents this shared secret as `Authorization: Bearer ...`.
+    # `require_auth` defaults True; it may be disabled only for isolated local
+    # runs (ML_REQUIRE_AUTH=false) where the port is not exposed.
+    service_token: str | None = Field(default=None)  # ML_SERVICE_TOKEN
+    require_auth: bool = Field(default=True)  # ML_REQUIRE_AUTH
+
     # Database (sync URL for pandas/SQLAlchemy)
     database_url: str = Field(
         default="postgresql://prisma_app:changeme@localhost:5432/prisma"

@@ -21,11 +21,10 @@ export const apiClient = axios.create({
   timeout: 30000,
 });
 
-export const mlClient = axios.create({
-  baseURL: import.meta.env.VITE_ML_API_BASE_URL ?? "http://localhost:8001",
-  headers: { "Content-Type": "application/json" },
-  timeout: 60000,
-});
+// NOTE: there is intentionally no direct ML-service client. All forecast
+// requests go through the PRISMA backend (`/forecasts/*`), which authenticates
+// the user, derives tenant_id server-side, and proxies to the internal ML
+// service with a service token. The browser must never reach the ML service.
 
 apiClient.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
   // getToken() returns a freshly auto-refreshed Firebase ID token (or the dev

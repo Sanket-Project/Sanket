@@ -55,6 +55,14 @@ class Settings(BaseSettings):
     firebase_project_id: str | None = None
     firebase_credentials_path: str | None = None  # path to service-account JSON
     firebase_web_api_key: str | None = None  # optional, surfaced to clients
+    # When True, every request verifies the ID token against Firebase's
+    # revocation list — a synchronous network round-trip to Firebase per request
+    # that caps throughput and couples request latency to Firebase availability.
+    # Default False: ID tokens are short-lived (~1h) and logout revokes the
+    # refresh tokens, so a revoked session stops minting new ID tokens within the
+    # token lifetime. Enable only where immediate revocation is a hard
+    # requirement and the latency/availability cost is acceptable.
+    firebase_check_revoked: bool = False
 
     # ── Public demo sandbox ──────────────────────────────────────────────────
     # The marketing site's "Try the Sandbox" button authenticates a shared,
@@ -141,6 +149,12 @@ class Settings(BaseSettings):
 
     # ── Phase 7: ML inference service URL ────────────────────────────────────
     ml_api_url: str = "http://localhost:8001"
+    # Shared secret presented to the internal ML inference service as a bearer
+    # token. The ML service rejects any request without it (fail-closed), so a
+    # browser or other untrusted caller can no longer reach the tenant-scoped
+    # forecast endpoints directly. Required in production; falls back to
+    # jwt_secret in dev so the local stack works without extra config.
+    ml_service_token: str | None = None
     # Chronos-t5-large zero-shot inference can take ~60s+ on CPU. Keep this
     # comfortably above observed latency so the real ML baseline actually
     # completes instead of timing out and silently falling back to synthetic.
@@ -190,6 +204,13 @@ class Settings(BaseSettings):
         so the app still runs end-to-end without a Firebase project.
         """
         return bool(self.firebase_project_id or self.firebase_credentials_path)
+
+    @property
+    def ml_service_token_effective(self) -> str:
+        """Bearer presented to the ML service. Falls back to jwt_secret in dev
+        so the local stack authenticates without extra config; production sets
+        ML_SERVICE_TOKEN explicitly (and the ML service reads the same value)."""
+        return self.ml_service_token or self.jwt_secret
 
     @property
     def is_production(self) -> bool:

@@ -3,10 +3,18 @@
 # Tear down:  docker compose down -v
 # Logs:       docker compose logs -f backend ml-api
 
+# SECURITY: Postgres bootstraps as the `postgres` superuser. The application
+# connects as `prisma_app`, a NOSUPERUSER NOBYPASSRLS role created by
+# sql/003_rls_policies.sql. This is required for row-level security to actually
+# apply — a superuser/owner connection bypasses every RLS policy. Never point
+# the app's DATABASE_URL at the `postgres` superuser.
 x-common-env: &common-env
   POSTGRES_DB: prisma
-  POSTGRES_USER: prisma_app
-  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+  POSTGRES_USER: postgres
+  POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:-postgres}
+
+# App connection string — runs as the non-privileged prisma_app role.
+x-app-db-url: &app-db-url ${DATABASE_URL:-postgresql+asyncpg://prisma_app:changeme@postgres:5432/prisma}
 
 services:
   postgres:
@@ -20,7 +28,7 @@ services:
       - postgres_data:/var/lib/postgresql/data
       - ./backend/sql:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U prisma_app -d prisma"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d prisma"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -37,7 +45,7 @@ services:
       redis:
         condition: service_healthy
     environment:
-      DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://prisma_app:${POSTGRES_PASSWORD:-changeme}@postgres:5432/prisma}
+      DATABASE_URL: *app-db-url
       JWT_SECRET: "${JWT_SECRET:?JWT_SECRET must be set}"
       APP_ENV: development
       APP_DEBUG: "true"
@@ -45,6 +53,9 @@ services:
       LOG_FORMAT: console
       ML_API_URL: http://ml-api:8001
       ML_API_TIMEOUT_S: "120"
+      # Matches ml-api's ML_SERVICE_TOKEN (both default to JWT_SECRET) so the
+      # backend authenticates to the internal ML service.
+      ML_SERVICE_TOKEN: ${ML_SERVICE_TOKEN:-}
       REDIS_URL: redis://redis:6379/0
       # Firebase Auth — blank in dev so the dev-login fallback is used. Set both
       # (and mount the credentials file) to verify real Firebase ID tokens.
@@ -83,12 +94,13 @@ services:
       redis:
         condition: service_healthy
     environment:
-      DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://prisma_app:${POSTGRES_PASSWORD:-changeme}@postgres:5432/prisma}
+      DATABASE_URL: *app-db-url
       JWT_SECRET: "${JWT_SECRET:?JWT_SECRET must be set}"
       APP_ENV: development
       LOG_FORMAT: console
       ML_API_URL: http://ml-api:8001
       ML_API_TIMEOUT_S: "120"
+      ML_SERVICE_TOKEN: ${ML_SERVICE_TOKEN:-}
       REDIS_URL: redis://redis:6379/0
       FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:-}
       FIREBASE_CREDENTIALS_PATH: ${FIREBASE_CREDENTIALS_PATH:-}
@@ -103,7 +115,13 @@ services:
       postgres:
         condition: service_healthy
     environment:
-      ML_DATABASE_URL: ${ML_DATABASE_URL:-postgresql://prisma_app:${POSTGRES_PASSWORD:-changeme}@postgres:5432/prisma}
+      ML_DATABASE_URL: ${ML_DATABASE_URL:-postgresql://prisma_app:changeme@postgres:5432/prisma}
+      # Service-to-service auth: the ML API rejects any request without this
+      # bearer. Defaults to JWT_SECRET so it matches the backend's effective
+      # token in local dev (the backend falls back to JWT_SECRET when its own
+      # ML_SERVICE_TOKEN is unset). Set ML_SERVICE_TOKEN to override both.
+      ML_SERVICE_TOKEN: ${ML_SERVICE_TOKEN:-${JWT_SECRET:?JWT_SECRET must be set}}
+      ML_REQUIRE_AUTH: "true"
       ML_CHRONOS_PRELOAD_ON_STARTUP: "true"
       ML_CHRONOS_REPO: amazon/chronos-t5-small   # small = ~10x faster CPU inference than large
       ML_ZERO_SHOT_NUM_SAMPLES: "20"             # 20 samples is plenty for p10/p50/p90; 100 was too slow on CPU

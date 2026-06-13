@@ -29,6 +29,10 @@ spec:
           env:
             - name: ML_DATABASE_URL
               valueFrom: { secretKeyRef: { name: prisma-db-url, key: ML_DATABASE_URL } }
+            # Service-to-service auth — rejects any request without this bearer.
+            - name: ML_SERVICE_TOKEN
+              valueFrom: { secretKeyRef: { name: prisma-secrets, key: ML_SERVICE_TOKEN } }
+            - { name: ML_REQUIRE_AUTH, value: "true" }
             - { name: ML_CHRONOS_PRELOAD_ON_STARTUP, value: "true" }
             - { name: ML_DEVICE, value: cpu }
             - { name: ML_ARTIFACT_ROOT, value: /var/prisma/artifacts }

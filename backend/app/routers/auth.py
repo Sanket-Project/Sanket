@@ -478,8 +478,18 @@ async def signup(body: SignUpRequest, request: Request, settings: SettingsDep) -
         if existing_user is not None:
             raise ConflictError(f"Email '{body.email}' is already registered")
 
-        # Get or create tenant
-        tenant_row = await db_session.scalar(select(Tenant).where(Tenant.slug == body.tenant_slug))
+        # Create a NEW tenant only. Self-service signup must never let a caller
+        # join an EXISTING tenant by guessing its slug — that would be broken
+        # access control (unauthorized entry into another customer's workspace).
+        # Adding users to an existing tenant goes through an authenticated,
+        # owner/admin-driven invite flow, not this public endpoint.
+        existing_tenant = await db_session.scalar(
+            select(Tenant).where(Tenant.slug == body.tenant_slug)
+        )
+        if existing_tenant is not None:
+            raise ConflictError(f"Workspace '{body.tenant_slug}' is not available")
+
+        tenant_row = None
         is_new_tenant = False
         if tenant_row is None:
             from app.models.enums import IndustryCode, TenantStatus, TenantTier
@@ -586,11 +596,12 @@ async def signup(body: SignUpRequest, request: Request, settings: SettingsDep) -
                 )
             except Exception as exc:
                 log.error("auth.signup.firebase_provision_failed", error=str(exc))
-                # Rollback DB changes if Firebase fails to ensure consistency
+                # Roll back DB changes if Firebase fails to keep state consistent.
+                # Do not echo the upstream error verbatim (info disclosure).
                 raise HTTPException(
-                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                    detail=f"Firebase provisioning failed: {str(exc)}",
-                )
+                    status_code=status.HTTP_502_BAD_GATEWAY,
+                    detail="Account provisioning failed. Please try again.",
+                ) from exc
 
         await db_session.commit()
 

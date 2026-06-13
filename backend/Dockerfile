@@ -17,10 +17,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /build
-COPY pyproject.toml ./
-RUN python -m venv /opt/venv \
- && /opt/venv/bin/pip install --upgrade pip wheel \
- && /opt/venv/bin/pip install ".[signals]"
+# Reproducible install: resolve from the committed uv.lock (pinned, hashed)
+# rather than re-resolving floating ">=" constraints at build time. A drifted
+# lock fails the build (`--frozen`) instead of silently shipping new versions.
+COPY pyproject.toml uv.lock ./
+RUN pip install --no-cache-dir uv==0.10.11 \
+ && python -m venv /opt/venv \
+ && UV_PROJECT_ENVIRONMENT=/opt/venv \
+    uv sync --frozen --no-dev --extra signals --no-install-project
 
 # ── runtime ─────────────────────────────────────────────────────────────────
 FROM python:${PYTHON_VERSION} AS runtime

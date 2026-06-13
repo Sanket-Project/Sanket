@@ -27,12 +27,11 @@ spec:
               service:
                 name: backend
                 port: { name: http }
-          - path: /ml/
-            pathType: Prefix
-            backend:
-              service:
-                name: ml-api
-                port: { name: http }
+          # The ML inference service is intentionally NOT exposed through the
+          # ingress. It is cluster-internal only, reached exclusively by the
+          # backend (ml-api ClusterIP service) with a service token. Request
+          # bodies carry a tenant_id pushed into the RLS GUC, so internet
+          # exposure would be a cross-tenant data-leak surface.
           - path: /
             pathType: Prefix
             backend:
@@ -94,10 +93,12 @@ spec:
   podSelector: { matchLabels: { app: ml-api } }
   policyTypes: [Ingress, Egress]
   ingress:
+    # ML inference is reachable ONLY from the backend — not from the ingress
+    # controller and not from the (static) frontend. Defense-in-depth on top of
+    # the service-token auth so the tenant-scoped forecast endpoints can never
+    # be hit directly from outside the cluster.
     - from:
-        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ingress-nginx } }
         - podSelector: { matchLabels: { app: backend } }
-        - podSelector: { matchLabels: { app: frontend } }
       ports: [{ port: 8001, protocol: TCP }]
   egress:
     - to: [{ podSelector: { matchLabels: { app: postgres } } }]

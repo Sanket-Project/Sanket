@@ -129,12 +129,15 @@ async def _fetch_ml_baseline(
         "horizon": horizon_weeks,
         "force_zero_shot": False,
     }
+    headers = {"Authorization": f"Bearer {settings.ml_service_token_effective}"}
     try:
         if http_client is not None:
-            r = await http_client.post(url, json=payload, timeout=settings.ml_api_timeout_s)
+            r = await http_client.post(
+                url, json=payload, headers=headers, timeout=settings.ml_api_timeout_s
+            )
         else:
             async with httpx.AsyncClient(timeout=settings.ml_api_timeout_s) as client:
-                r = await client.post(url, json=payload)
+                r = await client.post(url, json=payload, headers=headers)
         r.raise_for_status()
         return r.json()
     except httpx.TimeoutException:

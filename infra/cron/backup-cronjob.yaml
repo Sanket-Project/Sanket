@@ -30,7 +30,12 @@ spec:
                   TS=$(date -u +%Y%m%dT%H%M%SZ)
                   DUMP=/tmp/prisma-${TS}.dump
                   echo "[$TS] starting pg_dump"
-                  pg_dump -h postgres -U prisma_app -d prisma -Fc -f "$DUMP"
+                  # MUST dump as the superuser, not prisma_app. prisma_app is
+                  # NOSUPERUSER and every tenant table has FORCE ROW LEVEL
+                  # SECURITY, so a prisma_app dump with no tenant GUC set would
+                  # be filtered to ZERO rows — a silently empty backup. The
+                  # superuser bypasses RLS and captures every tenant's data.
+                  pg_dump -h postgres -U postgres -d prisma -Fc -f "$DUMP"
                   echo "[$TS] uploading to s3://$BACKUP_BUCKET/$BACKUP_PREFIX/"
                   apk add --no-cache aws-cli >/dev/null
                   aws s3 cp "$DUMP" "s3://$BACKUP_BUCKET/$BACKUP_PREFIX/prisma-${TS}.dump" \

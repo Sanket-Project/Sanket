@@ -123,13 +123,24 @@ CREATE POLICY refresh_tokens_isolation ON refresh_tokens
 
 -- ─────────────────────────────────────────
 -- Application role: all access goes through this role
--- The app connects as "prisma_app" — never as superuser
+-- The app connects as "prisma_app" — never as superuser.
+--
+-- CRITICAL: row-level security is bypassed for superusers and for BYPASSRLS
+-- roles regardless of FORCE ROW LEVEL SECURITY. The runtime role MUST therefore
+-- be NOSUPERUSER NOBYPASSRLS or tenant isolation silently does not apply. We
+-- create it explicitly with those attributes and a dev-only password (override
+-- in every non-local environment via the provisioned secret).
 -- ─────────────────────────────────────────
 
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'prisma_app') THEN
-        CREATE ROLE prisma_app LOGIN;
+        CREATE ROLE prisma_app LOGIN PASSWORD 'changeme'
+            NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+    ELSIF current_user <> 'prisma_app' THEN
+        -- Harden an existing role, but never downgrade ourselves mid-script
+        -- (would strip the privileges needed to finish applying this file).
+        ALTER ROLE prisma_app NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
     END IF;
 END;
 $$;

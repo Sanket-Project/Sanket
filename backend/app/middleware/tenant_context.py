@@ -5,9 +5,11 @@ from collections.abc import Awaitable, Callable
 
 import structlog
 from fastapi import Request, Response
+from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse
 
+from app.config import get_settings
 from app.core.firebase_auth import TokenVerificationError, get_verifier
 from app.models.enums import IndustryCode
 
@@ -24,12 +26,19 @@ _PUBLIC_PATHS: frozenset[str] = frozenset(
         "/api/v1/auth/config",
         "/api/v1/auth/session",
         "/api/v1/auth/dev-login",
+        # Self-service registration: a brand-new user has no bearer yet.
+        "/api/v1/auth/signup",
         # Public demo: authenticates the shared sandbox account server-side, so
         # it must be reachable without an existing bearer.
         "/api/v1/auth/sandbox-session",
         # Shopify calls this server-to-server with its own HMAC signature (no
         # bearer); the handler verifies authenticity itself.
         "/api/v1/integrations/shopify/webhook",
+        # Razorpay posts subscription/payment events server-to-server signed
+        # with X-Razorpay-Signature (no bearer). The handler verifies the HMAC
+        # before doing anything; without this entry the auth middleware would
+        # 401 every callback and billing lifecycle events would never process.
+        "/api/v1/billing/razorpay/webhook",
     ]
 )
 
@@ -69,7 +78,15 @@ class TenantContextMiddleware(BaseHTTPMiddleware):
             return self._unauthorized("Authentication required", request_id)
 
         try:
-            identity = get_verifier().verify(token)
+            # Firebase ID-token verification is a synchronous, potentially
+            # network-bound call (signature check + optional revocation lookup).
+            # Run it off the event loop so a single blocking verify cannot stall
+            # the worker for every other in-flight request.
+            if get_settings().firebase_enabled:
+                identity = await run_in_threadpool(get_verifier().verify, token)
+            else:
+                # Dev-token path is pure-CPU JWT decode — no need to offload.
+                identity = get_verifier().verify(token)
         except TokenVerificationError as exc:
             log.info("auth.token.rejected", error=str(exc))
             return self._unauthorized("Token is invalid or has expired", request_id)

@@ -37,7 +37,6 @@ import { forecastsApi } from "@/api/forecasts";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { PageLoader } from "@/components/ui/Spinner";
-import { useAuthStore } from "@/stores/auth";
 import { useIndustryStore } from "@/stores/industry";
 import { industryAccent, industryGradient, industryDisplay } from "@/utils/colors";
 import { fmtDate, fmtNumber, fmtCompact } from "@/utils/format";
@@ -204,7 +203,6 @@ export const SkuDetailPage = () => {
   const { formatPrice, activeCurrency } = useFormattedCurrency();
   const qc = useQueryClient();
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const tenantId = useAuthStore((s) => s.tenantId);
   const industry = useIndustryStore((s) => s.activeIndustry);
   const accent = industryAccent[industry];
   const gradient = industryGradient[industry];
@@ -247,7 +245,7 @@ export const SkuDetailPage = () => {
   });
 
   const runForecast = useMutation({
-    mutationFn: () => forecastsApi.generate({ tenant_id: tenantId!, industry, horizon }),
+    mutationFn: () => forecastsApi.generate({ horizon }),
     onSuccess: (r) => {
       const rows = r.rows.filter((row) => row.sku_id === id);
       if (rows.length > 0) {

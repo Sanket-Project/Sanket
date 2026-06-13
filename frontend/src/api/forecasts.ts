@@ -1,15 +1,21 @@
-import { mlClient } from "@/api/client";
-import type { ForecastResponse, IndustryCode } from "@/types/api";
+import { apiClient } from "@/api/client";
+import type { ForecastResponse } from "@/types/api";
 
+// Forecast generation goes through the PRISMA backend, never directly to the ML
+// service. The backend derives tenant_id from the authenticated session, so the
+// browser cannot request another tenant's forecast.
 export interface ForecastRequestBody {
-  tenant_id: string;
-  industry: IndustryCode;
-  horizon: number;
-  artifact_path?: string;
+  horizon?: number;
+  force_zero_shot?: boolean;
 }
 
 export const forecastsApi = {
-  generate: (body: ForecastRequestBody) =>
-    mlClient.post<ForecastResponse>("/forecast", body).then((r) => r.data),
-  health: () => mlClient.get<{ status: string }>("/health").then((r) => r.data),
+  generate: (body: ForecastRequestBody = {}) =>
+    apiClient
+      .post<ForecastResponse>("/forecasts/generate", body)
+      .then((r) => r.data),
+  health: () =>
+    apiClient
+      .get<{ status: string }>("/forecasts/ml-health")
+      .then((r) => r.data),
 };

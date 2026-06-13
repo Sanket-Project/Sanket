@@ -49,6 +49,12 @@ def do_run_migrations(connection: Connection) -> None:
         target_metadata=target_metadata,
         compare_type=True,
         compare_server_default=True,
+        # Commit after each migration instead of wrapping the whole `upgrade`
+        # in a single transaction. Required so a migration that runs
+        # `ALTER TYPE ... ADD VALUE` (enum extension) commits before a later
+        # migration uses the new label — Postgres forbids using a freshly-added
+        # enum value in the same transaction it was added in.
+        transaction_per_migration=True,
     )
     # Suspend RLS for migrations
     connection.exec_driver_sql("SET LOCAL app.current_tenant_id = ''")

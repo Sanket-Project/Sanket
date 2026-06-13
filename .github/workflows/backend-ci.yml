@@ -33,6 +33,22 @@ jobs:
       - name: Mypy
         run: mypy app
 
+  dependency-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+      - name: Install pip-audit
+        run: pip install pip-audit
+      # Audit the resolved dependency tree for known CVEs. Fails the build on a
+      # vulnerable dependency. `--ignore-vuln` can be used to waive a reviewed,
+      # non-applicable advisory with an explicit justification in the PR.
+      - name: pip-audit
+        run: pip-audit --strict --progress-spinner off .
+
   test:
     runs-on: ubuntu-latest
     needs: lint-type
