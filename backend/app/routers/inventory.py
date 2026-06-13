@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
-from typing import Any
+from typing import Annotated, Any
 
 import structlog
 from fastapi import APIRouter, Request
@@ -12,10 +12,11 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
+from app.core.rbac import require_admin
 from app.models.enums import IndustryCode
 from app.models.inventory import InventoryLevel
 from app.models.product import Sku
-from app.routers.industry_router import ActiveIndustry, TenantId
+from app.routers.industry_router import ActiveIndustry, TenantId, UserId
 
 log = structlog.get_logger(__name__)
 router = APIRouter(prefix="/inventory", tags=["inventory"])
@@ -35,7 +36,7 @@ class InventoryLevelIn(BaseModel):
 
 
 class InventoryUpsertRequest(BaseModel):
-    items: list[InventoryLevelIn] = Field(min_length=1)
+    items: list[InventoryLevelIn] = Field(min_length=1, max_length=500)
 
 
 @router.put("/levels")
@@ -43,10 +44,16 @@ async def upsert_levels(
     request: Request,
     ctx: ActiveIndustry,
     tenant_id: TenantId,
+    user_id: UserId,
     body: InventoryUpsertRequest,
+    _rbac: Annotated[None, require_admin],
 ) -> dict[str, Any]:
-    """Ingest current warehouse stock. Upserts on (tenant, sku, location) so
-    re-sending a SKU updates its position rather than duplicating it."""
+    """Ingest current warehouse stock. Requires admin or owner role.
+
+    Upserts on (tenant, sku, location) so re-sending a SKU updates its
+    position rather than duplicating it. Limited to 500 items per request
+    to prevent unbounded bulk writes.
+    """
     db = request.app.state.db
     industry = IndustryCode(ctx.code)
     now = datetime.now(UTC)
@@ -56,7 +63,9 @@ async def upsert_levels(
         try:
             sid = uuid.UUID(it.sku_id)
         except ValueError:
-            return {"error": f"invalid sku_id: {it.sku_id}"}
+            from fastapi import HTTPException
+
+            raise HTTPException(status_code=422, detail=f"Invalid sku_id: {it.sku_id!r}")
         rows.append(
             {
                 "tenant_id": tenant_id,

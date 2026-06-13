@@ -489,71 +489,68 @@ async def signup(body: SignUpRequest, request: Request, settings: SettingsDep) -
         if existing_tenant is not None:
             raise ConflictError(f"Workspace '{body.tenant_slug}' is not available")
 
-        tenant_row = None
-        is_new_tenant = False
-        if tenant_row is None:
-            from app.models.enums import IndustryCode, TenantStatus, TenantTier
+        from app.models.enums import IndustryCode, TenantStatus, TenantTier
 
-            tenant_row = Tenant(
+        tenant_row = Tenant(
+            id=uuid.uuid4(),
+            slug=body.tenant_slug,
+            display_name=body.tenant_slug.capitalize(),
+            tier=TenantTier.growth,
+            status=TenantStatus.trial,
+            industries=[
+                IndustryCode.fashion,
+                IndustryCode.electronics,
+                IndustryCode.pharma,
+                IndustryCode.agrocenter,
+                IndustryCode.hardware,
+            ],
+            active_industry=IndustryCode.fashion,
+            max_skus=10000,
+            max_users=5,
+            data_retention_days=730,
+        )
+        db_session.add(tenant_row)
+        await db_session.flush()
+
+        # Seed industry profiles for all licensed verticals
+        from app.models.industry import IndustryProfile
+
+        for ind_code in tenant_row.industries:
+            profile = IndustryProfile(
                 id=uuid.uuid4(),
-                slug=body.tenant_slug,
-                display_name=body.tenant_slug.capitalize(),
-                tier=TenantTier.growth,
-                status=TenantStatus.trial,
-                industries=[
-                    IndustryCode.fashion,
-                    IndustryCode.electronics,
-                    IndustryCode.pharma,
-                    IndustryCode.agrocenter,
-                    IndustryCode.hardware,
-                ],
-                active_industry=IndustryCode.fashion,
-                max_skus=10000,
-                max_users=5,
-                data_retention_days=730,
+                tenant_id=tenant_row.id,
+                industry=ind_code,
+                custom_horizon_weeks=None,
+                custom_signal_types=[],
+                model_overrides={},
+                feature_flags={
+                    "fashion": {"markdown_optimizer": True, "assortment_planning": True},
+                    "electronics": {"component_risk": True, "competitor_tracking": True},
+                    "pharma": {
+                        "gxp_mode": True,
+                        "shortage_alerts": True,
+                        "batch_tracking": True,
+                    },
+                    "agrocenter": {
+                        "seasonal_replenishment": True,
+                        "weather_signals": True,
+                        "input_coverage": True,
+                    },
+                    "hardware": {
+                        "supply_risk": True,
+                        "competitor_tracking": True,
+                        "safety_stock_optimizer": True,
+                    },
+                }.get(ind_code.value if hasattr(ind_code, "value") else ind_code, {}),
             )
-            db_session.add(tenant_row)
-            await db_session.flush()
-            is_new_tenant = True
-
-            # Seed industry profiles
-            from app.models.industry import IndustryProfile
-
-            for ind_code in tenant_row.industries:
-                profile = IndustryProfile(
-                    id=uuid.uuid4(),
-                    tenant_id=tenant_row.id,
-                    industry=ind_code,
-                    custom_horizon_weeks=None,
-                    custom_signal_types=[],
-                    model_overrides={},
-                    feature_flags={
-                        "fashion": {"markdown_optimizer": True, "assortment_planning": True},
-                        "electronics": {"component_risk": True, "competitor_tracking": True},
-                        "pharma": {
-                            "gxp_mode": True,
-                            "shortage_alerts": True,
-                            "batch_tracking": True,
-                        },
-                        "agrocenter": {
-                            "seasonal_replenishment": True,
-                            "weather_signals": True,
-                            "input_coverage": True,
-                        },
-                        "hardware": {
-                            "supply_risk": True,
-                            "competitor_tracking": True,
-                            "safety_stock_optimizer": True,
-                        },
-                    }.get(ind_code.value if hasattr(ind_code, "value") else ind_code, {}),
-                )
-                db_session.add(profile)
-            await db_session.flush()
+            db_session.add(profile)
+        await db_session.flush()
 
         from app.models.enums import IndustryCode, UserRole
 
-        # Determine user role: first user of a new tenant is owner, otherwise analyst
-        role = UserRole.owner if is_new_tenant else UserRole.analyst
+        # First user of every new tenant is the owner.
+        # (Joining an existing tenant via invite is a separate, authenticated flow.)
+        role = UserRole.owner
 
         # Create user
         user_row = User(

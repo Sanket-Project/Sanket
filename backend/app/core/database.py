@@ -105,6 +105,67 @@ class Database:
             log.error("database.healthcheck.failed", error=str(exc))
             return False
 
+    async def assert_tenant_isolation_enforced(self, *, strict: bool) -> None:
+        """Verify the runtime DB role cannot bypass row-level security.
+
+        Tenant isolation depends on connecting as a role that is **not** a
+        superuser and does **not** have BYPASSRLS — otherwise every RLS policy
+        (even with FORCE ROW LEVEL SECURITY) is silently ignored and tenants can
+        read each other's data. This is a common production footgun: pointing
+        ``DATABASE_URL`` at a managed provider's admin/`postgres` role.
+
+        In production (``strict=True``) a privileged role, or a core tenant table
+        that is missing FORCE RLS, raises and aborts startup (fail-closed). In
+        dev it logs a loud warning so the developer notices without being blocked.
+        """
+        try:
+            async with self._engine.connect() as conn:
+                role = (
+                    await conn.execute(
+                        text(
+                            "SELECT rolsuper, rolbypassrls FROM pg_roles "
+                            "WHERE rolname = current_user"
+                        )
+                    )
+                ).first()
+                forced = await conn.scalar(
+                    text(
+                        "SELECT relforcerowsecurity FROM pg_class "
+                        "WHERE oid = 'public.tenants'::regclass"
+                    )
+                )
+        except Exception as exc:
+            # Never let an introspection hiccup itself cause an outage; surface it.
+            log.warning("database.rls_check.skipped", error=str(exc))
+            return
+
+        is_super = bool(role[0]) if role else False
+        is_bypass = bool(role[1]) if role else False
+        problems: list[str] = []
+        if is_super:
+            problems.append("the role is a SUPERUSER (bypasses RLS)")
+        if is_bypass:
+            problems.append("the role has BYPASSRLS (bypasses RLS)")
+        if forced is False:
+            problems.append("the 'tenants' table is missing FORCE ROW LEVEL SECURITY")
+
+        if not problems:
+            log.info("database.rls_check.ok")
+            return
+
+        detail = "; ".join(problems)
+        if strict:
+            raise RuntimeError(
+                "Refusing to start: tenant isolation is NOT enforced — "
+                f"{detail}. Point DATABASE_URL at a NOSUPERUSER NOBYPASSRLS role "
+                "(e.g. prisma_app) and run migrations so FORCE RLS is applied."
+            )
+        log.warning(
+            "database.rls_check.unenforced",
+            detail=detail,
+            note="Tenant isolation is NOT enforced with this DB role/config.",
+        )
+
     async def check_migration_version(self) -> bool:
         """Compare the DB's applied Alembic revision against the migration head.
 

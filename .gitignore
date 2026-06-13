@@ -5,10 +5,13 @@
 !.env.example
 *.pem
 *.key
-# Firebase service-account credentials — must never be committed.
+# Firebase service-account credentials — must NEVER be committed.
+# The private key in these files gives full Firebase Admin access.
 **/firebase-service-account*.json
 **/serviceAccount*.json
 firebase-credentials*.json
+# Explicit absolute path guard (belt + suspenders)
+backend/firebase-credentials.json
 
 # ── Python ───────────────────────────────────────────────────────────────
 __pycache__/

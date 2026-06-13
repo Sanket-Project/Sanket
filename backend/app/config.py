@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 from functools import lru_cache
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import Field, field_validator, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 # Known-weak defaults that must never reach production
 _WEAK_JWT_SECRETS = {
@@ -28,7 +28,10 @@ class Settings(BaseSettings):
     app_version: str = "0.1.0"
     app_env: Literal["development", "staging", "production"] = "development"
     app_debug: bool = False
-    allowed_origins: list[str] = Field(default=["http://localhost:3000"])
+    # NoDecode: stop pydantic-settings from JSON-decoding this list field at the
+    # source level (which fails on a bare value like "https://app.example") and
+    # let parse_origins handle both JSON arrays and comma-separated strings.
+    allowed_origins: Annotated[list[str], NoDecode] = Field(default=["http://localhost:3000"])
 
     # ── Database ─────────────────────────────────────────────────────────────
     database_url: str = Field(
@@ -53,7 +56,11 @@ class Settings(BaseSettings):
     # When both are empty (local dev), the dev-fallback identity provider is used
     # (POST /auth/dev-login issues HS256 tokens in the same claim shape).
     firebase_project_id: str | None = None
-    firebase_credentials_path: str | None = None  # path to service-account JSON
+    firebase_credentials_path: str | None = None  # path to service-account JSON (local dev only)
+    # Preferred for production/Cloud Run: base64-encoded service-account JSON.
+    # Generate: base64 -w0 path/to/firebase-credentials.json
+    # This avoids hardcoded filesystem paths that break in containers.
+    firebase_credentials_json: str | None = None
     firebase_web_api_key: str | None = None  # optional, surfaced to clients
     # When True, every request verifies the ID token against Firebase's
     # revocation list — a synchronous network round-trip to Firebase per request
@@ -104,6 +111,14 @@ class Settings(BaseSettings):
     # ── Observability ────────────────────────────────────────────────────────
     otlp_endpoint: str | None = None  # e.g. "http://otel-collector:4317"
     metrics_enabled: bool = True
+    # Bearer token required to scrape GET /metrics. Passed as:
+    #   Authorization: Bearer <token>  OR  X-Metrics-Token: <token>
+    # Leave blank in dev. REQUIRED in production (the endpoint auto-rejects without one).
+    # Generate: openssl rand -hex 24
+    metrics_token: str | None = None
+    # Secret for GET /health/detailed used by internal ops tooling (sidecars, runbooks).
+    # Passed as X-Internal-Token header. Leave blank to restrict to authenticated users only.
+    ops_health_token: str | None = None
 
     # ── Rate limiting ────────────────────────────────────────────────────────
     rate_limit_per_minute: int = 600  # per IP per minute on /api/*
@@ -164,7 +179,19 @@ class Settings(BaseSettings):
     @classmethod
     def parse_origins(cls, v: str | list[str]) -> list[str]:
         if isinstance(v, str):
-            return [o.strip() for o in v.split(",") if o.strip()]
+            s = v.strip()
+            # Accept a JSON array (docker-compose style) or a comma-separated
+            # string (".env"/k8s style, including a single bare origin).
+            if s.startswith("["):
+                import json
+
+                try:
+                    parsed = json.loads(s)
+                    if isinstance(parsed, list):
+                        return [str(o).strip() for o in parsed if str(o).strip()]
+                except ValueError:
+                    pass
+            return [o.strip() for o in s.split(",") if o.strip()]
         return v
 
     @field_validator("jwt_secret", mode="after")

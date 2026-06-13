@@ -149,6 +149,9 @@ async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
         # Do not raise — let the process start and surface errors on first request
     else:
         log.info("startup.db.ok")
+        # Fail closed in production if the DB role can bypass RLS (superuser /
+        # BYPASSRLS) or FORCE RLS is missing — tenant isolation would be off.
+        await db.assert_tenant_isolation_enforced(strict=settings.is_production)
         await db.check_migration_version()
         try:
             from app.core.database import seed_database_if_empty
@@ -305,21 +308,51 @@ def create_app() -> FastAPI:
     # ── Health endpoints ─────────────────────────────────────────────────────
     @app.get("/health", tags=["ops"])
     async def health(request: Request) -> dict:
+        """Minimal liveness probe for load balancer health checks.
+
+        Returns only {"status": "ok" | "degraded"} — no version or environment
+        information is exposed to unauthenticated callers. See /health/detailed
+        for the full diagnostic view (requires authentication).
+        """
         db_ok = await request.app.state.db.healthcheck()
+        return {"status": "ok" if db_ok else "degraded"}
+
+    @app.get("/health/detailed", tags=["ops"])
+    async def health_detailed(request: Request) -> dict:
+        """Full diagnostic health check. Requires an authenticated request.
+
+        Returns version, environment, and per-subsystem statuses.
+        """
+        if getattr(request.state, "tenant_id", None) is None:
+            # Allow internal callers (e.g. sidecar, ops tooling) via a header
+            # secret set in deployment; reject everyone else.
+            internal_token = request.headers.get("X-Internal-Token", "")
+            ops_secret = getattr(settings, "ops_health_token", "") or ""
+            if not ops_secret or internal_token != ops_secret:
+                from fastapi import HTTPException
+
+                raise HTTPException(status_code=401, detail="Authentication required")
+        db_ok = await request.app.state.db.healthcheck()
+        redis_ok = False
+        if request.app.state.redis is not None:
+            try:
+                await request.app.state.redis.ping()
+                redis_ok = True
+            except Exception:
+                pass
         return {
             "status": "ok" if db_ok else "degraded",
             "version": settings.app_version,
             "env": settings.app_env,
             "db": "ok" if db_ok else "unreachable",
+            "redis": "ok" if redis_ok else "unavailable",
         }
 
     @app.get("/", tags=["ops"], include_in_schema=False)
     async def root() -> dict:
-        return {"service": "PRISMA API", "version": settings.app_version}
+        return {"service": "PRISMA API"}
 
     return app
 
 
 app = create_app()
-
-# Hot-reload comment to clear local in-memory lockouts

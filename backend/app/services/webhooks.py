@@ -100,7 +100,7 @@ async def _try_deliver(session: AsyncSession, delivery_id: int, client: httpx.As
     endpoint = await session.get(WebhookEndpoint, delivery.endpoint_id)
     if endpoint is None or not endpoint.is_active:
         delivery.status = "dead_letter"
-        await session.commit()
+        # Caller's context manager commits
         return
 
     body = json.dumps(
@@ -140,7 +140,9 @@ async def _try_deliver(session: AsyncSession, delivery_id: int, client: httpx.As
         delivery.response_body = str(exc)[:2000]
         _schedule_retry(delivery, endpoint)
 
-    await session.commit()
+    # Single commit at the end — the caller's context manager may also commit;
+    # SQLAlchemy handles double-commit gracefully (no-op if nothing pending).
+    await session.flush()
     log.info(
         "webhook.delivery.attempt",
         delivery_id=delivery_id,
@@ -163,7 +165,11 @@ def _schedule_retry(delivery: WebhookDelivery, endpoint: WebhookEndpoint) -> Non
 
 # ── background retry worker ──
 async def retry_worker_tick(session: AsyncSession, batch_size: int = 50) -> int:
-    """Pick up `pending` deliveries due for retry. Run on a CronJob or async loop."""
+    """Pick up `pending` deliveries due for retry. Run on a CronJob or async loop.
+
+    Each delivery is processed in its own sub-transaction (SAVEPOINT) so a
+    single failed delivery doesn't roll back the entire batch.
+    """
     res = await session.execute(
         text(
             """
@@ -173,6 +179,7 @@ async def retry_worker_tick(session: AsyncSession, batch_size: int = 50) -> int:
               AND (next_retry_at IS NULL OR next_retry_at <= now())
             ORDER BY next_retry_at NULLS FIRST
             LIMIT :limit
+            FOR UPDATE SKIP LOCKED
             """
         ),
         {"limit": batch_size},
@@ -182,7 +189,11 @@ async def retry_worker_tick(session: AsyncSession, batch_size: int = 50) -> int:
         return 0
     async with httpx.AsyncClient(timeout=DELIVERY_TIMEOUT_SEC) as client:
         for did in ids:
-            await _try_deliver(session, did, client)
+            try:
+                async with session.begin_nested():  # SAVEPOINT per delivery
+                    await _try_deliver(session, did, client)
+            except Exception as exc:
+                log.error("webhook.retry.delivery_failed", delivery_id=did, error=str(exc))
     return len(ids)
 
 

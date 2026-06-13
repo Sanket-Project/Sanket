@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 import uuid
-from typing import Any
+from typing import Annotated, Any
 
 import structlog
 from fastapi import APIRouter, Request
 from sqlalchemy import func, select
 
 from app.core.exceptions import ConflictError, NotFoundError
+from app.core.rbac import require_admin
 from app.models.product import Product, Sku
 from app.routers.industry_router import ActiveIndustry, TenantId, UserId
 from app.schemas.product import ProductCreate, ProductOut, ProductUpdate
@@ -109,8 +110,12 @@ async def delete_product(
     ctx: ActiveIndustry,
     tenant_id: TenantId,
     user_id: UserId,
+    _rbac: Annotated[None, require_admin],
 ) -> dict[str, Any]:
     """Hard-delete a product. Its SKUs cascade-delete via the FK.
+
+    Requires admin or owner role — product deletion is destructive and
+    cascades to all child SKUs.
 
     Blocked if any SKU under the product carries pharma batch records (GxP
     retention) — those must be preserved, so the product can't be removed

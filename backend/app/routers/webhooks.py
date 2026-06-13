@@ -231,6 +231,7 @@ async def retry_delivery(
     db = request.app.state.db
     import httpx
 
+    # Phase 1: Reset the delivery status in its own committed transaction.
     async with db.session(str(tenant_id)) as session:
         d = await session.scalar(
             select(WebhookDelivery).where(
@@ -243,13 +244,16 @@ async def retry_delivery(
         # Reset retry schedule so the worker re-attempts immediately
         d.status = "pending"
         d.next_retry_at = None
-        await session.commit()
+        # Transaction commits here when the context manager exits cleanly.
+
+    # Phase 2: Attempt delivery in a fresh session (previous one is closed).
+    async with db.session(str(tenant_id)) as session:
         async with httpx.AsyncClient(timeout=10.0) as client:
-            await webhooks._try_deliver(session, d.id, client)
-        await session.refresh(d)
+            await webhooks._try_deliver(session, delivery_id, client)
+        d = await session.scalar(select(WebhookDelivery).where(WebhookDelivery.id == delivery_id))
     return {
-        "id": d.id,
-        "status": d.status,
-        "attempt_count": d.attempt_count,
-        "response_status": d.response_status,
+        "id": d.id if d else delivery_id,
+        "status": d.status if d else "unknown",
+        "attempt_count": d.attempt_count if d else 0,
+        "response_status": d.response_status if d else None,
     }

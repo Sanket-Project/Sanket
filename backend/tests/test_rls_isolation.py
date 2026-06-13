@@ -111,6 +111,30 @@ async def test_cannot_write_into_another_tenant(rls_engine):
 
 
 @pytest.mark.asyncio
+async def test_startup_guard_rejects_privileged_role(setup_schema):
+    """The production startup guard must refuse a role that can bypass RLS.
+
+    The test container connects as a superuser — exactly the dangerous
+    production misconfiguration (e.g. DATABASE_URL pointed at a managed
+    provider's `postgres` admin role). strict=True must raise; strict=False
+    must only warn.
+    """
+    import os
+
+    from app.config import Settings
+    from app.core.database import Database
+
+    db = Database(Settings(database_url=os.environ["DATABASE_URL"]))
+    try:
+        with pytest.raises(RuntimeError, match="tenant isolation is NOT enforced"):
+            await db.assert_tenant_isolation_enforced(strict=True)
+        # Non-strict path must not raise (dev warning only).
+        await db.assert_tenant_isolation_enforced(strict=False)
+    finally:
+        await db.close()
+
+
+@pytest.mark.asyncio
 async def test_force_rls_enabled_on_all_tenant_tables(rls_engine):
     """Every RLS-enabled table must also have FORCE ROW LEVEL SECURITY.
 

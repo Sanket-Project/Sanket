@@ -64,31 +64,77 @@ class FirebaseVerifier:
 
     # ── Initialisation ───────────────────────────────────────────────────────
     def _ensure_admin(self) -> None:
-        """Initialise the firebase_admin app exactly once (real mode only)."""
+        """Initialise the firebase_admin app exactly once (real mode only).
+
+        Credential resolution order (first match wins):
+          1. FIREBASE_CREDENTIALS_JSON env var — base64-encoded service-account JSON.
+             Preferred for Cloud Run / Kubernetes where no filesystem path is stable.
+             Generate: base64 -w0 firebase-credentials.json
+          2. FIREBASE_CREDENTIALS_PATH — filesystem path (local dev only).
+             Must be an absolute path that actually exists at runtime.
+          3. Application Default Credentials — workload identity, gcloud auth, etc.
+        """
         if self._initialized:
             return
+        import base64
+        import json
+        import os
+
         import firebase_admin
         from firebase_admin import credentials
 
         if not firebase_admin._apps:
-            cred_path = self._settings.firebase_credentials_path
             project_id = self._settings.firebase_project_id
-            import os
+            cred: credentials.Base | None = None
 
-            if cred_path and os.path.exists(cred_path):
-                cred = credentials.Certificate(cred_path)
-                self._app = firebase_admin.initialize_app(
-                    cred, {"projectId": project_id} if project_id else None
-                )
-                log.info("firebase_auth.init", method="service_account", project=project_id)
-            else:
-                # Application Default Credentials (e.g. workload identity on GCP)
+            # Option 1: inline JSON via env var (production / Cloud Run preferred)
+            creds_json_b64 = getattr(
+                self._settings, "firebase_credentials_json", None
+            ) or os.environ.get("FIREBASE_CREDENTIALS_JSON", "")
+            if creds_json_b64:
+                try:
+                    creds_dict = json.loads(base64.b64decode(creds_json_b64).decode("utf-8"))
+                    cred = credentials.Certificate(creds_dict)
+                    log.info(
+                        "firebase_auth.init", method="credentials_json_env", project=project_id
+                    )
+                except Exception as exc:
+                    log.error("firebase_auth.init.credentials_json_failed", error=str(exc))
+                    raise RuntimeError(
+                        "FIREBASE_CREDENTIALS_JSON is set but could not be decoded"
+                    ) from exc
+
+            # Option 2: filesystem path (local dev only)
+            if cred is None:
+                cred_path = self._settings.firebase_credentials_path
+                if cred_path:
+                    if not os.path.isabs(cred_path):
+                        log.warning(
+                            "firebase_auth.init.relative_path",
+                            path=cred_path,
+                            note="FIREBASE_CREDENTIALS_PATH should be an absolute path",
+                        )
+                    if os.path.exists(cred_path):
+                        cred = credentials.Certificate(cred_path)
+                        log.info("firebase_auth.init", method="file_path", project=project_id)
+                    else:
+                        log.warning(
+                            "firebase_auth.init.file_not_found",
+                            path=cred_path,
+                            note="FIREBASE_CREDENTIALS_PATH set but file does not exist; falling back to ADC",
+                        )
+
+            # Option 3: Application Default Credentials (workload identity, gcloud)
+            if cred is None:
                 if project_id:
                     os.environ["GOOGLE_CLOUD_PROJECT"] = project_id
-                self._app = firebase_admin.initialize_app(
-                    options={"projectId": project_id} if project_id else None
-                )
                 log.info("firebase_auth.init", method="application_default", project=project_id)
+
+            init_kwargs = {"projectId": project_id} if project_id else {}
+            if cred is not None:
+                self._app = firebase_admin.initialize_app(cred, init_kwargs)
+            else:
+                self._app = firebase_admin.initialize_app(options=init_kwargs)
         else:
             self._app = firebase_admin.get_app()
         self._initialized = True

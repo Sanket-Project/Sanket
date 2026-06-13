@@ -124,7 +124,36 @@ def configure_observability(app: FastAPI, settings: Settings) -> None:
     app.add_middleware(MetricsMiddleware)
 
     @app.get("/metrics", include_in_schema=False)
-    async def metrics() -> Response:
+    async def metrics(request: Request) -> Response:
+        """Prometheus metrics scrape endpoint.
+
+        Protected by METRICS_TOKEN if set — pass it as:
+          Authorization: Bearer <token>
+          or X-Metrics-Token: <token>
+
+        In production without a token configured, access is denied.
+        In development without a token, access is allowed with a warning logged.
+        """
+        metrics_token = getattr(settings, "metrics_token", None) or None
+        if metrics_token:
+            auth_header = request.headers.get("Authorization", "")
+            x_token = request.headers.get("X-Metrics-Token", "")
+            provided = (
+                auth_header.removeprefix("Bearer ").strip()
+                if auth_header.startswith("Bearer ")
+                else x_token.strip()
+            )
+            import hmac as _hmac
+
+            if not provided or not _hmac.compare_digest(provided, metrics_token):
+                return Response(status_code=401, content="Unauthorized")
+        elif settings.is_production:
+            # No token in production — reject to avoid data exposure.
+            log.warning(
+                "metrics.unprotected_in_production",
+                note="Set METRICS_TOKEN to protect this endpoint",
+            )
+            return Response(status_code=403, content="Forbidden: METRICS_TOKEN not configured")
         return PlainTextResponse(generate_latest(REGISTRY), media_type=CONTENT_TYPE_LATEST)
 
     # OpenTelemetry — only enabled when the OTLP endpoint is set so dev
