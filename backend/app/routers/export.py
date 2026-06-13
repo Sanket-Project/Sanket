@@ -1,4 +1,5 @@
 """Export router — download forecast and signal data as XLSX or CSV."""
+
 from __future__ import annotations
 
 import csv
@@ -6,9 +7,9 @@ import io
 from typing import Any
 
 import structlog
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, Response
 from fastapi.responses import StreamingResponse
-from sqlalchemy import select, func
+from sqlalchemy import select
 
 from app.models.enums import IndustryCode
 from app.routers.industry_router import ActiveIndustry, TenantId
@@ -22,13 +23,14 @@ async def export_forecast_xlsx(
     request: Request,
     ctx: ActiveIndustry,
     tenant_id: TenantId,
-) -> StreamingResponse:
+) -> Response:
     """Download the latest forecast results as an Excel workbook."""
     try:
         import openpyxl
-        from openpyxl.styles import Font, PatternFill, Alignment
+        from openpyxl.styles import Alignment, Font, PatternFill
     except ImportError:
         from fastapi.responses import JSONResponse
+
         return JSONResponse({"error": "openpyxl not installed"}, status_code=501)
 
     from app.models.forecast import ForecastResult, ForecastRun
@@ -110,8 +112,9 @@ async def export_signals_csv(
     days: int = 30,
 ) -> StreamingResponse:
     """Download recent trend signals as CSV."""
-    from app.models.trend import TrendSignal
     from datetime import UTC, datetime, timedelta
+
+    from app.models.trend import TrendSignal
 
     db = request.app.state.db
     industry = IndustryCode(ctx.code)
@@ -130,26 +133,39 @@ async def export_signals_csv(
         signals = result.scalars().all()
 
     buf = io.StringIO()
-    writer = csv.DictWriter(buf, fieldnames=[
-        "id", "source", "kind", "series_key", "industry",
-        "normalized_score", "confidence", "raw_value",
-        "category_tags", "region", "captured_at",
-    ])
+    writer = csv.DictWriter(
+        buf,
+        fieldnames=[
+            "id",
+            "source",
+            "kind",
+            "series_key",
+            "industry",
+            "normalized_score",
+            "confidence",
+            "raw_value",
+            "category_tags",
+            "region",
+            "captured_at",
+        ],
+    )
     writer.writeheader()
     for s in signals:
-        writer.writerow({
-            "id": str(s.id),
-            "source": s.source.value if hasattr(s.source, "value") else s.source,
-            "kind": s.kind.value if hasattr(s.kind, "value") else s.kind,
-            "series_key": s.series_key,
-            "industry": s.industry.value if hasattr(s.industry, "value") else s.industry,
-            "normalized_score": float(s.normalized_score),
-            "confidence": float(s.confidence),
-            "raw_value": float(s.raw_value) if s.raw_value is not None else "",
-            "category_tags": "|".join(s.category_tags or []),
-            "region": s.region or "",
-            "captured_at": str(s.captured_at),
-        })
+        writer.writerow(
+            {
+                "id": str(s.id),
+                "source": s.source.value if hasattr(s.source, "value") else s.source,
+                "kind": s.kind.value if hasattr(s.kind, "value") else s.kind,
+                "series_key": s.series_key,
+                "industry": s.industry.value if hasattr(s.industry, "value") else s.industry,
+                "normalized_score": float(s.normalized_score),
+                "confidence": float(s.confidence),
+                "raw_value": float(s.raw_value) if s.raw_value is not None else "",
+                "category_tags": "|".join(s.category_tags or []),
+                "region": s.region or "",
+                "captured_at": str(s.captured_at),
+            }
+        )
     buf.seek(0)
 
     filename = f"prisma_signals_{ctx.code}_{days}d.csv"

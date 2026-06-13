@@ -10,7 +10,7 @@ We expose:
 from __future__ import annotations
 
 import time
-from typing import Awaitable, Callable
+from collections.abc import Awaitable, Callable
 
 import structlog
 from fastapi import FastAPI, Request, Response
@@ -125,9 +125,7 @@ def configure_observability(app: FastAPI, settings: Settings) -> None:
 
     @app.get("/metrics", include_in_schema=False)
     async def metrics() -> Response:
-        return PlainTextResponse(
-            generate_latest(REGISTRY), media_type=CONTENT_TYPE_LATEST
-        )
+        return PlainTextResponse(generate_latest(REGISTRY), media_type=CONTENT_TYPE_LATEST)
 
     # OpenTelemetry — only enabled when the OTLP endpoint is set so dev
     # environments without a collector don't pay the cost.

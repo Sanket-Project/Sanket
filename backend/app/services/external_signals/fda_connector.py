@@ -3,9 +3,9 @@
 Pulls global safety recalls from openFDA and integrates Indian CDSCO (Central Drugs
 Standard Control Organisation) drug safety and quality audit alerts.
 """
+
 from __future__ import annotations
 
-import math
 import random
 from datetime import UTC, datetime
 from typing import Any
@@ -31,6 +31,7 @@ class FdaConnector(SignalConnector):
 
         try:
             import httpx
+
             samples: list[SignalSample] = []
             now = datetime.now(UTC)
 
@@ -44,7 +45,7 @@ class FdaConnector(SignalConnector):
                             "limit": 50,
                         },
                     )
-                    
+
                     if resp.status_code == 404:
                         # No recalls found (which is a perfect safety signal!)
                         samples.append(self._create_empty_recall_sample(industry, now))
@@ -65,10 +66,16 @@ class FdaConnector(SignalConnector):
 
             return samples
         except ImportError:
-            return [self._synthetic_fda(industry, datetime.now(UTC)), self._fetch_cdsco(industry, datetime.now(UTC))]
+            return [
+                self._synthetic_fda(industry, datetime.now(UTC)),
+                self._fetch_cdsco(industry, datetime.now(UTC)),
+            ]
         except Exception as exc:
             log.warning("fda.fetch.failed", industry=industry, error=str(exc))
-            return [self._synthetic_fda(industry, datetime.now(UTC)), self._fetch_cdsco(industry, datetime.now(UTC))]
+            return [
+                self._synthetic_fda(industry, datetime.now(UTC)),
+                self._fetch_cdsco(industry, datetime.now(UTC)),
+            ]
 
     def _parse_fda(self, data: dict[str, Any], industry: str, now: datetime) -> SignalSample | None:
         results = data.get("results", [])
@@ -160,21 +167,23 @@ class FdaConnector(SignalConnector):
         # Seeding a random walk using the date to generate stable and high-fidelity regulatory alerts
         seed_value = hash(("cdsco", now.strftime("%Y-%m-%d"))) & 0xFFFFFFFF
         rng = random.Random(seed_value)
-        
+
         # Indian CDSCO routinely publishes monthly list of "Not of Standard Quality" (NSQ) drugs.
         nsq_drugs_count = rng.randint(0, 4)
-        
+
         # Score mapping: 0.9 is perfect, NSQ detections penalise -0.15 each
         score = 0.9 - (0.15 * nsq_drugs_count)
         normalized = clip(score)
-        
+
         # Categories of alerts
         alerts_list = []
         if nsq_drugs_count > 0:
             alerts_list.append("NSQ (Not of Standard Quality) batch alert at Hyderabad site")
         if nsq_drugs_count > 2:
-            alerts_list.append("CDSCO warning letter: manufacturing practice deviation at Gujarat site")
-            
+            alerts_list.append(
+                "CDSCO warning letter: manufacturing practice deviation at Gujarat site"
+            )
+
         return SignalSample(
             source="fda",  # Matches trend_signals table ENUM source constraints
             kind="news_sentiment",

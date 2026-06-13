@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 from decimal import Decimal
-from typing import Any, Optional
+from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -14,15 +14,15 @@ class TrendSignalOut(BaseModel):
     model_config = {"from_attributes": True}
 
     id: uuid.UUID
-    tenant_id: Optional[uuid.UUID]
+    tenant_id: uuid.UUID | None
     industry: IndustryCode
     source: TrendSignalSource
     kind: TrendSignalKind
     series_key: str
     category_tags: list[str]
     sku_tags: list[str]
-    region: Optional[str]
-    raw_value: Optional[Decimal]
+    region: str | None
+    raw_value: Decimal | None
     normalized_score: Decimal
     confidence: Decimal
     captured_at: datetime
@@ -62,7 +62,7 @@ class ScenarioOut(BaseModel):
 
 class HybridForecastSeriesOut(BaseModel):
     sku_id: str
-    sku_code: Optional[str] = None
+    sku_code: str | None = None
     ds: list[str]
     p10: list[float]
     p50: list[float]
@@ -103,6 +103,6 @@ class HybridRunStatus(BaseModel):
     horizon_weeks: int
     industry: IndustryCode
     created_at: datetime
-    completed_at: Optional[datetime] = None
-    error: Optional[str] = None
-    result: Optional[HybridForecastOut] = None
+    completed_at: datetime | None = None
+    error: str | None = None
+    result: HybridForecastOut | None = None

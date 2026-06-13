@@ -15,6 +15,7 @@ so the UI can show live progress and avoid polling when WS is connected.
 The legacy synchronous `POST /forecast/hybrid` is retained (deprecated) for
 backward compatibility — it runs the same job inline and blocks until done.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -113,9 +114,7 @@ async def get_hybrid_run(
     """Poll a hybrid forecast run; `result` is populated once status=completed."""
     db = request.app.state.db
     async with db.session(str(tenant_id)) as session:
-        row = await session.scalar(
-            select(HybridForecastRun).where(HybridForecastRun.id == run_id)
-        )
+        row = await session.scalar(select(HybridForecastRun).where(HybridForecastRun.id == run_id))
     if row is None:
         raise HTTPException(status_code=404, detail="Forecast run not found")
 
@@ -161,10 +160,8 @@ async def hybrid_forecast_sync(
     )
 
     async with db.session(str(tenant_id)) as session:
-        row = await session.scalar(
-            select(HybridForecastRun).where(HybridForecastRun.id == run_id)
-        )
+        row = await session.scalar(select(HybridForecastRun).where(HybridForecastRun.id == run_id))
     if row is None or row.status != "completed" or row.result is None:
-        detail = (row.error if row and row.error else "Hybrid forecast failed")
+        detail = row.error if row and row.error else "Hybrid forecast failed"
         raise HTTPException(status_code=502, detail=detail)
     return HybridForecastOut.model_validate(row.result)

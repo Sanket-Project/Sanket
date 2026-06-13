@@ -61,7 +61,7 @@ class UsageQuotaData(BaseModel):
     meter: str
     used: float
     limit: float
-    pct: float        # 0..1
+    pct: float  # 0..1
     severity: Literal["warning", "exceeded"]
 
 

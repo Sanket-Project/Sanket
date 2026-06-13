@@ -11,7 +11,6 @@ import asyncio
 import json
 import uuid
 from collections import defaultdict
-from typing import Optional
 
 import structlog
 from fastapi import WebSocket
@@ -22,7 +21,7 @@ log = structlog.get_logger(__name__)
 
 
 class ConnectionManager:
-    def __init__(self, redis_url: Optional[str] = None) -> None:
+    def __init__(self, redis_url: str | None = None) -> None:
         self._connections: dict[uuid.UUID, set[WebSocket]] = defaultdict(set)
         self._lock = asyncio.Lock()
         self._redis_url = redis_url
@@ -37,7 +36,9 @@ class ConnectionManager:
         try:
             import redis.asyncio as redis  # type: ignore
         except ImportError:
-            log.warning("realtime.redis.import_failed", msg="pip install redis>=5 for multi-replica fan-out")
+            log.warning(
+                "realtime.redis.import_failed", msg="pip install redis>=5 for multi-replica fan-out"
+            )
             return
         self._redis = redis.from_url(self._redis_url, decode_responses=True)
         # Single global subscriber that filters by tenant locally
@@ -81,8 +82,7 @@ class ConnectionManager:
         await ws.accept()
         async with self._lock:
             self._connections[tenant_id].add(ws)
-        log.info("realtime.connect", tenant=str(tenant_id),
-                 total=len(self._connections[tenant_id]))
+        log.info("realtime.connect", tenant=str(tenant_id), total=len(self._connections[tenant_id]))
 
     async def disconnect(self, ws: WebSocket, tenant_id: uuid.UUID) -> None:
         async with self._lock:
@@ -115,7 +115,7 @@ class ConnectionManager:
             *(self._safe_send(ws, payload) for ws in sockets),
             return_exceptions=True,
         )
-        for ws, ok in zip(sockets, results):
+        for ws, ok in zip(sockets, results, strict=False):
             if isinstance(ok, Exception) or ok is False:
                 await self.disconnect(ws, event.tenant_id)
 

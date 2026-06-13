@@ -11,6 +11,7 @@ The backfill runs in-process as a background task (sync is IO-bound, not CPU
 heavy), returning 202 immediately so the UI can poll status. The access token is
 encrypted at rest and never returned to the client.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -22,10 +23,10 @@ import structlog
 from fastapi import APIRouter, HTTPException, Request
 from sqlalchemy import select, text, update
 
-from app.models.integration import IntegrationConnection
-from app.routers.industry_router import TenantId, UserId
 from app.config import get_settings
 from app.core.crypto import decrypt_secret, encrypt_secret
+from app.models.integration import IntegrationConnection
+from app.routers.industry_router import TenantId, UserId
 from app.schemas.integrations import (
     IntegrationStatus,
     LiveSaleRow,
@@ -143,7 +144,10 @@ async def shopify_connect(
             existing.access_token_encrypted = encrypted
             existing.target_industry = body.target_industry
             existing.error_message = None
-            existing.last_sync_stats = {**(existing.last_sync_stats or {}), "shop_name": shop.get("name")}
+            existing.last_sync_stats = {
+                **(existing.last_sync_stats or {}),
+                "shop_name": shop.get("name"),
+            }
             existing.state = {**(existing.state or {}), **extra_state}
             conn = existing
 
@@ -216,9 +220,7 @@ async def shopify_sync(
             new_value=scope,
         )
 
-    asyncio.create_task(
-        _run_sync_task(db, http, tenant_id, scope, settings.shopify_api_version)
-    )
+    asyncio.create_task(_run_sync_task(db, http, tenant_id, scope, settings.shopify_api_version))
     return SyncAccepted(status="syncing", detail="Backfill started")
 
 

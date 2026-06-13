@@ -6,6 +6,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.core.database import Base
 from app.models.base import TimestampMixin, UUIDPrimaryKey
 
+
 class DemoRequest(Base, UUIDPrimaryKey, TimestampMixin):
     __tablename__ = "demo_requests"
 

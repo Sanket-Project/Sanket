@@ -10,11 +10,13 @@ The fallback exists only so the system degrades gracefully for tenants that
 have not yet ingested any stock data; it is reported as such so callers/UX can
 flag that an insight is running on an estimate rather than real stock.
 """
+
 from __future__ import annotations
 
 import uuid
+from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Iterable, Literal
+from typing import Literal
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -99,8 +101,6 @@ async def current_levels(
             agg[key] = [on_hand, inbound, reserved]
 
     return {
-        k: InventorySnapshot(
-            sku_id=k, on_hand_units=v[0], inbound_units=v[1], reserved_units=v[2]
-        )
+        k: InventorySnapshot(sku_id=k, on_hand_units=v[0], inbound_units=v[1], reserved_units=v[2])
         for k, v in agg.items()
     }

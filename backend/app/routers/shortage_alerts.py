@@ -7,6 +7,7 @@ GET   /alerts/rules            — list rules per industry
 PUT   /alerts/rules/{id}       — update a rule (analyst+)
 POST  /alerts/rules            — create a rule
 """
+
 from __future__ import annotations
 
 import uuid

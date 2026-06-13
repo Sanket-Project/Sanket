@@ -1,5 +1,6 @@
 """Side-effect imports — ensures every ORM model registers with Base.metadata
 on app startup so SQLAlchemy + Alembic see the full schema."""
+
 from app.models.alert import AlertRule, ShortageAlert
 from app.models.audit import AuditLog
 from app.models.billing import Plan, Subscription, UsageEvent

@@ -6,6 +6,7 @@ upserting them into ``historical_sales`` and emitting a ``sale.created`` realtim
 event. This is the localhost-friendly path; webhooks (when deployed publicly)
 use the same ``ingest_*`` functions for instant updates.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -28,8 +29,8 @@ log = structlog.get_logger(__name__)
 class ShopifySalesPoller:
     def __init__(
         self,
-        db: "Database",
-        realtime: "ConnectionManager | None" = None,
+        db: Database,
+        realtime: ConnectionManager | None = None,
         poll_interval_s: int = 300,
         api_version: str = "2024-10",
     ) -> None:
@@ -71,7 +72,7 @@ class ShopifySalesPoller:
             try:
                 await asyncio.wait_for(self._stop.wait(), timeout=self.poll_interval_s)
                 break  # stop fired
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 pass
             try:
                 await self.run_once()

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Any, Optional
+from typing import Any
 
 from pydantic import BaseModel
 
@@ -29,7 +29,7 @@ class IndustryProfileOut(BaseModel):
     id: uuid.UUID
     tenant_id: uuid.UUID
     industry: IndustryCode
-    custom_horizon_weeks: Optional[int]
+    custom_horizon_weeks: int | None
     custom_signal_types: list[SignalType]
     model_overrides: dict[str, Any]
     feature_flags: dict[str, Any]

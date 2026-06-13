@@ -1,4 +1,5 @@
 """Anomaly detection router — detects demand shocks in historical sales."""
+
 from __future__ import annotations
 
 from typing import Any
@@ -6,10 +7,10 @@ from typing import Any
 import pandas as pd
 import structlog
 from fastapi import APIRouter, Request
-from sqlalchemy import select, func, text as sa_text
+from sqlalchemy import func, select
+from sqlalchemy import text as sa_text
 
 from app.models.enums import IndustryCode
-from app.models.product import Sku
 from app.routers.industry_router import ActiveIndustry, TenantId
 
 log = structlog.get_logger(__name__)
@@ -25,8 +26,9 @@ async def anomaly_skus(
     limit: int = 50,
 ) -> dict[str, Any]:
     """Detect anomalous demand weeks per SKU using STL + Isolation Forest."""
-    from app.models.sales import HistoricalSale
     from prisma_ml.models.anomaly_detector import SalesAnomalyDetector
+
+    from app.models.sales import HistoricalSale
 
     if days < 7:
         days = 7
@@ -37,6 +39,7 @@ async def anomaly_skus(
     industry = IndustryCode(ctx.code)
 
     from datetime import UTC, datetime, timedelta
+
     cutoff = datetime.now(UTC) - timedelta(days=days)
 
     async with db.session(str(tenant_id)) as session:
@@ -71,18 +74,19 @@ async def anomaly_skus(
         n_anomalies = sum(1 for r in anomaly_rows if r.is_anomaly)
         if n_anomalies == 0:
             continue
-        last_anomaly = max(
-            (r.ds for r in anomaly_rows if r.is_anomaly), default=None
+        last_anomaly = max((r.ds for r in anomaly_rows if r.is_anomaly), default=None)
+        results.append(
+            {
+                "sku_id": str(sku_id),
+                "anomaly_count": n_anomalies,
+                "latest_anomaly_date": last_anomaly,
+                "anomaly_rows": [
+                    {"ds": r.ds, "y": r.y, "score": r.anomaly_score}
+                    for r in anomaly_rows
+                    if r.is_anomaly
+                ],
+            }
         )
-        results.append({
-            "sku_id": str(sku_id),
-            "anomaly_count": n_anomalies,
-            "latest_anomaly_date": last_anomaly,
-            "anomaly_rows": [
-                {"ds": r.ds, "y": r.y, "score": r.anomaly_score}
-                for r in anomaly_rows if r.is_anomaly
-            ],
-        })
 
     results.sort(key=lambda x: x["anomaly_count"], reverse=True)
     return {

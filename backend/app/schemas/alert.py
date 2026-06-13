@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 from decimal import Decimal
-from typing import Any, Optional
+from typing import Any
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -29,18 +29,18 @@ class AlertRuleOut(BaseModel):
 
 
 class AlertRuleUpdate(BaseModel):
-    enabled: Optional[bool] = None
-    warn_coverage_days: Optional[Decimal] = Field(None, gt=0, le=365)
-    critical_coverage_days: Optional[Decimal] = Field(None, gt=0, le=365)
-    trend_weight: Optional[Decimal] = Field(None, ge=0, le=1)
-    p90_weight: Optional[Decimal] = Field(None, ge=0, le=1)
-    inventory_weight: Optional[Decimal] = Field(None, ge=0, le=1)
-    cooldown_minutes: Optional[int] = Field(None, ge=1, le=1440)
-    notify_webhook: Optional[bool] = None
-    notify_websocket: Optional[bool] = None
+    enabled: bool | None = None
+    warn_coverage_days: Decimal | None = Field(None, gt=0, le=365)
+    critical_coverage_days: Decimal | None = Field(None, gt=0, le=365)
+    trend_weight: Decimal | None = Field(None, ge=0, le=1)
+    p90_weight: Decimal | None = Field(None, ge=0, le=1)
+    inventory_weight: Decimal | None = Field(None, ge=0, le=1)
+    cooldown_minutes: int | None = Field(None, ge=1, le=1440)
+    notify_webhook: bool | None = None
+    notify_websocket: bool | None = None
 
     @model_validator(mode="after")
-    def check_weights_sum(self) -> "AlertRuleUpdate":
+    def check_weights_sum(self) -> AlertRuleUpdate:
         weights = [self.trend_weight, self.p90_weight, self.inventory_weight]
         provided = [w for w in weights if w is not None]
         if len(provided) == 3:
@@ -56,25 +56,25 @@ class ShortageAlertOut(BaseModel):
     id: uuid.UUID
     tenant_id: uuid.UUID
     industry: IndustryCode
-    sku_id: Optional[uuid.UUID]
-    rule_id: Optional[uuid.UUID]
+    sku_id: uuid.UUID | None
+    rule_id: uuid.UUID | None
     severity: AlertSeverity
     status: AlertStatus
     risk_score: Decimal
-    coverage_days: Optional[Decimal]
-    p10_demand: Optional[Decimal]
-    p50_demand: Optional[Decimal]
-    p90_demand: Optional[Decimal]
-    trend_score: Optional[Decimal]
+    coverage_days: Decimal | None
+    p10_demand: Decimal | None
+    p50_demand: Decimal | None
+    p90_demand: Decimal | None
+    trend_score: Decimal | None
     drivers: list[dict[str, Any]]
     title: str
     message: str
     fired_at: datetime
-    acknowledged_by: Optional[uuid.UUID]
-    acknowledged_at: Optional[datetime]
-    resolved_at: Optional[datetime]
-    resolution_note: Optional[str]
+    acknowledged_by: uuid.UUID | None
+    acknowledged_at: datetime | None
+    resolved_at: datetime | None
+    resolution_note: str | None
 
 
 class AlertAcknowledge(BaseModel):
-    resolution_note: Optional[str] = Field(None, max_length=1000)
+    resolution_note: str | None = Field(None, max_length=1000)

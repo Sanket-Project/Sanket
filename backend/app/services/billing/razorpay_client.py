@@ -147,9 +147,7 @@ class RazorpayClient:
         return await asyncio.to_thread(_impl)
 
     # ── Webhook signature verification ──
-    def verify_webhook_signature(
-        self, payload: bytes, signature: str, webhook_secret: str
-    ) -> None:
+    def verify_webhook_signature(self, payload: bytes, signature: str, webhook_secret: str) -> None:
         """Raise razorpay.errors.SignatureVerificationError if invalid."""
         client = self._module()
         body = payload.decode("utf-8") if isinstance(payload, (bytes, bytearray)) else payload

@@ -4,18 +4,17 @@ import enum
 import uuid
 from datetime import datetime
 from decimal import Decimal
-from typing import Optional
 
 from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, Numeric, Text
+from sqlalchemy import Enum as SAEnum
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
-from sqlalchemy import Enum as SAEnum
 
 from app.core.database import Base
 from app.models.base import TimestampMixin, UUIDPrimaryKey
 
 
-class SubscriptionStatus(str, enum.Enum):
+class SubscriptionStatus(enum.StrEnum):
     trialing = "trialing"
     active = "active"
     past_due = "past_due"
@@ -24,7 +23,7 @@ class SubscriptionStatus(str, enum.Enum):
     incomplete = "incomplete"
 
 
-class MeterKind(str, enum.Enum):
+class MeterKind(enum.StrEnum):
     api_request = "api_request"
     forecast_row = "forecast_row"
     training_minute = "training_minute"
@@ -41,7 +40,7 @@ class Plan(Base):
     tier: Mapped[str] = mapped_column(Text, nullable=False)
     base_price_cents: Mapped[int] = mapped_column(Integer, nullable=False)
     billing_interval: Mapped[str] = mapped_column(Text, nullable=False, default="month")
-    razorpay_plan_id: Mapped[Optional[str]] = mapped_column(Text)
+    razorpay_plan_id: Mapped[str | None] = mapped_column(Text)
     included_quotas: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     overage_rates_cents: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
@@ -64,12 +63,12 @@ class Subscription(UUIDPrimaryKey, TimestampMixin, Base):
         nullable=False,
         default=SubscriptionStatus.trialing,
     )
-    razorpay_customer_id: Mapped[Optional[str]] = mapped_column(Text)
-    razorpay_subscription_id: Mapped[Optional[str]] = mapped_column(Text, unique=True)
+    razorpay_customer_id: Mapped[str | None] = mapped_column(Text)
+    razorpay_subscription_id: Mapped[str | None] = mapped_column(Text, unique=True)
     current_period_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     current_period_end: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     cancel_at_period_end: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    cancelled_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     subscription_metadata: Mapped[dict] = mapped_column(
         "metadata", JSONB, nullable=False, default=dict
     )
@@ -90,7 +89,7 @@ class UsageEvent(Base):
         server_default=__import__("sqlalchemy", fromlist=["func"]).func.now(),
         nullable=False,
     )
-    idempotency_key: Mapped[Optional[str]] = mapped_column(Text)
+    idempotency_key: Mapped[str | None] = mapped_column(Text)
     event_metadata: Mapped[dict] = mapped_column("metadata", JSONB, nullable=False, default=dict)
 
     __mapper_args__ = {"primary_key": [id, occurred_at]}

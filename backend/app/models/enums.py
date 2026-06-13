@@ -3,7 +3,7 @@ from __future__ import annotations
 import enum
 
 
-class IndustryCode(str, enum.Enum):
+class IndustryCode(enum.StrEnum):
     fashion = "fashion"
     electronics = "electronics"
     pharma = "pharma"
@@ -11,20 +11,20 @@ class IndustryCode(str, enum.Enum):
     hardware = "hardware"
 
 
-class TenantTier(str, enum.Enum):
+class TenantTier(enum.StrEnum):
     growth = "growth"
     scale = "scale"
     enterprise = "enterprise"
 
 
-class TenantStatus(str, enum.Enum):
+class TenantStatus(enum.StrEnum):
     trial = "trial"
     active = "active"
     suspended = "suspended"
     cancelled = "cancelled"
 
 
-class UserRole(str, enum.Enum):
+class UserRole(enum.StrEnum):
     owner = "owner"
     admin = "admin"
     analyst = "analyst"
@@ -32,7 +32,7 @@ class UserRole(str, enum.Enum):
     api_service = "api_service"
 
 
-class ProductStatus(str, enum.Enum):
+class ProductStatus(enum.StrEnum):
     active = "active"
     discontinued = "discontinued"
     seasonal = "seasonal"
@@ -40,7 +40,7 @@ class ProductStatus(str, enum.Enum):
     pre_launch = "pre_launch"
 
 
-class SignalType(str, enum.Enum):
+class SignalType(enum.StrEnum):
     weather = "weather"
     trend_search = "trend_search"
     social_sentiment = "social_sentiment"
@@ -51,14 +51,14 @@ class SignalType(str, enum.Enum):
     logistics_disruption = "logistics_disruption"
 
 
-class SignalStatus(str, enum.Enum):
+class SignalStatus(enum.StrEnum):
     pending = "pending"
     validated = "validated"
     rejected = "rejected"
     expired = "expired"
 
 
-class GxPBatchStatus(str, enum.Enum):
+class GxPBatchStatus(enum.StrEnum):
     quarantine = "quarantine"
     released = "released"
     rejected = "rejected"
@@ -66,14 +66,14 @@ class GxPBatchStatus(str, enum.Enum):
     expired = "expired"
 
 
-class ForecastRunStatus(str, enum.Enum):
+class ForecastRunStatus(enum.StrEnum):
     pending = "pending"
     running = "running"
     completed = "completed"
     failed = "failed"
 
 
-class TrendSignalSource(str, enum.Enum):
+class TrendSignalSource(enum.StrEnum):
     fred = "fred"
     google_trends = "google_trends"
     reddit = "reddit"
@@ -90,7 +90,7 @@ class TrendSignalSource(str, enum.Enum):
     synthetic = "synthetic"
 
 
-class TrendSignalKind(str, enum.Enum):
+class TrendSignalKind(enum.StrEnum):
     economic_indicator = "economic_indicator"
     social_buzz = "social_buzz"
     search_interest = "search_interest"
@@ -98,13 +98,13 @@ class TrendSignalKind(str, enum.Enum):
     commodity_price = "commodity_price"
 
 
-class AlertSeverity(str, enum.Enum):
+class AlertSeverity(enum.StrEnum):
     info = "info"
     warning = "warning"
     critical = "critical"
 
 
-class AlertStatus(str, enum.Enum):
+class AlertStatus(enum.StrEnum):
     open = "open"
     acknowledged = "acknowledged"
     resolved = "resolved"

@@ -54,7 +54,7 @@ class Settings(BaseSettings):
     # (POST /auth/dev-login issues HS256 tokens in the same claim shape).
     firebase_project_id: str | None = None
     firebase_credentials_path: str | None = None  # path to service-account JSON
-    firebase_web_api_key: str | None = None        # optional, surfaced to clients
+    firebase_web_api_key: str | None = None  # optional, surfaced to clients
 
     # ── Public demo sandbox ──────────────────────────────────────────────────
     # The marketing site's "Try the Sandbox" button authenticates a shared,
@@ -109,7 +109,7 @@ class Settings(BaseSettings):
     redis_url: str | None = None  # e.g. redis://redis:6379/0; None = in-process only
 
     # ── Multi-region ─────────────────────────────────────────────────────────
-    deploy_region: str = "us-east"   # cell identifier for this deployment
+    deploy_region: str = "us-east"  # cell identifier for this deployment
 
     # ── Billing (Razorpay) ───────────────────────────────────────────────────
     razorpay_key_id: str | None = None
@@ -126,11 +126,11 @@ class Settings(BaseSettings):
     # ── Phase 6: external signal ingestion ───────────────────────────────────
     signal_pipeline_enabled: bool = True
     signal_pipeline_interval_s: int = 900  # 15 min default
-    fred_api_key: str | None = None        # optional, falls back to synthetic
+    fred_api_key: str | None = None  # optional, falls back to synthetic
     reddit_client_id: str | None = None
     reddit_client_secret: str | None = None
     # RSS — no key required; connector uses feedparser with public feed URLs
-    rss_extra_feeds_fashion: str | None = None    # JSON list of extra feed URLs
+    rss_extra_feeds_fashion: str | None = None  # JSON list of extra feed URLs
     rss_extra_feeds_electronics: str | None = None
     rss_extra_feeds_pharma: str | None = None
     rss_extra_feeds_agrocenter: str | None = None
@@ -164,6 +164,7 @@ class Settings(BaseSettings):
             )
         if v in _WEAK_JWT_SECRETS:
             import structlog as _structlog
+
             _structlog.get_logger(__name__).warning(
                 "config.jwt_secret.weak_default",
                 note="Replace JWT_SECRET before deploying to production",
@@ -171,7 +172,7 @@ class Settings(BaseSettings):
         return v
 
     @model_validator(mode="after")
-    def require_firebase_in_production(self) -> "Settings":
+    def require_firebase_in_production(self) -> Settings:
         """The local dev identity fallback must never be active in production."""
         if self.app_env == "production" and not self.firebase_enabled:
             raise ValueError(

@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 from decimal import Decimal
-from typing import Any, Optional
+from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -11,22 +11,22 @@ from app.models.enums import IndustryCode, ProductStatus
 
 
 class ProductCreate(BaseModel):
-    external_id: Optional[str] = None
+    external_id: str | None = None
     name: str = Field(min_length=1, max_length=500)
-    brand: Optional[str] = None
+    brand: str | None = None
     category: str = Field(min_length=1, max_length=200)
-    subcategory: Optional[str] = None
+    subcategory: str | None = None
     status: ProductStatus = ProductStatus.active
     attributes: dict[str, Any] = Field(default_factory=dict)
 
 
 class ProductUpdate(BaseModel):
-    name: Optional[str] = Field(None, min_length=1, max_length=500)
-    brand: Optional[str] = None
-    category: Optional[str] = None
-    subcategory: Optional[str] = None
-    status: Optional[ProductStatus] = None
-    attributes: Optional[dict[str, Any]] = None
+    name: str | None = Field(None, min_length=1, max_length=500)
+    brand: str | None = None
+    category: str | None = None
+    subcategory: str | None = None
+    status: ProductStatus | None = None
+    attributes: dict[str, Any] | None = None
 
 
 class ProductOut(BaseModel):
@@ -35,11 +35,11 @@ class ProductOut(BaseModel):
     id: uuid.UUID
     tenant_id: uuid.UUID
     industry: IndustryCode
-    external_id: Optional[str]
+    external_id: str | None
     name: str
-    brand: Optional[str]
+    brand: str | None
     category: str
-    subcategory: Optional[str]
+    subcategory: str | None
     status: ProductStatus
     attributes: dict[str, Any]
     created_at: datetime
@@ -47,14 +47,14 @@ class ProductOut(BaseModel):
 
 
 class SkuCreate(BaseModel):
-    external_id: Optional[str] = None
-    gtin: Optional[str] = None
+    external_id: str | None = None
+    gtin: str | None = None
     sku_code: str = Field(min_length=1, max_length=200)
-    description: Optional[str] = None
-    unit_cost: Optional[Decimal] = Field(None, ge=0)
-    unit_price: Optional[Decimal] = Field(None, ge=0)
+    description: str | None = None
+    unit_cost: Decimal | None = Field(None, ge=0)
+    unit_price: Decimal | None = Field(None, ge=0)
     currency: str = Field(default="USD", min_length=3, max_length=3)
-    lead_time_days: Optional[int] = Field(None, ge=0)
+    lead_time_days: int | None = Field(None, ge=0)
     moq: int = Field(default=1, ge=1)
     safety_stock: int = Field(default=0, ge=0)
     reorder_point: int = Field(default=0, ge=0)
@@ -62,15 +62,15 @@ class SkuCreate(BaseModel):
 
 
 class SkuUpdate(BaseModel):
-    description: Optional[str] = None
-    unit_cost: Optional[Decimal] = Field(None, ge=0)
-    unit_price: Optional[Decimal] = Field(None, ge=0)
-    lead_time_days: Optional[int] = Field(None, ge=0)
-    moq: Optional[int] = Field(None, ge=1)
-    safety_stock: Optional[int] = Field(None, ge=0)
-    reorder_point: Optional[int] = Field(None, ge=0)
-    attributes: Optional[dict[str, Any]] = None
-    is_active: Optional[bool] = None
+    description: str | None = None
+    unit_cost: Decimal | None = Field(None, ge=0)
+    unit_price: Decimal | None = Field(None, ge=0)
+    lead_time_days: int | None = Field(None, ge=0)
+    moq: int | None = Field(None, ge=1)
+    safety_stock: int | None = Field(None, ge=0)
+    reorder_point: int | None = Field(None, ge=0)
+    attributes: dict[str, Any] | None = None
+    is_active: bool | None = None
 
 
 class SkuOut(BaseModel):
@@ -81,13 +81,13 @@ class SkuOut(BaseModel):
     product_id: uuid.UUID
     industry: IndustryCode
     sku_code: str
-    external_id: Optional[str]
-    gtin: Optional[str]
-    description: Optional[str]
-    unit_cost: Optional[Decimal]
-    unit_price: Optional[Decimal]
+    external_id: str | None
+    gtin: str | None
+    description: str | None
+    unit_cost: Decimal | None
+    unit_price: Decimal | None
     currency: str
-    lead_time_days: Optional[int]
+    lead_time_days: int | None
     moq: int
     safety_stock: int
     reorder_point: int

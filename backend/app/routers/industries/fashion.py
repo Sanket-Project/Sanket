@@ -24,26 +24,35 @@ async def fashion_overview(
     db = request.app.state.db
 
     async with db.session(str(tenant_id)) as session:
-        total_skus = await session.scalar(
-            select(func.count(Sku.id)).where(
-                Sku.tenant_id == tenant_id,
-                Sku.industry == IndustryCode.fashion,
-                Sku.is_active.is_(True),
+        total_skus = (
+            await session.scalar(
+                select(func.count(Sku.id)).where(
+                    Sku.tenant_id == tenant_id,
+                    Sku.industry == IndustryCode.fashion,
+                    Sku.is_active.is_(True),
+                )
             )
-        ) or 0
+            or 0
+        )
 
-        total_products = await session.scalar(
-            select(func.count(Product.id)).where(
-                Product.tenant_id == tenant_id,
-                Product.industry == IndustryCode.fashion,
+        total_products = (
+            await session.scalar(
+                select(func.count(Product.id)).where(
+                    Product.tenant_id == tenant_id,
+                    Product.industry == IndustryCode.fashion,
+                )
             )
-        ) or 0
+            or 0
+        )
 
-        active_signals = await session.scalar(
-            select(func.count(TrendSignal.id)).where(
-                TrendSignal.industry == IndustryCode.fashion,
+        active_signals = (
+            await session.scalar(
+                select(func.count(TrendSignal.id)).where(
+                    TrendSignal.industry == IndustryCode.fashion,
+                )
             )
-        ) or 0
+            or 0
+        )
 
         category_rows = await session.execute(
             select(Product.category, func.count(Product.id).label("count"))
@@ -72,8 +81,9 @@ async def size_curve(
     product_id: str, request: Request, ctx: ActiveIndustry, tenant_id: TenantId
 ) -> dict[str, Any]:
     """Aggregate historical sales by size attribute to produce a size-run curve."""
-    from app.models.sales import HistoricalSale
     import uuid as _uuid
+
+    from app.models.sales import HistoricalSale
 
     db = request.app.state.db
     pid = _uuid.UUID(product_id)
@@ -96,12 +106,15 @@ async def size_curve(
         size_totals: dict[str, int] = {}
         for row in skus:
             size = row.attributes.get("size", "UNKNOWN")
-            sales_total = await session.scalar(
-                select(func.sum(HistoricalSale.units_sold)).where(
-                    HistoricalSale.tenant_id == tenant_id,
-                    HistoricalSale.sku_id == row.id,
+            sales_total = (
+                await session.scalar(
+                    select(func.sum(HistoricalSale.units_sold)).where(
+                        HistoricalSale.tenant_id == tenant_id,
+                        HistoricalSale.sku_id == row.id,
+                    )
                 )
-            ) or 0
+                or 0
+            )
             size_totals[size] = size_totals.get(size, 0) + int(sales_total)
 
     grand_total = sum(size_totals.values()) or 1

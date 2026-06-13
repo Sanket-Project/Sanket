@@ -7,6 +7,7 @@ fall back to ``jwt_secret`` so local dev works without extra setup.
 Fernet gives authenticated encryption (AES-128-CBC + HMAC), so a tampered or
 wrong-key ciphertext fails loudly rather than returning garbage.
 """
+
 from __future__ import annotations
 
 import base64

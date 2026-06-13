@@ -13,7 +13,6 @@ from app.models.tenant import Tenant
 from app.routers.industry_router import ActiveIndustry, TenantId, UserId
 from app.schemas.product import SkuCreate, SkuOut, SkuUpdate
 from app.services import audit
-from app.services.industry_context import IndustryContext
 
 log = structlog.get_logger(__name__)
 router = APIRouter(prefix="/skus", tags=["skus"])
@@ -60,6 +59,7 @@ async def create_sku(
     attr_errors = ctx.validate_sku_attributes(body.attributes)
     if attr_errors:
         from app.core.exceptions import ValidationError
+
         raise ValidationError(f"SKU attribute errors: {'; '.join(attr_errors)}")
 
     async with db.session(str(tenant_id)) as session:
@@ -67,9 +67,9 @@ async def create_sku(
         if tenant_row is None:
             raise NotFoundError("Tenant")
 
-        current_count = await session.scalar(
-            select(func.count(Sku.id)).where(Sku.tenant_id == tenant_id)
-        ) or 0
+        current_count = (
+            await session.scalar(select(func.count(Sku.id)).where(Sku.tenant_id == tenant_id)) or 0
+        )
         if current_count >= tenant_row.max_skus:
             raise SKULimitExceededError(tenant_row.max_skus)
 
@@ -130,17 +130,18 @@ async def delete_sku(
     sid = uuid.UUID(sku_id)
 
     async with db.session(str(tenant_id)) as session:
-        sku = await session.scalar(
-            select(Sku).where(Sku.id == sid, Sku.tenant_id == tenant_id)
-        )
+        sku = await session.scalar(select(Sku).where(Sku.id == sid, Sku.tenant_id == tenant_id))
         if sku is None:
             raise NotFoundError("Sku")
 
-        batch_count = await session.scalar(
-            select(func.count(PharmaBatch.id)).where(
-                PharmaBatch.sku_id == sid, PharmaBatch.tenant_id == tenant_id
+        batch_count = (
+            await session.scalar(
+                select(func.count(PharmaBatch.id)).where(
+                    PharmaBatch.sku_id == sid, PharmaBatch.tenant_id == tenant_id
+                )
             )
-        ) or 0
+            or 0
+        )
         if batch_count:
             raise ConflictError(
                 f"Cannot delete SKU '{sku.sku_code}': it has {batch_count} pharma "
@@ -170,16 +171,12 @@ async def delete_sku(
 
 
 @router.get("/{sku_id}", response_model=SkuOut)
-async def get_sku(
-    sku_id: str, request: Request, ctx: ActiveIndustry, tenant_id: TenantId
-) -> Any:
+async def get_sku(sku_id: str, request: Request, ctx: ActiveIndustry, tenant_id: TenantId) -> Any:
     db = request.app.state.db
     sid = uuid.UUID(sku_id)
 
     async with db.session(str(tenant_id)) as session:
-        sku = await session.scalar(
-            select(Sku).where(Sku.id == sid, Sku.tenant_id == tenant_id)
-        )
+        sku = await session.scalar(select(Sku).where(Sku.id == sid, Sku.tenant_id == tenant_id))
         if sku is None:
             raise NotFoundError("Sku")
     return sku
@@ -198,9 +195,7 @@ async def update_sku(
     sid = uuid.UUID(sku_id)
 
     async with db.session(str(tenant_id)) as session:
-        sku = await session.scalar(
-            select(Sku).where(Sku.id == sid, Sku.tenant_id == tenant_id)
-        )
+        sku = await session.scalar(select(Sku).where(Sku.id == sid, Sku.tenant_id == tenant_id))
         if sku is None:
             raise NotFoundError("Sku")
 

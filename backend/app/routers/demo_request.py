@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from typing import Any
+
 import structlog
 from fastapi import APIRouter, Request
 
@@ -9,6 +10,7 @@ from app.schemas.demo_request import DemoRequestCreate, DemoRequestOut
 
 log = structlog.get_logger(__name__)
 router = APIRouter(prefix="/demo-requests", tags=["demo-requests"])
+
 
 @router.post("", response_model=DemoRequestOut, status_code=201)
 async def create_demo_request(

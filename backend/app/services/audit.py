@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from typing import Any, Optional
+from typing import Any
 
 import structlog
 from sqlalchemy import insert
@@ -19,14 +19,14 @@ async def record(
     tenant_id: uuid.UUID,
     action: str,
     entity_type: str,
-    user_id: Optional[uuid.UUID] = None,
-    industry: Optional[IndustryCode] = None,
-    entity_id: Optional[str] = None,
-    old_value: Optional[dict[str, Any]] = None,
-    new_value: Optional[dict[str, Any]] = None,
-    ip_address: Optional[str] = None,
-    user_agent: Optional[str] = None,
-    request_id: Optional[str] = None,
+    user_id: uuid.UUID | None = None,
+    industry: IndustryCode | None = None,
+    entity_id: str | None = None,
+    old_value: dict[str, Any] | None = None,
+    new_value: dict[str, Any] | None = None,
+    ip_address: str | None = None,
+    user_agent: str | None = None,
+    request_id: str | None = None,
 ) -> None:
     """Insert an immutable audit log entry. Errors are swallowed and logged
     so that audit failures never break primary business logic."""

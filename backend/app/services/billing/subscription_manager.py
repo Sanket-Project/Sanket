@@ -88,6 +88,7 @@ class SubscriptionManager:
         else:
             # Enterprise (custom-billed) or free-trial without Razorpay integration
             from datetime import timedelta
+
             now = datetime.now(tz=UTC)
             sub = Subscription(
                 tenant_id=tenant_id,
@@ -126,14 +127,10 @@ class SubscriptionManager:
         await self._notify(tenant_id, sub)
         return sub
 
-    async def handle_razorpay_event(
-        self, session: AsyncSession, event: dict[str, Any]
-    ) -> None:
+    async def handle_razorpay_event(self, session: AsyncSession, event: dict[str, Any]) -> None:
         """Apply a verified Razorpay webhook event to our local Subscription row."""
         etype = event.get("event", "")
-        entity = (
-            event.get("payload", {}).get("subscription", {}).get("entity", {}) or {}
-        )
+        entity = event.get("payload", {}).get("subscription", {}).get("entity", {}) or {}
         sub_id = entity.get("id")
         if not sub_id or not str(sub_id).startswith("sub_"):
             return

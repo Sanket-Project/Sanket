@@ -1,4 +1,5 @@
 """Data quality checker — validates signals and sales rows at write time."""
+
 from __future__ import annotations
 
 from datetime import UTC, datetime

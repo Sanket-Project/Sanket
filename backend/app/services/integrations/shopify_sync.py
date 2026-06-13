@@ -12,6 +12,7 @@ Design notes
 * The Shopify ``barcode`` is stored in ``attributes`` rather than the ``gtin``
   column to avoid tripping the partial-unique gtin index on dirty catalogs.
 """
+
 from __future__ import annotations
 
 import uuid
@@ -25,8 +26,8 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.core.crypto import decrypt_secret
 from app.models.enums import IndustryCode
-from app.models.product import Product, Sku
 from app.models.inventory import InventoryLevel
+from app.models.product import Product, Sku
 from app.models.sales import HistoricalSale
 from app.realtime.events import EVENT_SALE_CREATED, RealtimeEvent
 from app.services.integrations.shopify_client import ShopifyClient
@@ -62,7 +63,7 @@ def variant_to_row(sv: dict, *, industry: str, currency: str) -> dict:
         "external_id": vid,
         "sku_code": sku_code,
         "description": (sv.get("title") or None),
-        "unit_price": float(price) if price not in (None, "") else None,
+        "unit_price": float(price) if price not in (None, "") else None,  # type: ignore[arg-type]
         "currency": currency,
         "attributes": {
             "shopify_variant_id": vid,
@@ -204,7 +205,7 @@ async def _upsert_inventory(
         available = lvl.get("available")
         if available is None:
             continue
-        location = location_names.get(lvl.get("location_id"), "shopify")
+        location = location_names.get(lvl.get("location_id"), "shopify")  # type: ignore[arg-type]
         stmt = (
             pg_insert(InventoryLevel)
             .values(
@@ -230,9 +231,7 @@ async def _upsert_inventory(
     return n
 
 
-async def _replace_sales(
-    session, tenant_id: uuid.UUID, sale_rows: list[dict]
-) -> int:
+async def _replace_sales(session, tenant_id: uuid.UUID, sale_rows: list[dict]) -> int:
     """Delete prior Shopify-sourced sales for the tenant, then bulk insert."""
     await session.execute(
         delete(HistoricalSale).where(
@@ -291,8 +290,7 @@ async def run_shopify_sync(
         levels: list[dict] = []
         if want_inventory and locations:
             levels = [
-                lvl
-                async for lvl in client.iter_inventory_levels(list(location_names.keys()))
+                lvl async for lvl in client.iter_inventory_levels(list(location_names.keys()))
             ]
 
         orders: list[dict] = []
@@ -321,7 +319,11 @@ async def run_shopify_sync(
             stats["sales_rows"] = await _replace_sales(session, tenant_id, sale_rows)
             stats["orders"] = len(orders)
 
-    log.info("shopify.sync.completed", tenant=str(tenant_id), **{k: v for k, v in stats.items() if isinstance(v, int)})
+    log.info(
+        "shopify.sync.completed",
+        tenant=str(tenant_id),
+        **{k: v for k, v in stats.items() if isinstance(v, int)},
+    )
     return stats
 
 
@@ -355,9 +357,7 @@ async def _replace_order_sales(
         session.add(HistoricalSale(tenant_id=tenant_id, **row))
 
 
-async def _publish_sale_event(
-    realtime, tenant_id: uuid.UUID, industry: str, summary: dict
-) -> None:
+async def _publish_sale_event(realtime, tenant_id: uuid.UUID, industry: str, summary: dict) -> None:
     if realtime is None:
         return
     try:
@@ -418,9 +418,10 @@ async def ingest_orders_incremental(
                 latest = created
         # Persist the advanced cursor on the connection row.
         from app.models.integration import IntegrationConnection
+
         new_state = {**(connection.state or {}), "orders_cursor": latest}
         await session.execute(
-            IntegrationConnection.__table__.update()
+            IntegrationConnection.__table__.update()  # type: ignore[attr-defined]
             .where(
                 IntegrationConnection.tenant_id == tenant_id,
                 IntegrationConnection.provider == connection.provider,

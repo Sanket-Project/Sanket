@@ -3,12 +3,11 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 from decimal import Decimal
-from typing import Optional
 
 from sqlalchemy import DateTime, ForeignKey, Numeric, Text, UniqueConstraint, func
+from sqlalchemy import Enum as SAEnum
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
-from sqlalchemy import Enum as SAEnum
 
 from app.core.database import Base
 from app.models.base import TimestampMixin, UUIDPrimaryKey
@@ -30,9 +29,7 @@ class InventoryLevel(UUIDPrimaryKey, TimestampMixin, Base):
 
     __tablename__ = "inventory_levels"
     __table_args__ = (
-        UniqueConstraint(
-            "tenant_id", "sku_id", "location", name="uq_inventory_tenant_sku_loc"
-        ),
+        UniqueConstraint("tenant_id", "sku_id", "location", name="uq_inventory_tenant_sku_loc"),
     )
 
     tenant_id: Mapped[uuid.UUID] = mapped_column(

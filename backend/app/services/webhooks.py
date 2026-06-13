@@ -12,7 +12,6 @@ Design:
 
 from __future__ import annotations
 
-import asyncio
 import hashlib
 import hmac
 import json
@@ -63,10 +62,7 @@ async def dispatch(
             WebhookEndpoint.is_active.is_(True),
         )
     )
-    endpoints = [
-        ep for ep in res.scalars().all()
-        if event_type.value in (ep.enabled_events or [])
-    ]
+    endpoints = [ep for ep in res.scalars().all() if event_type.value in (ep.enabled_events or [])]
     if not endpoints:
         return 0
 
@@ -97,9 +93,7 @@ async def dispatch(
     return len(endpoints)
 
 
-async def _try_deliver(
-    session: AsyncSession, delivery_id: int, client: httpx.AsyncClient
-) -> None:
+async def _try_deliver(session: AsyncSession, delivery_id: int, client: httpx.AsyncClient) -> None:
     delivery = await session.get(WebhookDelivery, delivery_id)
     if delivery is None or delivery.status in ("succeeded", "dead_letter"):
         return
@@ -109,13 +103,15 @@ async def _try_deliver(
         await session.commit()
         return
 
-    body = json.dumps({
-        "event_id": str(delivery.event_id),
-        "type": delivery.event_type.value,
-        "tenant_id": str(delivery.tenant_id),
-        "occurred_at": delivery.created_at.isoformat(),
-        "data": delivery.payload,
-    }).encode()
+    body = json.dumps(
+        {
+            "event_id": str(delivery.event_id),
+            "type": delivery.event_type.value,
+            "tenant_id": str(delivery.tenant_id),
+            "occurred_at": delivery.created_at.isoformat(),
+            "data": delivery.payload,
+        }
+    ).encode()
     timestamp = int(datetime.now(tz=UTC).timestamp())
     signature = sign_payload(endpoint.secret, body, timestamp)
     headers = {
@@ -139,7 +135,7 @@ async def _try_deliver(
             endpoint.last_delivery_at = delivery.delivered_at
         else:
             _schedule_retry(delivery, endpoint)
-    except (httpx.HTTPError, asyncio.TimeoutError) as exc:
+    except (TimeoutError, httpx.HTTPError) as exc:
         delivery.response_status = None
         delivery.response_body = str(exc)[:2000]
         _schedule_retry(delivery, endpoint)

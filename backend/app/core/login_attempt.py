@@ -19,9 +19,9 @@ import structlog
 
 log = structlog.get_logger(__name__)
 
-MAX_ATTEMPTS = 5          # per (tenant, email) account
-IP_MAX_ATTEMPTS = 25      # per client IP — higher, to tolerate shared NAT/proxy
-                          # while still catching email-rotation brute force
+MAX_ATTEMPTS = 5  # per (tenant, email) account
+IP_MAX_ATTEMPTS = 25  # per client IP — higher, to tolerate shared NAT/proxy
+# while still catching email-rotation brute force
 WINDOW_SECONDS = 900  # 15 minutes
 
 # ---------------------------------------------------------------------------

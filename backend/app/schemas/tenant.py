@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Any, Optional
+from typing import Any
 
 from pydantic import BaseModel, EmailStr
 
@@ -23,8 +23,8 @@ class TenantOut(BaseModel):
     max_users: int
     data_retention_days: int
     settings: dict[str, Any]
-    trial_ends_at: Optional[datetime]
-    contract_ends_at: Optional[datetime]
+    trial_ends_at: datetime | None
+    contract_ends_at: datetime | None
     created_at: datetime
 
 
@@ -39,7 +39,7 @@ class UserOut(BaseModel):
     active_industry: IndustryCode
     is_active: bool
     mfa_enabled: bool
-    last_login_at: Optional[datetime]
+    last_login_at: datetime | None
     created_at: datetime
 
 

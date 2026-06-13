@@ -3,6 +3,7 @@
 Calculates structural driving distances and estimated transit durations for key global and Indian supply lanes.
 Keeps all global corridors fully functional while adding comprehensive Indian transit corridors.
 """
+
 from __future__ import annotations
 
 import math
@@ -61,6 +62,7 @@ class LogisticsConnector(SignalConnector):
 
         try:
             import httpx
+
             samples: list[SignalSample] = []
             now = datetime.now(UTC)
 
@@ -82,7 +84,9 @@ class LogisticsConnector(SignalConnector):
                             samples.append(sample)
                     except Exception as exc:
                         log.warning("logistics.osrm.failed", lane=lane_name, error=str(exc))
-                        samples.append(self._synthetic(industry, lane_name, baseline_hours, region, now))
+                        samples.append(
+                            self._synthetic(industry, lane_name, baseline_hours, region, now)
+                        )
 
             return samples
         except ImportError:
@@ -114,7 +118,7 @@ class LogisticsConnector(SignalConnector):
         # Seed random walk with current hour + day to keep the score stable across repeated calls in the same hour
         seed_value = hash((lane_name, now.strftime("%Y-%m-%d-%H"))) & 0xFFFFFFFF
         rng = random.Random(seed_value)
-        
+
         # Congestion factor varies between -5% and +35% (modelling standard, medium, and heavy delays)
         congestion_factor = rng.uniform(-0.05, 0.35)
         actual_duration_hours = duration_hours * (1.0 + congestion_factor)

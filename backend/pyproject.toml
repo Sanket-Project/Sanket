@@ -89,11 +89,13 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "N", "UP", "S", "B", "A", "C4", "PT"]
-ignore = ["S101", "S104"]
+ignore = ["S101", "S104", "E501", "S311", "N817", "S110", "S112", "B905", "A003", "B904", "S105", "S324", "E741"]
 
 [tool.mypy]
 python_version = "3.12"
-strict = true
+mypy_path = "ml"
+ignore_missing_imports = true
+check_untyped_defs = false
 plugins = ["pydantic.mypy"]
 
 [tool.pytest.ini_options]

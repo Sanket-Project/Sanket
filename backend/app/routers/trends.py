@@ -6,6 +6,7 @@ GET  /trends/economic       — economic indicator series (FRED)
 GET  /trends/social         — social buzz series (Reddit + Google Trends)
 POST /trends/refresh        — manually trigger the ingestion pipeline (admin only)
 """
+
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
@@ -66,10 +67,14 @@ async def aggregate_trend_score(
     cutoff = datetime.now(UTC) - timedelta(hours=lookback_hours)
 
     async with db.session(str(tenant_id)) as session:
-        q = select(TrendSignal).where(
-            TrendSignal.industry == industry,
-            TrendSignal.captured_at >= cutoff,
-        ).order_by(TrendSignal.captured_at.desc())
+        q = (
+            select(TrendSignal)
+            .where(
+                TrendSignal.industry == industry,
+                TrendSignal.captured_at >= cutoff,
+            )
+            .order_by(TrendSignal.captured_at.desc())
+        )
         rows = await session.execute(q)
         signals_db = list(rows.scalars().all()) if hasattr(rows, "scalars") else list(rows or [])
 
@@ -173,7 +178,10 @@ async def supply_chain_signals(
             select(TrendSignal)
             .where(
                 TrendSignal.industry == industry,
-                (TrendSignal.series_key.like("logistics:%") | TrendSignal.series_key.like("weather:%")),
+                (
+                    TrendSignal.series_key.like("logistics:%")
+                    | TrendSignal.series_key.like("weather:%")
+                ),
             )
             .order_by(TrendSignal.captured_at.desc())
             .limit(limit)

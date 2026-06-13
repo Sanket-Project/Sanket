@@ -3,11 +3,11 @@ from app.realtime.connection_manager import (
     get_connection_manager,
 )
 from app.realtime.events import (
-    EVENT_FORECAST_PROGRESS,
-    EVENT_FORECAST_COMPLETED,
-    EVENT_SIGNAL_VALIDATED,
-    EVENT_BATCH_RELEASED,
     EVENT_BATCH_RECALLED,
+    EVENT_BATCH_RELEASED,
+    EVENT_FORECAST_COMPLETED,
+    EVENT_FORECAST_PROGRESS,
+    EVENT_SIGNAL_VALIDATED,
     EVENT_USAGE_QUOTA,
     RealtimeEvent,
 )

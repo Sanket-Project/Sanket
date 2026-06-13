@@ -3,9 +3,10 @@ from __future__ import annotations
 import json
 import os
 import uuid
+from collections.abc import Generator
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Generator
+from typing import Any
 
 import structlog
 
@@ -19,6 +20,7 @@ log = structlog.get_logger(__name__)
 # Mock database file path
 MOCK_DB_PATH = Path(__file__).resolve().parents[2] / "firestore_mock.json"
 
+
 class MockDocumentSnapshot:
     def __init__(self, doc_id: str, data: dict[str, Any] | None) -> None:
         self.id = doc_id
@@ -27,6 +29,7 @@ class MockDocumentSnapshot:
 
     def to_dict(self) -> dict[str, Any] | None:
         return self._data.copy() if self._data else None
+
 
 class MockDocumentReference:
     def __init__(self, collection_name: str, doc_id: str, client: MockFirestoreClient) -> None:
@@ -46,6 +49,7 @@ class MockDocumentReference:
 
     def delete(self) -> None:
         self.client._delete_data(self.collection_name, self.id)
+
 
 class MockQuery:
     def __init__(self, collection_name: str, client: MockFirestoreClient) -> None:
@@ -75,7 +79,7 @@ class MockQuery:
     def stream(self) -> Generator[MockDocumentSnapshot, None, None]:
         docs = self.client._get_collection(self.collection_name)
         results = []
-        
+
         for doc_id, data in docs.items():
             match = True
             for field, op, val in self.filters:
@@ -88,11 +92,13 @@ class MockQuery:
                     match = False
                 elif op == "<" and not (item_val is not None and item_val < val):
                     match = False
-                elif op == "array_contains" and not (isinstance(item_val, list) and val in item_val):
+                elif op == "array_contains" and not (
+                    isinstance(item_val, list) and val in item_val
+                ):
                     match = False
                 elif op == "in" and not (isinstance(val, list) and item_val in val):
                     match = False
-            
+
             if match:
                 results.append(MockDocumentSnapshot(doc_id, data))
 
@@ -100,18 +106,18 @@ class MockQuery:
         if self._order_by:
             field, direction = self._order_by
             desc = direction.upper() in ("DESC", "DESCENDING")
-            results.sort(key=lambda snap: snap.to_dict().get(field) or "", reverse=desc)
+            results.sort(key=lambda snap: (snap.to_dict() or {}).get(field) or "", reverse=desc)
 
         # Offset & Limit
-        results = results[self._offset:]
+        results = results[self._offset :]
         if self._limit is not None:
-            results = results[:self._limit]
+            results = results[: self._limit]
 
-        for snap in results:
-            yield snap
+        yield from results
 
     def get(self) -> list[MockDocumentSnapshot]:
         return list(self.stream())
+
 
 class MockCollectionReference:
     def __init__(self, name: str, client: MockFirestoreClient) -> None:
@@ -123,7 +129,9 @@ class MockCollectionReference:
             doc_id = str(uuid.uuid4())
         return MockDocumentReference(self.name, doc_id, self.client)
 
-    def add(self, data: dict[str, Any], document_id: str | None = None) -> tuple[Any, MockDocumentReference]:
+    def add(
+        self, data: dict[str, Any], document_id: str | None = None
+    ) -> tuple[Any, MockDocumentReference]:
         ref = self.document(document_id)
         ref.set(data)
         return datetime.now(tz=UTC), ref
@@ -146,6 +154,7 @@ class MockCollectionReference:
     def get(self) -> list[MockDocumentSnapshot]:
         return list(self.stream())
 
+
 class MockFirestoreClient:
     def __init__(self) -> None:
         self._db_file = MOCK_DB_PATH
@@ -155,7 +164,7 @@ class MockFirestoreClient:
     def _load(self) -> None:
         if self._db_file.exists():
             try:
-                with open(self._db_file, "r", encoding="utf-8") as f:
+                with open(self._db_file, encoding="utf-8") as f:
                     self._data = json.load(f)
             except Exception as e:
                 log.error("mock_firestore.load.failed", error=str(e))
@@ -176,7 +185,9 @@ class MockFirestoreClient:
     def _get_data(self, collection: str, doc_id: str) -> dict[str, Any] | None:
         return self._get_collection(collection).get(doc_id)
 
-    def _set_data(self, collection: str, doc_id: str, data: dict[str, Any], merge: bool = False) -> None:
+    def _set_data(
+        self, collection: str, doc_id: str, data: dict[str, Any], merge: bool = False
+    ) -> None:
         col = self._get_collection(collection)
         if merge and doc_id in col:
             col[doc_id].update(data)
@@ -233,21 +244,28 @@ class FirebaseDB:
                 elif project_id:
                     os.environ["GOOGLE_CLOUD_PROJECT"] = project_id
                     firebase_admin.initialize_app(options={"projectId": project_id})
-                    log.info("firebase.init.success", method="application_default", project=project_id)
+                    log.info(
+                        "firebase.init.success", method="application_default", project=project_id
+                    )
                 else:
                     # Try default initialization
                     firebase_admin.initialize_app()
                     log.info("firebase.init.success", method="default")
-                
+
                 self.client = firestore.client()
                 self.is_mock = False
             except Exception as e:
-                log.warning("firebase.init.fallback", error=str(e), reason="No valid credentials, falling back to mock Firestore")
+                log.warning(
+                    "firebase.init.fallback",
+                    error=str(e),
+                    reason="No valid credentials, falling back to mock Firestore",
+                )
                 self.client = MockFirestoreClient()
                 self.is_mock = True
         else:
             try:
                 from firebase_admin import firestore as _fs
+
                 self.client = _fs.client()
                 self.is_mock = False
             except Exception:
@@ -267,6 +285,7 @@ class FirebaseDB:
         except Exception as e:
             log.error("firebase.healthcheck.failed", error=str(e))
             return False
+
 
 # Global database singleton — lazily constructed on first attribute access so
 # importing the module is free. Real callers use Postgres via app.core.database.

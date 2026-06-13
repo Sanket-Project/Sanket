@@ -7,6 +7,7 @@ sentiment score per industry. Uses PRAW if `REDDIT_CLIENT_ID` and
 This deliberately uses a dictionary-based scoring (not a heavy NLP model)
 because we want every connector to run in <2s and stay free of GPU.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -14,7 +15,6 @@ import os
 import random
 import re
 from datetime import UTC, datetime
-from typing import Any
 
 import structlog
 
@@ -56,14 +56,49 @@ INDUSTRY_SUBREDDITS: dict[str, list[tuple[str, list[str]]]] = {
 
 
 POSITIVE_LEXICON = {
-    "love", "great", "amazing", "best", "perfect", "excellent", "good",
-    "favorite", "recommend", "awesome", "fantastic", "happy", "worth", "fire",
-    "clean", "fresh", "quality", "trending", "popular", "hyped", "drop",
+    "love",
+    "great",
+    "amazing",
+    "best",
+    "perfect",
+    "excellent",
+    "good",
+    "favorite",
+    "recommend",
+    "awesome",
+    "fantastic",
+    "happy",
+    "worth",
+    "fire",
+    "clean",
+    "fresh",
+    "quality",
+    "trending",
+    "popular",
+    "hyped",
+    "drop",
 }
 NEGATIVE_LEXICON = {
-    "hate", "terrible", "worst", "bad", "broken", "defective", "scam",
-    "fake", "disappointed", "regret", "avoid", "trash", "garbage", "issue",
-    "recall", "shortage", "delayed", "backorder", "expensive", "overpriced",
+    "hate",
+    "terrible",
+    "worst",
+    "bad",
+    "broken",
+    "defective",
+    "scam",
+    "fake",
+    "disappointed",
+    "regret",
+    "avoid",
+    "trash",
+    "garbage",
+    "issue",
+    "recall",
+    "shortage",
+    "delayed",
+    "backorder",
+    "expensive",
+    "overpriced",
 }
 
 WORD_RE = re.compile(r"[A-Za-z]+")

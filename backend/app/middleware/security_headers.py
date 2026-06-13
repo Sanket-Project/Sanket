@@ -8,7 +8,7 @@ on API responses too.
 
 from __future__ import annotations
 
-from typing import Awaitable, Callable
+from collections.abc import Awaitable, Callable
 
 from fastapi import Request, Response
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -16,9 +16,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 # A strict default-deny CSP. The API returns JSON, not HTML, so it needs no
 # script/style sources; `frame-ancestors 'none'` also blocks clickjacking for
 # any HTML error pages. The SPA's own (looser) CSP lives in nginx.conf.
-_API_CSP = (
-    "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
-)
+_API_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 
 _STATIC_HEADERS: dict[str, str] = {
     "X-Content-Type-Options": "nosniff",

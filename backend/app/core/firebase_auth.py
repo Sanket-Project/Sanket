@@ -74,6 +74,7 @@ class FirebaseVerifier:
             cred_path = self._settings.firebase_credentials_path
             project_id = self._settings.firebase_project_id
             import os
+
             if cred_path and os.path.exists(cred_path):
                 cred = credentials.Certificate(cred_path)
                 self._app = firebase_admin.initialize_app(
@@ -213,8 +214,16 @@ class FirebaseVerifier:
         return token, ttl_minutes * 60
 
     # ── Provisioning helpers (real mode only) ────────────────────────────────
-    def set_user_claims(self, uid: str, *, puid: str, tid: str, role: str, ind: str,
-                        industries: list[str] | None = None) -> None:
+    def set_user_claims(
+        self,
+        uid: str,
+        *,
+        puid: str,
+        tid: str,
+        role: str,
+        ind: str,
+        industries: list[str] | None = None,
+    ) -> None:
         """Set custom claims on a Firebase user so future ID tokens carry the
         PRISMA user id + tenant/role/industry without a DB lookup. No-op in dev
         mode."""
@@ -228,9 +237,14 @@ class FirebaseVerifier:
             claims["industries"] = industries
         fb_auth.set_custom_user_claims(uid, claims)
 
-    def create_or_get_user(self, *, email: str, password: str | None,
-                           display_name: str | None = None,
-                           reset_password: bool = False) -> str:
+    def create_or_get_user(
+        self,
+        *,
+        email: str,
+        password: str | None,
+        display_name: str | None = None,
+        reset_password: bool = False,
+    ) -> str:
         """Create (or fetch) a Firebase user by email; return its UID. Real mode
         only — raises in dev mode.
 

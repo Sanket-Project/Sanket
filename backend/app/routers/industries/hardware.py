@@ -25,38 +25,48 @@ async def hardware_overview(
     db = request.app.state.db
 
     async with db.session(str(tenant_id)) as session:
-        total_skus = await session.scalar(
-            select(func.count(Sku.id)).where(
-                Sku.tenant_id == tenant_id,
-                Sku.industry == IndustryCode.hardware,
-                Sku.is_active.is_(True),
+        total_skus = (
+            await session.scalar(
+                select(func.count(Sku.id)).where(
+                    Sku.tenant_id == tenant_id,
+                    Sku.industry == IndustryCode.hardware,
+                    Sku.is_active.is_(True),
+                )
             )
-        ) or 0
+            or 0
+        )
 
-        total_products = await session.scalar(
-            select(func.count(Product.id)).where(
-                Product.tenant_id == tenant_id,
-                Product.industry == IndustryCode.hardware,
+        total_products = (
+            await session.scalar(
+                select(func.count(Product.id)).where(
+                    Product.tenant_id == tenant_id,
+                    Product.industry == IndustryCode.hardware,
+                )
             )
-        ) or 0
+            or 0
+        )
 
-        price_signals = await session.scalar(
-            select(func.count(TrendSignal.id)).where(
-                TrendSignal.industry == IndustryCode.hardware,
-                TrendSignal.kind.in_(("economic_indicator", "commodity_price")),
+        price_signals = (
+            await session.scalar(
+                select(func.count(TrendSignal.id)).where(
+                    TrendSignal.industry == IndustryCode.hardware,
+                    TrendSignal.kind.in_(("economic_indicator", "commodity_price")),
+                )
             )
-        ) or 0
+            or 0
+        )
 
-        supply_signals = await session.scalar(
-            select(func.count(ExternalSignal.id)).where(
-                ExternalSignal.tenant_id == tenant_id,
-                ExternalSignal.industry == IndustryCode.hardware,
-                ExternalSignal.signal_type.in_(
-                    ("logistics_disruption", "supplier_lead")
-                ),
-                ExternalSignal.status == "validated",
+        supply_signals = (
+            await session.scalar(
+                select(func.count(ExternalSignal.id)).where(
+                    ExternalSignal.tenant_id == tenant_id,
+                    ExternalSignal.industry == IndustryCode.hardware,
+                    ExternalSignal.signal_type.in_(("logistics_disruption", "supplier_lead")),
+                    ExternalSignal.status == "validated",
+                )
             )
-        ) or 0
+            or 0
+        )
 
         category_rows = await session.execute(
             select(Product.category, func.count(Product.id).label("count"))

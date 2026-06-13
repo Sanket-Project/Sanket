@@ -16,6 +16,7 @@ approved permissions; wire in via `_fetch_instagram_real` once available.
 All three connectors emit kind="social_buzz" so the TrendScorer's existing
 social_buzz weight applies without any fusion-layer changes.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -123,6 +124,7 @@ INSTAGRAM_KEYWORDS: dict[str, list[tuple[str, list[str]]]] = {
 
 # ── Pinterest ─────────────────────────────────────────────────────────────────
 
+
 class PinterestConnector(SignalConnector):
     """Measures trend momentum on Pinterest via search-result freshness scoring.
 
@@ -204,9 +206,7 @@ class PinterestConnector(SignalConnector):
                     if not created_raw:
                         continue
                     try:
-                        created = datetime.fromisoformat(
-                            str(created_raw).replace("Z", "+00:00")
-                        )
+                        created = datetime.fromisoformat(str(created_raw).replace("Z", "+00:00"))
                         if created >= cutoff_30d:
                             count_30d += 1
                             if created >= cutoff_7d:
@@ -274,6 +274,7 @@ class PinterestConnector(SignalConnector):
 
 # ── TikTok ────────────────────────────────────────────────────────────────────
 
+
 class TikTokConnector(SignalConnector):
     """TikTok trend signals — currently synthetic.
 
@@ -326,6 +327,7 @@ class TikTokConnector(SignalConnector):
 
 
 # ── Instagram ─────────────────────────────────────────────────────────────────
+
 
 class InstagramConnector(SignalConnector):
     """Instagram engagement signals — currently synthetic.

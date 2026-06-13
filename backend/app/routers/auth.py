@@ -29,10 +29,10 @@ from sqlalchemy.exc import IntegrityError
 
 from app.config import Settings, get_settings
 from app.core.exceptions import (
+    ConflictError,
     InvalidCredentialsError,
     TenantSuspendedError,
     TokenInvalidError,
-    ConflictError,
 )
 from app.core.firebase_auth import TokenVerificationError, get_verifier
 from app.core.login_attempt import (
@@ -43,7 +43,7 @@ from app.core.login_attempt import (
     record_failure,
     record_success,
 )
-from app.core.security import verify_password, hash_password
+from app.core.security import hash_password, verify_password
 from app.middleware.rate_limit import client_ip_from_request
 from app.models.enums import TenantStatus
 from app.models.tenant import Tenant, User
@@ -125,6 +125,7 @@ async def session(request: Request, settings: SettingsDep) -> SessionInfo:
             tenant_row = await db_session.scalar(select(Tenant).where(Tenant.slug == "prisma-dev"))
             if tenant_row is not None:
                 from app.models.enums import IndustryCode, UserRole
+
                 candidate = User(
                     id=uuid.uuid4(),
                     tenant_id=tenant_row.id,
@@ -152,13 +153,9 @@ async def session(request: Request, settings: SettingsDep) -> SessionInfo:
                     )
                 except IntegrityError:
                     user_row = await db_session.scalar(
-                        select(User).where(
-                            User.tenant_id == tenant_row.id, User.email == email
-                        )
+                        select(User).where(User.tenant_id == tenant_row.id, User.email == email)
                     )
-                    log.info(
-                        "auth.session.auto_provision_raced", email=email, uid=uid
-                    )
+                    log.info("auth.session.auto_provision_raced", email=email, uid=uid)
 
         if user_row is None or not user_row.is_active:
             raise InvalidCredentialsError()
@@ -175,14 +172,10 @@ async def session(request: Request, settings: SettingsDep) -> SessionInfo:
                 await db_session.execute(
                     update(User).where(User.id == user_row.id).values(firebase_uid=uid)
                 )
-            industries = [
-                i.value if hasattr(i, "value") else str(i) for i in tenant_row.industries
-            ]
+            industries = [i.value if hasattr(i, "value") else str(i) for i in tenant_row.industries]
             token_industries = identity.get("industries")
             token_industries_set = (
-                {str(i) for i in token_industries}
-                if isinstance(token_industries, list)
-                else set()
+                {str(i) for i in token_industries} if isinstance(token_industries, list) else set()
             )
             claims_stale = (
                 str(identity.get("puid")) != str(user_row.id)
@@ -304,9 +297,7 @@ async def dev_login(
             request_id=getattr(request.state, "request_id", None),
         )
 
-        industries = [
-            i.value if hasattr(i, "value") else str(i) for i in tenant_row.industries
-        ]
+        industries = [i.value if hasattr(i, "value") else str(i) for i in tenant_row.industries]
         token, expires_in = get_verifier().mint_dev_token(
             uid=str(user_row.id),
             puid=str(user_row.id),
@@ -332,9 +323,7 @@ async def dev_login(
 
 
 @router.post("/sandbox-session", response_model=SandboxSessionResponse)
-async def sandbox_session(
-    request: Request, settings: SettingsDep
-) -> SandboxSessionResponse:
+async def sandbox_session(request: Request, settings: SettingsDep) -> SandboxSessionResponse:
     """Start a session for the shared public demo account — server-side.
 
     The marketing site's "Try the Sandbox" button calls this with no body. The
@@ -368,9 +357,7 @@ async def sandbox_session(
             log.warning("auth.sandbox.user_missing", email=settings.sandbox_email)
             raise InvalidCredentialsError()
 
-        industries = [
-            i.value if hasattr(i, "value") else str(i) for i in tenant_row.industries
-        ]
+        industries = [i.value if hasattr(i, "value") else str(i) for i in tenant_row.industries]
 
         verifier = get_verifier()
         custom_token: str | None = None
@@ -481,25 +468,22 @@ async def logout(request: Request, settings: SettingsDep) -> None:
 @router.post("/signup", status_code=status.HTTP_201_CREATED)
 async def signup(body: SignUpRequest, request: Request, settings: SettingsDep) -> dict:
     """Create a new tenant and user.
-    
+
     If Firebase is enabled, also registers the user in Firebase Auth and sets custom claims.
     """
     db = request.app.state.db
     async with db.session_no_rls() as db_session:
         # Check if user email already exists
-        existing_user = await db_session.scalar(
-            select(User).where(User.email == body.email)
-        )
+        existing_user = await db_session.scalar(select(User).where(User.email == body.email))
         if existing_user is not None:
             raise ConflictError(f"Email '{body.email}' is already registered")
 
         # Get or create tenant
-        tenant_row = await db_session.scalar(
-            select(Tenant).where(Tenant.slug == body.tenant_slug)
-        )
+        tenant_row = await db_session.scalar(select(Tenant).where(Tenant.slug == body.tenant_slug))
         is_new_tenant = False
         if tenant_row is None:
-            from app.models.enums import TenantTier, TenantStatus, IndustryCode
+            from app.models.enums import IndustryCode, TenantStatus, TenantTier
+
             tenant_row = Tenant(
                 id=uuid.uuid4(),
                 slug=body.tenant_slug,
@@ -524,6 +508,7 @@ async def signup(body: SignUpRequest, request: Request, settings: SettingsDep) -
 
             # Seed industry profiles
             from app.models.industry import IndustryProfile
+
             for ind_code in tenant_row.industries:
                 profile = IndustryProfile(
                     id=uuid.uuid4(),
@@ -535,15 +520,27 @@ async def signup(body: SignUpRequest, request: Request, settings: SettingsDep) -
                     feature_flags={
                         "fashion": {"markdown_optimizer": True, "assortment_planning": True},
                         "electronics": {"component_risk": True, "competitor_tracking": True},
-                        "pharma": {"gxp_mode": True, "shortage_alerts": True, "batch_tracking": True},
-                        "agrocenter": {"seasonal_replenishment": True, "weather_signals": True, "input_coverage": True},
-                        "hardware": {"supply_risk": True, "competitor_tracking": True, "safety_stock_optimizer": True}
-                    }.get(ind_code.value, {})
+                        "pharma": {
+                            "gxp_mode": True,
+                            "shortage_alerts": True,
+                            "batch_tracking": True,
+                        },
+                        "agrocenter": {
+                            "seasonal_replenishment": True,
+                            "weather_signals": True,
+                            "input_coverage": True,
+                        },
+                        "hardware": {
+                            "supply_risk": True,
+                            "competitor_tracking": True,
+                            "safety_stock_optimizer": True,
+                        },
+                    }.get(ind_code.value if hasattr(ind_code, "value") else ind_code, {}),
                 )
                 db_session.add(profile)
             await db_session.flush()
 
-        from app.models.enums import UserRole, IndustryCode
+        from app.models.enums import IndustryCode, UserRole
 
         # Determine user role: first user of a new tenant is owner, otherwise analyst
         role = UserRole.owner if is_new_tenant else UserRole.analyst
@@ -577,8 +574,7 @@ async def signup(body: SignUpRequest, request: Request, settings: SettingsDep) -
 
                 # Sync claims immediately
                 industries = [
-                    i.value if hasattr(i, "value") else str(i)
-                    for i in tenant_row.industries
+                    i.value if hasattr(i, "value") else str(i) for i in tenant_row.industries
                 ]
                 get_verifier().set_user_claims(
                     firebase_uid,
@@ -605,4 +601,3 @@ async def signup(body: SignUpRequest, request: Request, settings: SettingsDep) -
         firebase_uid=firebase_uid,
     )
     return {"status": "ok", "user_id": str(user_row.id), "tenant_id": str(tenant_row.id)}
-

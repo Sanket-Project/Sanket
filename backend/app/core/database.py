@@ -14,10 +14,11 @@ setting, so per-tenant isolation is enforced at the DB layer for free.
 GUC — used by background workers (signal ingest, webhook retry) that need
 to write across tenants.
 """
+
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import AsyncIterator
 
 import structlog
 from sqlalchemy import text
@@ -125,9 +126,7 @@ class Database:
             heads = set(script.get_heads())
 
             async with self._engine.connect() as conn:
-                result = await conn.execute(
-                    text("SELECT version_num FROM alembic_version")
-                )
+                result = await conn.execute(text("SELECT version_num FROM alembic_version"))
                 applied = {row[0] for row in result}
         except Exception as exc:
             log.warning("database.migration_check.skipped", error=str(exc))
@@ -178,16 +177,36 @@ async def _seed_demo_catalog(db: Database, tenant_id: str) -> None:
             ("PHARMA-OTC", "Seasonal care bundle", "OTC", ["standard"]),
         ],
         "agrocenter": [
-            ("AGRO-FERT", "Nitrogen Fertilizer Blend", "fertilizer", ["Midwest Blend", "Coastal Blend"]),
+            (
+                "AGRO-FERT",
+                "Nitrogen Fertilizer Blend",
+                "fertilizer",
+                ["Midwest Blend", "Coastal Blend"],
+            ),
             ("AGRO-SEED", "Hybrid Corn Seed", "seed", ["Gen-3 Resistant", "Drought Resistant"]),
-            ("AGRO-PEST", "Broad-Spectrum Herbicide", "pesticide", ["Standard Concentrate", "Selective Premium"]),
+            (
+                "AGRO-PEST",
+                "Broad-Spectrum Herbicide",
+                "pesticide",
+                ["Standard Concentrate", "Selective Premium"],
+            ),
         ],
         "hardware": [
-            ("HW-DRILL", "Cordless Hammer Drill 18V", "Power Tools", ["Bare Tool", "2-Battery Kit"]),
+            (
+                "HW-DRILL",
+                "Cordless Hammer Drill 18V",
+                "Power Tools",
+                ["Bare Tool", "2-Battery Kit"],
+            ),
             ("HW-FAST", "Hex Bolt Assortment", "Fasteners", ["M8 Grade 8.8", "M10 Stainless A2"]),
             ("HW-WIRE", "THHN Building Wire", "Electrical", ["12 AWG", "10 AWG"]),
             ("HW-PIPE", "PVC Pressure Pipe", "Plumbing", ["25mm Class 9", "50mm Class 12"]),
-            ("HW-CEMENT", "Rapid-Set Cement 25kg", "Building Materials", ["Standard", "High-Early"]),
+            (
+                "HW-CEMENT",
+                "Rapid-Set Cement 25kg",
+                "Building Materials",
+                ["Standard", "High-Early"],
+            ),
         ],
     }
 
@@ -312,9 +331,7 @@ async def seed_database_if_empty() -> None:
     seeded_tenant_id: str | None = None
     try:
         async with db.session_no_rls() as session:
-            existing = await session.scalar(
-                select(Tenant).where(Tenant.slug == "prisma-dev")
-            )
+            existing = await session.scalar(select(Tenant).where(Tenant.slug == "prisma-dev"))
             if existing is not None:
                 log.info("database.seed.skipped", reason="prisma-dev already exists")
                 seeded_tenant_id = str(existing.id)

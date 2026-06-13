@@ -129,22 +129,26 @@ async def delete_product(
         if product is None:
             raise NotFoundError("Product")
 
-        batch_count = await session.scalar(
-            select(func.count(PharmaBatch.id))
-            .join(Sku, Sku.id == PharmaBatch.sku_id)
-            .where(Sku.product_id == pid, Sku.tenant_id == tenant_id)
-        ) or 0
+        batch_count = (
+            await session.scalar(
+                select(func.count(PharmaBatch.id))
+                .join(Sku, Sku.id == PharmaBatch.sku_id)
+                .where(Sku.product_id == pid, Sku.tenant_id == tenant_id)
+            )
+            or 0
+        )
         if batch_count:
             raise ConflictError(
                 f"Cannot delete product '{product.name}': {batch_count} pharma batch "
                 "record(s) under its SKUs must be retained (GxP)."
             )
 
-        sku_count = await session.scalar(
-            select(func.count(Sku.id)).where(
-                Sku.product_id == pid, Sku.tenant_id == tenant_id
+        sku_count = (
+            await session.scalar(
+                select(func.count(Sku.id)).where(Sku.product_id == pid, Sku.tenant_id == tenant_id)
             )
-        ) or 0
+            or 0
+        )
 
         await audit.record(
             session,
@@ -182,7 +186,10 @@ async def update_product(
         if product is None:
             raise NotFoundError("Product")
 
-        old_snapshot = {"name": product.name, "status": product.status.value if product.status else None}
+        old_snapshot = {
+            "name": product.name,
+            "status": product.status.value if product.status else None,
+        }
         updates = body.model_dump(exclude_none=True)
         for field, value in updates.items():
             setattr(product, field, value)

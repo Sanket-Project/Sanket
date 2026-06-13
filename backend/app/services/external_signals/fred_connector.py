@@ -12,12 +12,13 @@ Free tier: 120 req/min, requires API key (FRED_API_KEY env var).
 If no API key is configured we emit a synthetic random-walk so downstream
 fusion still has data in dev/demo.
 """
+
 from __future__ import annotations
 
 import os
 import random
 import statistics
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
@@ -51,9 +52,9 @@ INDUSTRY_SERIES: dict[str, list[tuple[str, float, list[str]]]] = {
         ("CPIAUCSL", -0.5, ["inflation"]),
     ],
     "agrocenter": [
-        ("WPU01", -0.8, ["farm_products", "commodity"]),   # PPI: Farm Products
-        ("PPIACO", -0.6, ["commodity_price"]),              # PPI: All Commodities
-        ("UMCSENT", 0.5, ["consumer_sentiment"]),           # Rural demand proxy
+        ("WPU01", -0.8, ["farm_products", "commodity"]),  # PPI: Farm Products
+        ("PPIACO", -0.6, ["commodity_price"]),  # PPI: All Commodities
+        ("UMCSENT", 0.5, ["consumer_sentiment"]),  # Rural demand proxy
     ],
 }
 

@@ -8,6 +8,7 @@ Handles the two things that bite every Shopify integration:
   * cursor pagination via the ``Link`` header (page_info), and
   * the leaky-bucket rate limit (HTTP 429 + ``Retry-After``).
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -15,7 +16,8 @@ import base64
 import hashlib
 import hmac
 import re
-from typing import Any, AsyncIterator
+from collections.abc import AsyncIterator
+from typing import Any
 
 import httpx
 import structlog
@@ -31,6 +33,7 @@ def verify_webhook_hmac(secret: str, raw_body: bytes, hmac_header: str | None) -
     digest = hmac.new(secret.encode("utf-8"), raw_body, hashlib.sha256).digest()
     computed = base64.b64encode(digest).decode("utf-8")
     return hmac.compare_digest(computed, hmac_header)
+
 
 _LINK_NEXT_RE = re.compile(r'<([^>]+)>;\s*rel="next"')
 _MAX_RETRIES = 5
@@ -76,7 +79,7 @@ class ShopifyClient:
         self._client = http_client
         self._owns_client = http_client is None
 
-    async def __aenter__(self) -> "ShopifyClient":
+    async def __aenter__(self) -> ShopifyClient:
         if self._client is None:
             self._client = httpx.AsyncClient(timeout=30.0)
         return self
@@ -111,9 +114,7 @@ class ShopifyClient:
                     status_code=resp.status_code,
                 )
             if resp.status_code == 404:
-                raise ShopifyError(
-                    "Shop not found — check the store domain", status_code=404
-                )
+                raise ShopifyError("Shop not found — check the store domain", status_code=404)
             if resp.status_code >= 500:
                 await asyncio.sleep(1.5 * (attempt + 1))
                 continue
@@ -164,9 +165,7 @@ class ShopifyClient:
 
     def iter_inventory_levels(self, location_ids: list[int]) -> AsyncIterator[dict]:
         ids = ",".join(str(i) for i in location_ids)
-        return self._paginate(
-            "/inventory_levels.json", "inventory_levels", {"location_ids": ids}
-        )
+        return self._paginate("/inventory_levels.json", "inventory_levels", {"location_ids": ids})
 
     def iter_orders(self, created_at_min: str | None = None) -> AsyncIterator[dict]:
         params: dict[str, Any] = {"status": "any", "order": "created_at asc"}

@@ -16,6 +16,7 @@ A default password is only applied to *newly created* Firebase users; existing
 Firebase users are left untouched. Newly created users should reset their
 password via the Firebase password-reset flow.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -32,8 +33,7 @@ from app.models.tenant import Tenant, User
 log = structlog.get_logger(__name__)
 
 
-async def seed_firebase_users(default_password: str | None,
-                              reset_password: bool = False) -> int:
+async def seed_firebase_users(default_password: str | None, reset_password: bool = False) -> int:
     settings = get_settings()
     if not settings.firebase_enabled:
         log.warning(
@@ -50,10 +50,7 @@ async def seed_firebase_users(default_password: str | None,
         async with db.session_no_rls() as session:
             users = (await session.scalars(select(User).where(User.is_active.is_(True)))).all()
             # Preload tenants for the industries claim
-            tenants = {
-                t.id: t
-                for t in (await session.scalars(select(Tenant))).all()
-            }
+            tenants = {t.id: t for t in (await session.scalars(select(Tenant))).all()}
             for user in users:
                 tenant = tenants.get(user.tenant_id)
                 industries = (

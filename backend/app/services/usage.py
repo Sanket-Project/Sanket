@@ -126,14 +126,12 @@ async def rollup_daily(session: AsyncSession, day: date | None = None) -> int:
         ),
         {"day": day},
     )
-    log.info("usage.rollup.done", day=str(day), rows=res.rowcount or 0)
-    return res.rowcount or 0
+    log.info("usage.rollup.done", day=str(day), rows=getattr(res, "rowcount", 0) or 0)
+    return getattr(res, "rowcount", 0) or 0
 
 
 # ── helpers ──
-async def _active_subscription(
-    session: AsyncSession, tenant_id: uuid.UUID
-) -> Subscription | None:
+async def _active_subscription(session: AsyncSession, tenant_id: uuid.UUID) -> Subscription | None:
     res = await session.execute(
         select(Subscription)
         .where(
@@ -148,4 +146,5 @@ async def _active_subscription(
 
 def _to_json(d: dict) -> str:
     import json
+
     return json.dumps(d, default=str)

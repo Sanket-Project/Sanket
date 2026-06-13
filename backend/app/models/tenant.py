@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Optional
 
 from sqlalchemy import (
     Boolean,
@@ -10,9 +9,9 @@ from sqlalchemy import (
     ForeignKey,
     Integer,
     SmallInteger,
-    String,
     Text,
 )
+from sqlalchemy import Enum as SAEnum
 from sqlalchemy.dialects.postgresql import ARRAY, CITEXT, INET, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -24,8 +23,6 @@ from app.models.enums import (
     TenantTier,
     UserRole,
 )
-
-from sqlalchemy import Enum as SAEnum
 
 
 class Tenant(UUIDPrimaryKey, TimestampMixin, Base):
@@ -53,11 +50,11 @@ class Tenant(UUIDPrimaryKey, TimestampMixin, Base):
         nullable=False,
         default=dict,
     )
-    trial_ends_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
-    contract_ends_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    trial_ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    contract_ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
-    users: Mapped[list["User"]] = relationship("User", back_populates="tenant", lazy="raise")
-    industry_profiles: Mapped[list["IndustryProfile"]] = relationship(  # type: ignore[name-defined]
+    users: Mapped[list[User]] = relationship("User", back_populates="tenant", lazy="raise")
+    industry_profiles: Mapped[list[IndustryProfile]] = relationship(  # type: ignore[name-defined]
         "IndustryProfile", back_populates="tenant", lazy="raise"
     )
 
@@ -72,10 +69,10 @@ class User(UUIDPrimaryKey, TimestampMixin, Base):
     # Firebase UID — the join key between a Firebase identity and this row.
     # Nullable so existing rows backfill lazily on first sign-in; unique so a
     # Firebase user maps to at most one tenant user.
-    firebase_uid: Mapped[Optional[str]] = mapped_column(Text, unique=True)
+    firebase_uid: Mapped[str | None] = mapped_column(Text, unique=True)
     # Nullable now that Firebase owns passwords in production. Still populated
     # for the local dev-login fallback (verified with Argon2).
-    password_hash: Mapped[Optional[str]] = mapped_column(Text)
+    password_hash: Mapped[str | None] = mapped_column(Text)
     full_name: Mapped[str] = mapped_column(Text, nullable=False)
     role: Mapped[UserRole] = mapped_column(
         SAEnum(UserRole, name="user_role"), nullable=False, default=UserRole.analyst
@@ -84,12 +81,12 @@ class User(UUIDPrimaryKey, TimestampMixin, Base):
         SAEnum(IndustryCode, name="industry_code"), nullable=False
     )
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
-    last_login_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
-    mfa_secret: Mapped[Optional[str]] = mapped_column(Text)
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    mfa_secret: Mapped[str | None] = mapped_column(Text)
     mfa_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
-    tenant: Mapped["Tenant"] = relationship("Tenant", back_populates="users", lazy="raise")
-    refresh_tokens: Mapped[list["RefreshToken"]] = relationship(
+    tenant: Mapped[Tenant] = relationship("Tenant", back_populates="users", lazy="raise")
+    refresh_tokens: Mapped[list[RefreshToken]] = relationship(
         "RefreshToken", back_populates="user", lazy="raise"
     )
 
@@ -97,9 +94,7 @@ class User(UUIDPrimaryKey, TimestampMixin, Base):
 class RefreshToken(Base):
     __tablename__ = "refresh_tokens"
 
-    id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
-    )
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )
@@ -108,16 +103,16 @@ class RefreshToken(Base):
     )
     token_hash: Mapped[str] = mapped_column(Text, unique=True, nullable=False)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    revoked_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
-    ip_address: Mapped[Optional[str]] = mapped_column(INET)
-    user_agent: Mapped[Optional[str]] = mapped_column(Text)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ip_address: Mapped[str | None] = mapped_column(INET)
+    user_agent: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=__import__("sqlalchemy", fromlist=["func"]).func.now(),
         nullable=False,
     )
 
-    user: Mapped["User"] = relationship("User", back_populates="refresh_tokens", lazy="raise")
+    user: Mapped[User] = relationship("User", back_populates="refresh_tokens", lazy="raise")
 
 
 # Avoid circular import — IndustryProfile is defined in industry.py

@@ -230,6 +230,7 @@ async def retry_delivery(
     _require_admin(request)
     db = request.app.state.db
     import httpx
+
     async with db.session(str(tenant_id)) as session:
         d = await session.scalar(
             select(WebhookDelivery).where(
@@ -247,6 +248,8 @@ async def retry_delivery(
             await webhooks._try_deliver(session, d.id, client)
         await session.refresh(d)
     return {
-        "id": d.id, "status": d.status, "attempt_count": d.attempt_count,
+        "id": d.id,
+        "status": d.status,
+        "attempt_count": d.attempt_count,
         "response_status": d.response_status,
     }

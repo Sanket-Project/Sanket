@@ -3,6 +3,7 @@ from __future__ import annotations
 import uuid
 from typing import TYPE_CHECKING
 
+from sqlalchemy import Enum as SAEnum
 from sqlalchemy import ForeignKey, SmallInteger, Text
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -10,7 +11,6 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.core.database import Base
 from app.models.base import TimestampMixin, UUIDPrimaryKey
 from app.models.enums import IndustryCode, SignalType
-from sqlalchemy import Enum as SAEnum
 
 if TYPE_CHECKING:
     from app.models.tenant import Tenant
@@ -56,4 +56,6 @@ class IndustryProfile(UUIDPrimaryKey, TimestampMixin, Base):
     model_overrides: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     feature_flags: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
 
-    tenant: Mapped["Tenant"] = relationship("Tenant", back_populates="industry_profiles", lazy="raise")
+    tenant: Mapped[Tenant] = relationship(
+        "Tenant", back_populates="industry_profiles", lazy="raise"
+    )

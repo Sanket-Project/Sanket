@@ -1,8 +1,6 @@
 from __future__ import annotations
 
 import json
-import uuid
-from datetime import UTC, datetime
 from typing import Annotated, Any
 
 import structlog
@@ -135,8 +133,11 @@ async def cancel_subscription(
             sub = await mgr.cancel(session, tenant_id=tenant_id, at_period_end=body.at_period_end)
         except ValueError as exc:
             raise NotFoundError("Subscription") from exc
-    return {"id": str(sub.id), "status": sub.status.value,
-            "cancel_at_period_end": sub.cancel_at_period_end}
+    return {
+        "id": str(sub.id),
+        "status": sub.status.value,
+        "cancel_at_period_end": sub.cancel_at_period_end,
+    }
 
 
 @router.post("/portal")
@@ -193,7 +194,9 @@ async def get_usage(request: Request, tenant_id: TenantId) -> dict[str, Any]:
         else:
             quotas = {}
         for meter in MeterKind:
-            used = float(await usage.current_period_usage(session, tenant_id=tenant_id, meter=meter))
+            used = float(
+                await usage.current_period_usage(session, tenant_id=tenant_id, meter=meter)
+            )
             limit = float(quotas.get(meter.value, float("inf")))
             out["meters"][meter.value] = {
                 "used": used,

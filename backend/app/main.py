@@ -1,7 +1,7 @@
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import AsyncIterator
 
 import structlog
 from fastapi import FastAPI, Request
@@ -29,6 +29,7 @@ async def _init_redis(redis_url: str | None):
         return None
     try:
         import redis.asyncio as aioredis  # type: ignore[import-untyped]
+
         client = aioredis.from_url(redis_url, decode_responses=True)
         await client.ping()
         log.info("startup.redis.connected", url=redis_url)
@@ -74,6 +75,7 @@ async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
         try:
             from arq import create_pool
             from arq.connections import RedisSettings
+
             arq_pool = await create_pool(RedisSettings.from_dsn(settings.redis_url))
             log.info("startup.arq.connected")
         except Exception as exc:
@@ -87,6 +89,7 @@ async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
 
     # Shared async HTTP client — connection pool reused across requests
     import httpx as _httpx
+
     http_client = _httpx.AsyncClient(
         timeout=settings.ml_api_timeout_s,
         limits=_httpx.Limits(max_keepalive_connections=20, max_connections=100),
@@ -96,6 +99,7 @@ async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
 
     # Phase 6: external signal ingestion pipeline (FRED / Google Trends / Reddit)
     from app.services.external_signals import SignalIngestionPipeline
+
     signal_pipeline = SignalIngestionPipeline(
         db=db,
         realtime=manager,
@@ -107,6 +111,7 @@ async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
 
     # Near-real-time Shopify sales poller (localhost-friendly live sales path)
     from app.services.integrations.shopify_poller import ShopifySalesPoller
+
     shopify_poller = ShopifySalesPoller(
         db=db,
         realtime=manager,
@@ -122,6 +127,7 @@ async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
 
     async def webhook_retry_loop() -> None:
         from app.services import webhooks as wh
+
         while True:
             try:
                 async with db.session_no_rls() as session:
@@ -133,8 +139,9 @@ async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
     retry_task: asyncio.Task | None = None
     if settings.webhook_retry_worker_enabled:
         retry_task = asyncio.create_task(webhook_retry_loop())
-        log.info("startup.webhook_retry_worker.started",
-                 interval_s=settings.webhook_retry_interval_s)
+        log.info(
+            "startup.webhook_retry_worker.started", interval_s=settings.webhook_retry_interval_s
+        )
 
     healthy = await db.healthcheck()
     if not healthy:
@@ -145,6 +152,7 @@ async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
         await db.check_migration_version()
         try:
             from app.core.database import seed_database_if_empty
+
             await seed_database_if_empty()
         except Exception as e:
             log.error("startup.db.seed.failed", error=str(e))
@@ -177,8 +185,7 @@ def create_app() -> FastAPI:
     app = FastAPI(
         title="PRISMA API",
         description=(
-            "Enterprise Multi-Industry Predictive Analytics "
-            "& Supply Chain Optimization Platform"
+            "Enterprise Multi-Industry Predictive Analytics & Supply Chain Optimization Platform"
         ),
         version=settings.app_version,
         docs_url="/docs" if not settings.is_production else None,
@@ -236,32 +243,31 @@ def create_app() -> FastAPI:
         )
 
     # ── Routers ──────────────────────────────────────────────────────────────
+    from app.routers.anomaly import router as anomaly_router
     from app.routers.auth import router as auth_router
-    from app.routers.industry_router import router as industry_router
+    from app.routers.billing import router as billing_router
+    from app.routers.cross_industry import router as cross_industry_router
+    from app.routers.demo_request import router as demo_request_router
+    from app.routers.export import router as export_router
+    from app.routers.financial import router as financial_router
+    from app.routers.forecast_accuracy import router as forecast_accuracy_router
+    from app.routers.hybrid_forecast import router as hybrid_forecast_router
     from app.routers.industries.agrocenter import router as agrocenter_router
     from app.routers.industries.electronics import router as electronics_router
     from app.routers.industries.fashion import router as fashion_router
     from app.routers.industries.hardware import router as hardware_router
     from app.routers.industries.pharma import router as pharma_router
+    from app.routers.industry_router import router as industry_router
+    from app.routers.integrations import router as integrations_router
+    from app.routers.inventory import router as inventory_router
     from app.routers.products import router as products_router
+    from app.routers.sales_analytics import router as sales_analytics_router
+    from app.routers.shortage_alerts import router as shortage_alerts_router
     from app.routers.signals import router as signals_router
     from app.routers.skus import router as skus_router
-
-    from app.routers.demo_request import router as demo_request_router
-    from app.routers.billing import router as billing_router
+    from app.routers.trends import router as trends_router
     from app.routers.webhooks import router as webhooks_router
     from app.routers.websocket import router as ws_router
-    from app.routers.trends import router as trends_router
-    from app.routers.hybrid_forecast import router as hybrid_forecast_router
-    from app.routers.shortage_alerts import router as shortage_alerts_router
-    from app.routers.anomaly import router as anomaly_router
-    from app.routers.inventory import router as inventory_router
-    from app.routers.financial import router as financial_router
-    from app.routers.sales_analytics import router as sales_analytics_router
-    from app.routers.export import router as export_router
-    from app.routers.cross_industry import router as cross_industry_router
-    from app.routers.forecast_accuracy import router as forecast_accuracy_router
-    from app.routers.integrations import router as integrations_router
 
     api_prefix = "/api/v1"
 
@@ -283,7 +289,7 @@ def create_app() -> FastAPI:
     app.include_router(hybrid_forecast_router, prefix=api_prefix)
     app.include_router(shortage_alerts_router, prefix=api_prefix)
     # Analytics improvements
-    app.include_router(cross_industry_router, prefix=api_prefix)   # before shortage_alerts catch-all
+    app.include_router(cross_industry_router, prefix=api_prefix)  # before shortage_alerts catch-all
     app.include_router(anomaly_router, prefix=api_prefix)
     app.include_router(inventory_router, prefix=api_prefix)
     app.include_router(financial_router, prefix=api_prefix)
@@ -315,4 +321,3 @@ def create_app() -> FastAPI:
 app = create_app()
 
 # Hot-reload comment to clear local in-memory lockouts
-

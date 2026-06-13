@@ -4,12 +4,12 @@ Uses `pytrends` (unofficial Google Trends client). No API key required, but
 the endpoint is rate-limited and unstable so we fail soft: any error returns
 synthetic samples and is logged.
 """
+
 from __future__ import annotations
 
 import asyncio
 import random
-from datetime import UTC, datetime, timedelta
-from typing import Any
+from datetime import UTC, datetime
 
 import structlog
 

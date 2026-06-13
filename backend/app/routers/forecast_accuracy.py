@@ -1,11 +1,12 @@
 """Forecast accuracy router — joins forecast results with actuals to compute MAPE/WAPE."""
+
 from __future__ import annotations
 
 from typing import Any
 
 import structlog
 from fastapi import APIRouter, Request
-from sqlalchemy import select, func, text
+from sqlalchemy import func, select, text
 
 from app.models.enums import IndustryCode
 from app.routers.industry_router import ActiveIndustry, TenantId
@@ -122,6 +123,7 @@ async def forecast_accuracy(
 
     # Compute MAPE / WAPE per (sku_id, model_name)
     from collections import defaultdict
+
     errors: dict[tuple[str, str], list[tuple[float, float]]] = defaultdict(list)
     for fc in forecasts:
         sid = str(fc.sku_id)
@@ -139,22 +141,18 @@ async def forecast_accuracy(
         abs_errs = [e for e, _ in pairs]
         n = len(pairs)
         sum_actual = sum(actuals_vals)
-        mape = (
-            sum(e / max(a, 0.01) for e, a in pairs) / n * 100
-            if n > 0 else None
+        mape = sum(e / max(a, 0.01) for e, a in pairs) / n * 100 if n > 0 else None
+        wape = sum(abs_errs) / max(sum_actual, 0.01) * 100 if sum_actual > 0 else None
+        rows.append(
+            {
+                "sku_id": sku_id,
+                "model_name": model_name,
+                "mape": round(mape, 2) if mape is not None else None,
+                "wape": round(wape, 2) if wape is not None else None,
+                "n_obs": n,
+                "computed_at": None,
+            }
         )
-        wape = (
-            sum(abs_errs) / max(sum_actual, 0.01) * 100
-            if sum_actual > 0 else None
-        )
-        rows.append({
-            "sku_id": sku_id,
-            "model_name": model_name,
-            "mape": round(mape, 2) if mape is not None else None,
-            "wape": round(wape, 2) if wape is not None else None,
-            "n_obs": n,
-            "computed_at": None,
-        })
 
-    rows.sort(key=lambda x: (x["mape"] or 999))
+    rows.sort(key=lambda x: x["mape"] or 999)
     return {"industry": ctx.code, "source": "live", "rows": rows[:limit]}

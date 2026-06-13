@@ -10,6 +10,7 @@ realtime manager (events are fanned out to WebSocket clients by the API
 replicas that consume the same Redis pub/sub). Jobs survive an API restart
 because they live in Redis until a worker picks them up.
 """
+
 from __future__ import annotations
 
 import uuid
@@ -18,14 +19,13 @@ import httpx
 import structlog
 from arq.connections import RedisSettings
 
+# Side-effect import so SQLAlchemy registers every ORM model before any query.
+import app.models  # noqa: F401
 from app.config import get_settings
 from app.core.database import Database
 from app.realtime.connection_manager import ConnectionManager
 from app.schemas.trends import HybridForecastRequest
 from app.services.hybrid_forecast import execute_hybrid_run
-
-# Side-effect import so SQLAlchemy registers every ORM model before any query.
-import app.models  # noqa: F401
 
 log = structlog.get_logger(__name__)
 

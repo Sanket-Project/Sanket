@@ -10,6 +10,7 @@ can run either:
 Keeping it framework-agnostic (no ``Request`` / ``app.state`` access) is what lets
 the worker call it with its own Database / httpx / realtime handles.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -23,6 +24,9 @@ import httpx
 import numpy as np
 import pandas as pd
 import structlog
+from prisma_ml.alerts import AlertPublisher, InventoryPosition, ShortageDetector
+from prisma_ml.fusion import HybridForecaster, SignalRecord
+from prisma_ml.models.base import ForecastQuantiles
 from sqlalchemy import select, update
 
 from app.config import get_settings
@@ -44,9 +48,6 @@ from app.schemas.trends import (
     TrendScoreOut,
 )
 from app.services.inventory import InventorySnapshot, current_levels, resolve_on_hand
-from prisma_ml.alerts import AlertPublisher, InventoryPosition, ShortageDetector
-from prisma_ml.fusion import HybridForecaster, SignalRecord
-from prisma_ml.models.base import ForecastQuantiles
 
 log = structlog.get_logger(__name__)
 
@@ -272,9 +273,9 @@ async def compute_hybrid_forecast(
     if not all_unique_id:
         log.info("hybrid.baseline.synthetic_fallback", reason="ml_empty_or_unreachable")
         for sku in sku_list:
-            base_demand = float(sku.safety_stock or 100) / max(
-                float(sku.lead_time_days or 14), 1.0
-            ) * 10.0
+            base_demand = (
+                float(sku.safety_stock or 100) / max(float(sku.lead_time_days or 14), 1.0) * 10.0
+            )
             ds, p10, p50, p90 = _synthetic_baseline_for_sku(
                 str(sku.id), horizon_weeks, base_demand=base_demand
             )
@@ -327,9 +328,7 @@ async def compute_hybrid_forecast(
     # ── 4. Fuse ─────────────────────────────────────────────────────────────
     await _emit(
         realtime,
-        _progress_event(
-            tenant_id, industry_code, run_id, "ensemble", 3, "Fusing trend signals"
-        ),
+        _progress_event(tenant_id, industry_code, run_id, "ensemble", 3, "Fusing trend signals"),
     )
     fuser = HybridForecaster()
     result = fuser.fuse(
@@ -342,9 +341,7 @@ async def compute_hybrid_forecast(
     # ── 5. (Optional) shortage alerts ───────────────────────────────────────
     await _emit(
         realtime,
-        _progress_event(
-            tenant_id, industry_code, run_id, "validate", 4, "Scanning for shortages"
-        ),
+        _progress_event(tenant_id, industry_code, run_id, "validate", 4, "Scanning for shortages"),
     )
     alerts_count = 0
     if body.include_alerts:
@@ -386,9 +383,9 @@ async def compute_hybrid_forecast(
                 )
             )
             mask = [u == sku_id for u in result.adjusted.unique_id]
-            arr10 = np.array([v for v, m in zip(result.adjusted.p10, mask) if m])
-            arr50 = np.array([v for v, m in zip(result.adjusted.p50, mask) if m])
-            arr90 = np.array([v for v, m in zip(result.adjusted.p90, mask) if m])
+            arr10 = np.array([v for v, m in zip(result.adjusted.p10, mask, strict=False) if m])
+            arr50 = np.array([v for v, m in zip(result.adjusted.p50, mask, strict=False) if m])
+            arr90 = np.array([v for v, m in zip(result.adjusted.p90, mask, strict=False) if m])
             if len(arr50) == 0:
                 continue
             per_sku_demand[sku_id] = (
@@ -426,17 +423,17 @@ async def compute_hybrid_forecast(
     # ── 6. Shape response ──────────────────────────────────────────────────
     series_payload: list[HybridForecastSeriesOut] = []
     sku_lookup = {str(s.id): s for s in sku_list}
-    for sku_id in {u for u in result.adjusted.unique_id}:
+    for sku_id in set(result.adjusted.unique_id):
         mask = [u == sku_id for u in result.adjusted.unique_id]
-        ds = [str(d) for d, m in zip(result.adjusted.ds, mask) if m]
+        ds_str = [str(d) for d, m in zip(result.adjusted.ds, mask, strict=False) if m]
         series_payload.append(
             HybridForecastSeriesOut(
                 sku_id=sku_id,
                 sku_code=getattr(sku_lookup.get(sku_id), "sku_code", None),
-                ds=ds,
-                p10=[float(v) for v, m in zip(result.adjusted.p10, mask) if m],
-                p50=[float(v) for v, m in zip(result.adjusted.p50, mask) if m],
-                p90=[float(v) for v, m in zip(result.adjusted.p90, mask) if m],
+                ds=ds_str,
+                p10=[float(v) for v, m in zip(result.adjusted.p10, mask, strict=False) if m],
+                p50=[float(v) for v, m in zip(result.adjusted.p50, mask, strict=False) if m],
+                p90=[float(v) for v, m in zip(result.adjusted.p90, mask, strict=False) if m],
                 baseline_p50=per_sku_baseline.get(sku_id, {}).get("p50", []),
             )
         )

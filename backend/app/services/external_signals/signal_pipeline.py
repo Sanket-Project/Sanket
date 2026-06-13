@@ -9,6 +9,7 @@ The scheduler loop runs on the backend lifespan (see app/main.py wiring).
 Connectors are designed to never raise on network failure — they emit
 synthetic samples instead so the platform stays demoable offline.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -20,8 +21,11 @@ import structlog
 
 from app.services.external_signals.base import SignalConnector, SignalSample
 from app.services.external_signals.competitor_price_connector import CompetitorPriceConnector
+from app.services.external_signals.fda_connector import FdaConnector
 from app.services.external_signals.fred_connector import FredConnector
+from app.services.external_signals.logistics_connector import LogisticsConnector
 from app.services.external_signals.reddit_connector import RedditConnector
+from app.services.external_signals.regional_demand_connector import RegionalDemandConnector
 from app.services.external_signals.rss_connector import RssConnector
 from app.services.external_signals.trends_connector import GoogleTrendsConnector
 from app.services.external_signals.visual_connector import (
@@ -30,9 +34,6 @@ from app.services.external_signals.visual_connector import (
     TikTokConnector,
 )
 from app.services.external_signals.weather_connector import WeatherConnector
-from app.services.external_signals.fda_connector import FdaConnector
-from app.services.external_signals.logistics_connector import LogisticsConnector
-from app.services.external_signals.regional_demand_connector import RegionalDemandConnector
 
 if TYPE_CHECKING:
     from app.core.database import Database
@@ -47,8 +48,8 @@ INDUSTRIES = ("fashion", "electronics", "pharma", "agrocenter")
 class SignalIngestionPipeline:
     def __init__(
         self,
-        db: "Database",
-        realtime: "ConnectionManager | None" = None,
+        db: Database,
+        realtime: ConnectionManager | None = None,
         connectors: list[SignalConnector] | None = None,
         poll_interval_s: int = 900,  # 15 min default
     ):
@@ -105,11 +106,9 @@ class SignalIngestionPipeline:
 
         while not self._stop.is_set():
             try:
-                await asyncio.wait_for(
-                    self._stop.wait(), timeout=self.poll_interval_s
-                )
+                await asyncio.wait_for(self._stop.wait(), timeout=self.poll_interval_s)
                 break  # stop event fired
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 pass
             try:
                 await self.run_once()
@@ -139,8 +138,8 @@ class SignalIngestionPipeline:
         tasks = [c.fetch(industry) for c in self.connectors]
         results = await asyncio.gather(*tasks, return_exceptions=True)
         out: list[SignalSample] = []
-        for connector, res in zip(self.connectors, results):
-            if isinstance(res, Exception):
+        for connector, res in zip(self.connectors, results, strict=False):
+            if isinstance(res, BaseException):
                 log.warning(
                     "signal_pipeline.connector.error",
                     connector=connector.name,

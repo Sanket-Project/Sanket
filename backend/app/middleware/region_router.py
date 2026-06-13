@@ -9,7 +9,7 @@ EU tenant data never enters US-region clusters.
 from __future__ import annotations
 
 import uuid
-from typing import Awaitable, Callable
+from collections.abc import Awaitable, Callable
 
 import structlog
 from fastapi import Request, Response
@@ -24,8 +24,13 @@ log = structlog.get_logger(__name__)
 # Free paths must work cross-region (e.g. /api/v1/auth/login routes to the
 # tenant's home region after the slug lookup)
 _REGION_FREE_PATHS = (
-    "/health", "/metrics", "/", "/ws",
-    "/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/billing/razorpay/webhook",
+    "/health",
+    "/metrics",
+    "/",
+    "/ws",
+    "/api/v1/auth/login",
+    "/api/v1/auth/refresh",
+    "/api/v1/billing/razorpay/webhook",
 )
 
 
@@ -35,9 +40,7 @@ class RegionRouterMiddleware(BaseHTTPMiddleware):
     def __init__(self, app, *, deploy_region: str | None = None) -> None:
         super().__init__(app)
         settings = get_settings()
-        self._deploy_region = (
-            deploy_region or getattr(settings, "deploy_region", None) or "us-east"
-        )
+        self._deploy_region = deploy_region or getattr(settings, "deploy_region", None) or "us-east"
         self._cache: dict[uuid.UUID, str] = {}  # tenant_id → home_region
 
     async def dispatch(

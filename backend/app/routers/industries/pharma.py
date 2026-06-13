@@ -28,44 +28,59 @@ async def pharma_overview(
     db = request.app.state.db
 
     async with db.session(str(tenant_id)) as session:
-        total_skus = await session.scalar(
-            select(func.count(Sku.id)).where(
-                Sku.tenant_id == tenant_id,
-                Sku.industry == IndustryCode.pharma,
-                Sku.is_active.is_(True),
+        total_skus = (
+            await session.scalar(
+                select(func.count(Sku.id)).where(
+                    Sku.tenant_id == tenant_id,
+                    Sku.industry == IndustryCode.pharma,
+                    Sku.is_active.is_(True),
+                )
             )
-        ) or 0
+            or 0
+        )
 
-        quarantine_batches = await session.scalar(
-            select(func.count(PharmaBatch.id)).where(
-                PharmaBatch.tenant_id == tenant_id,
-                PharmaBatch.gxp_status == GxPBatchStatus.quarantine,
+        quarantine_batches = (
+            await session.scalar(
+                select(func.count(PharmaBatch.id)).where(
+                    PharmaBatch.tenant_id == tenant_id,
+                    PharmaBatch.gxp_status == GxPBatchStatus.quarantine,
+                )
             )
-        ) or 0
+            or 0
+        )
 
-        released_batches = await session.scalar(
-            select(func.count(PharmaBatch.id)).where(
-                PharmaBatch.tenant_id == tenant_id,
-                PharmaBatch.gxp_status == GxPBatchStatus.released,
+        released_batches = (
+            await session.scalar(
+                select(func.count(PharmaBatch.id)).where(
+                    PharmaBatch.tenant_id == tenant_id,
+                    PharmaBatch.gxp_status == GxPBatchStatus.released,
+                )
             )
-        ) or 0
+            or 0
+        )
 
         expiry_threshold = date.today() + timedelta(days=90)
-        expiring_soon = await session.scalar(
-            select(func.count(PharmaBatch.id)).where(
-                PharmaBatch.tenant_id == tenant_id,
-                PharmaBatch.gxp_status == GxPBatchStatus.released,
-                PharmaBatch.expiry_date <= expiry_threshold,
-                PharmaBatch.expiry_date >= date.today(),
+        expiring_soon = (
+            await session.scalar(
+                select(func.count(PharmaBatch.id)).where(
+                    PharmaBatch.tenant_id == tenant_id,
+                    PharmaBatch.gxp_status == GxPBatchStatus.released,
+                    PharmaBatch.expiry_date <= expiry_threshold,
+                    PharmaBatch.expiry_date >= date.today(),
+                )
             )
-        ) or 0
+            or 0
+        )
 
-        regulatory_signals = await session.scalar(
-            select(func.count(TrendSignal.id)).where(
-                TrendSignal.industry == IndustryCode.pharma,
-                TrendSignal.kind.in_(("news_sentiment", "economic_indicator")),
+        regulatory_signals = (
+            await session.scalar(
+                select(func.count(TrendSignal.id)).where(
+                    TrendSignal.industry == IndustryCode.pharma,
+                    TrendSignal.kind.in_(("news_sentiment", "economic_indicator")),
+                )
             )
-        ) or 0
+            or 0
+        )
 
     return {
         "industry": "pharma",
@@ -167,12 +182,14 @@ async def expiring_batches(
 
     async with db.session(str(tenant_id)) as session:
         rows = await session.execute(
-            select(PharmaBatch).where(
+            select(PharmaBatch)
+            .where(
                 PharmaBatch.tenant_id == tenant_id,
                 PharmaBatch.gxp_status == GxPBatchStatus.released,
                 PharmaBatch.expiry_date <= threshold,
                 PharmaBatch.expiry_date >= date.today(),
-            ).order_by(PharmaBatch.expiry_date)
+            )
+            .order_by(PharmaBatch.expiry_date)
         )
         batches = rows.scalars().all()
 

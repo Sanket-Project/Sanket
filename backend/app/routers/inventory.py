@@ -1,4 +1,5 @@
 """Inventory analytics router — current stock, EOQ calculations and cost analysis."""
+
 from __future__ import annotations
 
 import uuid
@@ -8,7 +9,7 @@ from typing import Any
 import structlog
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.models.enums import IndustryCode
@@ -142,21 +143,22 @@ async def eoq_for_sku(
 ) -> dict[str, Any]:
     """Compute Economic Order Quantity for a single SKU."""
     import uuid as _uuid
+
     from prisma_ml.optimization.eoq import EOQCalculator
 
     db = request.app.state.db
     sid = _uuid.UUID(sku_id)
 
     async with db.session(str(tenant_id)) as session:
-        sku = await session.scalar(
-            select(Sku).where(Sku.id == sid, Sku.tenant_id == tenant_id)
-        )
+        sku = await session.scalar(select(Sku).where(Sku.id == sid, Sku.tenant_id == tenant_id))
         if sku is None:
             return {"error": "SKU not found"}
 
         if annual_demand is None:
-            from app.models.historical_sales import HistoricalSale
             from datetime import UTC, datetime, timedelta
+
+            from app.models.historical_sales import HistoricalSale
+
             cutoff = datetime.now(UTC) - timedelta(weeks=52)
             annual_demand_row = await session.scalar(
                 select(func.sum(HistoricalSale.units_sold)).where(
@@ -201,7 +203,11 @@ async def eoq_for_sku(
             "unit_cost": unit_cost,
         },
         "sensitivity": [
-            {"annual_demand": r.annual_demand, "eoq_units": r.eoq_units, "total_annual_cost": r.total_annual_cost}
+            {
+                "annual_demand": r.annual_demand,
+                "eoq_units": r.eoq_units,
+                "total_annual_cost": r.total_annual_cost,
+            }
             for r in sensitivity
         ],
     }
@@ -223,11 +229,13 @@ async def cost_analysis(
 
     async with db.session(str(tenant_id)) as session:
         rows = await session.execute(
-            select(Sku).where(
+            select(Sku)
+            .where(
                 Sku.tenant_id == tenant_id,
                 Sku.industry == industry,
                 Sku.is_active.is_(True),
-            ).limit(limit)
+            )
+            .limit(limit)
         )
         skus = rows.scalars().all()
         inv_map = await current_levels(
@@ -260,20 +268,22 @@ async def cost_analysis(
         gross_margin = max(0, up - uc)
         stockout_cost = exposed_units * gross_margin
 
-        results.append({
-            "sku_id": str(sku.id),
-            "sku_code": sku.sku_code,
-            "unit_cost": uc,
-            "unit_price": up,
-            "on_hand_units": round(on_hand, 2),
-            "on_hand_source": on_hand_source,
-            "safety_stock": ss,
-            "reorder_point": rop,
-            "holding_cost_annual": round(holding_cost, 2),
-            "excess_holding_cost": round(excess_holding_cost, 2),
-            "stockout_exposure_cost": round(stockout_cost, 2),
-            "total_impact": round(holding_cost + stockout_cost, 2),
-        })
+        results.append(
+            {
+                "sku_id": str(sku.id),
+                "sku_code": sku.sku_code,
+                "unit_cost": uc,
+                "unit_price": up,
+                "on_hand_units": round(on_hand, 2),
+                "on_hand_source": on_hand_source,
+                "safety_stock": ss,
+                "reorder_point": rop,
+                "holding_cost_annual": round(holding_cost, 2),
+                "excess_holding_cost": round(excess_holding_cost, 2),
+                "stockout_exposure_cost": round(stockout_cost, 2),
+                "total_impact": round(holding_cost + stockout_cost, 2),
+            }
+        )
 
     results.sort(key=lambda x: x["total_impact"], reverse=True)
     total_holding = sum(r["holding_cost_annual"] for r in results)

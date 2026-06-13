@@ -3,16 +3,15 @@ from __future__ import annotations
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Optional
 
 from sqlalchemy import Date, DateTime, ForeignKey, Numeric, SmallInteger, Text
+from sqlalchemy import Enum as SAEnum
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
 from app.models.base import TimestampMixin, UUIDPrimaryKey
 from app.models.enums import ForecastRunStatus, IndustryCode
-from sqlalchemy import Enum as SAEnum
 
 
 class ForecastRun(UUIDPrimaryKey, TimestampMixin, Base):
@@ -24,24 +23,29 @@ class ForecastRun(UUIDPrimaryKey, TimestampMixin, Base):
     industry: Mapped[IndustryCode] = mapped_column(
         SAEnum(IndustryCode, name="industry_code"), nullable=False
     )
-    run_name: Mapped[Optional[str]] = mapped_column(Text)
+    run_name: Mapped[str | None] = mapped_column(Text)
     model_stack: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, default=list)
     horizon_weeks: Mapped[int] = mapped_column(SmallInteger, nullable=False)
     granularity: Mapped[str] = mapped_column(Text, nullable=False, default="weekly")
     filters: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     status: Mapped[ForecastRunStatus] = mapped_column(
-        SAEnum(ForecastRunStatus, name="forecast_run_status", create_constraint=False, native_enum=False),
+        SAEnum(
+            ForecastRunStatus,
+            name="forecast_run_status",
+            create_constraint=False,
+            native_enum=False,
+        ),
         nullable=False,
         default=ForecastRunStatus.pending,
     )
-    triggered_by: Mapped[Optional[uuid.UUID]] = mapped_column(
+    triggered_by: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id")
     )
-    started_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
-    completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
-    error_message: Mapped[Optional[str]] = mapped_column(Text)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    error_message: Mapped[str | None] = mapped_column(Text)
     metrics: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
-    artifact_path: Mapped[Optional[str]] = mapped_column(Text)
+    artifact_path: Mapped[str | None] = mapped_column(Text)
 
 
 class ForecastResult(Base):

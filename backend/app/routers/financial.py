@@ -1,11 +1,12 @@
 """Financial impact router — revenue at risk and excess inventory costs."""
+
 from __future__ import annotations
 
 from typing import Any
 
 import structlog
 from fastapi import APIRouter, Request
-from sqlalchemy import select, func
+from sqlalchemy import func, select
 
 from app.models.enums import IndustryCode
 from app.models.product import Sku
@@ -101,18 +102,20 @@ async def financial_impact(
         total_rar += revenue_at_risk
         total_excess += excess_cost
 
-        by_sku.append({
-            "sku_id": str(fc.sku_id),
-            "sku_code": sku.sku_code,
-            "unit_price": unit_price,
-            "unit_cost": unit_cost,
-            "p50_demand": round(p50, 1),
-            "p90_demand": round(p90, 1),
-            "safety_stock": ss,
-            "revenue_at_risk": round(revenue_at_risk, 2),
-            "excess_inventory_cost": round(excess_cost, 2),
-            "total_impact": round(revenue_at_risk + excess_cost, 2),
-        })
+        by_sku.append(
+            {
+                "sku_id": str(fc.sku_id),
+                "sku_code": sku.sku_code,
+                "unit_price": unit_price,
+                "unit_cost": unit_cost,
+                "p50_demand": round(p50, 1),
+                "p90_demand": round(p90, 1),
+                "safety_stock": ss,
+                "revenue_at_risk": round(revenue_at_risk, 2),
+                "excess_inventory_cost": round(excess_cost, 2),
+                "total_impact": round(revenue_at_risk + excess_cost, 2),
+            }
+        )
 
     by_sku.sort(key=lambda x: x["total_impact"], reverse=True)
 

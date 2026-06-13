@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import time
 from collections import defaultdict
-from typing import Awaitable, Callable
+from collections.abc import Awaitable, Callable
 
 import structlog
 from fastapi import Request, Response
@@ -27,7 +27,10 @@ log = structlog.get_logger(__name__)
 # Redis sliding-window implementation
 # ---------------------------------------------------------------------------
 
-async def _redis_is_limited(redis_client, key: str, limit: int, window_s: int = 60) -> tuple[bool, int]:
+
+async def _redis_is_limited(
+    redis_client, key: str, limit: int, window_s: int = 60
+) -> tuple[bool, int]:
     """Increment a per-key counter in Redis with a sliding window.
 
     Returns (is_limited, retry_after_seconds).
@@ -51,6 +54,7 @@ async def _redis_is_limited(redis_client, key: str, limit: int, window_s: int = 
 # ---------------------------------------------------------------------------
 # In-process token-bucket (fallback)
 # ---------------------------------------------------------------------------
+
 
 class _InProcessBucket:
     """Thread-safe-enough token bucket for single-process dev use."""
@@ -76,6 +80,7 @@ class _InProcessBucket:
 # ---------------------------------------------------------------------------
 # Middleware
 # ---------------------------------------------------------------------------
+
 
 def client_ip_from_request(request: Request, trusted_proxy_count: int) -> str:
     """Resolve the real client IP, accounting for trusted reverse proxies.

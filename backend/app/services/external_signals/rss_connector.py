@@ -11,6 +11,7 @@ No API key required for the default feed list; most feeds are publicly accessibl
 Sentiment is scored with an expanded lexicon covering editorial framing typical of
 trade and consumer press ("surges", "recall", "sold out", "disruption", etc.).
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -19,7 +20,7 @@ import os
 import random
 import re
 import time
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Any
 
 import structlog
@@ -54,8 +55,16 @@ INDUSTRY_FEEDS: dict[str, list[tuple[str, list[str], str]]] = {
         ("https://www.gsmarena.com/rss-news-reviews.php3", ["mobile", "reviews"], "WW"),
         ("https://www.tomsguide.com/feeds/all", ["consumer", "buying_guide"], "US"),
         # India feeds
-        ("https://economictimes.indiatimes.com/rssfeedstopstories.cms", ["business", "general"], "IN"),
-        ("https://www.thehindubusinessline.com/news/national/feeder/default.rss", ["macro", "news"], "IN"),
+        (
+            "https://economictimes.indiatimes.com/rssfeedstopstories.cms",
+            ["business", "general"],
+            "IN",
+        ),
+        (
+            "https://www.thehindubusinessline.com/news/national/feeder/default.rss",
+            ["macro", "news"],
+            "IN",
+        ),
     ],
     "pharma": [
         ("https://www.fiercepharma.com/rss/xml", ["trade", "industry"], "WW"),
@@ -76,40 +85,146 @@ INDUSTRY_FEEDS: dict[str, list[tuple[str, list[str], str]]] = {
 }
 
 # Extended lexicon — covers news framing beyond social slang
-POSITIVE_LEXICON = frozenset({
-    # trade/editorial positives
-    "surge", "boom", "growth", "record", "launch", "rally", "strong", "beats",
-    "outperforms", "gain", "rise", "peak", "breakthrough", "debut", "expand",
-    "demand", "popular", "trend", "viral", "bestseller", "sold", "sellout",
-    "hot", "momentum", "bullish", "recovery", "rebound", "upgrade",
-    # fashion-specific
-    "drop", "hyped", "fire", "fresh", "clean", "quality", "iconic", "runway",
-    "capsule", "collaboration", "collab", "limited", "exclusive",
-    # electronics-specific
-    "faster", "thinner", "efficient", "powerhouse", "innovation", "flagship",
-    # pharma-specific
-    "approved", "approved", "efficacy", "trial", "promising", "milestone",
-    # general positives
-    "love", "great", "amazing", "best", "perfect", "excellent", "good",
-    "recommend", "awesome", "fantastic", "worth",
-})
+POSITIVE_LEXICON = frozenset(
+    {
+        # trade/editorial positives
+        "surge",
+        "boom",
+        "growth",
+        "record",
+        "launch",
+        "rally",
+        "strong",
+        "beats",
+        "outperforms",
+        "gain",
+        "rise",
+        "peak",
+        "breakthrough",
+        "debut",
+        "expand",
+        "demand",
+        "popular",
+        "trend",
+        "viral",
+        "bestseller",
+        "sold",
+        "sellout",
+        "hot",
+        "momentum",
+        "bullish",
+        "recovery",
+        "rebound",
+        "upgrade",
+        # fashion-specific
+        "drop",
+        "hyped",
+        "fire",
+        "fresh",
+        "clean",
+        "quality",
+        "iconic",
+        "runway",
+        "capsule",
+        "collaboration",
+        "collab",
+        "limited",
+        "exclusive",
+        # electronics-specific
+        "faster",
+        "thinner",
+        "efficient",
+        "powerhouse",
+        "innovation",
+        "flagship",
+        # pharma-specific
+        "approved",
+        "efficacy",
+        "trial",
+        "promising",
+        "milestone",
+        # general positives
+        "love",
+        "great",
+        "amazing",
+        "best",
+        "perfect",
+        "excellent",
+        "good",
+        "recommend",
+        "awesome",
+        "fantastic",
+        "worth",
+    }
+)
 
-NEGATIVE_LEXICON = frozenset({
-    # trade/editorial negatives
-    "shortage", "recall", "ban", "risk", "fall", "decline", "drop", "slump",
-    "miss", "loss", "concern", "warning", "deficit", "disruption", "delay",
-    "supply", "crisis", "tariff", "inflation", "layoffs", "downturn",
-    "disappoints", "bearish", "downgrade", "slows", "weak", "soft",
-    # fashion-specific
-    "overstock", "clearance", "unsold", "returns", "fast_fashion_backlash",
-    # electronics-specific
-    "defective", "broken", "bricked", "throttle", "overheating", "failure",
-    # pharma-specific
-    "withdrawn", "adverse", "failed", "rejected", "lawsuit", "contamination",
-    # general negatives
-    "hate", "terrible", "worst", "bad", "scam", "fake", "disappointed",
-    "regret", "avoid", "trash", "garbage", "issue", "backorder", "overpriced",
-})
+NEGATIVE_LEXICON = frozenset(
+    {
+        # trade/editorial negatives
+        "shortage",
+        "recall",
+        "ban",
+        "risk",
+        "fall",
+        "decline",
+        "drop",
+        "slump",
+        "miss",
+        "loss",
+        "concern",
+        "warning",
+        "deficit",
+        "disruption",
+        "delay",
+        "supply",
+        "crisis",
+        "tariff",
+        "inflation",
+        "layoffs",
+        "downturn",
+        "disappoints",
+        "bearish",
+        "downgrade",
+        "slows",
+        "weak",
+        "soft",
+        # fashion-specific
+        "overstock",
+        "clearance",
+        "unsold",
+        "returns",
+        "fast_fashion_backlash",
+        # electronics-specific
+        "defective",
+        "broken",
+        "bricked",
+        "throttle",
+        "overheating",
+        "failure",
+        # pharma-specific
+        "withdrawn",
+        "adverse",
+        "failed",
+        "rejected",
+        "lawsuit",
+        "contamination",
+        # general negatives
+        "hate",
+        "terrible",
+        "worst",
+        "bad",
+        "scam",
+        "fake",
+        "disappointed",
+        "regret",
+        "avoid",
+        "trash",
+        "garbage",
+        "issue",
+        "backorder",
+        "overpriced",
+    }
+)
 
 
 def _lexicon_sentiment(text: str) -> tuple[float, int]:
@@ -223,7 +338,7 @@ class RssConnector(SignalConnector):
                 log.warning("rss.feed.failed", url=url, error=str(exc))
                 continue
 
-            entries = (parsed.entries or [])[:self.max_entries_per_feed]
+            entries = (parsed.entries or [])[: self.max_entries_per_feed]
             if not entries:
                 continue
 

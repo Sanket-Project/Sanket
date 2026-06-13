@@ -2,12 +2,11 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Optional
 
 from sqlalchemy import DateTime, ForeignKey, Text, UniqueConstraint
+from sqlalchemy import Enum as SAEnum
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
-from sqlalchemy import Enum as SAEnum
 
 from app.core.database import Base
 from app.models.base import TimestampMixin, UUIDPrimaryKey
@@ -36,14 +35,14 @@ class IntegrationConnection(UUIDPrimaryKey, TimestampMixin, Base):
     provider: Mapped[str] = mapped_column(Text, nullable=False)
     # connected | syncing | error | disconnected
     status: Mapped[str] = mapped_column(Text, nullable=False, default="disconnected")
-    shop_domain: Mapped[Optional[str]] = mapped_column(Text)
-    access_token_encrypted: Mapped[Optional[str]] = mapped_column(Text)
+    shop_domain: Mapped[str | None] = mapped_column(Text)
+    access_token_encrypted: Mapped[str | None] = mapped_column(Text)
     # Which industry synced products/SKUs/sales land in.
     target_industry: Mapped[IndustryCode] = mapped_column(
         SAEnum(IndustryCode, name="industry_code"), nullable=False
     )
-    last_sync_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
-    last_sync_status: Mapped[Optional[str]] = mapped_column(Text)
+    last_sync_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_sync_status: Mapped[str | None] = mapped_column(Text)
     last_sync_stats: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
-    error_message: Mapped[Optional[str]] = mapped_column(Text)
+    error_message: Mapped[str | None] = mapped_column(Text)
     state: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)

@@ -45,9 +45,7 @@ class IndustryContext:
                 errors.append(f"Attribute '{field}' must be a boolean")
             allowed = rules.get("enum")
             if allowed is not None and value not in allowed:
-                errors.append(
-                    f"Attribute '{field}' must be one of {allowed}, got '{value}'"
-                )
+                errors.append(f"Attribute '{field}' must be one of {allowed}, got '{value}'")
         return errors
 
 

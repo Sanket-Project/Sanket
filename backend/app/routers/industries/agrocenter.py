@@ -25,36 +25,48 @@ async def agrocenter_overview(
     db = request.app.state.db
 
     async with db.session(str(tenant_id)) as session:
-        total_skus = await session.scalar(
-            select(func.count(Sku.id)).where(
-                Sku.tenant_id == tenant_id,
-                Sku.industry == IndustryCode.agrocenter,
-                Sku.is_active.is_(True),
+        total_skus = (
+            await session.scalar(
+                select(func.count(Sku.id)).where(
+                    Sku.tenant_id == tenant_id,
+                    Sku.industry == IndustryCode.agrocenter,
+                    Sku.is_active.is_(True),
+                )
             )
-        ) or 0
+            or 0
+        )
 
-        total_products = await session.scalar(
-            select(func.count(Product.id)).where(
-                Product.tenant_id == tenant_id,
-                Product.industry == IndustryCode.agrocenter,
+        total_products = (
+            await session.scalar(
+                select(func.count(Product.id)).where(
+                    Product.tenant_id == tenant_id,
+                    Product.industry == IndustryCode.agrocenter,
+                )
             )
-        ) or 0
+            or 0
+        )
 
-        weather_signals = await session.scalar(
-            select(func.count(TrendSignal.id)).where(
-                TrendSignal.industry == IndustryCode.agrocenter,
-                TrendSignal.kind.in_(("economic_indicator", "news_sentiment")),
+        weather_signals = (
+            await session.scalar(
+                select(func.count(TrendSignal.id)).where(
+                    TrendSignal.industry == IndustryCode.agrocenter,
+                    TrendSignal.kind.in_(("economic_indicator", "news_sentiment")),
+                )
             )
-        ) or 0
+            or 0
+        )
 
-        regulatory_signals = await session.scalar(
-            select(func.count(ExternalSignal.id)).where(
-                ExternalSignal.tenant_id == tenant_id,
-                ExternalSignal.industry == IndustryCode.agrocenter,
-                ExternalSignal.signal_type == "regulatory",
-                ExternalSignal.status == "validated",
+        regulatory_signals = (
+            await session.scalar(
+                select(func.count(ExternalSignal.id)).where(
+                    ExternalSignal.tenant_id == tenant_id,
+                    ExternalSignal.industry == IndustryCode.agrocenter,
+                    ExternalSignal.signal_type == "regulatory",
+                    ExternalSignal.status == "validated",
+                )
             )
-        ) or 0
+            or 0
+        )
 
         category_rows = await session.execute(
             select(Product.category, func.count(Product.id).label("count"))
@@ -100,14 +112,19 @@ async def input_coverage(
         skus = rows.scalars().all()
 
     crop_skus = [
-        s for s in skus
+        s
+        for s in skus
         if isinstance(s.attributes, dict)
         and s.attributes.get("crop_type", "").lower() == crop_type.lower()
     ]
 
     by_type: dict[str, int] = {}
     for s in crop_skus:
-        pt = s.attributes.get("product_type", "unknown") if isinstance(s.attributes, dict) else "unknown"
+        pt = (
+            s.attributes.get("product_type", "unknown")
+            if isinstance(s.attributes, dict)
+            else "unknown"
+        )
         by_type[pt] = by_type.get(pt, 0) + 1
 
     covered_types = set(by_type.keys()) & {"pesticide", "feed", "fertilizer"}

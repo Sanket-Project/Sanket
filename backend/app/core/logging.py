@@ -9,9 +9,7 @@ from structlog.types import EventDict, WrappedLogger
 from app.config import Settings
 
 
-def _add_app_info(
-    _logger: WrappedLogger, _method: str, event_dict: EventDict
-) -> EventDict:
+def _add_app_info(_logger: WrappedLogger, _method: str, event_dict: EventDict) -> EventDict:
     event_dict["app"] = "prisma"
     return event_dict
 

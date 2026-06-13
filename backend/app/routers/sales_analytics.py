@@ -8,17 +8,19 @@ realtime WebSocket so dashboards tick up live.
 Everything is tenant-scoped (a tenant = one registered company) and respects
 the active industry, exactly like the financial/anomaly routers.
 """
+
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any, Literal
 
 import structlog
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select, text as sa_text
+from sqlalchemy import func, select
+from sqlalchemy import text as sa_text
 
 from app.models.enums import IndustryCode
 from app.models.product import Product, Sku
@@ -30,6 +32,7 @@ router = APIRouter(prefix="/analytics/sales", tags=["sales-analytics"])
 
 
 # ── helpers ──────────────────────────────────────────────────────────────────
+
 
 def _day_start(d: datetime) -> datetime:
     return d.replace(hour=0, minute=0, second=0, microsecond=0)
@@ -102,6 +105,7 @@ def _delta(current: float, previous: float) -> float | None:
 
 # ── summary KPIs ─────────────────────────────────────────────────────────────
 
+
 @router.get("/summary")
 async def sales_summary(
     request: Request,
@@ -139,6 +143,7 @@ async def sales_summary(
 
 
 # ── time series ──────────────────────────────────────────────────────────────
+
 
 def _step(d: datetime, granularity: str) -> datetime:
     if granularity == "day":
@@ -206,12 +211,14 @@ async def sales_timeseries(
     while cursor <= now:
         key = _day_start(cursor)
         r = by_bucket.get(key)
-        series.append({
-            "bucket": cursor.date().isoformat(),
-            "units_sold": int(r.units) if r else 0,
-            "gross_revenue": float(r.gross) if r else 0.0,
-            "net_revenue": float(r.net) if r else 0.0,
-        })
+        series.append(
+            {
+                "bucket": cursor.date().isoformat(),
+                "units_sold": int(r.units) if r else 0,
+                "gross_revenue": float(r.gross) if r else 0.0,
+                "net_revenue": float(r.net) if r else 0.0,
+            }
+        )
         cursor = _step(cursor, granularity)
 
     return {
@@ -223,6 +230,7 @@ async def sales_timeseries(
 
 
 # ── top products ─────────────────────────────────────────────────────────────
+
 
 @router.get("/top-products")
 async def top_products(
@@ -290,6 +298,7 @@ async def top_products(
 
 
 # ── live ingest ──────────────────────────────────────────────────────────────
+
 
 class SaleIngest(BaseModel):
     sku_id: uuid.UUID

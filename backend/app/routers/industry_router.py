@@ -7,7 +7,6 @@ import structlog
 from fastapi import APIRouter, Depends, Request
 
 from app.core.exceptions import AuthenticationError, IndustryNotEnabledError
-from app.models.enums import IndustryCode
 from app.services.industry_context import INDUSTRY_REGISTRY, IndustryContext, get_industry_context
 
 log = structlog.get_logger(__name__)

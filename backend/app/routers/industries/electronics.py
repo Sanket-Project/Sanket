@@ -25,34 +25,46 @@ async def electronics_overview(
     db = request.app.state.db
 
     async with db.session(str(tenant_id)) as session:
-        total_skus = await session.scalar(
-            select(func.count(Sku.id)).where(
-                Sku.tenant_id == tenant_id,
-                Sku.industry == IndustryCode.electronics,
-                Sku.is_active.is_(True),
+        total_skus = (
+            await session.scalar(
+                select(func.count(Sku.id)).where(
+                    Sku.tenant_id == tenant_id,
+                    Sku.industry == IndustryCode.electronics,
+                    Sku.is_active.is_(True),
+                )
             )
-        ) or 0
+            or 0
+        )
 
-        total_products = await session.scalar(
-            select(func.count(Product.id)).where(
-                Product.tenant_id == tenant_id,
-                Product.industry == IndustryCode.electronics,
+        total_products = (
+            await session.scalar(
+                select(func.count(Product.id)).where(
+                    Product.tenant_id == tenant_id,
+                    Product.industry == IndustryCode.electronics,
+                )
             )
-        ) or 0
+            or 0
+        )
 
-        disruption_signals = await session.scalar(
-            select(func.count(TrendSignal.id)).where(
-                TrendSignal.industry == IndustryCode.electronics,
-                TrendSignal.kind.in_(("news_sentiment", "economic_indicator")),
+        disruption_signals = (
+            await session.scalar(
+                select(func.count(TrendSignal.id)).where(
+                    TrendSignal.industry == IndustryCode.electronics,
+                    TrendSignal.kind.in_(("news_sentiment", "economic_indicator")),
+                )
             )
-        ) or 0
+            or 0
+        )
 
-        competitor_signals = await session.scalar(
-            select(func.count(TrendSignal.id)).where(
-                TrendSignal.industry == IndustryCode.electronics,
-                TrendSignal.kind.in_(("search_interest", "social_buzz")),
+        competitor_signals = (
+            await session.scalar(
+                select(func.count(TrendSignal.id)).where(
+                    TrendSignal.industry == IndustryCode.electronics,
+                    TrendSignal.kind.in_(("search_interest", "social_buzz")),
+                )
             )
-        ) or 0
+            or 0
+        )
 
         category_rows = await session.execute(
             select(Product.category, func.count(Product.id).label("count"))
@@ -100,14 +112,17 @@ async def component_risk(
 
         component_ids: list[str] = sku_row.attributes.get("component_ids", [])
 
-        disruption_count = await session.scalar(
-            select(func.count(ExternalSignal.id)).where(
-                ExternalSignal.tenant_id == tenant_id,
-                ExternalSignal.industry == IndustryCode.electronics,
-                ExternalSignal.signal_type == "logistics_disruption",
-                ExternalSignal.status == "validated",
+        disruption_count = (
+            await session.scalar(
+                select(func.count(ExternalSignal.id)).where(
+                    ExternalSignal.tenant_id == tenant_id,
+                    ExternalSignal.industry == IndustryCode.electronics,
+                    ExternalSignal.signal_type == "logistics_disruption",
+                    ExternalSignal.status == "validated",
+                )
             )
-        ) or 0
+            or 0
+        )
 
     risk_level = "low"
     if disruption_count > 10:

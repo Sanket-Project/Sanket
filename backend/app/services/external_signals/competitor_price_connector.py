@@ -8,6 +8,7 @@ Score interpretation:
   +1 = competitors significantly cheaper than baseline (you are expensive)
   -1 = competitors significantly more expensive (you are cheap / strong margin)
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -56,6 +57,7 @@ class CompetitorPriceConnector(SignalConnector):
 
     def __init__(self) -> None:
         import os
+
         self._api_key: str | None = os.environ.get("SERPAPI_KEY")
 
     async def fetch(self, industry: str) -> list[SignalSample]:
@@ -74,6 +76,7 @@ class CompetitorPriceConnector(SignalConnector):
         samples: list[SignalSample] = []
         try:
             import httpx
+
             async with httpx.AsyncClient(timeout=15.0) as client:
                 for term, tags, baseline in basket:
                     try:
