@@ -35,7 +35,7 @@ CREATE TRIGGER trg_inventory_levels_updated_at
 ALTER TABLE inventory_levels ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY inventory_levels_isolation ON inventory_levels
-    USING (tenant_id = current_tenant_id());
+    USING (bypass_rls() OR tenant_id = current_tenant_id());
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON inventory_levels TO prisma_app;
 

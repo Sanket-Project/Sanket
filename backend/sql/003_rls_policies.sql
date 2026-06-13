@@ -4,12 +4,17 @@
 -- set via: SET LOCAL app.current_tenant_id = '<uuid>'
 
 -- ─────────────────────────────────────────
--- Helper function: extract current tenant UUID
+-- Helper functions: extract current tenant UUID and check RLS bypass
 -- ─────────────────────────────────────────
 
 CREATE OR REPLACE FUNCTION current_tenant_id() RETURNS UUID
 LANGUAGE sql STABLE PARALLEL SAFE AS $$
     SELECT NULLIF(current_setting('app.current_tenant_id', TRUE), '')::UUID;
+$$;
+
+CREATE OR REPLACE FUNCTION bypass_rls() RETURNS BOOLEAN
+LANGUAGE sql STABLE PARALLEL SAFE AS $$
+    SELECT COALESCE(current_setting('app.bypass_rls', TRUE) = 'true', FALSE);
 $$;
 
 -- ─────────────────────────────────────────
@@ -35,91 +40,91 @@ ALTER TABLE refresh_tokens      ENABLE ROW LEVEL SECURITY;
 -- ─────────────────────────────────────────
 
 CREATE POLICY tenants_isolation ON tenants
-    USING (id = current_tenant_id());
+    USING (bypass_rls() OR id = current_tenant_id());
 
 -- ─────────────────────────────────────────
 -- USERS
 -- ─────────────────────────────────────────
 
 CREATE POLICY users_isolation ON users
-    USING (tenant_id = current_tenant_id());
+    USING (bypass_rls() OR tenant_id = current_tenant_id());
 
 -- ─────────────────────────────────────────
 -- INDUSTRY PROFILES
 -- ─────────────────────────────────────────
 
 CREATE POLICY industry_profiles_isolation ON industry_profiles
-    USING (tenant_id = current_tenant_id());
+    USING (bypass_rls() OR tenant_id = current_tenant_id());
 
 -- ─────────────────────────────────────────
 -- PRODUCTS
 -- ─────────────────────────────────────────
 
 CREATE POLICY products_isolation ON products
-    USING (tenant_id = current_tenant_id());
+    USING (bypass_rls() OR tenant_id = current_tenant_id());
 
 -- ─────────────────────────────────────────
 -- SKUS
 -- ─────────────────────────────────────────
 
 CREATE POLICY skus_isolation ON skus
-    USING (tenant_id = current_tenant_id());
+    USING (bypass_rls() OR tenant_id = current_tenant_id());
 
 -- ─────────────────────────────────────────
 -- HISTORICAL SALES
 -- ─────────────────────────────────────────
 
 CREATE POLICY historical_sales_isolation ON historical_sales
-    USING (tenant_id = current_tenant_id());
+    USING (bypass_rls() OR tenant_id = current_tenant_id());
 
 -- ─────────────────────────────────────────
 -- PHARMA BATCHES
 -- ─────────────────────────────────────────
 
 CREATE POLICY pharma_batches_isolation ON pharma_batches
-    USING (tenant_id = current_tenant_id());
+    USING (bypass_rls() OR tenant_id = current_tenant_id());
 
 -- ─────────────────────────────────────────
 -- EXTERNAL SIGNALS
 -- ─────────────────────────────────────────
 
 CREATE POLICY external_signals_isolation ON external_signals
-    USING (tenant_id = current_tenant_id());
+    USING (bypass_rls() OR tenant_id = current_tenant_id());
 
 -- ─────────────────────────────────────────
 -- SIGNAL CLUSTERS
 -- ─────────────────────────────────────────
 
 CREATE POLICY signal_clusters_isolation ON signal_clusters
-    USING (tenant_id = current_tenant_id());
+    USING (bypass_rls() OR tenant_id = current_tenant_id());
 
 -- ─────────────────────────────────────────
 -- FORECAST RUNS
 -- ─────────────────────────────────────────
 
 CREATE POLICY forecast_runs_isolation ON forecast_runs
-    USING (tenant_id = current_tenant_id());
+    USING (bypass_rls() OR tenant_id = current_tenant_id());
 
 -- ─────────────────────────────────────────
 -- FORECAST RESULTS
 -- ─────────────────────────────────────────
 
 CREATE POLICY forecast_results_isolation ON forecast_results
-    USING (tenant_id = current_tenant_id());
+    USING (bypass_rls() OR tenant_id = current_tenant_id());
 
 -- ─────────────────────────────────────────
 -- AUDIT LOG
 -- ─────────────────────────────────────────
 
 CREATE POLICY audit_log_isolation ON audit_log
-    USING (tenant_id = current_tenant_id());
+    USING (bypass_rls() OR tenant_id = current_tenant_id());
 
 -- ─────────────────────────────────────────
 -- REFRESH TOKENS
 -- ─────────────────────────────────────────
 
 CREATE POLICY refresh_tokens_isolation ON refresh_tokens
-    USING (tenant_id = current_tenant_id());
+    USING (bypass_rls() OR tenant_id = current_tenant_id());
 
 -- ─────────────────────────────────────────
 -- Application role: all access goes through this role

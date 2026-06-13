@@ -202,11 +202,11 @@ ALTER TABLE usage_rollups_daily ENABLE ROW LEVEL SECURITY;
 ALTER TABLE webhook_endpoints   ENABLE ROW LEVEL SECURITY;
 ALTER TABLE webhook_deliveries  ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY subscriptions_isolation       ON subscriptions       USING (tenant_id = current_tenant_id());
-CREATE POLICY usage_events_isolation        ON usage_events        USING (tenant_id = current_tenant_id());
-CREATE POLICY usage_rollups_isolation       ON usage_rollups_daily USING (tenant_id = current_tenant_id());
-CREATE POLICY webhook_endpoints_isolation   ON webhook_endpoints   USING (tenant_id = current_tenant_id());
-CREATE POLICY webhook_deliveries_isolation  ON webhook_deliveries  USING (tenant_id = current_tenant_id());
+CREATE POLICY subscriptions_isolation       ON subscriptions       USING (bypass_rls() OR tenant_id = current_tenant_id());
+CREATE POLICY usage_events_isolation        ON usage_events        USING (bypass_rls() OR tenant_id = current_tenant_id());
+CREATE POLICY usage_rollups_isolation       ON usage_rollups_daily USING (bypass_rls() OR tenant_id = current_tenant_id());
+CREATE POLICY webhook_endpoints_isolation   ON webhook_endpoints   USING (bypass_rls() OR tenant_id = current_tenant_id());
+CREATE POLICY webhook_deliveries_isolation  ON webhook_deliveries  USING (bypass_rls() OR tenant_id = current_tenant_id());
 
 -- Append-only invariants for usage + webhook deliveries
 CREATE RULE no_update_usage_events    AS ON UPDATE TO usage_events       DO INSTEAD NOTHING;

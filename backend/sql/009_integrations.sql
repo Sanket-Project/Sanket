@@ -37,6 +37,6 @@ CREATE TRIGGER trg_integration_connections_updated_at
 ALTER TABLE integration_connections ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY integration_connections_isolation ON integration_connections
-    USING (tenant_id = current_tenant_id());
+    USING (bypass_rls() OR tenant_id = current_tenant_id());
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON integration_connections TO prisma_app;

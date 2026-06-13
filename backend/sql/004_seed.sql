@@ -158,14 +158,13 @@ BEGIN
     ON CONFLICT (slug) DO UPDATE SET updated_at = now()
     RETURNING id INTO v_tenant_id;
 
-    -- Owner account — password: Dev@Prisma2024!  (argon2id hash placeholder)
-    -- Replace hash with: passlib.hash.argon2.hash("Dev@Prisma2024!")
+    -- Owner account — password: Dev@Prisma2024!
     INSERT INTO users (
         tenant_id, email, password_hash, full_name, role, active_industry
     ) VALUES (
         v_tenant_id,
-        'owner@prisma-dev.local',
-        '$argon2id$v=19$m=65536,t=3,p=4$SEED_HASH_REPLACE_IN_PROD',
+        'owner@prisma-dev.com',
+        '$argon2id$v=19$m=65536,t=3,p=4$V+p9rxUCAABAqPVei1HKeQ$g8S7Argfwv5V0680plEFk+5Jj9wiLLJqgCBCSealkCg',
         'Platform Owner',
         'owner',
         'fashion'
@@ -178,8 +177,8 @@ BEGIN
         tenant_id, email, password_hash, full_name, role, active_industry
     ) VALUES (
         v_tenant_id,
-        'admin@prisma-dev.local',
-        '$argon2id$v=19$m=65536,t=3,p=4$SEED_HASH_REPLACE_IN_PROD',
+        'admin@prisma-dev.com',
+        '$argon2id$v=19$m=65536,t=3,p=4$V+p9rxUCAABAqPVei1HKeQ$g8S7Argfwv5V0680plEFk+5Jj9wiLLJqgCBCSealkCg',
         'Platform Admin',
         'admin',
         'fashion'

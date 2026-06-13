@@ -15,6 +15,10 @@ CREATE TYPE trend_signal_source AS ENUM (
     'pinterest',      -- Pinterest trends
     'tiktok',         -- TikTok trends
     'instagram',      -- Instagram buzz
+    'weather',        -- Weather connector
+    'competitor_price',-- Competitor price connector
+    'fda',            -- FDA regulatory connector
+    'logistics',      -- Logistics routing connector
     'synthetic'       -- Fallback random-walk for demo
 );
 
@@ -96,17 +100,25 @@ CREATE TABLE hybrid_forecast_runs (
     industry            industry_code NOT NULL,
     base_run_id         UUID,                   -- references forecast_runs(id) — no FK due to partitioning
     horizon_weeks       INT NOT NULL,
-    trend_score         NUMERIC(6, 4) NOT NULL, -- aggregate signal score used for this run
-    signal_volatility   NUMERIC(5, 4) NOT NULL,
-    alpha               NUMERIC(5, 4) NOT NULL, -- trend sensitivity used
-    beta                NUMERIC(5, 4) NOT NULL, -- band expansion coefficient used
-    scenarios           JSONB NOT NULL,         -- {"pessimistic": {...}, "base": {...}, "optimistic": {...}}
-    drivers             JSONB NOT NULL,         -- list of signal drivers with weights + sources
+    status              TEXT NOT NULL DEFAULT 'pending',
+    request_params      JSONB NOT NULL DEFAULT '{}'::jsonb,
+    trend_score         NUMERIC(6, 4),          -- aggregate signal score used for this run (nullable until completion)
+    signal_volatility   NUMERIC(5, 4),
+    alpha               NUMERIC(5, 4),          -- trend sensitivity used
+    beta                NUMERIC(5, 4),          -- band expansion coefficient used
+    scenarios           JSONB NOT NULL DEFAULT '{}'::jsonb,
+    drivers             JSONB NOT NULL DEFAULT '[]'::jsonb,
+    result              JSONB,
+    error               TEXT,
+    completed_at        TIMESTAMPTZ,
     created_at          TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 CREATE INDEX idx_hybrid_runs_tenant_industry
     ON hybrid_forecast_runs (tenant_id, industry, created_at DESC);
+
+CREATE INDEX idx_hybrid_runs_tenant_status
+    ON hybrid_forecast_runs (tenant_id, status);
 
 -- ─────────────────────────────────────────
 -- ALERT_RULES — per-tenant configurable thresholds
@@ -183,35 +195,42 @@ ALTER TABLE shortage_alerts    ENABLE ROW LEVEL SECURITY;
 CREATE POLICY trend_signals_select ON trend_signals
     FOR SELECT TO prisma_app
     USING (
-        tenant_id IS NULL
-        OR tenant_id = current_setting('app.current_tenant_id', true)::uuid
+        bypass_rls()
+        OR tenant_id IS NULL
+        OR tenant_id = current_tenant_id()
     );
 
 CREATE POLICY trend_signals_modify ON trend_signals
     FOR ALL TO prisma_app
     USING (
-        tenant_id IS NULL
-        OR tenant_id = current_setting('app.current_tenant_id', true)::uuid
+        bypass_rls()
+        OR tenant_id IS NULL
+        OR tenant_id = current_tenant_id()
     )
     WITH CHECK (
-        tenant_id IS NULL
-        OR tenant_id = current_setting('app.current_tenant_id', true)::uuid
+        bypass_rls()
+        OR tenant_id IS NULL
+        OR tenant_id = current_tenant_id()
     );
 
 CREATE POLICY hybrid_runs_tenant ON hybrid_forecast_runs
     FOR ALL TO prisma_app
-    USING (tenant_id = current_setting('app.current_tenant_id', true)::uuid)
-    WITH CHECK (tenant_id = current_setting('app.current_tenant_id', true)::uuid);
+    USING (bypass_rls() OR tenant_id = current_tenant_id())
+    WITH CHECK (bypass_rls() OR tenant_id = current_tenant_id());
 
 CREATE POLICY alert_rules_tenant ON alert_rules
     FOR ALL TO prisma_app
-    USING (tenant_id = current_setting('app.current_tenant_id', true)::uuid)
-    WITH CHECK (tenant_id = current_setting('app.current_tenant_id', true)::uuid);
+    USING (bypass_rls() OR tenant_id = current_tenant_id())
+    WITH CHECK (bypass_rls() OR tenant_id = current_tenant_id());
 
 CREATE POLICY shortage_alerts_tenant ON shortage_alerts
     FOR ALL TO prisma_app
-    USING (tenant_id = current_setting('app.current_tenant_id', true)::uuid)
-    WITH CHECK (tenant_id = current_setting('app.current_tenant_id', true)::uuid);
+    USING (bypass_rls() OR tenant_id = current_tenant_id())
+    WITH CHECK (bypass_rls() OR tenant_id = current_tenant_id());
+
+-- Grants
+GRANT SELECT, INSERT, UPDATE, DELETE ON trend_signals, hybrid_forecast_runs, alert_rules, shortage_alerts TO prisma_app;
+
 
 -- ─────────────────────────────────────────
 -- DEFAULT ALERT RULE SEEDS (per industry, applied to demo tenant)

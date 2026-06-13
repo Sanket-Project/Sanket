@@ -204,7 +204,7 @@ services:
       - grafana_data:/var/lib/grafana
       - ./infra/grafana/dashboards:/etc/grafana/provisioning/dashboards:ro
     ports:
-      - "3000:3000"
+      - "3005:3000"
 
 volumes:
   postgres_data:
