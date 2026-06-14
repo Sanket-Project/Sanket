@@ -12,6 +12,7 @@ The aggregation uses confidence-weighted means and a kind-weighted mix so that
 hard economic data (FRED) and softer social buzz can be tuned independently
 per industry.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -31,8 +32,8 @@ class SignalRecord:
     kind: str
     series_key: str
     industry: str
-    normalized_score: float       # [-1, +1]
-    confidence: float             # [0, 1]
+    normalized_score: float  # [-1, +1]
+    confidence: float  # [0, 1]
     captured_at: datetime
     category_tags: list[str] = field(default_factory=list)
 
@@ -44,18 +45,16 @@ PRODUCT_TREND_KINDS: frozenset[str] = frozenset(
 )
 # Signal kinds that *modify* demand but aren't a product trend (weather, macro,
 # commodity prices) — shown separately as "Demand factors".
-DEMAND_FACTOR_KINDS: frozenset[str] = frozenset(
-    {"economic_indicator", "commodity_price"}
-)
+DEMAND_FACTOR_KINDS: frozenset[str] = frozenset({"economic_indicator", "commodity_price"})
 
 
 @dataclass(slots=True)
 class TrendScore:
-    score: float                  # [-1, +1]
-    volatility: float             # [0, 1]
+    score: float  # [-1, +1]
+    volatility: float  # [0, 1]
     sample_count: int
     by_kind: dict[str, float]
-    drivers: list[dict]           # top trending products (search/social/news)
+    drivers: list[dict]  # top trending products (search/social/news)
     horizon_days: int
     demand_factors: list[dict] = field(default_factory=list)  # weather/macro context
 
@@ -66,25 +65,25 @@ DEFAULT_KIND_WEIGHTS: dict[str, dict[str, float]] = {
     # Fashion: visual + social signals dominate; trade press (BoF, Vogue, WWD)
     # now feeds news_sentiment — lifted from 0.05 to 0.15 to reflect real data.
     "fashion": {
-        "social_buzz": 0.40,      # Reddit, Pinterest, TikTok, Instagram
+        "social_buzz": 0.40,  # Reddit, Pinterest, TikTok, Instagram
         "search_interest": 0.25,  # Google Trends
-        "news_sentiment": 0.20,   # RSS: BoF, Vogue, WWD, Hypebeast (was 0.05)
+        "news_sentiment": 0.20,  # RSS: BoF, Vogue, WWD, Hypebeast (was 0.05)
         "economic_indicator": 0.15,  # FRED (was 0.20)
     },
     # Electronics: trade press (Verge, TechCrunch) is now a real signal source.
     "electronics": {
         "search_interest": 0.35,  # Google Trends
         "economic_indicator": 0.30,  # FRED (was 0.35)
-        "social_buzz": 0.20,      # Reddit, Pinterest, TikTok
-        "news_sentiment": 0.15,   # RSS: Verge, TechCrunch, Ars Technica (was 0.10)
+        "social_buzz": 0.20,  # Reddit, Pinterest, TikTok
+        "news_sentiment": 0.15,  # RSS: Verge, TechCrunch, Ars Technica (was 0.10)
     },
     # Pharma: regulatory/clinical news is the dominant leading indicator;
     # RSS feeds from FiercePharma + STAT News are high-quality signals.
     "pharma": {
-        "news_sentiment": 0.35,   # RSS: FiercePharma, STAT, Pharma-Tech (was 0.30)
+        "news_sentiment": 0.35,  # RSS: FiercePharma, STAT, Pharma-Tech (was 0.30)
         "economic_indicator": 0.35,  # FRED
         "search_interest": 0.20,  # Google Trends (was 0.25)
-        "social_buzz": 0.10,      # Reddit
+        "social_buzz": 0.10,  # Reddit
     },
 }
 
@@ -196,13 +195,15 @@ class TrendScorer:
         )
 
     def _recency_weight(self, captured_at: datetime, as_of: datetime) -> float:
-        if captured_at.tzinfo is None or as_of.tzinfo is None:
-            # naive comparison fallback
-            delta_days = abs((as_of.replace(tzinfo=None) - captured_at.replace(tzinfo=None)).days)
-        else:
-            delta_days = abs((as_of - captured_at).total_seconds()) / 86400.0
         if self.recency_half_life_days <= 0:
             return 1.0
+        if captured_at.tzinfo is None or as_of.tzinfo is None:
+            # naive comparison fallback
+            delta = as_of.replace(tzinfo=None) - captured_at.replace(tzinfo=None)
+        else:
+            delta = as_of - captured_at
+        # Fractional days so the naive and tz-aware paths decay identically.
+        delta_days: float = abs(delta.total_seconds()) / 86400.0
         return 0.5 ** (delta_days / self.recency_half_life_days)
 
     def _volatility(self, kind_values: dict[str, list[float]]) -> float:
