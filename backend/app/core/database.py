@@ -88,9 +88,7 @@ class Database:
         async with self._sessionmaker() as session:
             try:
                 async with session.begin():
-                    await session.execute(
-                        text("SELECT set_config('app.bypass_rls', 'true', true)")
-                    )
+                    await session.execute(text("SELECT set_config('app.bypass_rls', 'true', true)"))
                     yield session
             except Exception:
                 raise

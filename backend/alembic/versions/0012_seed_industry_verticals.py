@@ -63,7 +63,7 @@ def _seed_if_missing(industry_code: str, sql_file: str) -> None:
 
 def upgrade() -> None:
     _seed_if_missing("agrocenter", "007_agrocenter.sql")
-    _seed_if_missing("hardware", "008_hardware.sql")
+    _seed_if_missing("hardware", "008_b_hardware.sql")
 
 
 def downgrade() -> None:
