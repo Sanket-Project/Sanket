@@ -160,8 +160,12 @@ class CompetitorPriceConnector(SignalConnector):
         baseline: float,
         industry: str,
     ) -> SignalSample:
-        # Seeded so the same term always starts from the same point (stable demo)
-        seed = int(hashlib.md5(f"{industry}:{term}".encode()).hexdigest(), 16) % (2**32)
+        # Seeded so the same term always starts from the same point (stable demo).
+        # MD5 here is a fast, stable hash used purely to derive a deterministic RNG
+        # seed for synthetic demo data — it is not used for any security or integrity
+        # purpose, so usedforsecurity=False is set explicitly (CWE-327 N/A).
+        digest = hashlib.md5(f"{industry}:{term}".encode(), usedforsecurity=False).hexdigest()
+        seed = int(digest, 16) % (2**32)
         rng = random.Random(seed + int(datetime.now(UTC).timestamp() / 3600))
         score = clip(rng.gauss(0, 0.3))
         return SignalSample(

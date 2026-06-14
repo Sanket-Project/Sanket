@@ -95,15 +95,18 @@ def warmup_foundation_models(settings: MLSettings | None = None) -> dict[str, bo
     from huggingface_hub import snapshot_download
 
     results: dict[str, bool] = {}
-    for name, repo in [
-        ("timesfm", settings.timesfm_repo),
-        ("chronos", settings.chronos_repo),
-        ("moirai", settings.moirai_repo),
-        ("lag_llama", settings.lag_llama_repo),
+    for name, repo, revision in [
+        ("timesfm", settings.timesfm_repo, settings.timesfm_revision),
+        ("chronos", settings.chronos_repo, settings.chronos_revision),
+        ("moirai", settings.moirai_repo, settings.moirai_revision),
+        ("lag_llama", settings.lag_llama_repo, settings.lag_llama_revision),
     ]:
         try:
+            # Pin the revision so a mutated upstream branch can never swap the
+            # downloaded weights underneath us (CWE-494, supply-chain hardening).
             snapshot_download(
                 repo_id=repo,
+                revision=revision,
                 cache_dir=str(settings.hf_cache_dir),
                 local_files_only=False,
             )

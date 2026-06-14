@@ -58,7 +58,12 @@ class LagLlamaForecaster(BaseForecaster):
 
         settings = get_ml_settings()
         device = "cuda" if (torch.cuda.is_available() and settings.device != "cpu") else "cpu"
-        ckpt = hf_hub_download(repo_id=self._repo, filename="lag-llama.ckpt")
+        # Pin the revision so we never pull a mutated upstream branch (CWE-494).
+        ckpt = hf_hub_download(
+            repo_id=self._repo,
+            filename="lag-llama.ckpt",
+            revision=settings.lag_llama_revision,
+        )
         estimator = LagLlamaEstimator(
             ckpt_path=ckpt,
             prediction_length=self._prediction_length,

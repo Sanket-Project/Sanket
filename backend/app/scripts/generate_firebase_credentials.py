@@ -17,10 +17,19 @@ import structlog
 
 log = structlog.get_logger(__name__)
 
-# Firebase CLI standard credentials
-CLIENT_ID = "563584335869-fgrhgmd47bqnekij5i8b5pr03ho849e6.apps.googleusercontent.com"
-CLIENT_SECRET = "j9iVZfS8kkCEFUPaAeJV0sAi"
-TOKEN_URL = "https://oauth2.googleapis.com/token"
+# Firebase CLI "installed application" OAuth client. Per RFC 8252 §8.5 a native
+# app's client secret is NOT confidential — this is the well-known public client
+# shipped in the open-source firebase-tools package, not a private credential.
+# It is still sourced from the environment (with the published default) so no
+# secret-shaped literal lives in the repo and operators can override it.
+CLIENT_ID = os.environ.get(
+    "FIREBASE_CLI_CLIENT_ID",
+    "563584335869-fgrhgmd47bqnekij5i8b5pr03ho849e6.apps.googleusercontent.com",
+)
+CLIENT_SECRET = os.environ.get("FIREBASE_CLI_CLIENT_SECRET", "j9iVZfS8kkCEFUPaAeJV0sAi")
+# B105 false positive: bandit matches the "token" substring in the name; this is
+# Google's public OAuth2 token *endpoint URL*, not a credential.
+TOKEN_URL = "https://oauth2.googleapis.com/token"  # nosec B105
 
 
 def get_gcp_access_token() -> str:

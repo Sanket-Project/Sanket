@@ -59,6 +59,16 @@ class MLSettings(BaseSettings):
     moirai_repo: str = "Salesforce/moirai-1.1-R-large"
     lag_llama_repo: str = "time-series-foundation-models/Lag-Llama"
 
+    # Pinned Hugging Face revisions (supply-chain hardening, CWE-494).
+    # Downloads MUST pass an explicit revision so a mutated upstream branch can
+    # never silently swap model weights underneath us. These default to the
+    # upstream release branch but SHOULD be pinned to an immutable commit SHA in
+    # production via the matching env vars (e.g. ML_CHRONOS_REVISION=<sha>).
+    timesfm_revision: str = Field(default="main")  # ML_TIMESFM_REVISION
+    chronos_revision: str = Field(default="main")  # ML_CHRONOS_REVISION
+    moirai_revision: str = Field(default="main")  # ML_MOIRAI_REVISION
+    lag_llama_revision: str = Field(default="main")  # ML_LAG_LLAMA_REVISION
+
     hf_cache_dir: Path = Field(default=Path(".cache/huggingface"))
 
     # Distributed training

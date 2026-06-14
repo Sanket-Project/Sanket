@@ -102,6 +102,10 @@ class HistoricalSalesLoader:
         # Set RLS tenant before query
         with self._engine.begin() as conn:
             conn.execute(text("SET LOCAL app.current_tenant_id = :tid"), {"tid": str(tenant_id)})
+            # B608 false positive: sku_filter/channel_filter are static literal SQL
+            # fragments chosen by server-side branches; every user-supplied value
+            # (tenant_id, industry, dates, sku_ids, channels) is passed via bound
+            # parameters, never string-interpolated. nosec is on the closing quote.
             query = text(
                 f"""
                 SELECT
@@ -124,7 +128,7 @@ class HistoricalSalesLoader:
                   {channel_filter}
                 GROUP BY sku_id, date_trunc(:bucket, sale_time)
                 ORDER BY unique_id, ds
-                """
+                """  # nosec B608 - see note above; all values are bound parameters
             )
             df = pd.read_sql(query, conn, params=params)
 
@@ -251,6 +255,9 @@ class ExternalSignalLoader:
         status_clause = "AND status = 'validated'" if validated_only else ""
         with self._engine.begin() as conn:
             conn.execute(text("SET LOCAL app.current_tenant_id = :tid"), {"tid": str(tenant_id)})
+            # B608 false positive: status_clause is a static literal toggled by a
+            # bool flag; tenant_id/industry/dates are all passed as bound parameters.
+            # nosec is on the closing quote (the line bandit attributes the issue to).
             q = text(
                 f"""
                 SELECT
@@ -269,7 +276,7 @@ class ExternalSignalLoader:
                   AND effective_at <  :end
                   {status_clause}
                 ORDER BY effective_at
-                """
+                """  # nosec B608 - see note above; all values are bound parameters
             )
             df = pd.read_sql(q, conn, params={
                 "tenant_id": str(tenant_id),
