@@ -10,6 +10,7 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import { industryApi } from "@/api/industry";
+import { forecastsApi } from "@/api/forecasts";
 import { Card } from "@/components/ui/Card";
 import { KPICard } from "@/components/charts/KPICard";
 import { PageLoader } from "@/components/ui/Spinner";
@@ -20,39 +21,6 @@ import { RankedCategories } from "@/components/dashboard/RankedCategories";
 import { fmtCompact } from "@/utils/format";
 import { industryAccent } from "@/utils/colors";
 
-// ── Rich mock data ──────────────────────────────────────────────────────────
-const MOCK_FORECAST = Array.from({ length: 16 }).map((_, i) => {
-  const d = new Date();
-  d.setDate(d.getDate() + (i - 6) * 7);
-  // Steady industrial demand with a mild project-season ramp.
-  const ramp = 1 + 0.25 * Math.tanh((i - 6) / 5);
-  const base = 4100 * ramp;
-  return {
-    sku_id: "demo",
-    forecast_date: d.toISOString().slice(0, 10),
-    p10: +(base * 0.82).toFixed(0),
-    p50: +base.toFixed(0),
-    p90: +(base * 1.22).toFixed(0),
-  };
-});
-
-const MOCK_HISTORY = Array.from({ length: 6 }).map((_, i) => {
-  const d = new Date();
-  d.setDate(d.getDate() + (i - 6) * 7);
-  return {
-    date: d.toISOString().slice(0, 10),
-    actual: +(4100 * (0.92 + Math.random() * 0.16)).toFixed(0),
-  };
-});
-
-const MOCK_CATEGORIES = [
-  { category: "Power Tools", count: 720, trend: "up" as const },
-  { category: "Fasteners", count: 610, trend: "flat" as const },
-  { category: "Electrical", count: 480, trend: "up" as const },
-  { category: "Plumbing", count: 360, trend: "down" as const },
-  { category: "Building Materials", count: 300, trend: "up" as const },
-  { category: "Safety", count: 190, trend: "flat" as const },
-];
 
 const SUPPLY_EVENTS = [
   { signal: "Container rates up 14% (Asia–EU)", category: "Power Tools", lift: "+11 days", icon: <Truck size={13} /> },
@@ -71,6 +39,11 @@ export const HardwareDashboard = () => {
   const { data, isLoading } = useQuery({
     queryKey: ["hardware-overview"],
     queryFn: () => industryApi.overview("hardware"),
+  });
+  const { data: forecastData } = useQuery({
+    queryKey: ["hardware-forecast"],
+    queryFn: () => forecastsApi.generate({ horizon: 16 }),
+    enabled: true,
   });
 
   if (isLoading || !data) return <PageLoader />;
@@ -151,11 +124,11 @@ export const HardwareDashboard = () => {
           title="Demand Forecast"
           description="80% prediction interval · Steady industrial demand with project-season ramp"
         >
-          <ForecastChart rows={MOCK_FORECAST} history={MOCK_HISTORY} accent={industryAccent.hardware} />
+          <ForecastChart rows={forecastData?.rows ?? []} accent={industryAccent.hardware} />
         </Card>
 
         <Card title="Top Categories" description="Share of active product count">
-          <RankedCategories data={MOCK_CATEGORIES} />
+          <RankedCategories data={(data.top_categories ?? []).map(c => ({ category: c.category, count: c.count }))} />
         </Card>
       </div>
 

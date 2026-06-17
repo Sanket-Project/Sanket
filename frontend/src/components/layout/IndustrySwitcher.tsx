@@ -27,6 +27,9 @@ export const IndustrySwitcher = () => {
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   const change = (code: IndustryCode) => {
+    // Cancel any in-flight queries first so stale responses from the previous
+    // industry cannot overwrite the new industry's data after the switch.
+    void qc.cancelQueries();
     set(code);
     qc.invalidateQueries();
     setIsOpen(false);

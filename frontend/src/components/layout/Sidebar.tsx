@@ -68,6 +68,7 @@ function NavItem({
       to={to}
       end={exact}
       onClick={onNavigate}
+      aria-label={collapsed ? label : undefined}
       className={({ isActive }) =>
         clsx(
           "group relative flex items-center rounded-xl text-sm font-medium transition-all duration-150 tactile-press",
@@ -81,15 +82,16 @@ function NavItem({
       {({ isActive }) => (
         <>
           {isActive && !collapsed && (
-            <span className="absolute left-0 top-1/2 -translate-y-1/2 h-5 w-[3px] rounded-r-full bg-[var(--accent)]" />
+            <span className="absolute left-0 top-1/2 -translate-y-1/2 h-5 w-[3px] rounded-r-full bg-[var(--accent)]" aria-hidden="true" />
           )}
           <Icon
             size={18}
+            aria-hidden="true"
             className={clsx("shrink-0 transition-transform duration-150 group-hover:scale-105")}
           />
           {!collapsed && <span className="truncate">{label}</span>}
           {collapsed && (
-            <span className="pointer-events-none absolute left-12 z-50 whitespace-nowrap rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs font-semibold text-content opacity-0 shadow-md transition-all duration-150 group-hover:translate-x-1 group-hover:opacity-100">
+            <span className="pointer-events-none absolute left-12 z-50 whitespace-nowrap rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs font-semibold text-content opacity-0 shadow-md transition-all duration-150 group-hover:translate-x-1 group-hover:opacity-100" aria-hidden="true">
               {label}
             </span>
           )}
@@ -128,6 +130,23 @@ export const Sidebar = () => {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [toggle, setMobileOpen]);
 
+  // Swipe-left to close on mobile
+  useEffect(() => {
+    if (!mobileOpen) return;
+    let startX = 0;
+    const onTouchStart = (e: TouchEvent) => { startX = e.touches[0].clientX; };
+    const onTouchEnd = (e: TouchEvent) => {
+      const dx = e.changedTouches[0].clientX - startX;
+      if (dx < -50) setMobileOpen(false); // swipe left ≥50px closes
+    };
+    document.addEventListener("touchstart", onTouchStart, { passive: true });
+    document.addEventListener("touchend", onTouchEnd, { passive: true });
+    return () => {
+      document.removeEventListener("touchstart", onTouchStart);
+      document.removeEventListener("touchend", onTouchEnd);
+    };
+  }, [mobileOpen, setMobileOpen]);
+
   return (
     <>
       {/* Mobile backdrop */}
@@ -139,6 +158,7 @@ export const Sidebar = () => {
         />
       )}
       <aside
+        aria-label="Main navigation"
         className={clsx(
           "flex flex-col shrink-0 h-screen border-r border-line bg-surface transition-transform duration-300 ease-in-out",
           "fixed inset-y-0 left-0 z-50 w-[264px] lg:relative lg:z-20 lg:w-[var(--sb-w)] lg:translate-x-0",
@@ -210,8 +230,10 @@ export const Sidebar = () => {
             c ? "justify-center h-10 w-10 mx-auto" : "gap-3 px-3 py-2.5 w-full",
           )}
           title={c ? "Expand sidebar (Ctrl + /)" : "Collapse sidebar (Ctrl + /)"}
+          aria-label={c ? "Expand sidebar" : "Collapse sidebar"}
+          aria-expanded={!c}
         >
-          {c ? <ChevronRight size={18} className="shrink-0" /> : <ChevronLeft size={18} className="shrink-0" />}
+          {c ? <ChevronRight size={18} className="shrink-0" aria-hidden="true" /> : <ChevronLeft size={18} className="shrink-0" aria-hidden="true" />}
           {!c && <span className="animate-slide-in">Collapse</span>}
         </button>
       </div>

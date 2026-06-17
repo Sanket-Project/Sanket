@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import clsx from "clsx";
 import { skusApi } from "@/api/skus";
+import { exportApi } from "@/api/export";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 import { ImportModal } from "@/components/ui/ImportModal";
@@ -398,6 +399,14 @@ export const SkusPage = () => {
               Demo data
             </span>
           )}
+          <Button
+            variant="secondary"
+            icon={<FileSpreadsheet size={14} />}
+            onClick={() => exportApi.skusCsv().catch(() => toast.error("Export failed"))}
+            className="glass border border-slate-200 dark:border-slate-700"
+          >
+            Export CSV
+          </Button>
           <Button
             variant="secondary"
             icon={<FileSpreadsheet size={14} />}

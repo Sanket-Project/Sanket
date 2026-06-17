@@ -14,6 +14,14 @@ export const AppShell = () => {
       data-industry={industry}
       style={{ "--sidebar-w": collapsed ? "72px" : "240px" } as React.CSSProperties}
     >
+      {/* Skip-to-main for keyboard users */}
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 focus:z-[100] focus:px-4 focus:py-2 focus:bg-violet-600 focus:text-white focus:rounded-lg focus:text-sm focus:font-semibold focus:shadow-lg"
+      >
+        Skip to main content
+      </a>
+
       {/* Calm canvas with a single subtle accent wash (no mesh / noise / blobs) */}
       <div className="motion-bg" />
 
@@ -21,7 +29,11 @@ export const AppShell = () => {
 
       <div className="flex-1 flex flex-col overflow-hidden">
         <TopBar />
-        <main className="flex-1 overflow-y-auto p-6 lg:p-8 animate-fade-in relative z-10">
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="flex-1 overflow-y-auto p-6 lg:p-8 animate-fade-in relative z-10 outline-none"
+        >
           <div className="mx-auto w-full max-w-[1440px]">
             <Outlet />
           </div>

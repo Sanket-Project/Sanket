@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertOctagon, AlertTriangle, CheckCircle2, Info, Settings, Calendar, RefreshCw } from "lucide-react";
+import { AlertOctagon, AlertTriangle, CheckCircle2, Info, Settings, Calendar, RefreshCw, FileSpreadsheet } from "lucide-react";
 import clsx from "clsx";
 import toast from "react-hot-toast";
 import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
 import { shortageAlertsApi } from "@/api/shortageAlerts";
+import { exportApi } from "@/api/export";
 import { useIndustryStore } from "@/stores/industry";
 import { fmtDateTime } from "@/utils/format";
 import type { ShortageAlert, AlertSeverity, AlertStatus } from "@/types/api";
@@ -94,13 +96,24 @@ export const ShortageAlertsPage = () => {
   return (
     <div className="space-y-6 animate-fade-in stagger-1" data-industry={industry}>
       {/* ── Page Header ── */}
-      <div>
-        <h1 className="text-3xl font-extrabold tracking-tight bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 dark:from-white dark:via-slate-200 dark:to-white bg-clip-text text-transparent">
-          Shortage Alerts
-        </h1>
-        <p className="text-sm text-slate-500 dark:text-slate-400 mt-1 max-w-2xl leading-relaxed">
-          Predictive cross-industry stockout detection engine. Fuses real-time warehouse inventories with P90 demand forecasts and external search interest momentum to preempt shortage risks.
-        </p>
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-extrabold tracking-tight bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 dark:from-white dark:via-slate-200 dark:to-white bg-clip-text text-transparent">
+            Shortage Alerts
+          </h1>
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1 max-w-2xl leading-relaxed">
+            Predictive cross-industry stockout detection engine. Fuses real-time warehouse inventories with P90 demand forecasts and external search interest momentum to preempt shortage risks.
+          </p>
+        </div>
+        <Button
+          variant="secondary"
+          icon={<FileSpreadsheet size={14} />}
+          size="sm"
+          className="shrink-0"
+          onClick={() => exportApi.alertsCsv(industry ?? "").catch(() => toast.error("Export failed"))}
+        >
+          Export CSV
+        </Button>
       </div>
 
       {/* ── Summary KPI Cards ── */}

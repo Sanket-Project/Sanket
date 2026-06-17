@@ -126,15 +126,18 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     }
 
     // Dev fallback: restore the persisted dev session, if any.
-    try {
-      const token = localStorage.getItem(DEV_TOKEN_KEY);
-      const raw = localStorage.getItem(DEV_SESSION_KEY);
-      if (token && raw) {
-        const s = JSON.parse(raw) as SessionInfo;
-        get().setSession(s, token);
+    // Explicitly guarded to never run in production builds.
+    if (import.meta.env.DEV) {
+      try {
+        const token = localStorage.getItem(DEV_TOKEN_KEY);
+        const raw = localStorage.getItem(DEV_SESSION_KEY);
+        if (token && raw) {
+          const s = JSON.parse(raw) as SessionInfo;
+          get().setSession(s, token);
+        }
+      } catch {
+        /* ignore corrupt persisted state */
       }
-    } catch {
-      /* ignore corrupt persisted state */
     }
     set({ ready: true });
   },
@@ -154,11 +157,14 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     }
 
     const r = await authApi.devLogin(body);
-    try {
-      localStorage.setItem(DEV_TOKEN_KEY, r.access_token);
-      localStorage.setItem(DEV_SESSION_KEY, JSON.stringify(r));
-    } catch {
-      /* storage may be unavailable; session still works for this tab */
+    // Only persist dev tokens in local development — never in production builds
+    if (import.meta.env.DEV) {
+      try {
+        localStorage.setItem(DEV_TOKEN_KEY, r.access_token);
+        localStorage.setItem(DEV_SESSION_KEY, JSON.stringify(r));
+      } catch {
+        /* storage may be unavailable; session still works for this tab */
+      }
     }
     get().setSession(r, r.access_token);
     return r;
@@ -188,11 +194,13 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
         email: r.email,
         full_name: r.full_name,
       };
-      try {
-        localStorage.setItem(DEV_TOKEN_KEY, r.access_token);
-        localStorage.setItem(DEV_SESSION_KEY, JSON.stringify(session));
-      } catch {
-        /* storage may be unavailable; session still works for this tab */
+      if (import.meta.env.DEV) {
+        try {
+          localStorage.setItem(DEV_TOKEN_KEY, r.access_token);
+          localStorage.setItem(DEV_SESSION_KEY, JSON.stringify(session));
+        } catch {
+          /* storage may be unavailable; session still works for this tab */
+        }
       }
       get().setSession(session, r.access_token);
       return session;

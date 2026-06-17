@@ -14,6 +14,8 @@ import {
 import clsx from "clsx";
 
 import { inventoryApi, validateInventoryRows, downloadInventoryTemplate } from "@/api/inventory";
+import { exportApi } from "@/api/export";
+import toast from "react-hot-toast";
 import type { InventoryLevel, InventoryUpsertItem } from "@/api/inventory";
 import { skusApi } from "@/api/skus";
 import { parseFile } from "@/utils/csvImport";
@@ -196,6 +198,13 @@ export const InventoryPage = () => {
           >
             <RefreshCw size={13} className={isFetching ? "animate-spin" : ""} />
             Refresh
+          </button>
+          <button
+            onClick={() => exportApi.inventoryCsv().catch(() => toast.error("Export failed"))}
+            className="flex items-center gap-1.5 text-sm font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 rounded-lg px-3 py-1.5 bg-white transition-colors"
+          >
+            <Upload size={13} />
+            Export CSV
           </button>
           <button
             onClick={() => setImportOpen(true)}

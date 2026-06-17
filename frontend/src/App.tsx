@@ -83,6 +83,15 @@ const ForecastAccuracyPage = lazy(() =>
 const InventoryPage = lazy(() =>
   import("@/pages/Inventory").then((m) => ({ default: m.InventoryPage }))
 );
+const ForgotPasswordPage = lazy(() =>
+  import("@/pages/ForgotPassword").then((m) => ({ default: m.ForgotPasswordPage }))
+);
+const ResetPasswordPage = lazy(() =>
+  import("@/pages/ResetPassword").then((m) => ({ default: m.ResetPasswordPage }))
+);
+const ProfilePage = lazy(() =>
+  import("@/pages/Profile").then((m) => ({ default: m.ProfilePage }))
+);
 const NotFoundPage = lazy(() =>
   import("@/pages/NotFound").then((m) => ({ default: m.NotFoundPage }))
 );
@@ -162,6 +171,26 @@ export default function App() {
             }
           />
           <Route
+            path="/forgot-password"
+            element={
+              <ErrorBoundary>
+                <Suspense fallback={<PageFallback />}>
+                  <ForgotPasswordPage />
+                </Suspense>
+              </ErrorBoundary>
+            }
+          />
+          <Route
+            path="/reset-password"
+            element={
+              <ErrorBoundary>
+                <Suspense fallback={<PageFallback />}>
+                  <ResetPasswordPage />
+                </Suspense>
+              </ErrorBoundary>
+            }
+          />
+          <Route
             path="/workspace"
             element={
               <ProtectedRoute>
@@ -189,6 +218,7 @@ export default function App() {
             <Route path="webhooks" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><WebhooksPage /></Suspense></ErrorBoundary>} />
             <Route path="integrations" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><IntegrationsPage /></Suspense></ErrorBoundary>} />
             <Route path="settings" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><SettingsPage /></Suspense></ErrorBoundary>} />
+            <Route path="profile" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><ProfilePage /></Suspense></ErrorBoundary>} />
           </Route>
           {/* 404 — show a proper page instead of silently redirecting */}
           <Route

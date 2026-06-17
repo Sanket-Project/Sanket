@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { Table, type Column } from "@/components/ui/Table";
 import { Badge } from "@/components/ui/Badge";
 import { PageLoader } from "@/components/ui/Spinner";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { signalStatusColor } from "@/utils/colors";
 import { fmtDateTime, fmtRelative } from "@/utils/format";
 import type { ExternalSignal, SignalStatus } from "@/types/api";
@@ -17,6 +18,7 @@ const STATUSES: ("all" | SignalStatus)[] = ["all", "pending", "validated", "reje
 
 export const SignalsPage = () => {
   const [status, setStatus] = useState<"all" | SignalStatus>("all");
+  const [confirmValidateId, setConfirmValidateId] = useState<string | null>(null);
   const qc = useQueryClient();
 
   const { data, isLoading } = useQuery({
@@ -108,7 +110,7 @@ export const SignalsPage = () => {
             size="sm"
             variant="secondary"
             icon={<CheckCircle2 size={13} />}
-            onClick={() => validate.mutate(s.id)}
+            onClick={() => setConfirmValidateId(s.id)}
           >
             Validate
           </Button>
@@ -152,6 +154,25 @@ export const SignalsPage = () => {
           }
         />
       </Card>
+
+      <ConfirmDialog
+        open={!!confirmValidateId}
+        title="Validate signal?"
+        message={
+          <p className="text-sm text-slate-600 dark:text-slate-400">
+            Validating this signal marks it as confirmed and incorporates it into the next
+            forecast run. This action cannot be undone.
+          </p>
+        }
+        confirmLabel="Validate signal"
+        tone="primary"
+        loading={validate.isPending}
+        onConfirm={() => {
+          if (confirmValidateId) validate.mutate(confirmValidateId);
+          setConfirmValidateId(null);
+        }}
+        onClose={() => setConfirmValidateId(null)}
+      />
     </div>
   );
 };

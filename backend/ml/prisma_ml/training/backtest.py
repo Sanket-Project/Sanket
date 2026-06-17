@@ -26,6 +26,36 @@ class BacktestMetrics:
     pinball_p90: float
     coverage_80: float  # fraction of y in [p10, p90]
     n_obs: int
+    # Mean Absolute Scaled Error — scale-free, comparable across SKUs and the
+    # canonical way to compare against a naive baseline (MASE < 1 ⇒ the model
+    # beats the seasonal-naive reference on this slice). Defaulted so existing
+    # positional construction (e.g. the empty-result path) keeps working.
+    mase: float = 0.0
+
+
+def _mase(
+    y_true: np.ndarray,
+    y_pred: np.ndarray,
+    *,
+    season_length: int,
+    naive_scale: float | None = None,
+) -> float:
+    """MASE = MAE(forecast) / scale, where scale is the in-sample seasonal-naive
+    MAE when supplied (canonical), else the seasonal-difference MAE of the truth
+    (pooled fallback). Returns 0.0 when undefined."""
+    yt = np.asarray(y_true, dtype="float64")
+    yp = np.asarray(y_pred, dtype="float64")
+    if yt.size == 0:
+        return 0.0
+    mae = float(np.mean(np.abs(yt - yp)))
+    if naive_scale is not None and naive_scale > 1e-9:
+        return mae / naive_scale
+    # Seasonal-naive scale = mean |y_t - y_{t-s}| (a LAG-s difference, not the
+    # s-th order derivative — np.diff(n=s) would be the latter and is wrong).
+    s = season_length if yt.size > season_length else 1
+    diffs = np.abs(yt[s:] - yt[:-s]) if yt.size > s else np.abs(np.diff(yt))
+    denom = float(np.mean(diffs)) if diffs.size else 0.0
+    return mae / denom if denom > 1e-9 else 0.0
 
 
 def _safe_div(num: np.ndarray, den: np.ndarray) -> np.ndarray:
@@ -41,6 +71,8 @@ def evaluate(
     *,
     model_name: str | None = None,
     fold: int = 0,
+    season_length: int = 52,
+    naive_scale: float | None = None,
 ) -> BacktestMetrics:
     yt = np.asarray(y_true, dtype="float64")
     p50 = np.asarray(fc.p50, dtype="float64")
@@ -69,6 +101,7 @@ def evaluate(
         pinball_p90=pinball_loss(yt, p90, 0.9),
         coverage_80=coverage,
         n_obs=n,
+        mase=_mase(yt, p50, season_length=season_length, naive_scale=naive_scale),
     )
 
 
@@ -141,6 +174,7 @@ def summarize(results: list[BacktestMetrics]) -> pd.DataFrame:
             "smape": r.smape,
             "wape": r.wape,
             "rmse": r.rmse,
+            "mase": r.mase,
             "pinball_p10": r.pinball_p10,
             "pinball_p50": r.pinball_p50,
             "pinball_p90": r.pinball_p90,
@@ -150,3 +184,43 @@ def summarize(results: list[BacktestMetrics]) -> pd.DataFrame:
         for r in results
     ]
     return pd.DataFrame(rows)
+
+
+def scoreboard(
+    results: list[BacktestMetrics],
+    *,
+    baseline_model: str = "seasonal_naive",
+) -> pd.DataFrame:
+    """Aggregate per-model metrics across folds and score each model against the
+    naive baseline — the headline "is this model actually worth its complexity?"
+    table.
+
+    Columns added beyond the mean metrics:
+      * ``skill_vs_naive`` = baseline WAPE / model WAPE. >1 means the model beats
+        the baseline; 1.5 means it cuts error by a third relative to naive.
+      * ``beats_naive``    = model WAPE strictly below the baseline's.
+
+    ``baseline_model`` must be present in ``results`` (include a naive forecaster
+    in the run). If it's absent, skill columns are NaN/False but the table still
+    renders so you notice the baseline is missing.
+    """
+    df = summarize(results)
+    if df.empty:
+        return df
+    agg = (
+        df.groupby("model", as_index=False)
+        .agg(
+            wape=("wape", "mean"),
+            mape=("mape", "mean"),
+            mase=("mase", "mean"),
+            rmse=("rmse", "mean"),
+            pinball_p50=("pinball_p50", "mean"),
+            coverage_80=("coverage_80", "mean"),
+            folds=("fold", "nunique"),
+        )
+    )
+    base = agg.loc[agg["model"] == baseline_model, "wape"]
+    base_wape = float(base.iloc[0]) if len(base) else float("nan")
+    agg["skill_vs_naive"] = base_wape / agg["wape"]
+    agg["beats_naive"] = agg["wape"] < base_wape
+    return agg.sort_values("wape").reset_index(drop=True)

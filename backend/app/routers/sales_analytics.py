@@ -22,6 +22,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy import text as sa_text
 
+from app.config import get_settings
+from app.core.cache import get_response_cache
 from app.models.enums import IndustryCode
 from app.models.product import Product, Sku
 from app.models.sales import HistoricalSale
@@ -63,39 +65,6 @@ def _period_bounds(now: datetime, period: str) -> tuple[datetime, datetime]:
     return start, prev
 
 
-async def _aggregate(
-    session: Any,
-    tenant_id: uuid.UUID,
-    industry: IndustryCode,
-    start: datetime,
-    end: datetime,
-) -> dict[str, float | int]:
-    """Sum sales metrics over [start, end) for one tenant + industry."""
-    row = (
-        await session.execute(
-            select(
-                func.coalesce(func.sum(HistoricalSale.units_sold), 0).label("units"),
-                func.coalesce(func.sum(HistoricalSale.gross_revenue), 0).label("gross"),
-                func.coalesce(func.sum(HistoricalSale.net_revenue), 0).label("net"),
-                func.coalesce(func.sum(HistoricalSale.returns), 0).label("returns"),
-                func.count().label("transactions"),
-            ).where(
-                HistoricalSale.tenant_id == tenant_id,
-                HistoricalSale.industry == industry,
-                HistoricalSale.sale_time >= start,
-                HistoricalSale.sale_time < end,
-            )
-        )
-    ).one()
-    return {
-        "units_sold": int(row.units or 0),
-        "gross_revenue": float(row.gross or 0),
-        "net_revenue": float(row.net or 0),
-        "returns": int(row.returns or 0),
-        "transactions": int(row.transactions or 0),
-    }
-
-
 def _delta(current: float, previous: float) -> float | None:
     """Fractional change vs the prior window, or None when there's no baseline."""
     if previous <= 0:
@@ -116,30 +85,71 @@ async def sales_summary(
 
     Each bucket reports units, gross & net revenue, returns and transaction
     count, plus a revenue delta vs the equal elapsed slice of the prior period.
+
+    Computation: one aggregate query per (period, window). These are kept as
+    *narrow-window* scans on purpose — benchmarking showed that collapsing them
+    into a single ``SUM(...) FILTER (...)`` query is ~1.5x SLOWER, because the
+    single query must scan the whole ``[year_prior_start, now)`` union and apply
+    every filter per row, whereas the windowed queries each touch only their own
+    (mostly tiny: today / week / month) slice. The real latency win here is the
+    response cache wrapping this producer — repeated dashboard polls are served
+    from Redis in well under a millisecond instead of re-aggregating. See
+    docs/PERFORMANCE.md and benchmarks/bench_sales_summary.py.
     """
     db = request.app.state.db
     industry = IndustryCode(ctx.code)
     now = datetime.now(UTC)
-
     periods: list[str] = ["today", "week", "month", "year"]
-    out: dict[str, Any] = {"industry": ctx.code, "as_of": now.isoformat()}
 
-    async with db.session(str(tenant_id)) as session:
-        for period in periods:
-            start, prev_start = _period_bounds(now, period)
-            elapsed = now - start
-            current = await _aggregate(session, tenant_id, industry, start, now)
-            previous = await _aggregate(
-                session, tenant_id, industry, prev_start, prev_start + elapsed
+    async def _aggregate(session, start: datetime, end: datetime) -> dict[str, float | int]:
+        row = (
+            await session.execute(
+                select(
+                    func.coalesce(func.sum(HistoricalSale.units_sold), 0).label("units"),
+                    func.coalesce(func.sum(HistoricalSale.gross_revenue), 0).label("gross"),
+                    func.coalesce(func.sum(HistoricalSale.net_revenue), 0).label("net"),
+                    func.coalesce(func.sum(HistoricalSale.returns), 0).label("returns"),
+                    func.count().label("transactions"),
+                ).where(
+                    HistoricalSale.tenant_id == tenant_id,
+                    HistoricalSale.industry == industry,
+                    HistoricalSale.sale_time >= start,
+                    HistoricalSale.sale_time < end,
+                )
             )
-            out[period] = {
-                **current,
-                "period_start": start.isoformat(),
-                "revenue_delta": _delta(current["gross_revenue"], previous["gross_revenue"]),
-                "units_delta": _delta(current["units_sold"], previous["units_sold"]),
-            }
+        ).one()
+        return {
+            "units_sold": int(row.units or 0),
+            "gross_revenue": float(row.gross or 0),
+            "net_revenue": float(row.net or 0),
+            "returns": int(row.returns or 0),
+            "transactions": int(row.transactions or 0),
+        }
 
-    return out
+    async def _compute() -> dict[str, Any]:
+        result: dict[str, Any] = {"industry": ctx.code, "as_of": now.isoformat()}
+        async with db.session(str(tenant_id)) as session:
+            for period in periods:
+                start, prev_start = _period_bounds(now, period)
+                elapsed = now - start
+                current = await _aggregate(session, start, now)
+                previous = await _aggregate(session, prev_start, prev_start + elapsed)
+                result[period] = {
+                    **current,
+                    "period_start": start.isoformat(),
+                    "revenue_delta": _delta(current["gross_revenue"], previous["gross_revenue"]),
+                    "units_delta": _delta(current["units_sold"], previous["units_sold"]),
+                }
+        return result
+
+    cache = get_response_cache(request)
+    return await cache.get_or_set(
+        tenant_id=tenant_id,
+        name="sales:summary",
+        params={"industry": ctx.code},
+        ttl_s=get_settings().api_cache_ttl_s,
+        producer=_compute,
+    )
 
 
 # ── time series ──────────────────────────────────────────────────────────────
@@ -182,51 +192,61 @@ async def sales_timeseries(
 
     bucket = func.date_trunc(sa_text(f"'{granularity}'"), HistoricalSale.sale_time)
 
-    async with db.session(str(tenant_id)) as session:
-        rows = (
-            await session.execute(
-                select(
-                    bucket.label("bucket"),
-                    func.coalesce(func.sum(HistoricalSale.units_sold), 0).label("units"),
-                    func.coalesce(func.sum(HistoricalSale.gross_revenue), 0).label("gross"),
-                    func.coalesce(func.sum(HistoricalSale.net_revenue), 0).label("net"),
+    async def _compute() -> dict[str, Any]:
+        async with db.session(str(tenant_id)) as session:
+            rows = (
+                await session.execute(
+                    select(
+                        bucket.label("bucket"),
+                        func.coalesce(func.sum(HistoricalSale.units_sold), 0).label("units"),
+                        func.coalesce(func.sum(HistoricalSale.gross_revenue), 0).label("gross"),
+                        func.coalesce(func.sum(HistoricalSale.net_revenue), 0).label("net"),
+                    )
+                    .where(
+                        HistoricalSale.tenant_id == tenant_id,
+                        HistoricalSale.industry == industry,
+                        HistoricalSale.sale_time >= window_start,
+                    )
+                    .group_by(bucket)
+                    .order_by(bucket)
                 )
-                .where(
-                    HistoricalSale.tenant_id == tenant_id,
-                    HistoricalSale.industry == industry,
-                    HistoricalSale.sale_time >= window_start,
-                )
-                .group_by(bucket)
-                .order_by(bucket)
+            ).fetchall()
+
+        by_bucket = {
+            _day_start(r.bucket.replace(tzinfo=UTC) if r.bucket.tzinfo is None else r.bucket): r
+            for r in rows
+        }
+
+        series: list[dict] = []
+        cursor = window_start
+        while cursor <= now:
+            key = _day_start(cursor)
+            r = by_bucket.get(key)
+            series.append(
+                {
+                    "bucket": cursor.date().isoformat(),
+                    "units_sold": int(r.units) if r else 0,
+                    "gross_revenue": float(r.gross) if r else 0.0,
+                    "net_revenue": float(r.net) if r else 0.0,
+                }
             )
-        ).fetchall()
+            cursor = _step(cursor, granularity)
 
-    by_bucket = {
-        _day_start(r.bucket.replace(tzinfo=UTC) if r.bucket.tzinfo is None else r.bucket): r
-        for r in rows
-    }
+        return {
+            "industry": ctx.code,
+            "granularity": granularity,
+            "lookback_days": lookback_days,
+            "series": series,
+        }
 
-    series: list[dict] = []
-    cursor = window_start
-    while cursor <= now:
-        key = _day_start(cursor)
-        r = by_bucket.get(key)
-        series.append(
-            {
-                "bucket": cursor.date().isoformat(),
-                "units_sold": int(r.units) if r else 0,
-                "gross_revenue": float(r.gross) if r else 0.0,
-                "net_revenue": float(r.net) if r else 0.0,
-            }
-        )
-        cursor = _step(cursor, granularity)
-
-    return {
-        "industry": ctx.code,
-        "granularity": granularity,
-        "lookback_days": lookback_days,
-        "series": series,
-    }
+    cache = get_response_cache(request)
+    return await cache.get_or_set(
+        tenant_id=tenant_id,
+        name="sales:timeseries",
+        params={"industry": ctx.code, "granularity": granularity, "lookback_days": lookback_days},
+        ttl_s=get_settings().api_cache_ttl_s,
+        producer=_compute,
+    )
 
 
 # ── top products ─────────────────────────────────────────────────────────────
@@ -254,47 +274,56 @@ async def top_products(
         start, _ = _period_bounds(now, period)
         filters.append(HistoricalSale.sale_time >= start)
 
-    async with db.session(str(tenant_id)) as session:
-        rows = (
-            await session.execute(
-                select(
-                    HistoricalSale.sku_id,
-                    func.sum(HistoricalSale.units_sold).label("units"),
-                    func.coalesce(func.sum(HistoricalSale.gross_revenue), 0).label("gross"),
-                    func.sum(HistoricalSale.returns).label("returns"),
-                )
-                .where(*filters)
-                .group_by(HistoricalSale.sku_id)
-                .order_by(func.sum(HistoricalSale.units_sold).desc())
-                .limit(limit)
-            )
-        ).fetchall()
-
-        sku_ids = [r.sku_id for r in rows]
-        names: dict[uuid.UUID, tuple[str, str]] = {}
-        if sku_ids:
-            meta = (
+    async def _compute() -> dict[str, Any]:
+        async with db.session(str(tenant_id)) as session:
+            rows = (
                 await session.execute(
-                    select(Sku.id, Sku.sku_code, Product.name)
-                    .join(Product, Product.id == Sku.product_id)
-                    .where(Sku.tenant_id == tenant_id, Sku.id.in_(sku_ids))
+                    select(
+                        HistoricalSale.sku_id,
+                        func.sum(HistoricalSale.units_sold).label("units"),
+                        func.coalesce(func.sum(HistoricalSale.gross_revenue), 0).label("gross"),
+                        func.sum(HistoricalSale.returns).label("returns"),
+                    )
+                    .where(*filters)
+                    .group_by(HistoricalSale.sku_id)
+                    .order_by(func.sum(HistoricalSale.units_sold).desc())
+                    .limit(limit)
                 )
             ).fetchall()
-            names = {m.id: (m.sku_code, m.name) for m in meta}
 
-    products = [
-        {
-            "sku_id": str(r.sku_id),
-            "sku_code": names.get(r.sku_id, ("—", "Unknown SKU"))[0],
-            "product_name": names.get(r.sku_id, ("—", "Unknown SKU"))[1],
-            "units_sold": int(r.units or 0),
-            "gross_revenue": float(r.gross or 0),
-            "returns": int(r.returns or 0),
-        }
-        for r in rows
-    ]
+            sku_ids = [r.sku_id for r in rows]
+            names: dict[uuid.UUID, tuple[str, str]] = {}
+            if sku_ids:
+                meta = (
+                    await session.execute(
+                        select(Sku.id, Sku.sku_code, Product.name)
+                        .join(Product, Product.id == Sku.product_id)
+                        .where(Sku.tenant_id == tenant_id, Sku.id.in_(sku_ids))
+                    )
+                ).fetchall()
+                names = {m.id: (m.sku_code, m.name) for m in meta}
 
-    return {"industry": ctx.code, "period": period, "products": products}
+        products = [
+            {
+                "sku_id": str(r.sku_id),
+                "sku_code": names.get(r.sku_id, ("—", "Unknown SKU"))[0],
+                "product_name": names.get(r.sku_id, ("—", "Unknown SKU"))[1],
+                "units_sold": int(r.units or 0),
+                "gross_revenue": float(r.gross or 0),
+                "returns": int(r.returns or 0),
+            }
+            for r in rows
+        ]
+        return {"industry": ctx.code, "period": period, "products": products}
+
+    cache = get_response_cache(request)
+    return await cache.get_or_set(
+        tenant_id=tenant_id,
+        name="sales:top-products",
+        params={"industry": ctx.code, "period": period, "limit": limit},
+        ttl_s=get_settings().api_cache_ttl_s,
+        producer=_compute,
+    )
 
 
 # ── live ingest ──────────────────────────────────────────────────────────────
@@ -348,6 +377,10 @@ async def ingest_sale(
         session.add(sale)
         await session.flush()
         sale_id = sale.id
+
+    # Drop this tenant's cached analytics so the new sale is reflected on the
+    # next read instead of waiting out the TTL (O(1) version bump).
+    await get_response_cache(request).invalidate_tenant(tenant_id)
 
     # Fan out over WebSocket (best-effort — never fail the write on this).
     manager = getattr(request.app.state, "realtime", None)

@@ -12,6 +12,7 @@ resources:
   - ml-api.yaml
   - frontend.yaml
   - ingress.yaml
+  - pdb.yaml
 
 commonLabels:
   app.kubernetes.io/part-of: prisma

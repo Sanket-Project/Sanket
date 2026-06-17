@@ -21,10 +21,13 @@ from typing import Literal
 
 import structlog
 from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 
 from prisma_ml.config import MLSettings, get_ml_settings
 from prisma_ml.inference.service import InferenceService
+from prisma_ml.inference.throttle import ThrottleRejectionError, build_throttle
 from prisma_ml.inference.zero_shot import (
     ZeroShotForecaster,
     get_chronos_pipeline,
@@ -153,6 +156,7 @@ def create_app() -> FastAPI:
     settings = get_ml_settings()
     service = InferenceService(settings)
     zero_shot = ZeroShotForecaster(settings)
+    throttle = build_throttle(settings)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -181,6 +185,14 @@ def create_app() -> FastAPI:
     require_service_token = make_require_service_token(settings)
     auth = [Depends(require_service_token)]
 
+    def _reject(exc: ThrottleRejectionError) -> HTTPException:
+        """Translate an admission-control rejection into HTTP 429 + Retry-After."""
+        return HTTPException(
+            status_code=429,
+            detail=f"inference overloaded: {exc.reason}",
+            headers={"Retry-After": str(exc.retry_after_s)},
+        )
+
     # ── health ────────────────────────────────────────────────────────────
     @app.get("/health")
     async def health() -> dict:
@@ -190,11 +202,46 @@ def create_app() -> FastAPI:
             "chronos_preloaded": getattr(app.state, "chronos_ready", False),
             "chronos_repo": settings.chronos_repo,
             "device": settings.device,
+            "throttle": throttle.stats(),
         }
+
+    # ── Prometheus metrics ──────────────────────────────────────────────────
+    # Hand-rendered text exposition (no extra dependency). Exposes admission-
+    # control counters so PrismaInferenceLoadShedding can fire on real data.
+    @app.get("/metrics")
+    async def metrics() -> PlainTextResponse:
+        s = throttle.stats()
+        lines = [
+            "# HELP prisma_ml_inference_accepted_total Forecasts admitted by the throttle.",
+            "# TYPE prisma_ml_inference_accepted_total counter",
+            f"prisma_ml_inference_accepted_total {s['accepted_total']}",
+            "# HELP prisma_ml_inference_rejected_total Forecasts rejected by admission control.",
+            "# TYPE prisma_ml_inference_rejected_total counter",
+        ]
+        for reason, count in s["rejected_total"].items():
+            lines.append(f'prisma_ml_inference_rejected_total{{reason="{reason}"}} {count}')
+        lines += [
+            "# HELP prisma_ml_inference_inflight Forecasts currently executing or queued.",
+            "# TYPE prisma_ml_inference_inflight gauge",
+            f"prisma_ml_inference_inflight {s['inflight']}",
+        ]
+        return PlainTextResponse("\n".join(lines) + "\n")
 
     # ── primary forecast endpoint ─────────────────────────────────────────
     @app.post("/forecast", response_model=ForecastResponse, dependencies=auth)
     async def forecast(req: ForecastRequest) -> ForecastResponse:
+        # Admission control wraps the whole compute path: a tenant over its rate,
+        # or a replica past its queue capacity, is rejected with 429 BEFORE any
+        # CPU is spent. Heavy synchronous inference runs in a thread pool so the
+        # semaphore actually bounds concurrency (sync calls would otherwise block
+        # the event loop and serialise everything anyway).
+        try:
+            async with throttle.slot(str(req.tenant_id)):
+                return await _forecast_inner(req)
+        except ThrottleRejectionError as exc:
+            raise _reject(exc) from exc
+
+    async def _forecast_inner(req: ForecastRequest) -> ForecastResponse:
         # 1. Try trained artifact unless the caller forces zero-shot
         artifact_dir: Path | None = None
         if not req.force_zero_shot:
@@ -209,8 +256,8 @@ def create_app() -> FastAPI:
                 artifact=str(artifact_dir),
             )
             try:
-                result = service.forecast(
-                    req.tenant_id, req.industry, artifact_dir, req.horizon
+                result = await run_in_threadpool(
+                    service.forecast, req.tenant_id, req.industry, artifact_dir, req.horizon
                 )
             except FileNotFoundError as exc:
                 # Artifact dir exists but ensemble.joblib is missing — log and
@@ -244,13 +291,15 @@ def create_app() -> FastAPI:
             reason="forced" if req.force_zero_shot else "no_artifact",
         )
         try:
-            zs = zero_shot.forecast(
-                tenant_id=req.tenant_id,
-                industry=req.industry,
-                horizon=req.horizon,
-                model=req.zero_shot_model,
-                series_context=req.series_context,
-                num_samples=req.num_samples,
+            zs = await run_in_threadpool(
+                lambda: zero_shot.forecast(
+                    tenant_id=req.tenant_id,
+                    industry=req.industry,
+                    horizon=req.horizon,
+                    model=req.zero_shot_model,
+                    series_context=req.series_context,
+                    num_samples=req.num_samples,
+                )
             )
         except ValueError as exc:
             # No history at all → genuinely cannot forecast. 422 surfaces in UI cleanly.
@@ -297,13 +346,22 @@ def create_app() -> FastAPI:
     @app.post("/forecast/zero-shot", response_model=ForecastResponse, dependencies=auth)
     async def zero_shot_endpoint(req: ZeroShotForecastRequest) -> ForecastResponse:
         try:
-            zs = zero_shot.forecast(
-                tenant_id=req.tenant_id,
-                industry=req.industry,
-                horizon=req.horizon,
-                model=req.model,
-                series_context=req.series_context,
-                num_samples=req.num_samples,
+            async with throttle.slot(str(req.tenant_id)):
+                return await _zero_shot_inner(req)
+        except ThrottleRejectionError as exc:
+            raise _reject(exc) from exc
+
+    async def _zero_shot_inner(req: ZeroShotForecastRequest) -> ForecastResponse:
+        try:
+            zs = await run_in_threadpool(
+                lambda: zero_shot.forecast(
+                    tenant_id=req.tenant_id,
+                    industry=req.industry,
+                    horizon=req.horizon,
+                    model=req.model,
+                    series_context=req.series_context,
+                    num_samples=req.num_samples,
+                )
             )
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc

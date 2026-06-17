@@ -34,6 +34,10 @@ _PUBLIC_PATHS: frozenset[str] = frozenset(
         # Shopify calls this server-to-server with its own HMAC signature (no
         # bearer); the handler verifies authenticity itself.
         "/api/v1/integrations/shopify/webhook",
+        # Generic push ingest (rest_api / webhooks connectors): authenticated by
+        # the per-connection push token (X-Prisma-Token / Bearer), not a JWT —
+        # the handler resolves the tenant from the token hash itself.
+        "/api/v1/integrations/ingest",
         # Razorpay posts subscription/payment events server-to-server signed
         # with X-Razorpay-Signature (no bearer). The handler verifies the HMAC
         # before doing anything; without this entry the auth middleware would

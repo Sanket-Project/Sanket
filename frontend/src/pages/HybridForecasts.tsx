@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { AlertTriangle, Play, Sparkles, TrendingDown, TrendingUp } from "lucide-react";
 import clsx from "clsx";
@@ -381,10 +382,13 @@ export const HybridForecastsPage = () => {
                     Supply chain vulnerabilities detected. Planners should check the Shortage Alerts portal.
                   </span>
                 </div>
-                <div className="flex items-center gap-1.5 text-xs font-bold text-rose-500 hover:text-rose-600 cursor-pointer group">
+                <Link
+                  to="/workspace/alerts"
+                  className="flex items-center gap-1.5 text-xs font-bold text-rose-500 hover:text-rose-600 transition-colors group"
+                >
                   Open Alerts Dashboard
                   <ArrowRight size={10} className="group-hover:translate-x-0.5 transition-transform" />
-                </div>
+                </Link>
               </div>
             </Card>
           )}

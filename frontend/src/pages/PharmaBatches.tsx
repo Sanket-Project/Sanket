@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ShieldCheck } from "lucide-react";
+import { ShieldCheck, Lock } from "lucide-react";
 import toast from "react-hot-toast";
 import { pharmaApi } from "@/api/pharma";
 import { Card } from "@/components/ui/Card";
@@ -11,10 +11,12 @@ import { Table, type Column } from "@/components/ui/Table";
 import { PageLoader } from "@/components/ui/Spinner";
 import { fmtCompact, fmtDate } from "@/utils/format";
 import { useAuthStore } from "@/stores/auth";
+import { useIndustryStore } from "@/stores/industry";
 import type { PharmaBatchExpiring } from "@/types/api";
 
 export const PharmaBatchesPage = () => {
   const role = useAuthStore((s) => s.role);
+  const activeIndustry = useIndustryStore((s) => s.activeIndustry);
   const [days, setDays] = useState(90);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const qc = useQueryClient();
@@ -38,6 +40,24 @@ export const PharmaBatchesPage = () => {
   });
 
   if (isLoading) return <PageLoader />;
+
+  if (activeIndustry !== "pharma") {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[60vh] space-y-4 text-center p-8">
+        <div className="h-16 w-16 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center">
+          <Lock size={28} className="text-slate-400" />
+        </div>
+        <h2 className="text-xl font-bold text-slate-700 dark:text-slate-200">
+          Pharma industry required
+        </h2>
+        <p className="text-slate-500 dark:text-slate-400 max-w-md">
+          GxP Batch management is only available when your workspace is configured for the
+          Pharmaceutical industry. Switch your active industry context to access this module.
+        </p>
+      </div>
+    );
+  }
+
   const canRelease = role === "owner" || role === "admin";
 
   const cols: Column<PharmaBatchExpiring>[] = [

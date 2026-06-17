@@ -96,6 +96,27 @@ class MLSettings(BaseSettings):
     # Cap on number of series per zero-shot request to keep cold inference bounded.
     zero_shot_max_series: int = 500
 
+    # ── Inference DoS protection / admission control ─────────────────────────
+    # Forecasting is CPU-heavy and can take tens of seconds. Without bounds a
+    # handful of large requests saturate every ML replica and starve everyone
+    # else. These limits are enforced PER ML REPLICA (the service is stateless;
+    # with N replicas effective global capacity is N×).
+    #
+    # max_concurrent_inferences : forecasts actually executing at once. The
+    #   heavy compute is offloaded to a thread pool and bounded by a semaphore so
+    #   the event loop stays responsive to /health and rejections.
+    # max_queued_inferences     : requests allowed to WAIT for a slot. Beyond
+    #   (concurrent + queued) the service sheds load with HTTP 429 immediately
+    #   rather than letting latency grow unbounded.
+    # tenant_rate_limit_per_min : per-tenant token bucket so one noisy tenant
+    #   cannot consume the whole replica's capacity (fairness + abuse control).
+    inference_max_concurrent: int = Field(default=4, ge=1, le=64)
+    inference_max_queued: int = Field(default=16, ge=0, le=1024)
+    inference_tenant_rate_per_min: int = Field(default=30, ge=1)
+    inference_tenant_burst: int = Field(default=10, ge=1)
+    # Hard ceiling on how long a request may wait for a slot before giving up.
+    inference_acquire_timeout_s: float = Field(default=20.0, ge=0.5)
+
 
 @lru_cache(maxsize=1)
 def get_ml_settings() -> MLSettings:

@@ -42,6 +42,16 @@ class Base(DeclarativeBase):
 class Database:
     def __init__(self, settings: Settings) -> None:
         self._settings = settings
+        connect_args: dict = {}
+        if settings.db_pgbouncer_mode:
+            # PgBouncer transaction pooling is incompatible with asyncpg's
+            # server-side prepared statements. Disable both the asyncpg statement
+            # cache and SQLAlchemy's prepared-statement cache so every statement
+            # is sent inline and safe to run on any pooled server connection.
+            connect_args = {
+                "statement_cache_size": 0,
+                "prepared_statement_cache_size": 0,
+            }
         self._engine: AsyncEngine = create_async_engine(
             settings.database_url,
             pool_size=settings.db_pool_size,
@@ -49,6 +59,7 @@ class Database:
             pool_timeout=settings.db_pool_timeout,
             pool_pre_ping=True,
             echo=settings.db_echo,
+            connect_args=connect_args,
         )
         self._sessionmaker: async_sessionmaker[AsyncSession] = async_sessionmaker(
             bind=self._engine,
@@ -201,6 +212,33 @@ class Database:
             hint="Run: python -m alembic upgrade head  (from the backend/ directory)",
         )
         return False
+
+    async def maintain_partitions(self) -> None:
+        """Self-healing partition maintenance (best-effort, never fatal).
+
+        Calls ``prisma_maintain_partitions()`` (added in migration 0013) so the
+        rolling window of quarterly partitions for ``historical_sales`` /
+        ``forecast_results`` is extended whenever a replica boots. The scheduled
+        CronJob is the primary mechanism; this is a backstop so a long-running
+        deployment can't silently run out of partitions between cron ticks.
+
+        Swallows every error (e.g. the function not yet present on an un-migrated
+        DB, or a permission issue) — partition maintenance must never block boot.
+        """
+        try:
+            async with self._engine.connect() as conn:
+                result = await conn.execute(
+                    text("SELECT parent, created FROM prisma_maintain_partitions()")
+                )
+                created = {row[0]: int(row[1]) for row in result}
+                await conn.commit()
+            total = sum(created.values())
+            if total:
+                log.info("database.partitions.maintained", created=created)
+            else:
+                log.info("database.partitions.ok", note="all partitions already present")
+        except Exception as exc:
+            log.warning("database.partitions.maintenance_skipped", error=str(exc))
 
     async def close(self) -> None:
         await self._engine.dispose()

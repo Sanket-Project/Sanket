@@ -8,8 +8,31 @@ import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { PageLoader } from "@/components/ui/Spinner";
 import { fmtNumber } from "@/utils/format";
+
+/** Validate that a redirect URL comes from a trusted payment provider domain. */
+const ALLOWED_REDIRECT_HOSTS = [
+  "rzp.io",
+  "razorpay.com",
+  "api.razorpay.com",
+  "checkout.razorpay.com",
+];
+
+function isSafeRedirectUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    return (
+      (parsed.protocol === "https:" || parsed.protocol === "http:") &&
+      ALLOWED_REDIRECT_HOSTS.some(
+        (host) => parsed.hostname === host || parsed.hostname.endsWith(`.${host}`)
+      )
+    );
+  } catch {
+    return false;
+  }
+}
 
 // Billing is always shown in INR — Razorpay charges the fixed INR plan amount
 // configured in the dashboard, independent of the app's USD/INR display toggle.
@@ -24,6 +47,7 @@ export const BillingPage = () => {
   const qc = useQueryClient();
   const [pickPlan, setPickPlan] = useState<Plan | null>(null);
   const [email, setEmail] = useState("");
+  const [showCancelConfirm, setShowCancelConfirm] = useState(false);
 
   const { data: plans, isLoading: l1 } = useQuery({
     queryKey: ["billing", "plans"],
@@ -45,7 +69,12 @@ export const BillingPage = () => {
       qc.invalidateQueries({ queryKey: ["billing"] });
       setPickPlan(null);
       if (r.short_url) {
-        // Redirect to Razorpay's hosted page to authorize the mandate / pay.
+        // Validate the redirect URL is a known Razorpay domain before navigating
+        if (!isSafeRedirectUrl(r.short_url)) {
+          toast.error("Payment redirect URL failed validation — contact support");
+          console.warn("Blocked unsafe billing redirect:", r.short_url);
+          return;
+        }
         toast.success("Redirecting to Razorpay to confirm payment…");
         window.location.href = r.short_url;
       } else {
@@ -62,12 +91,19 @@ export const BillingPage = () => {
     onSuccess: () => {
       toast.success("Cancellation scheduled for period end");
       qc.invalidateQueries({ queryKey: ["billing"] });
+      setShowCancelConfirm(false);
     },
   });
 
   const portal = useMutation({
     mutationFn: () => billingApi.portalSession(window.location.href),
     onSuccess: (r) => {
+      // Validate the redirect URL is a known Razorpay domain before navigating
+      if (!isSafeRedirectUrl(r.url)) {
+        toast.error("Portal redirect URL failed validation — contact support");
+        console.warn("Blocked unsafe portal redirect:", r.url);
+        return;
+      }
       window.location.href = r.url;
     },
   });
@@ -124,7 +160,7 @@ export const BillingPage = () => {
                 Manage payment
               </Button>
               {!sub.cancel_at_period_end && sub.status !== "cancelled" && (
-                <Button variant="danger" loading={cancel.isPending} onClick={() => cancel.mutate()}>
+                <Button variant="danger" onClick={() => setShowCancelConfirm(true)}>
                   Cancel at period end
                 </Button>
               )}
@@ -212,7 +248,7 @@ export const BillingPage = () => {
                     variant={p.tier === "scale" ? "primary" : "secondary"}
                     onClick={() => setPickPlan(p)}
                   >
-                    {sub ? "Switch" : "Subscribe"}
+                    {sub ? "Switch to this plan" : "Subscribe"}
                   </Button>
                 )}
               </div>
@@ -221,40 +257,95 @@ export const BillingPage = () => {
         </div>
       </Card>
 
+      {/* Enterprise CTA */}
+      <Card className="animate-fade-in stagger-5 border-slate-200/80 bg-gradient-to-br from-slate-50/80 to-white/80 dark:from-slate-900/60 dark:to-slate-800/60">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+          <div>
+            <div className="flex items-center gap-2 mb-1">
+              <span className="text-lg font-bold text-slate-800 dark:text-white">Enterprise</span>
+              <Badge variant="primary" className="text-[10px] font-bold uppercase tracking-wider">Custom</Badge>
+            </div>
+            <p className="text-sm text-slate-500 dark:text-slate-400 max-w-lg">
+              Need custom SLAs, SSO, dedicated infrastructure, GxP compliance workflows, or volume pricing?
+              Our enterprise team will scope a contract around your requirements.
+            </p>
+            <ul className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
+              {[
+                "Unlimited SKUs",
+                "SSO / SAML",
+                "Dedicated infra",
+                "GxP audit trails",
+                "SLA guarantees",
+                "Priority support",
+              ].map((f) => (
+                <li key={f} className="flex items-center gap-1.5">
+                  <Check size={12} className="text-emerald-500 shrink-0" />
+                  {f}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <a
+            href="mailto:enterprise@prisma-supply.com?subject=Enterprise%20Enquiry"
+            className="shrink-0 inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 text-sm font-semibold transition-colors shadow-sm"
+          >
+            Contact sales
+          </a>
+        </div>
+      </Card>
+
+      {/* Subscribe Modal */}
       <Modal
         open={!!pickPlan}
+        title={`Subscribe to ${pickPlan?.display_name ?? ""}`}
         onClose={() => setPickPlan(null)}
-        title={`Start ${pickPlan?.display_name ?? ""}`}
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setPickPlan(null)}>
-              Cancel
-            </Button>
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            You'll be redirected to Razorpay to complete payment.
+            {pickPlan && pickPlan.base_price_cents > 0 && (
+              <> Amount: <strong className="text-slate-800 dark:text-white">{inrFmt.format(pickPlan.base_price_cents / 100)}/{pickPlan.billing_interval}</strong>.</>
+            )}
+          </p>
+          <Input
+            label="Billing email"
+            type="email"
+            placeholder="you@company.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="secondary" onClick={() => setPickPlan(null)}>Cancel</Button>
             <Button
+              variant="primary"
               loading={subscribe.isPending}
-              disabled={!email || !pickPlan}
               onClick={() => {
-                if (!pickPlan) return;
-                subscribe.mutate({ plan_id: pickPlan.id, billing_email: email });
+                if (pickPlan) {
+                  subscribe.mutate({ plan_id: pickPlan.id, billing_email: email });
+                }
               }}
             >
-              Start subscription
+              Proceed to payment
             </Button>
-          </>
-        }
-      >
-        <p className="text-sm text-slate-600 mb-4">
-          A 14-day trial begins immediately. You'll be taken to Razorpay to
-          authorize your payment method — you won't be charged until the trial ends.
-        </p>
-        <Input
-          label="Billing email"
-          type="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          required
-        />
+          </div>
+        </div>
       </Modal>
+
+      {/* Cancel confirmation */}
+      <ConfirmDialog
+        open={showCancelConfirm}
+        title="Cancel subscription?"
+        message={
+          <p className="text-sm text-slate-600 dark:text-slate-400">
+            Your subscription will remain active until the end of the current billing period, then cancel automatically. You can resubscribe at any time.
+          </p>
+        }
+        confirmLabel="Cancel at period end"
+        tone="danger"
+        loading={cancel.isPending}
+        onConfirm={() => cancel.mutate()}
+        onClose={() => setShowCancelConfirm(false)}
+      />
     </div>
   );
 };

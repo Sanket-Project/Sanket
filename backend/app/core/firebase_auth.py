@@ -24,6 +24,7 @@ production``) so dev tokens can never be accepted in a production deployment.
 
 from __future__ import annotations
 
+import time
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -33,6 +34,10 @@ import structlog
 from app.config import Settings, get_settings
 
 log = structlog.get_logger(__name__)
+
+# Bound the revocation cache so a flood of distinct uids can't grow it without
+# limit. Evicted entries simply force a fresh revocation check.
+_REVOCATION_CACHE_MAX = 50_000
 
 # Marker claim that distinguishes a locally-minted dev token from a real
 # Firebase ID token. Real Firebase tokens never contain this key.
@@ -61,6 +66,10 @@ class FirebaseVerifier:
         self._settings = settings or get_settings()
         self._app: Any = None
         self._initialized = False
+        # uid -> monotonic timestamp of the last successful revocation check.
+        # Lets us honour `firebase_check_revoked` without a Firebase round-trip
+        # on every request (we re-check at most once per cache TTL per user).
+        self._revocation_checked_at: dict[str, float] = {}
 
     # ── Initialisation ───────────────────────────────────────────────────────
     def _ensure_admin(self) -> None:
@@ -182,12 +191,20 @@ class FirebaseVerifier:
             self._ensure_admin()
             from firebase_admin import auth as fb_auth
 
+            # Always verify signature + expiry (no network: public keys are
+            # cached by firebase_admin). This also yields the uid so we can
+            # consult the per-user revocation cache below.
             try:
-                decoded = fb_auth.verify_id_token(
-                    token, check_revoked=self._settings.firebase_check_revoked
-                )
+                decoded = fb_auth.verify_id_token(token, check_revoked=False)
             except Exception as exc:  # firebase raises a variety of subclasses
                 raise TokenVerificationError(f"firebase verify failed: {exc}") from exc
+
+            # Revocation check (network: queries the user's tokensValidAfter).
+            # Cached per-uid for `firebase_revocation_cache_ttl_s` so we don't
+            # couple every request's latency to Firebase availability.
+            if self._settings.firebase_check_revoked:
+                self._check_revoked_cached(token, decoded, fb_auth)
+
             # A locally-minted dev token must never be accepted in real mode.
             if DEV_IDENTITY_MARKER in decoded:
                 raise TokenVerificationError("dev token rejected in firebase mode")
@@ -195,6 +212,38 @@ class FirebaseVerifier:
 
         # 3. Fallback when Firebase is disabled and dev token failed to decode
         raise TokenVerificationError("Invalid token or dev fallback disabled")
+
+    def _check_revoked_cached(self, token: str, decoded: dict[str, Any], fb_auth) -> None:
+        """Enforce revocation, re-checking at most once per TTL per user.
+
+        Raises ``TokenVerificationError`` if the token has been revoked (logout,
+        password reset, admin disable). On a cache hit within the TTL we trust
+        the prior result and skip the Firebase round-trip.
+        """
+        uid = decoded.get("uid") or decoded.get("sub")
+        if not uid:
+            return
+        ttl = self._settings.firebase_revocation_cache_ttl_s
+        now = time.monotonic()
+        last = self._revocation_checked_at.get(uid)
+        if ttl > 0 and last is not None and (now - last) < ttl:
+            return  # within trust window — already verified not-revoked recently
+        try:
+            fb_auth.verify_id_token(token, check_revoked=True)
+        except Exception as exc:
+            # Drop any stale "ok" marker so the next request re-checks too.
+            self._revocation_checked_at.pop(uid, None)
+            raise TokenVerificationError(f"token revoked or invalid: {exc}") from exc
+        if len(self._revocation_checked_at) >= _REVOCATION_CACHE_MAX:
+            self._revocation_checked_at.clear()
+        self._revocation_checked_at[uid] = now
+
+    def invalidate_revocation_cache(self, uid: str) -> None:
+        """Force the next request for ``uid`` to re-check revocation.
+
+        Called right after we revoke a user's refresh tokens so the new state is
+        enforced immediately rather than after the cache TTL elapses."""
+        self._revocation_checked_at.pop(uid, None)
 
     @staticmethod
     def _normalize(decoded: dict[str, Any], *, source: str) -> NormalizedIdentity:
@@ -353,6 +402,9 @@ class FirebaseVerifier:
         from firebase_admin import auth as fb_auth
 
         fb_auth.revoke_refresh_tokens(uid)
+        # Make the revocation take effect on the very next request rather than
+        # after the revocation-cache TTL.
+        self.invalidate_revocation_cache(uid)
 
 
 # Module-level singleton. Construction is cheap (no SDK import); the admin SDK is

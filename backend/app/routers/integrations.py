@@ -383,6 +383,27 @@ async def shopify_webhook(request: Request) -> dict:
     if not verify_webhook_hmac(secret or "", raw, hmac_header):
         raise HTTPException(status_code=401, detail="Invalid webhook signature")
 
+    # Replay protection: Shopify retries deliveries and a validly-signed body can
+    # be replayed. De-duplicate on the stable per-delivery id so an order is not
+    # ingested twice (which would double-count live sales).
+    settings = get_settings()
+    if settings.webhook_replay_protection_enabled:
+        from app.core.webhook_replay import WebhookReplayError, assert_fresh_and_unique
+
+        webhook_id = request.headers.get("X-Shopify-Webhook-Id")
+        try:
+            await assert_fresh_and_unique(
+                getattr(request.app.state, "redis", None),
+                provider="shopify",
+                delivery_id=webhook_id,
+                event_ts=None,  # Shopify has no reliable delivery timestamp header
+                max_age_s=settings.webhook_replay_max_age_s,
+                dedupe_ttl_s=settings.webhook_replay_dedupe_ttl_s,
+            )
+        except WebhookReplayError as exc:
+            log.info("shopify.webhook.replay_dropped", reason=exc.reason)
+            return {"ok": True, "duplicate": True}
+
     if topic.startswith("orders/"):
         try:
             order = json.loads(raw.decode("utf-8"))

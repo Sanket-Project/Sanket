@@ -64,3 +64,79 @@ class LiveSalesSummary(BaseModel):
     # 24 hourly unit buckets, oldest → newest.
     sparkline_hourly: list[int] = Field(default_factory=list)
     recent: list[LiveSaleRow] = Field(default_factory=list)
+
+
+# ── Connector Hub (catalog of all providers) ─────────────────────────────────
+class AuthFieldOut(BaseModel):
+    key: str
+    label: str
+    type: str
+    required: bool
+    placeholder: str | None = None
+    help: str | None = None
+    options: list[str] | None = None
+    secret: bool = False
+
+
+class ConnectorOut(BaseModel):
+    """A catalog provider plus this tenant's connection state for it."""
+
+    key: str
+    name: str
+    category: str
+    availability: str  # live | beta | planned
+    summary: str
+    feeds: list[str] = Field(default_factory=list)
+    auth_fields: list[AuthFieldOut] = Field(default_factory=list)
+    docs_url: str | None = None
+    icon: str
+    accent: str
+    # Per-tenant connection state (None when never connected).
+    status: str = "disconnected"  # connected | syncing | error | requested | disconnected
+    connected: bool = False
+    last_sync_at: datetime | None = None
+    last_sync_status: str | None = None
+    error_message: str | None = None
+    # Push token, returned ONCE right after connecting a push provider
+    # (rest_api / webhooks). Never persisted in plaintext or echoed again.
+    push_token: str | None = None
+    # Whether POST /integrations/{key}/sync is available for this provider
+    # (direct-SQL connectors today; others sync automatically or push in).
+    supports_sync: bool = False
+
+
+class CategoryGroupOut(BaseModel):
+    category: str
+    label: str
+    connectors: list[ConnectorOut]
+
+
+class CatalogOut(BaseModel):
+    groups: list[CategoryGroupOut]
+    # Flat counts for the Hub header.
+    total: int = 0
+    live: int = 0
+    connected: int = 0
+
+
+class GenericConnectRequest(BaseModel):
+    """Connect (or request) any catalog provider. ``credentials`` keys must match
+    the provider's ``auth_fields``; secret values are encrypted at rest."""
+
+    target_industry: IndustryCode = Field(
+        ..., description="Industry that data from this source lands in"
+    )
+    credentials: dict[str, str] = Field(default_factory=dict)
+
+
+class UploadResult(BaseModel):
+    provider: str
+    kind: str  # sales | inventory | products
+    rows_total: int
+    rows_imported: int
+    rows_skipped: int
+    products_created: int = 0
+    skus_created: int = 0
+    inventory_rows: int = 0
+    sales_rows: int = 0
+    errors: list[str] = Field(default_factory=list)

@@ -41,6 +41,7 @@ export const TopBar = () => {
   const { currency, setCurrency } = useCurrencyStore();
   const activeIndustry = useIndustryStore((s) => s.activeIndustry);
   const toggleMobile = useSidebarStore((s) => s.toggleMobile);
+  const mobileOpen = useSidebarStore((s) => s.mobileOpen);
   const location = useLocation();
 
   const [darkMode, setDarkMode] = useState(() => {
@@ -66,11 +67,14 @@ export const TopBar = () => {
 
   const decoded = decodeToken();
 
+  // Use a shared query key so if the ShortageAlerts page is also mounted,
+  // React Query deduplicates the request and serves from the same cache entry.
   const { data: openAlerts } = useQuery({
-    queryKey: ["alerts", activeIndustry, "open", "top-bar"],
-    queryFn: () => shortageAlertsApi.list({ status: "open", hours: 168, limit: 5 }),
+    queryKey: ["alerts", activeIndustry, "open", "all"],
+    queryFn: () => shortageAlertsApi.list({ status: "open", hours: 168, limit: 200 }),
     refetchInterval: 30_000,
     enabled: !!activeIndustry,
+    select: (data) => data.slice(0, 5),
   });
 
   useEffect(() => {
@@ -119,6 +123,14 @@ export const TopBar = () => {
       list.push({ label: "Analytics", href: "/workspace/forecast-accuracy" }, { label: "Forecast Accuracy" });
     } else if (sub === "pharma") {
       list.push({ label: "Compliance", href: "/workspace/pharma/batches" }, { label: "GxP Batches" });
+    } else if (sub === "live-sales") {
+      list.push({ label: "Analytics", href: "/workspace/live-sales" }, { label: "Live Sales" });
+    } else if (sub === "integrations") {
+      list.push({ label: "Developer", href: "/workspace/integrations" }, { label: "Integrations" });
+    } else if (sub === "webhooks") {
+      list.push({ label: "Developer", href: "/workspace/webhooks" }, { label: "Webhooks" });
+    } else if (sub === "profile") {
+      list.push({ label: "Profile" });
     } else if (sub === "billing") {
       list.push({ label: "Billing" });
     } else if (sub === "settings") {
@@ -139,10 +151,11 @@ export const TopBar = () => {
         <button
           onClick={toggleMobile}
           className="lg:hidden h-9 w-9 grid place-items-center rounded-xl border border-line bg-surface text-content-muted hover:text-content hover:bg-surface-2 transition-all duration-150 tactile-press shrink-0"
-          title="Menu"
-          aria-label="Open navigation"
+          aria-label={mobileOpen ? "Close navigation" : "Open navigation"}
+          aria-expanded={mobileOpen}
+          aria-haspopup="true"
         >
-          <Menu size={18} />
+          <Menu size={18} aria-hidden="true" />
         </button>
         <IndustrySwitcher />
         <div className="h-6 w-px bg-line hidden md:block" />
@@ -174,6 +187,7 @@ export const TopBar = () => {
           onClick={() => setCurrency(currency === "USD" ? "INR" : "USD")}
           className="h-9 px-3 flex items-center gap-1.5 rounded-xl border border-line bg-surface text-content-muted hover:text-content hover:bg-surface-2 transition-all duration-150 tactile-press shrink-0"
           title="Switch currency profile"
+          aria-label={`Switch to ${currency === "USD" ? "INR" : "USD"} currency`}
         >
           <span className="font-mono text-xs font-semibold" style={{ color: "var(--accent)" }}>
             {currency === "USD" ? "$" : "₹"}
@@ -182,8 +196,14 @@ export const TopBar = () => {
         </button>
 
         {/* Dark mode */}
-        <button onClick={() => setDarkMode(!darkMode)} className={iconBtn} title={darkMode ? "Light mode" : "Dark mode"}>
-          {darkMode ? <Sun size={16} className="text-amber-500" /> : <Moon size={16} />}
+        <button
+          onClick={() => setDarkMode(!darkMode)}
+          className={iconBtn}
+          title={darkMode ? "Light mode" : "Dark mode"}
+          aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"}
+          aria-pressed={darkMode}
+        >
+          {darkMode ? <Sun size={16} className="text-amber-500" aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
         </button>
 
         {/* Notifications */}
@@ -195,8 +215,11 @@ export const TopBar = () => {
             }}
             className={`${iconBtn} hover-bell-shake ${showNotifications ? "!bg-surface-2 !text-content" : ""}`}
             title="Notifications"
+            aria-label="Open notifications"
+            aria-expanded={showNotifications}
+            aria-haspopup="true"
           >
-            <Bell size={16} />
+            <Bell size={16} aria-hidden="true" />
             {openAlerts && openAlerts.length > 0 && (
               <span className="absolute top-2 right-2 h-1.5 w-1.5 rounded-full bg-rose-500 ring-2 ring-[var(--surface)]" />
             )}
@@ -271,8 +294,11 @@ export const TopBar = () => {
             }}
             className="h-9 w-9 rounded-full grid place-items-center text-white shadow-sm ring-2 ring-[var(--surface)] transition-all duration-150 tactile-press shrink-0"
             style={{ background: "var(--accent)" }}
+            aria-label="Open profile menu"
+            aria-expanded={showProfile}
+            aria-haspopup="true"
           >
-            <UserIcon size={15} />
+            <UserIcon size={15} aria-hidden="true" />
           </button>
 
           {showProfile && (
@@ -286,14 +312,14 @@ export const TopBar = () => {
                 </h4>
                 <p className="text-xs text-content-subtle mt-1 break-all flex items-center gap-1 justify-center">
                   <Mail size={11} className="shrink-0" />
-                  <span>{decoded?.email || "owner@prisma-dev.com"}</span>
+                  <span>{decoded?.email || "—"}</span>
                 </p>
               </div>
 
               <div className="p-2 space-y-1.5">
                 {[
                   { icon: Shield, label: "Security Role", value: (decoded?.role || role || "owner").toString().toUpperCase() },
-                  { icon: Building, label: "Organization ID", value: decoded?.tid || "prisma-dev-tenant", mono: true },
+                  { icon: Building, label: "Organization ID", value: decoded?.tid || "—", mono: true },
                   { icon: Briefcase, label: "Workspace Sector", value: ctx?.display_name || activeIndustry || "fashion" },
                 ].map(({ icon: Icon, label, value, mono }) => (
                   <div key={label} className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl border border-line bg-surface-2">

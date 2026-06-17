@@ -9,6 +9,7 @@ import {
   ShipIcon,
 } from "lucide-react";
 import { industryApi } from "@/api/industry";
+import { forecastsApi } from "@/api/forecasts";
 import { Card } from "@/components/ui/Card";
 import { KPICard } from "@/components/charts/KPICard";
 import { PageLoader } from "@/components/ui/Spinner";
@@ -20,37 +21,6 @@ import { RankedCategories } from "@/components/dashboard/RankedCategories";
 import { fmtCompact } from "@/utils/format";
 import { industryAccent } from "@/utils/colors";
 
-// ── Rich mock data ──────────────────────────────────────────────────────────
-const MOCK_FORECAST = Array.from({ length: 12 }).map((_, i) => {
-  const d = new Date();
-  d.setDate(d.getDate() + (i - 4) * 7);
-  const base = 1800 + Math.cos(i / 2) * 240;
-  return {
-    sku_id: "demo",
-    forecast_date: d.toISOString().slice(0, 10),
-    p10: +(base * 0.85).toFixed(0),
-    p50: +base.toFixed(0),
-    p90: +(base * 1.18).toFixed(0),
-  };
-});
-
-const MOCK_HISTORY = Array.from({ length: 5 }).map((_, i) => {
-  const d = new Date();
-  d.setDate(d.getDate() + (i - 4) * 7);
-  return {
-    date: d.toISOString().slice(0, 10),
-    actual: +(1800 + Math.cos(i / 2) * 220).toFixed(0),
-  };
-});
-
-const MOCK_CATEGORIES = [
-  { category: "Smartphones", count: 980, trend: "up" as const },
-  { category: "Laptops & Tablets", count: 740, trend: "up" as const },
-  { category: "Audio & Wearables", count: 520, trend: "flat" as const },
-  { category: "Smart Home", count: 380, trend: "up" as const },
-  { category: "Gaming", count: 290, trend: "down" as const },
-  { category: "Accessories", count: 210, trend: "flat" as const },
-];
 
 const RISK_SIGNALS = [
   {
@@ -97,6 +67,12 @@ export const ElectronicsDashboard = () => {
     queryKey: ["electronics-overview"],
     queryFn: () => industryApi.overview("electronics"),
   });
+  const { data: forecastData } = useQuery({
+    queryKey: ["electronics-forecast"],
+    queryFn: () => forecastsApi.generate({ horizon: 12 }),
+    enabled: true,
+  });
+
   if (isLoading || !data) return <PageLoader />;
   const k = data.kpis;
 
@@ -176,11 +152,11 @@ export const ElectronicsDashboard = () => {
           title="Demand Forecast"
           description="P10/P50/P90 · Component-risk adjusted · Weekly resolution"
         >
-          <ForecastChart rows={MOCK_FORECAST} history={MOCK_HISTORY} accent={industryAccent.electronics} />
+          <ForecastChart rows={forecastData?.rows ?? []} accent={industryAccent.electronics} />
         </Card>
 
         <Card title="Top Product Categories" description="Active SKU distribution">
-          <RankedCategories data={MOCK_CATEGORIES} />
+          <RankedCategories data={(data.top_categories ?? []).map(c => ({ category: c.category, count: c.count }))} />
         </Card>
       </div>
 

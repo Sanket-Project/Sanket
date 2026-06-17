@@ -77,6 +77,14 @@ spec:
   egress:
     - to: [{ podSelector: { matchLabels: { app: postgres } } }]
       ports: [{ port: 5432, protocol: TCP }]
+    - to: [{ podSelector: { matchLabels: { app: ml-api } } }]
+      ports: [{ port: 8001, protocol: TCP }]
+    - to: [{ podSelector: { matchLabels: { app: redis } } }]
+      ports: [{ port: 6379, protocol: TCP }]
+    - to: [{ namespaceSelector: {} }]   # External APIs (Firebase, Shopify, Razorpay)
+      ports:
+        - { port: 443, protocol: TCP }
+        - { port: 80, protocol: TCP }
     - to:           # DNS
         - namespaceSelector: {}
           podSelector: { matchLabels: { k8s-app: kube-dns } }

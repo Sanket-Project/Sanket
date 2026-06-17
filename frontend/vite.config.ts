@@ -17,7 +17,15 @@ export default defineConfig({
     },
   },
   build: {
-    sourcemap: true,
+    // Never expose source maps in production — they reveal full TypeScript source to end users
+    sourcemap: false,
     outDir: "dist",
+    rollupOptions: {
+      output: {
+        chunkFileNames: "assets/[name]-[hash].js",
+        entryFileNames: "assets/[name]-[hash].js",
+        assetFileNames: "assets/[name]-[hash].[ext]",
+      },
+    },
   },
 });

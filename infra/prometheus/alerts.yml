@@ -42,3 +42,76 @@ groups:
           severity: warning
         annotations:
           summary: "More than 5 GxP batch rejections in the last hour — investigate QA process"
+
+  # ── Phase 1 hardening: database HA, backups, inference DoS protection ──────
+  - name: prisma-database.rules
+    interval: 30s
+    rules:
+      # CloudNativePG exports replication lag in bytes per replica.
+      - alert: PrismaPostgresReplicationLagHigh
+        expr: |
+          max(cnpg_pg_replication_lag) > 64 * 1024 * 1024
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Postgres streaming replica lag > 64MB for 5m"
+          description: "A replica is falling behind — failover would lose recent commits if the primary dies."
+
+      - alert: PrismaPostgresNoStandby
+        expr: |
+          min(cnpg_pg_replication_streaming_replicas) < 1
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Postgres has no healthy streaming standby"
+          description: "HA is degraded to a single instance — a primary failure now causes downtime/data loss. Investigate replica health immediately."
+
+      - alert: PrismaBackupStale
+        # CNPG sets last_successful_backup_timestamp; alert if no base backup in 26h.
+        expr: |
+          time() - max(cnpg_collector_last_successful_backup_timestamp) > 26 * 3600
+        for: 15m
+        labels:
+          severity: critical
+        annotations:
+          summary: "No successful Postgres base backup in over 26h (RPO breach)"
+          description: "Backups have stalled. PITR window is shrinking. Check the ScheduledBackup and barman object store."
+
+      - alert: PrismaBackupValidationFailing
+        # The freshness-check / restore-drill CronJobs surface as failed K8s Jobs.
+        expr: |
+          kube_job_failed{job_name=~"postgres-backup-(freshness-check|restore-drill).*"} > 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "A Postgres backup-validation job failed"
+          description: "Backups may not be restorable. Inspect the failed Job logs (freshness-check or restore-drill)."
+
+  - name: prisma-inference.rules
+    interval: 30s
+    rules:
+      # Sustained admission-control rejections from the ML service mean capacity
+      # is saturated and forecasts are being shed (metric emitted by the ML API
+      # /metrics endpoint — see prisma_ml/inference/api.py).
+      - alert: PrismaInferenceLoadShedding
+        expr: |
+          sum(rate(prisma_ml_inference_rejected_total[5m])) > 0.5
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "ML inference is shedding load (admission control rejecting requests)"
+          description: "Tenants are being rate-limited/queue-rejected. Scale ml-api replicas or raise ML_INFERENCE_MAX_CONCURRENT if CPU headroom allows."
+
+      - alert: PrismaInferenceSaturated
+        expr: |
+          max(prisma_ml_inference_inflight) >= 20
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "ML inference queue persistently full"
+          description: "inflight has sat at capacity for 10m — latency is degraded. Add ml-api replicas."

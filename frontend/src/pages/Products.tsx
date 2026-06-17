@@ -26,6 +26,7 @@ import {
 import clsx from "clsx";
 import toast from "react-hot-toast";
 import { productsApi, type ProductCreateBody } from "@/api/products";
+import { exportApi } from "@/api/export";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { ImportModal } from "@/components/ui/ImportModal";
@@ -375,6 +376,14 @@ export const ProductsPage = () => {
               Demo data
             </span>
           )}
+          <Button
+            variant="secondary"
+            icon={<FileSpreadsheet size={14} />}
+            onClick={() => exportApi.productsCsv().catch(() => toast.error("Export failed"))}
+            className="glass border border-slate-200 dark:border-slate-700"
+          >
+            Export CSV
+          </Button>
           <Button
             variant="secondary"
             icon={<FileSpreadsheet size={14} />}

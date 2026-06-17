@@ -38,9 +38,12 @@ export const Button = ({
       className={clsx(variantCls, sizeCls, className)}
     >
       {loading ? (
-        <span className="h-4 w-4 rounded-full border-2 border-current/30 border-t-current animate-spin" />
+        <span
+          className="h-4 w-4 rounded-full border-2 border-current/30 border-t-current animate-spin"
+          aria-hidden="true"
+        />
       ) : (
-        icon
+        icon && <span aria-hidden="true" className="contents">{icon}</span>
       )}
       {children}
     </button>

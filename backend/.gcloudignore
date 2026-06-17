@@ -3,6 +3,8 @@
 .gitignore
 .venv/
 venv/
+test_venv/
+.ci_venv/
 __pycache__/
 *.pyc
 tests/

@@ -270,6 +270,54 @@ function QuantileGuide({ accent }: { accent: string }) {
   );
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Buy recommendation
+// ─────────────────────────────────────────────────────────────────────────────
+function getBuyRecommendation(rows: ForecastRow[]) {
+  const p50s = rows.map((r) => r.p50);
+  const p90s = rows.map((r) => r.p90);
+  const p10s = rows.map((r) => r.p10);
+  const avgP50 = p50s.reduce((a, b) => a + b, 0) / (p50s.length || 1);
+  const trend = p50s[p50s.length - 1] - p50s[0];
+  const trendPct = (trend / (p50s[0] || 1)) * 100;
+  const uncertaintyRatio = (Math.max(...p90s) - Math.min(...p10s)) / (avgP50 || 1);
+
+  const rising  = trendPct > 5;
+  const falling = trendPct < -5;
+  const wideband = uncertaintyRatio > 0.45;
+
+  if (rising && wideband) {
+    return {
+      badge: "Buy now — and stock up",
+      badgeCls: "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-900/20 dark:text-amber-400 dark:border-amber-800/40",
+      dotCls: "bg-amber-400",
+      message: "Demand is rising and the forecast band is wide — stockout risk is elevated. Increase safety stock above normal reorder levels.",
+    };
+  }
+  if (rising) {
+    return {
+      badge: "Yes — buy now",
+      badgeCls: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-900/20 dark:text-emerald-400 dark:border-emerald-800/40",
+      dotCls: "bg-emerald-500",
+      message: "Demand is trending up over the forecast window. Place purchase orders now to cover projected growth.",
+    };
+  }
+  if (falling) {
+    return {
+      badge: "No purchase needed",
+      badgeCls: "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-900/20 dark:text-rose-400 dark:border-rose-800/40",
+      dotCls: "bg-rose-500",
+      message: "Demand is projected to decline. Hold current stock and avoid over-ordering to prevent excess inventory.",
+    };
+  }
+  return {
+    badge: "Maintain current levels",
+    badgeCls: "bg-slate-50 text-slate-600 border-slate-200 dark:bg-slate-800/40 dark:text-slate-400 dark:border-slate-700/40",
+    dotCls: "bg-slate-400",
+    message: "Demand is stable. Replenish at your normal reorder point — no urgent action needed.",
+  };
+}
+
 /** Single SKU forecast chart with P10/P50/P90 bands, better tooltips, legend */
 function SkuForecastChart({
   skuId,
@@ -305,6 +353,7 @@ function SkuForecastChart({
 
   const gradId = `band-${index}`;
   const displayHeight = expanded ? 300 : 200;
+  const rec = getBuyRecommendation(rows);
 
   return (
     <div className="glass rounded-2xl overflow-hidden card-hover-premium">
@@ -462,6 +511,17 @@ function SkuForecastChart({
             </div>
           </div>
         )}
+      </div>
+
+      {/* ── AI Buy Recommendation ── */}
+      <div className="border-t border-slate-100/80 dark:border-slate-700/40 px-4 py-3 flex items-start gap-3">
+        <div className={clsx("h-2 w-2 rounded-full mt-1.5 shrink-0 animate-pulse", rec.dotCls)} />
+        <div className="flex-1 min-w-0">
+          <span className={clsx("inline-block text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border mb-1.5", rec.badgeCls)}>
+            {rec.badge}
+          </span>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">{rec.message}</p>
+        </div>
       </div>
     </div>
   );

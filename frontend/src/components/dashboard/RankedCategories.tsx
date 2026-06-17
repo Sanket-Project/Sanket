@@ -1,3 +1,4 @@
+import { memo } from "react";
 import clsx from "clsx";
 import { TrendingDown, TrendingUp, Minus } from "lucide-react";
 
@@ -20,7 +21,7 @@ function computeShares(data: CategoryItem[]): CategoryItem[] {
   return data.map((d) => ({ ...d, share: Math.round((d.count / total) * 100) }));
 }
 
-export const RankedCategories = ({ data, accent = "var(--accent)", title }: Props) => {
+export const RankedCategories = memo(function RankedCategories({ data, accent = "var(--accent)", title }: Props) {
   if (!data.length) {
     return <div className="text-center text-content-subtle py-8 text-sm">No category data yet.</div>;
   }
@@ -87,4 +88,4 @@ export const RankedCategories = ({ data, accent = "var(--accent)", title }: Prop
       })}
     </div>
   );
-};
+});

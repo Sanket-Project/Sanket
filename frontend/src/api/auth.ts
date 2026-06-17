@@ -17,6 +17,7 @@ export const authApi = {
     apiClient
       .post<SessionInfo>("/auth/session", null, {
         headers: { Authorization: `Bearer ${token}` },
+        timeout: 60000,
       })
       .then((r) => r.data),
 
@@ -27,7 +28,7 @@ export const authApi = {
   /** Start the shared public demo session (auth happens server-side). */
   sandboxSession: () =>
     apiClient
-      .post<SandboxSessionResponse>("/auth/sandbox-session")
+      .post<SandboxSessionResponse>("/auth/sandbox-session", null, { timeout: 60000 })
       .then((r) => r.data),
 
   /** Register a new user and tenant context. */

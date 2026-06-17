@@ -29,6 +29,7 @@ import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import { Table, type Column } from "@/components/ui/Table";
 import { PageLoader } from "@/components/ui/Spinner";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { fmtRelative, fmtDateTime } from "@/utils/format";
 
 const STATUS_VARIANT: Record<
@@ -64,6 +65,7 @@ const CopyButton = ({ text, className = "" }: { text: string; className?: string
 export const WebhooksPage = () => {
   const qc = useQueryClient();
   const [openCreate, setOpenCreate] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [revealedSecret, setRevealedSecret] = useState<{ id: string; secret: string } | null>(null);
   const [selectedDelivery, setSelectedDelivery] = useState<WebhookDelivery | null>(null);
   const [activeTab, setActiveTab] = useState<"payload" | "response">("payload");
@@ -185,9 +187,7 @@ export const WebhooksPage = () => {
           className="text-slate-400 hover:text-rose-600 hover:bg-rose-50/50 border border-transparent hover:border-rose-100 transition-colors"
           onClick={(ev) => {
             ev.stopPropagation();
-            if (confirm(`Are you sure you want to delete the webhook to ${e.url}?`)) {
-              remove.mutate(e.id);
-            }
+            setConfirmDeleteId(e.id);
           }}
         >
           Delete
@@ -539,6 +539,25 @@ export const WebhooksPage = () => {
           </div>
         )}
       </Modal>
+
+      <ConfirmDialog
+        open={!!confirmDeleteId}
+        title="Delete webhook endpoint?"
+        message={
+          <p className="text-sm text-slate-600 dark:text-slate-400">
+            This will permanently remove the endpoint and stop all future deliveries. In-flight
+            deliveries will not be retried.
+          </p>
+        }
+        confirmLabel="Delete endpoint"
+        tone="danger"
+        loading={remove.isPending}
+        onConfirm={() => {
+          if (confirmDeleteId) remove.mutate(confirmDeleteId);
+          setConfirmDeleteId(null);
+        }}
+        onClose={() => setConfirmDeleteId(null)}
+      />
     </div>
   );
 };

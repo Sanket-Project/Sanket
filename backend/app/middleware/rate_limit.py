@@ -28,23 +28,39 @@ log = structlog.get_logger(__name__)
 # ---------------------------------------------------------------------------
 
 
-async def _redis_is_limited(
-    redis_client, key: str, limit: int, window_s: int = 60
-) -> tuple[bool, int]:
-    """Increment a per-key counter in Redis with a sliding window.
+# Atomic check-and-increment, evaluated server-side in ONE round trip.
+#   - INCR the window counter; on the first hit, set its TTL.
+#   - If over the limit, return the remaining TTL (>=1) as Retry-After.
+#   - Otherwise return 0 (allowed).
+# The previous Python implementation issued up to three sequential commands
+# (INCR, EXPIRE, TTL) — three network round trips on the hot path of *every*
+# API request. Folding them into a Lua script cuts that to one, and removes the
+# INCR/EXPIRE race where a crash between the two could leave a key with no TTL.
+_RATE_LIMIT_LUA = """
+local count = redis.call('INCR', KEYS[1])
+if count == 1 then
+    redis.call('EXPIRE', KEYS[1], ARGV[1])
+end
+if count > tonumber(ARGV[2]) then
+    local ttl = redis.call('TTL', KEYS[1])
+    if ttl < 1 then ttl = 1 end
+    return ttl
+end
+return 0
+"""
 
-    Returns (is_limited, retry_after_seconds).
-    Uses INCR + EXPIRE so the key disappears automatically after the window.
+
+async def _redis_is_limited(script, key: str, limit: int, window_s: int = 60) -> tuple[bool, int]:
+    """Run the atomic rate-limit script. Returns (is_limited, retry_after_seconds).
+
+    ``script`` is a registered ``AsyncScript`` (EVALSHA with automatic EVAL
+    fallback). Fails open (allow) if Redis is briefly unavailable.
     """
     try:
-        count = await redis_client.incr(key)
-        if count == 1:
-            # First request in this window — set TTL
-            await redis_client.expire(key, window_s)
-        if count > limit:
-            ttl = await redis_client.ttl(key)
-            return True, max(ttl, 1)
-        return False, 0
+        ttl = int(await script(keys=[key], args=[window_s, limit]))
+        if ttl == 0:
+            return False, 0
+        return True, ttl
     except Exception as exc:
         # Redis temporarily unavailable — fail open (allow request) and log
         log.warning("rate_limit.redis.error", error=str(exc))
@@ -123,6 +139,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         self._trusted_proxy_count = trusted_proxy_count
         self._fallback = _InProcessBucket(per_minute, burst)
         self._redis_client = None  # resolved on first request via app.state
+        self._rl_script = None  # registered AsyncScript, built once Redis is known
 
     async def dispatch(
         self, request: Request, call_next: Callable[[Request], Awaitable[Response]]
@@ -146,9 +163,13 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         retry_after = 0
 
         if self._redis_client is not None:
+            if self._rl_script is None:
+                # register_script gives an EVALSHA-first callable that falls back
+                # to EVAL on NOSCRIPT, so the script body is sent at most once.
+                self._rl_script = self._redis_client.register_script(_RATE_LIMIT_LUA)
             key = f"rl:{client_ip}"
             limited, retry_after = await _redis_is_limited(
-                self._redis_client, key, self._per_minute
+                self._rl_script, key, self._per_minute
             )
         else:
             limited, retry_after = self._fallback.is_limited(client_ip)

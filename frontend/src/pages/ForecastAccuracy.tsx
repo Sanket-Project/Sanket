@@ -38,6 +38,31 @@ export const ForecastAccuracyPage = () => {
 
   const rows = accuracy?.rows ?? [];
 
+  // Full-page empty state when no accuracy data exists yet
+  if (rows.length === 0) {
+    return (
+      <div className="space-y-6">
+        <div>
+          <div className="flex items-center gap-2 text-violet-600 text-sm font-medium uppercase tracking-wider">
+            <BarChart3 size={14} /> Forecast Accuracy
+          </div>
+          <h1 className="text-3xl font-bold tracking-tight mt-1">Model performance & anomaly log</h1>
+        </div>
+        <div className="flex flex-col items-center justify-center min-h-[50vh] text-center space-y-4 p-10 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/30">
+          <div className="h-16 w-16 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center">
+            <BarChart3 size={28} className="text-slate-400" />
+          </div>
+          <div className="max-w-sm">
+            <h2 className="text-xl font-bold text-slate-700 dark:text-slate-200">No accuracy data yet</h2>
+            <p className="text-slate-500 dark:text-slate-400 mt-2 text-sm leading-relaxed">
+              Generate a forecast and allow at least one week of actual sales data to accumulate. PRISMA will then compute MAPE, WAPE, and anomaly scores automatically.
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   // Aggregate MAPE by model for bar chart
   const byModel: Record<string, number[]> = {};
   for (const row of rows) {

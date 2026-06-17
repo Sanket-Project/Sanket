@@ -18,6 +18,8 @@ dependencies = [
     "sqlalchemy[asyncio]>=2.0.36",
     "asyncpg>=0.30.0",
     "alembic>=1.13.0",
+    # MySQL direct-source connector (app.services.integrations.sql_source)
+    "aiomysql>=0.2.0",
 
     # Validation & settings
     "pydantic>=2.9.0",
@@ -37,6 +39,8 @@ dependencies = [
     "python-multipart>=0.0.12",
     "email-validator>=2.2.0",
     "orjson>=3.10.0",
+    # Excel file uploads (CSV uses stdlib; .xlsx needs openpyxl)
+    "openpyxl>=3.1.0",
 
     # Observability
     "prometheus-client>=0.21.0",

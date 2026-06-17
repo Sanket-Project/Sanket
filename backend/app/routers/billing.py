@@ -222,6 +222,30 @@ async def razorpay_webhook(request: Request, settings: SettingsDep) -> dict[str,
         raise HTTPException(status_code=400, detail="invalid signature") from exc
 
     event = json.loads(body)
+
+    # Replay protection: a captured, validly-signed Razorpay event can be
+    # replayed (the HMAC still matches). Drop stale events and de-duplicate by
+    # the provider event id so a state change is never applied twice.
+    if settings.webhook_replay_protection_enabled:
+        from app.core.webhook_replay import WebhookReplayError, assert_fresh_and_unique
+
+        delivery_id = (
+            request.headers.get("X-Razorpay-Event-Id") or event.get("id") or None
+        )
+        try:
+            await assert_fresh_and_unique(
+                getattr(request.app.state, "redis", None),
+                provider="razorpay",
+                delivery_id=delivery_id,
+                event_ts=float(event["created_at"]) if event.get("created_at") else None,
+                max_age_s=settings.webhook_replay_max_age_s,
+                dedupe_ttl_s=settings.webhook_replay_dedupe_ttl_s,
+            )
+        except WebhookReplayError as exc:
+            # 200 so the provider stops retrying a duplicate; we simply no-op.
+            log.info("billing.razorpay.webhook.replay_dropped", reason=exc.reason)
+            return {"received": "duplicate"}
+
     db = request.app.state.db
     mgr = SubscriptionManager(client)
     async with db.session_no_rls() as session:

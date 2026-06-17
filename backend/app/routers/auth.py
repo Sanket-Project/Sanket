@@ -26,6 +26,7 @@ import structlog
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
+from starlette.concurrency import run_in_threadpool
 
 from app.config import Settings, get_settings
 from app.core.exceptions import (
@@ -95,7 +96,7 @@ async def session(request: Request, settings: SettingsDep) -> SessionInfo:
     """
     token = _bearer(request)
     try:
-        identity = get_verifier().verify_identity(token)
+        identity = await run_in_threadpool(get_verifier().verify_identity, token)
     except TokenVerificationError as exc:
         log.info("auth.session.verify_failed", error=str(exc))
         raise TokenInvalidError() from exc
@@ -188,7 +189,8 @@ async def session(request: Request, settings: SettingsDep) -> SessionInfo:
                 or token_industries_set != set(industries)
             )
             if claims_stale:
-                get_verifier().set_user_claims(
+                await run_in_threadpool(
+                    get_verifier().set_user_claims,
                     uid,
                     puid=str(user_row.id),
                     tid=str(user_row.tenant_id),
@@ -368,9 +370,10 @@ async def sandbox_session(request: Request, settings: SettingsDep) -> SandboxSes
             # Resolve (or lazily create, passwordless) the demo Firebase user,
             # stamp its claims so the exchanged ID token carries tenant context,
             # then hand the SPA a custom token to sign in with.
-            uid = verifier.get_uid_by_email(settings.sandbox_email)
+            uid = await run_in_threadpool(verifier.get_uid_by_email, settings.sandbox_email)
             if uid is None:
-                uid = verifier.create_or_get_user(
+                uid = await run_in_threadpool(
+                    verifier.create_or_get_user,
                     email=settings.sandbox_email,
                     password=None,
                     display_name=user_row.full_name,
@@ -379,7 +382,8 @@ async def sandbox_session(request: Request, settings: SettingsDep) -> SandboxSes
                 await db_session.execute(
                     update(User).where(User.id == user_row.id).values(firebase_uid=uid)
                 )
-            verifier.set_user_claims(
+            await run_in_threadpool(
+                verifier.set_user_claims,
                 uid,
                 puid=str(user_row.id),
                 tid=str(tenant_row.id),
@@ -387,7 +391,7 @@ async def sandbox_session(request: Request, settings: SettingsDep) -> SandboxSes
                 ind=user_row.active_industry.value,
                 industries=industries,
             )
-            custom_token = verifier.create_custom_token(uid)
+            custom_token = await run_in_threadpool(verifier.create_custom_token, uid)
             mode = "firebase"
         else:
             access_token, expires_in = verifier.mint_dev_token(
@@ -448,7 +452,7 @@ async def logout(request: Request, settings: SettingsDep) -> None:
 
     if settings.firebase_enabled and firebase_uid:
         try:
-            get_verifier().revoke_refresh_tokens(firebase_uid)
+            await run_in_threadpool(get_verifier().revoke_refresh_tokens, firebase_uid)
         except Exception as exc:  # never fail logout on a revoke hiccup
             log.warning("auth.logout.revoke_failed", error=str(exc))
 
@@ -570,7 +574,8 @@ async def signup(body: SignUpRequest, request: Request, settings: SettingsDep) -
         firebase_uid = None
         if settings.firebase_enabled:
             try:
-                firebase_uid = get_verifier().create_or_get_user(
+                firebase_uid = await run_in_threadpool(
+                    get_verifier().create_or_get_user,
                     email=body.email,
                     password=body.password,
                     display_name=body.name,
@@ -583,7 +588,8 @@ async def signup(body: SignUpRequest, request: Request, settings: SettingsDep) -
                 industries = [
                     i.value if hasattr(i, "value") else str(i) for i in tenant_row.industries
                 ]
-                get_verifier().set_user_claims(
+                await run_in_threadpool(
+                    get_verifier().set_user_claims,
                     firebase_uid,
                     puid=str(user_row.id),
                     tid=str(tenant_row.id),

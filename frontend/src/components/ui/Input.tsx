@@ -12,6 +12,12 @@ interface Props extends InputHTMLAttributes<HTMLInputElement> {
 export const Input = forwardRef<HTMLInputElement, Props>(
   ({ label, error, hint, icon, className, id, ...rest }, ref) => {
     const inputId = id ?? rest.name;
+    const errorId = inputId ? `${inputId}-error` : undefined;
+    const hintId = inputId ? `${inputId}-hint` : undefined;
+    const describedBy = [error && errorId, !error && hint && hintId]
+      .filter(Boolean)
+      .join(" ") || undefined;
+
     return (
       <div className="w-full">
         {label && (
@@ -21,7 +27,7 @@ export const Input = forwardRef<HTMLInputElement, Props>(
         )}
         <div className="relative">
           {icon && (
-            <div className="absolute inset-y-0 left-3 flex items-center text-content-subtle pointer-events-none">
+            <div className="absolute inset-y-0 left-3 flex items-center text-content-subtle pointer-events-none" aria-hidden="true">
               {icon}
             </div>
           )}
@@ -29,6 +35,8 @@ export const Input = forwardRef<HTMLInputElement, Props>(
             id={inputId}
             ref={ref}
             {...rest}
+            aria-invalid={error ? "true" : undefined}
+            aria-describedby={describedBy}
             className={clsx(
               "input",
               icon && "pl-10",
@@ -38,10 +46,10 @@ export const Input = forwardRef<HTMLInputElement, Props>(
           />
         </div>
         {error && (
-          <p className="text-xs text-rose-500 mt-1.5">{error}</p>
+          <p id={errorId} role="alert" className="text-xs text-rose-500 mt-1.5">{error}</p>
         )}
         {!error && hint && (
-          <p className="text-xs text-content-subtle mt-1.5">{hint}</p>
+          <p id={hintId} className="text-xs text-content-subtle mt-1.5">{hint}</p>
         )}
       </div>
     );

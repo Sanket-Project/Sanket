@@ -146,3 +146,58 @@ Or via Kustomize: edit `infra/kubernetes/overlays/<env>/kustomization.yaml`
 kubectl -n prisma rollout undo deployment/backend
 kubectl -n prisma describe pod -l app=backend | tail -50
 ```
+
+## Phase 1 hardening — HA, pooling, admission control, idempotency
+
+Database HA, PgBouncer, backups, and PITR have a dedicated runbook:
+[`docs/DISASTER_RECOVERY.md`](DISASTER_RECOVERY.md).
+
+### Symptom: ML forecasts return `429 inference overloaded`
+
+Admission control in the ML API is shedding load (see
+`prisma_ml/inference/throttle.py`). The `detail` says which limit hit:
+- `tenant_rate_limited` — one tenant exceeded `ML_INFERENCE_TENANT_RATE_PER_MIN`.
+- `overloaded` / `queue_timeout` — the replica is at capacity.
+
+```bash
+curl -s http://ml-api:8001/health | jq .throttle      # inflight / capacity / counters
+curl -s http://ml-api:8001/metrics | grep rejected     # per-reason counters
+```
+Fix: scale `ml-api` replicas, or raise `ML_INFERENCE_MAX_CONCURRENT` if CPU has
+headroom. Alert: `PrismaInferenceLoadShedding`.
+
+### Symptom: background pollers / webhook retries appear to run multiple times
+
+They shouldn't — singleton loops are gated by a Redis leader lease
+(`app/core/distributed_lock.py`). If you see duplicates:
+```bash
+# Who holds the lease?
+redis-cli get prisma:leader:background-singletons
+# Logs on each replica:
+kubectl -n prisma logs -l app=backend | grep -E "leader.(acquired|lost|singletons)"
+```
+If `REDIS_URL` is unset, every replica runs the loops in-process (expected in
+single-node dev). Ensure `REDIS_URL` is set in multi-replica environments.
+
+### Symptom: a client double-submitted and got two side effects
+
+Have clients send an `Idempotency-Key` header on mutating requests. With Redis
+configured, retries replay the first response (`Idempotency-Replayed: true`
+header) and never re-execute. Without Redis the middleware is a pass-through —
+confirm `REDIS_URL` is set.
+
+### Symptom: provider webhook processed twice
+
+Replay protection (`app/core/webhook_replay.py`) de-dupes on the provider
+delivery id (`X-Shopify-Webhook-Id` / Razorpay event id) and rejects stale
+events. A duplicate is logged (`*.webhook.replay_dropped`) and acked 200 so the
+provider stops retrying. If Redis is down it fails *open* (processes the event)
+to avoid dropping legitimate traffic.
+
+### Preflight: secrets audit
+
+Before any deploy:
+```bash
+APP_ENV=production python -m app.scripts.audit_secrets   # exits non-zero on criticals
+```
+The app also fails closed at startup in production on weak/default secrets.

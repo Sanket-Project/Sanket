@@ -37,8 +37,9 @@ spec:
           env:
             - { name: APP_ENV, value: staging }
             - { name: LOG_FORMAT, value: json }
+            # DDL must hit the primary directly, NOT the transaction pooler.
             - name: DATABASE_URL
-              valueFrom: { secretKeyRef: { name: prisma-db-url, key: DATABASE_URL } }
+              valueFrom: { secretKeyRef: { name: prisma-db-url, key: DATABASE_URL_DIRECT } }
             - name: JWT_SECRET
               valueFrom: { secretKeyRef: { name: prisma-secrets, key: JWT_SECRET } }
           resources:

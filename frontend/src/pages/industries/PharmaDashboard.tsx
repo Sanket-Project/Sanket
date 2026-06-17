@@ -10,6 +10,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { industryApi } from "@/api/industry";
+import { forecastsApi } from "@/api/forecasts";
 import { pharmaApi } from "@/api/pharma";
 import { Card } from "@/components/ui/Card";
 import { KPICard } from "@/components/charts/KPICard";
@@ -21,30 +22,7 @@ import { ExpiryTimeline } from "@/components/dashboard/ExpiryTimeline";
 import { fmtCompact } from "@/utils/format";
 import { industryAccent } from "@/utils/colors";
 
-// ── Rich mock data ──────────────────────────────────────────────────────────
-const MOCK_FORECAST = Array.from({ length: 16 }).map((_, i) => {
-  const d = new Date();
-  d.setDate(d.getDate() + (i - 4) * 7);
-  const base = 920 + Math.sin(i / 3) * 60;
-  return {
-    sku_id: "demo",
-    forecast_date: d.toISOString().slice(0, 10),
-    p10: +(base * 0.93).toFixed(0),
-    p50: +base.toFixed(0),
-    p90: +(base * 1.07).toFixed(0),
-  };
-});
-
-const MOCK_HISTORY = Array.from({ length: 5 }).map((_, i) => {
-  const d = new Date();
-  d.setDate(d.getDate() + (i - 4) * 7);
-  return {
-    date: d.toISOString().slice(0, 10),
-    actual: +(920 + Math.sin(i / 3) * 50).toFixed(0),
-  };
-});
-
-// Mock expiring batches for demo
+// Demo expiry data — used only when the live pharma API returns empty results
 const MOCK_EXPIRING_BATCHES = [
   {
     id: "b1", sku_id: "demo-sku-001", lot_number: "LOT-2024-0891", ndc_code: "0002-1433-80",
@@ -121,6 +99,11 @@ export const PharmaDashboard = () => {
   const { data: expiring } = useQuery({
     queryKey: ["pharma-expiring", 90],
     queryFn: () => pharmaApi.expiringBatches(90),
+  });
+  const { data: forecastData } = useQuery({
+    queryKey: ["pharma-forecast"],
+    queryFn: () => forecastsApi.generate({ horizon: 16 }),
+    enabled: true,
   });
 
   if (isLoading || !data) return <PageLoader />;
@@ -216,7 +199,7 @@ export const PharmaDashboard = () => {
           title="Demand Forecast — Croston + TFT Blend"
           description="Intermittent-demand aware · 52-week horizon · Audit-trailed"
         >
-          <ForecastChart rows={MOCK_FORECAST} history={MOCK_HISTORY} accent={industryAccent.pharma} />
+          <ForecastChart rows={forecastData?.rows ?? []} accent={industryAccent.pharma} />
         </Card>
 
         <Card

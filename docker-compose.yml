@@ -130,6 +130,14 @@ services:
       ML_DEVICE: cpu
       ML_ARTIFACT_ROOT: /app/artifacts
       ML_MODEL_REGISTRY_URI: "file:/app/mlruns"
+      # Inference DoS protection / admission control (per replica). Heavy compute
+      # is offloaded to a thread pool and bounded by these limits; excess load is
+      # shed with HTTP 429 instead of growing latency unbounded.
+      ML_INFERENCE_MAX_CONCURRENT: "4"
+      ML_INFERENCE_MAX_QUEUED: "16"
+      ML_INFERENCE_TENANT_RATE_PER_MIN: "30"
+      ML_INFERENCE_TENANT_BURST: "10"
+      ML_INFERENCE_ACQUIRE_TIMEOUT_S: "20"
     ports:
       - "8001:8001"
     volumes:

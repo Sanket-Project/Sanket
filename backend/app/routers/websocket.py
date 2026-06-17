@@ -12,6 +12,8 @@ import uuid
 import structlog
 from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect, status
 
+from starlette.concurrency import run_in_threadpool
+
 from app.core.firebase_auth import TokenVerificationError, get_verifier
 from app.realtime import get_connection_manager
 from app.realtime.events import RealtimeEvent
@@ -23,7 +25,7 @@ router = APIRouter()
 @router.websocket("/ws")
 async def realtime_stream(websocket: WebSocket, token: str = Query(...)) -> None:
     try:
-        identity = get_verifier().verify(token)
+        identity = await run_in_threadpool(get_verifier().verify, token)
     except TokenVerificationError:
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason="invalid token")
         return

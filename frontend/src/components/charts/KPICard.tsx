@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import { TrendingDown, TrendingUp } from "lucide-react";
 
 interface Props {
@@ -37,7 +37,7 @@ function buildSparkPath(pts: number[]): string {
   return `M${coords.join(" L")}`;
 }
 
-export const KPICard = ({
+export const KPICard = memo(function KPICard({
   label,
   value,
   delta,
@@ -45,7 +45,7 @@ export const KPICard = ({
   tone = "default",
   subtitle,
   sparkPoints,
-}: Props) => {
+}: Props) {
   const sparkColor = "var(--accent)";
   const sparkPath = sparkPoints ? buildSparkPath(sparkPoints) : null;
   const gid = `spark-${label.replace(/\W/g, "")}`;
@@ -117,4 +117,4 @@ export const KPICard = ({
       </div>
     </div>
   );
-};
+});

@@ -10,6 +10,7 @@ import {
   Wind,
 } from "lucide-react";
 import { industryApi } from "@/api/industry";
+import { forecastsApi } from "@/api/forecasts";
 import { Card } from "@/components/ui/Card";
 import { KPICard } from "@/components/charts/KPICard";
 import { PageLoader } from "@/components/ui/Spinner";
@@ -20,39 +21,6 @@ import { RankedCategories } from "@/components/dashboard/RankedCategories";
 import { fmtCompact } from "@/utils/format";
 import { industryAccent } from "@/utils/colors";
 
-// ── Rich mock data ──────────────────────────────────────────────────────────
-const MOCK_FORECAST = Array.from({ length: 26 }).map((_, i) => {
-  const d = new Date();
-  d.setDate(d.getDate() + (i - 8) * 7);
-  const seasonal = 1 + 0.6 * Math.exp(-0.5 * Math.pow((i - 8) / 4, 2));
-  const base = 3200 * seasonal;
-  return {
-    sku_id: "demo",
-    forecast_date: d.toISOString().slice(0, 10),
-    p10: +(base * 0.75).toFixed(0),
-    p50: +base.toFixed(0),
-    p90: +(base * 1.30).toFixed(0),
-  };
-});
-
-const MOCK_HISTORY = Array.from({ length: 8 }).map((_, i) => {
-  const d = new Date();
-  d.setDate(d.getDate() + (i - 8) * 7);
-  const seasonal = 1 + 0.6 * Math.exp(-0.5 * Math.pow((i - 2) / 4, 2));
-  return {
-    date: d.toISOString().slice(0, 10),
-    actual: +(3200 * seasonal * (0.9 + Math.random() * 0.2)).toFixed(0),
-  };
-});
-
-const MOCK_CATEGORIES = [
-  { category: "Fertilizers", count: 840, trend: "up" as const },
-  { category: "Seeds & Grains", count: 620, trend: "up" as const },
-  { category: "Pesticides", count: 410, trend: "flat" as const },
-  { category: "Irrigation Equip.", count: 310, trend: "down" as const },
-  { category: "Soil Conditioners", count: 250, trend: "up" as const },
-  { category: "Crop Protection", count: 180, trend: "flat" as const },
-];
 
 const WEATHER_EVENTS = [
   { signal: "La Niña cooling front", category: "Fertilizers", lift: "+18%", icon: <Wind size={13} /> },
@@ -71,6 +39,11 @@ export const AgrocenterdDashboard = () => {
   const { data, isLoading } = useQuery({
     queryKey: ["agrocenter-overview"],
     queryFn: () => industryApi.overview("agrocenter"),
+  });
+  const { data: forecastData } = useQuery({
+    queryKey: ["agrocenter-forecast"],
+    queryFn: () => forecastsApi.generate({ horizon: 26 }),
+    enabled: true,
   });
 
   if (isLoading || !data) return <PageLoader />;
@@ -151,11 +124,11 @@ export const AgrocenterdDashboard = () => {
           title="Seasonal Demand Forecast"
           description="80% prediction interval · Pre-planting peak visible in weeks 6–10"
         >
-          <ForecastChart rows={MOCK_FORECAST} history={MOCK_HISTORY} accent={industryAccent.agrocenter} />
+          <ForecastChart rows={forecastData?.rows ?? []} accent={industryAccent.agrocenter} />
         </Card>
 
         <Card title="Top Input Categories" description="Share of active product count">
-          <RankedCategories data={MOCK_CATEGORIES} />
+          <RankedCategories data={(data.top_categories ?? []).map(c => ({ category: c.category, count: c.count }))} />
         </Card>
       </div>
 

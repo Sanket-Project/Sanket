@@ -12,6 +12,7 @@ commonLabels:
 patches:
   - path: replicas.yaml
   - path: resources.yaml
+  - path: db-pooler.yaml
 
 images:
   - name: ghcr.io/prisma/backend

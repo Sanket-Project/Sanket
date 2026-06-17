@@ -13,6 +13,7 @@ from app.core.database import Database
 from app.core.exceptions import PrismaBaseError
 from app.core.logging import configure_logging
 from app.core.observability import configure_observability
+from app.middleware.idempotency import IdempotencyMiddleware
 from app.middleware.rate_limit import RateLimitMiddleware
 from app.middleware.region_router import RegionRouterMiddleware
 from app.middleware.security_headers import SecurityHeadersMiddleware
@@ -105,8 +106,6 @@ async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
         realtime=manager,
         poll_interval_s=getattr(settings, "signal_pipeline_interval_s", 900),
     )
-    if getattr(settings, "signal_pipeline_enabled", True):
-        await signal_pipeline.start()
     fastapi_app.state.signal_pipeline = signal_pipeline
 
     # Near-real-time Shopify sales poller (localhost-friendly live sales path)
@@ -118,30 +117,56 @@ async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
         poll_interval_s=settings.shopify_poll_interval_s,
         api_version=settings.shopify_api_version,
     )
-    if settings.shopify_poll_enabled:
-        await shopify_poller.start()
     fastapi_app.state.shopify_poller = shopify_poller
 
-    # Optional background worker that retries `pending` webhook deliveries
+    # ── Singleton background work, gated by a Redis leader lease ──────────────
+    # These loops (signal ingest, Shopify poller, webhook retry) MUST run on
+    # exactly one replica or they duplicate external API polling and webhook
+    # retries. `run_as_leader` makes a single replica the leader; standbys take
+    # over within the lease TTL if it dies. With no Redis the lock is a no-op and
+    # the loops run in-process exactly as before (correct for single-node dev).
     import asyncio
 
-    async def webhook_retry_loop() -> None:
+    from app.core.distributed_lock import run_as_leader
+
+    async def _run_singletons() -> None:
+        """Runs only while this replica holds the leader lease."""
         from app.services import webhooks as wh
 
-        while True:
-            try:
-                async with db.session_no_rls() as session:
-                    await wh.retry_worker_tick(session)
-            except Exception as exc:
-                log.error("webhook.retry_loop.error", error=str(exc))
-            await asyncio.sleep(settings.webhook_retry_interval_s)
+        if settings.signal_pipeline_enabled:
+            await signal_pipeline.start()
+        if settings.shopify_poll_enabled:
+            await shopify_poller.start()
+        log.info("leader.singletons.started")
+        try:
+            # The webhook-retry tick doubles as the leader heartbeat: while we
+            # hold the lease we keep ticking; losing the lease ends the loop and
+            # `run_as_leader` releases + re-contends.
+            while True:
+                if settings.webhook_retry_worker_enabled:
+                    try:
+                        async with db.session_no_rls() as session:
+                            await wh.retry_worker_tick(session)
+                    except Exception as exc:
+                        log.error("webhook.retry_loop.error", error=str(exc))
+                await asyncio.sleep(settings.webhook_retry_interval_s)
+        finally:
+            # Relinquish the singletons when we stop being the leader so the new
+            # leader can own them without double-running.
+            await signal_pipeline.stop()
+            await shopify_poller.stop()
+            log.info("leader.singletons.stopped")
 
-    retry_task: asyncio.Task | None = None
-    if settings.webhook_retry_worker_enabled:
-        retry_task = asyncio.create_task(webhook_retry_loop())
-        log.info(
-            "startup.webhook_retry_worker.started", interval_s=settings.webhook_retry_interval_s
+    leader_task: asyncio.Task | None = asyncio.create_task(
+        run_as_leader(
+            redis_client,
+            "background-singletons",
+            _run_singletons,
+            ttl_s=settings.worker_leader_lock_ttl_s,
+            renew_interval_s=settings.worker_leader_renew_interval_s,
         )
+    )
+    fastapi_app.state.leader_task = leader_task
 
     healthy = await db.healthcheck()
     if not healthy:
@@ -153,6 +178,9 @@ async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
         # BYPASSRLS) or FORCE RLS is missing — tenant isolation would be off.
         await db.assert_tenant_isolation_enforced(strict=settings.is_production)
         await db.check_migration_version()
+        # Self-healing backstop so a long-lived replica never runs out of
+        # range partitions between CronJob ticks (best-effort, never fatal).
+        await db.maintain_partitions()
         try:
             from app.core.database import seed_database_if_empty
 
@@ -168,10 +196,15 @@ async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
 
     yield
 
-    if retry_task is not None:
-        retry_task.cancel()
+    if leader_task is not None:
+        leader_task.cancel()
+        import contextlib
+
+        with contextlib.suppress(asyncio.CancelledError):
+            await leader_task
     if arq_pool is not None:
         await arq_pool.close()
+    # Defensive: ensure the singletons are stopped even if we never held the lease.
     await signal_pipeline.stop()
     await shopify_poller.stop()
     await manager.shutdown()
@@ -198,8 +231,19 @@ def create_app() -> FastAPI:
     )
 
     # ── Middleware (order matters: outermost = last added) ───────────────────
-    # Innermost first: tenant context → region router → usage metering
-    #                  → rate limit → metrics → security headers → CORS (outermost)
+    # Added innermost → outermost. On the way IN a request traverses them in the
+    # reverse order it was added (CORS first, route last):
+    #   CORS → security headers → metrics → rate limit → usage metering
+    #        → region router → tenant context → idempotency → route
+    # Idempotency is the INNERMOST app middleware so (a) tenant context has
+    # already set request.state.tenant_id (keys are tenant-scoped) and (b) it
+    # directly wraps the route — on a replay it returns the cached response
+    # without ever invoking the handler, so no side effects re-run.
+    app.add_middleware(
+        IdempotencyMiddleware,
+        ttl_s=settings.idempotency_ttl_s,
+        enabled=settings.idempotency_enabled,
+    )
     app.add_middleware(TenantContextMiddleware)
     app.add_middleware(RegionRouterMiddleware, deploy_region=settings.deploy_region)
     app.add_middleware(UsageMeteringMiddleware)
@@ -263,6 +307,7 @@ def create_app() -> FastAPI:
     from app.routers.industries.pharma import router as pharma_router
     from app.routers.industry_router import router as industry_router
     from app.routers.integrations import router as integrations_router
+    from app.routers.integrations_hub import router as integrations_hub_router
     from app.routers.inventory import router as inventory_router
     from app.routers.products import router as products_router
     from app.routers.sales_analytics import router as sales_analytics_router
@@ -301,7 +346,10 @@ def create_app() -> FastAPI:
     app.include_router(export_router, prefix=api_prefix)
     app.include_router(forecast_accuracy_router, prefix=api_prefix)
     app.include_router(forecasts_router, prefix=api_prefix)
+    # Shopify (literal routes) must be registered before the Hub's generic
+    # /integrations/{provider} routes so the dedicated flow isn't shadowed.
     app.include_router(integrations_router, prefix=api_prefix)
+    app.include_router(integrations_hub_router, prefix=api_prefix)
     # WebSocket is mounted at /ws, not under /api/v1
     app.include_router(ws_router)
 

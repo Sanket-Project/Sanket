@@ -41,6 +41,13 @@ class Settings(BaseSettings):
     db_max_overflow: int = Field(default=10, ge=0, le=50)
     db_pool_timeout: int = Field(default=30, ge=5)
     db_echo: bool = False
+    # Set True when DATABASE_URL points at PgBouncer in *transaction* pooling
+    # mode. asyncpg uses server-side prepared statements by default, which break
+    # under transaction pooling (a statement prepared on one server connection is
+    # reused on another). This disables the statement cache so the app is
+    # pooler-safe. Our per-request tenant GUC uses SET LOCAL inside an explicit
+    # transaction, so it is already transaction-pooling-safe (no GUC leakage).
+    db_pgbouncer_mode: bool = False
 
     # ── JWT ──────────────────────────────────────────────────────────────────
     # In Firebase mode the request bearer is a Firebase ID token verified with
@@ -63,13 +70,16 @@ class Settings(BaseSettings):
     firebase_credentials_json: str | None = None
     firebase_web_api_key: str | None = None  # optional, surfaced to clients
     # When True, every request verifies the ID token against Firebase's
-    # revocation list — a synchronous network round-trip to Firebase per request
-    # that caps throughput and couples request latency to Firebase availability.
-    # Default False: ID tokens are short-lived (~1h) and logout revokes the
-    # refresh tokens, so a revoked session stops minting new ID tokens within the
-    # token lifetime. Enable only where immediate revocation is a hard
-    # requirement and the latency/availability cost is acceptable.
-    firebase_check_revoked: bool = False
+    # revocation list. This is a signature+revocation check; the result is cached
+    # for `firebase_revocation_cache_ttl_s` so we do not pay a Firebase
+    # round-trip on every single request (which would couple request latency to
+    # Firebase availability). Phase 1 hardening defaults this ON so a
+    # deprovisioned/compromised user is cut off within the cache TTL instead of
+    # surviving for the full ~1h ID-token lifetime.
+    firebase_check_revoked: bool = True
+    # How long a successful revocation check is trusted before re-verifying.
+    # 0 disables caching (check on every request — strongest, slowest).
+    firebase_revocation_cache_ttl_s: int = Field(default=60, ge=0, le=3600)
 
     # ── Public demo sandbox ──────────────────────────────────────────────────
     # The marketing site's "Try the Sandbox" button authenticates a shared,
@@ -131,6 +141,15 @@ class Settings(BaseSettings):
     # ── Real-time / Redis ────────────────────────────────────────────────────
     redis_url: str | None = None  # e.g. redis://redis:6379/0; None = in-process only
 
+    # ── API response cache ───────────────────────────────────────────────────
+    # Read-heavy, tenant-scoped dashboard endpoints (sales analytics) recompute
+    # the same aggregates on every poll. When Redis is configured we cache the
+    # JSON response for a short TTL, keyed per tenant + endpoint + params and
+    # versioned per tenant so a write (e.g. a new sale) invalidates the whole
+    # tenant's cache at once. With no Redis this is a transparent no-op.
+    api_cache_enabled: bool = True
+    api_cache_ttl_s: int = Field(default=30, ge=1, le=3600)
+
     # ── Multi-region ─────────────────────────────────────────────────────────
     deploy_region: str = "us-east"  # cell identifier for this deployment
 
@@ -145,6 +164,34 @@ class Settings(BaseSettings):
     # ── Webhook delivery ─────────────────────────────────────────────────────
     webhook_retry_worker_enabled: bool = True
     webhook_retry_interval_s: int = 30
+
+    # ── Inbound webhook replay protection ────────────────────────────────────
+    # Inbound provider webhooks (Shopify, Razorpay) are authenticated by HMAC
+    # but a captured-and-replayed body would still pass the signature check. We
+    # additionally (a) reject deliveries whose timestamp is outside a freshness
+    # window and (b) record each delivery id in Redis so a duplicate is dropped.
+    webhook_replay_protection_enabled: bool = True
+    webhook_replay_max_age_s: int = Field(default=300, ge=30, le=3600)
+    # How long a seen delivery-id is remembered (>= max_age so the window can't
+    # be beaten by waiting out the dedupe key).
+    webhook_replay_dedupe_ttl_s: int = Field(default=900, ge=60)
+
+    # ── Request idempotency ──────────────────────────────────────────────────
+    # When a mutating request carries an `Idempotency-Key` header, the first
+    # response is cached in Redis and replayed for any retry with the same key
+    # (scoped per tenant + method + path) so client retries / proxy retries do
+    # not double-charge or double-create.
+    idempotency_enabled: bool = True
+    idempotency_ttl_s: int = Field(default=86400, ge=60)  # 24h
+
+    # ── Background-worker leader election ────────────────────────────────────
+    # Singleton background loops (signal ingest, Shopify poller, webhook retry)
+    # must run on exactly ONE replica or they duplicate external API polling and
+    # webhook retries. A Redis lease lock elects a single leader; the lease is
+    # renewed on an interval and auto-expires if the leader dies. With no Redis
+    # (single-node dev) every loop simply runs in-process as before.
+    worker_leader_lock_ttl_s: int = Field(default=30, ge=5)
+    worker_leader_renew_interval_s: int = Field(default=10, ge=2)
 
     # ── Phase 6: external signal ingestion ───────────────────────────────────
     signal_pipeline_enabled: bool = True
@@ -221,6 +268,44 @@ class Settings(BaseSettings):
                 "FIREBASE_CREDENTIALS_PATH) but APP_ENV=production. The local "
                 "dev-login fallback is disabled in production — configure Firebase."
             )
+        return self
+
+    @model_validator(mode="after")
+    def reject_weak_secrets_in_production(self) -> Settings:
+        """Fail-closed on known-weak / default secrets when APP_ENV=production.
+
+        These are the footguns that quietly ship to prod: the seeded ``changeme``
+        DB password, an unset metrics token (which would leave /metrics open if
+        the auth check were ever relaxed), and the ML service token falling back
+        to the JWT secret. Catching them at startup beats discovering them in an
+        incident. Non-production environments only warn so local/staging keep
+        working with defaults.
+        """
+        problems: list[str] = []
+        if ":changeme@" in self.database_url:
+            problems.append("DATABASE_URL still uses the default 'changeme' password")
+        if self.metrics_enabled and not self.metrics_token:
+            problems.append("METRICS_TOKEN is unset (the /metrics endpoint must be token-gated)")
+        if not self.ml_service_token:
+            problems.append(
+                "ML_SERVICE_TOKEN is unset — it would fall back to JWT_SECRET; set a distinct secret"
+            )
+        if not self.integration_encryption_key:
+            problems.append(
+                "INTEGRATION_ENCRYPTION_KEY is unset — third-party tokens would be encrypted "
+                "with a key derived from JWT_SECRET; set a dedicated key"
+            )
+
+        if not problems:
+            return self
+        detail = "; ".join(problems)
+        if self.app_env == "production":
+            raise ValueError(f"Refusing to start in production with weak secrets: {detail}")
+        import structlog as _structlog
+
+        _structlog.get_logger(__name__).warning(
+            "config.secrets.weak", detail=detail, note="Must be fixed before production deploy"
+        )
         return self
 
     @property
