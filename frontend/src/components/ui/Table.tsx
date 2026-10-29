@@ -13,6 +13,8 @@ export interface Column<T> {
   sortValue?: (row: T) => string | number | null | undefined;
   /** Mobile card placement when mobile="cards". */
   priority?: "primary" | "secondary" | "hidden-mobile";
+  /** Render this column's cells as `<th scope="row">` (the row's name for screen readers). */
+  rowHeader?: boolean;
 }
 
 interface Selection<T> {
@@ -149,7 +151,10 @@ export function Table<T>({ data, columns, empty, rowKey, onRowClick, className, 
                         <input type="checkbox" aria-label={`Select ${selection.label?.(row) ?? key}`} checked={selection.selected.has(key)} onChange={() => toggleRow(key)} />
                       </td>
                     )}
-                    {columns.map((c) => <td key={c.key} className={clsx(cellPad, "font-medium text-content-muted tabular-nums", alignCls(c.align))}>{c.render(row)}</td>)}
+                    {columns.map((c) => {
+                      const Cell = c.rowHeader ? "th" : "td";
+                      return <Cell key={c.key} scope={c.rowHeader ? "row" : undefined} className={clsx(cellPad, "font-medium text-content-muted tabular-nums", alignCls(c.align))}>{c.render(row)}</Cell>;
+                    })}
                   </tr>
                 );
               })}

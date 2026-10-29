@@ -61,3 +61,10 @@ it("renders rows as cards on small screens when mobile='cards'", () => {
   expect(within(list).getAllByRole("listitem")).toHaveLength(3);
   expect(within(list).getByText("Jacket")).toBeInTheDocument();
 });
+
+it("renders a rowHeader column as a row header cell", () => {
+  render(<Table data={[{ id: "a", name: "Alwal", n: 3 }]} rowKey={(r) => r.id} caption="Locations"
+    columns={[{ key: "name", header: "Location", rowHeader: true, render: (r) => r.name }, { key: "n", header: "Units", render: (r) => r.n }]} />);
+  expect(screen.getByRole("rowheader", { name: "Alwal" })).toBeInTheDocument();
+  expect(screen.getByRole("cell", { name: "3" })).toBeInTheDocument();
+});

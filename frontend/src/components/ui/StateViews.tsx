@@ -13,14 +13,14 @@ export const LoadingState = ({ variant = "lines", rows = 3, label = "Loading" }:
   </div>
 );
 
-export const ErrorState = ({ title = "Couldn't load this", message, onRetry }: {
-  title?: string; message?: ReactNode; onRetry?: () => void;
+export const ErrorState = ({ title = "Couldn't load this", message, onRetry, retryLabel = "Try again" }: {
+  title?: string; message?: ReactNode; onRetry?: () => void; retryLabel?: string;
 }) => (
   <div role="alert" className="flex flex-col items-center px-4 py-8 text-center">
     <div className="mb-3 grid h-10 w-10 place-items-center rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400"><AlertTriangle size={18} aria-hidden="true" /></div>
     <p className="t-card">{title}</p>
     {message && <p className="t-body mt-1 max-w-sm">{message}</p>}
-    {onRetry && <Button variant="secondary" size="sm" className="mt-4" icon={<RefreshCw size={14} aria-hidden="true" />} onClick={onRetry}>Try again</Button>}
+    {onRetry && <Button variant="secondary" size="sm" className="mt-4" icon={<RefreshCw size={14} aria-hidden="true" />} onClick={onRetry}>{retryLabel}</Button>}
   </div>
 );
 
@@ -42,8 +42,8 @@ interface QueryLike<T> {
  * Cached data wins: a failed background refresh keeps the last data on screen with a
  * small note. A disabled query (pending + idle) renders `idle`, not an error.
  */
-export function QueryBoundary<T>({ query, loading, idle = null, isEmpty, empty, errorTitle, children }: {
-  query: QueryLike<T>; loading?: ReactNode; idle?: ReactNode; isEmpty?: (data: T) => boolean; empty?: ReactNode; errorTitle?: string; children: (data: T) => ReactNode;
+export function QueryBoundary<T>({ query, loading, idle = null, isEmpty, empty, errorTitle, retryLabel, children }: {
+  query: QueryLike<T>; loading?: ReactNode; idle?: ReactNode; isEmpty?: (data: T) => boolean; empty?: ReactNode; errorTitle?: string; retryLabel?: string; children: (data: T) => ReactNode;
 }) {
   const retry = query.refetch ? () => void query.refetch?.() : undefined;
   if (query.data !== undefined) {
@@ -61,5 +61,5 @@ export function QueryBoundary<T>({ query, loading, idle = null, isEmpty, empty, 
   }
   if (query.isLoading) return <>{loading ?? <LoadingState />}</>;
   if (query.status === "pending" && query.fetchStatus === "idle") return <>{idle}</>;
-  return <ErrorState title={errorTitle} message={query.error ? getErrorMessage(query.error, "The server did not respond.") : undefined} onRetry={retry} />;
+  return <ErrorState title={errorTitle} message={query.error ? getErrorMessage(query.error, "The server did not respond.") : undefined} onRetry={retry} retryLabel={retryLabel} />;
 }
