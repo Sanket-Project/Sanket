@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -79,5 +79,24 @@ describe("ROI dashboard (audit F10)", () => {
     renderPage();
 
     expect(await screen.findByText("₹8K · $8K")).toBeInTheDocument();
+  });
+  it("reports a failed ledger load instead of loading forever", async () => {
+    api.summary.mockRejectedValue(new Error("down"));
+    renderPage();
+    const retry = await screen.findByRole("button", { name: "Retry ledger" });
+    expect(retry.closest("[role='alert']")).toHaveTextContent(/ROI ledger could not be loaded/);
+  });
+
+  it("changes the window with a labelled radio group and discloses evidence with aria-expanded", async () => {
+    api.summary.mockResolvedValue(summary([line({ key: "working_capital_vs_baseline", label: "Working capital below baseline", value: 8000,
+      values_by_currency: { INR: 8000 }, details: [{ sku_code: "A", units: 3 }] })]));
+    renderPage();
+    const toggle = (await screen.findByText("Working capital below baseline")).closest("button")!;
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("table", { name: "Evidence for Working capital below baseline" })).toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Ledger window" })).getByRole("radio", { name: "30 days" }));
+    await waitFor(() => expect(api.summary).toHaveBeenLastCalledWith(30));
   });
 });

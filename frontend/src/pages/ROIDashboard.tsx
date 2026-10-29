@@ -3,11 +3,13 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Award, ChevronDown, ChevronRight, Info, Target } from "@/components/ui/icons";
-import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { PageLoader } from "@/components/ui/Spinner";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { Section } from "@/components/ui/Section";
+import { DataTable, type Column } from "@/components/ui/Table";
+import { ErrorState, LoadingState } from "@/components/ui/StateViews";
 import { useFormattedCurrency } from "@/hooks/useFormattedCurrency";
 import { useWorkspaceIndustry } from "@/hooks/useWorkspaceIndustry";
 import { roiApi, type RoiLine, type RoiTier } from "@/api/roi";
@@ -20,6 +22,8 @@ const STATUS_LABEL: Record<string, string> = {
   measured: "Measured",
   not_measurable: "Not measurable yet",
 };
+
+type EvidenceRow = Record<string, unknown> & { __i: string };
 
 /**
  * The ROI dashboard.
@@ -36,12 +40,32 @@ export const ROIDashboardPage = () => {
   const [open, setOpen] = useState<string | null>(null);
   const { formatPrice } = useFormattedCurrency();
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["roi-summary", industry, windowDays],
     queryFn: () => roiApi.summary(windowDays),
   });
 
-  if (isLoading || !data) return <PageLoader />;
+  const header = (
+    <PageHeader
+      eyebrow={<><Award size={14} aria-hidden="true" /> Return on investment</>}
+      title="Value from your decisions"
+      description="Estimates are labelled as estimates. Nothing here is money saved until supplier orders, receipts and sales confirm it."
+      actions={<SegmentedControl label="Ledger window" size="sm" value={String(windowDays)} onChange={(v) => setWindowDays(Number(v))}
+        options={WINDOWS.map((w) => ({ value: String(w), label: `${w} days` }))} />}
+    />
+  );
+
+  if (isLoading) return <div className="space-y-6">{header}<LoadingState variant="card" label="Loading ROI ledger" /></div>;
+  if (isError || !data) {
+    return (
+      <div className="space-y-6">
+        {header}
+        <div className="rounded-2xl border border-line bg-surface">
+          <ErrorState title="The ROI ledger could not be loaded" retryLabel="Retry ledger" onRetry={() => void refetch()} />
+        </div>
+      </div>
+    );
+  }
 
   const nothingYet =
     data.adoption.recommendations_accepted === 0 && data.adoption.recommendations_open === 0;
@@ -63,98 +87,58 @@ export const ROIDashboardPage = () => {
   const renderLine = (line: RoiLine) => {
     const expanded = open === line.key;
     const hasDetails = line.details.length > 0;
+    const columns: Column<EvidenceRow>[] = hasDetails
+      ? Object.keys(line.details[0]).map((k) => ({
+          key: k,
+          header: k.replace(/_/g, " "),
+          render: (r) => <span className="font-mono text-xs">{r[k] === null || r[k] === undefined ? "—" : String(r[k])}</span>,
+        }))
+      : [];
     return (
-      <Card key={line.key} padding="none">
+      <div key={line.key} className="overflow-hidden rounded-2xl border border-line bg-surface shadow-sm">
         <button
+          type="button"
           onClick={() => hasDetails && setOpen(expanded ? null : line.key)}
-          className="flex w-full items-start gap-4 p-5 text-left"
           disabled={!hasDetails}
+          aria-expanded={hasDetails ? expanded : undefined}
+          className="focus-ring flex w-full items-start gap-4 p-5 text-left disabled:cursor-default"
         >
-          <span className="mt-1 shrink-0 text-content-subtle">
+          <span className="mt-1 shrink-0 text-content-subtle" aria-hidden="true">
             {hasDetails ? (expanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />) : <Info size={16} />}
           </span>
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <h3 className="font-heading text-[15px] font-semibold text-content">{line.label}</h3>
+          <span className="min-w-0 flex-1">
+            <span className="flex flex-wrap items-center gap-2">
+              <span className="t-card">{line.label}</span>
               {line.evidence_count > 0 && (
                 <Badge variant="default">
                   {line.evidence_count} record{line.evidence_count === 1 ? "" : "s"}
                 </Badge>
               )}
               {!line.additive && <Badge variant="warning">Derived — not additional</Badge>}
-            </div>
-            <p className="mt-1.5 text-xs leading-relaxed text-content-subtle">{line.basis}</p>
-          </div>
-          <div className="shrink-0 text-right">
-            <p className="font-heading text-2xl font-bold tabular-nums text-content">{renderValue(line)}</p>
-          </div>
+            </span>
+            <span className="mt-1.5 block text-xs leading-relaxed text-content-subtle">{line.basis}</span>
+          </span>
+          <span className="t-kpi shrink-0 text-right">{renderValue(line)}</span>
         </button>
 
         {expanded && (
-          <div className="border-t border-line bg-surface-2/60 px-5 py-4">
-            <p className="mb-3 text-xs font-bold uppercase tracking-widest text-content-subtle">Evidence</p>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-line text-left">
-                    {Object.keys(line.details[0]).map((k) => (
-                      <th key={k} className="whitespace-nowrap px-3 py-2 text-xs font-semibold uppercase tracking-wide text-content-subtle">
-                        {k.replace(/_/g, " ")}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {line.details.map((row, idx) => (
-                    <tr key={idx} className="border-b border-line/60 last:border-0">
-                      {Object.values(row).map((v, j) => (
-                        <td key={j} className="whitespace-nowrap px-3 py-2 font-mono text-xs tabular-nums text-content-muted">
-                          {v === null || v === undefined ? "—" : String(v)}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+          <div className="border-t border-line bg-surface-2 px-5 py-4">
+            <DataTable data={line.details.map((row, i) => ({ ...row, __i: String(i) }))} rowKey={(r) => r.__i}
+              columns={columns} density="compact" caption={`Evidence for ${line.label}`} />
           </div>
         )}
-      </Card>
+      </div>
     );
   };
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2 text-sm font-medium uppercase tracking-wider text-emerald-600">
-            <Award size={14} /> Return on investment
-          </div>
-          <PageHeader title="Value from your decisions" description={<> Estimates are labelled as estimates. Nothing here is money saved until supplier orders,
-            receipts and sales confirm it. </>} />
-        </div>
-        <div className="flex gap-1.5">
-          {WINDOWS.map((w) => (
-            <button
-              key={w}
-              onClick={() => setWindowDays(w)}
-              className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                windowDays === w
-                  ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
-                  : "border-line text-content-muted hover:text-content"
-              }`}
-            >
-              {w}d
-            </button>
-          ))}
-        </div>
-      </div>
-
+      {header}
       <ManagementReport windowDays={windowDays} />
       {nothingYet ? (
-        <Card padding="none">
+        <div className="rounded-2xl border border-line bg-surface">
           <EmptyState
-            icon={<Award size={22} />}
+            icon={<Award size={22} aria-hidden="true" />}
             title="The ledger starts when there are recommendations to act on"
             description={
               <>
@@ -165,35 +149,32 @@ export const ROIDashboardPage = () => {
             }
             action={
               <Link to="/workspace/decisions">
-                <Button icon={<Target size={15} />}>Review the decision queue</Button>
+                <Button icon={<Target size={15} aria-hidden="true" />}>Review the decision queue</Button>
               </Link>
             }
           />
-        </Card>
+        </div>
       ) : (
         TIER_ORDER.map((key) => {
           const tier = data.tiers[key];
           if (!tier) return null;
           return (
-            <section key={key} className="space-y-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="font-heading text-lg font-semibold text-content">{tier.label}</h2>
-                <Badge variant={tier.status === "measured" ? "success" : "default"}>
-                  {STATUS_LABEL[tier.status] ?? tier.status}
-                </Badge>
-              </div>
-              {tier.lines.map(renderLine)}
-            </section>
+            <Section key={key} title={
+              <span className="inline-flex flex-wrap items-center gap-2">
+                {tier.label}
+                <Badge variant={tier.status === "measured" ? "success" : "default"}>{STATUS_LABEL[tier.status] ?? tier.status}</Badge>
+              </span>
+            }>
+              <div className="space-y-3">{tier.lines.map(renderLine)}</div>
+            </Section>
           );
         })
       )}
 
-      <Card className="border-dashed">
-        <div className="flex gap-3">
-          <Info size={16} className="mt-0.5 shrink-0 text-content-subtle" />
-          <p className="text-sm leading-relaxed text-content-muted">{data.caveat}</p>
-        </div>
-      </Card>
+      <p className="flex gap-3 rounded-2xl border border-dashed border-line p-4 text-sm leading-relaxed text-content-muted">
+        <Info size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-content-subtle" />
+        {data.caveat}
+      </p>
     </div>
   );
 };
