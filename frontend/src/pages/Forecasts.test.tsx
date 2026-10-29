@@ -320,3 +320,11 @@ it("lists omitted SKUs in a table", async () => {
   renderPage();
   expect(await screen.findByRole("table", { name: "SKUs not forecast" })).toBeInTheDocument();
 });
+
+it("keeps the page heading when forecast methods cannot be loaded", async () => {
+  api.average.mockRejectedValue(new Error("offline"));
+  renderPage();
+  expect(await screen.findByRole("button", { name: "Retry methods" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { level: 1, name: "Demand Forecasts" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Open Chronos model" })).toBeInTheDocument();
+});

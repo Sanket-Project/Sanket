@@ -250,7 +250,11 @@ function ForecastMethods() {
   const query = useQuery({ queryKey: ["average-sales", tenant, industry, "availability"],
     queryFn: () => periodProjectionApi.get({ limit: 1 }), retry: false });
   if (query.isLoading) return <PageLoader />;
-  if (query.isError && method !== "model") return <div role="alert" className="space-y-4 rounded-xl border border-line p-5 text-content"><p>Forecast methods could not be loaded.</p><Button onClick={() => void query.refetch()}>Retry methods</Button><Button variant="secondary" onClick={() => setMethod("model")}>Open Chronos model</Button></div>;
+  if (query.isError && method !== "model") return <div className="space-y-6">
+    <PageHeader title="Demand Forecasts" description="Expected demand by SKU, with a restrained range showing likely variation." />
+    <ErrorState title="Forecast methods could not be loaded" message="The report-based projection did not respond. You can retry, or open the Chronos model forecast directly." retryLabel="Retry methods" onRetry={() => void query.refetch()} />
+    <div className="flex justify-center"><Button variant="secondary" onClick={() => setMethod("model")}>Open Chronos model</Button></div>
+  </div>;
   if (query.data?.status !== "available") return <ChronosForecastPage />;
   return <div className="space-y-5">
     <SegmentedControl label="Forecast method" value={method === "model" ? "model" : "average"} onChange={setMethod}
