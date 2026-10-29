@@ -44,6 +44,11 @@ const screens: Record<string, [string, string]> = {
   Fashion: ["industries/FashionDashboard", "FashionDashboard"], Electronics: ["industries/ElectronicsDashboard", "ElectronicsDashboard"],
   Pharma: ["industries/PharmaDashboard", "PharmaDashboard"], Agriculture: ["industries/AgrocenterdDashboard", "AgrocenterdDashboard"], Hardware: ["industries/HardwareDashboard", "HardwareDashboard"],
 };
+const detailRoute: Record<string, [string, string]> = {
+  ProductDetail: ["products/:id", "/workspace/products/review-product-1"],
+  SkuDetail: ["skus/:id", "/workspace/skus/REVIEW-001"],
+};
+const [detailPath, entry] = detailRoute[screenName ?? ""] ?? [null, "/workspace"];
 const publicScreens = new Set(["Login", "ForgotPassword", "ResetPassword", "AcceptInvite", "Terms", "Privacy", "NotFound", "Landing", "OnboardingIndustry", "OnboardingData", "OnboardingCalendar", "OnboardingTeam", "OnboardingBaseline"]);
 let content = <section><h1>Planning workspace</h1><p>Sources are unavailable in this isolated design test.</p><Card title="Business overview" aria-label="Business overview"><Input label="Find a product" hint="Search your product catalog" /><Button>Review plan</Button></Card></section>;
 if (screenName && screens[screenName]) {
@@ -68,8 +73,8 @@ const publicScreen = publicScreens.has(screenName ?? "");
 
 createRoot(document.getElementById("root")!).render(
   <QueryClientProvider client={client}>
-    <MemoryRouter initialEntries={["/workspace"]}>
-      {publicScreen ? content : <Routes><Route path="/workspace" element={<AppShell />}><Route index element={content} /></Route></Routes>}
+    <MemoryRouter initialEntries={[entry]}>
+      {publicScreen ? content : <Routes><Route path="/workspace" element={<AppShell />}>{detailPath ? <Route path={detailPath} element={content} /> : <Route index element={content} />}</Route></Routes>}
       {fixture && <p className="fixed bottom-1 left-1 z-[100] rounded bg-surface px-2 py-1 text-[10px] text-content-muted">Synthetic design review · no workspace data</p>}
     </MemoryRouter>
   </QueryClientProvider>,
