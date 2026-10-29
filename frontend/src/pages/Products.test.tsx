@@ -37,3 +37,27 @@ it("reports catalogue errors instead of claiming the catalogue is empty", async 
   expect(within(alert).getByText(/catalogue could not be loaded/i)).toBeInTheDocument();
   expect(screen.queryByText("Your Product Catalogue is Empty")).not.toBeInTheDocument();
 });
+
+it("switches views with a labelled control and keeps selection checkboxes outside the open-product control", async () => {
+  show();
+  await screen.findByText("Product 0");
+  const views = screen.getByRole("radiogroup", { name: "Catalogue view" });
+  fireEvent.click(within(views).getByRole("radio", { name: "List" }));
+  const box = screen.getByRole("checkbox", { name: "Select Product 0" });
+  expect(box.closest("button")).toBeNull();
+  fireEvent.click(box);
+  expect(screen.getByText(/1 of 160 product selected/)).toBeInTheDocument(); // existing copy pluralises on the selected count
+  expect(screen.getByRole("checkbox", { name: "Select all products on page" })).toBeInTheDocument();
+});
+
+it("shows SKU counts as unavailable when the SKU list fails, not as zero", async () => {
+  const skus = await import("@/api/skus");
+  // Persistent: the SKU query retries once.
+  const spy = vi.spyOn(skus.skusApi, "listAll").mockRejectedValue(new Error("down"));
+  show();
+  await screen.findByText("Product 0");
+  expect(await screen.findByText(/SKU counts are unavailable/)).toBeInTheDocument();
+  fireEvent.click(within(screen.getByRole("radiogroup", { name: "Catalogue view" })).getByRole("radio", { name: "List" }));
+  expect(screen.getAllByText("—", { selector: "td *, td" }).length).toBeGreaterThan(0);
+  spy.mockRestore();
+});

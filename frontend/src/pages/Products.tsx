@@ -1,4 +1,3 @@
-import { PageHeader } from "@/components/ui/PageHeader";
 import { useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -13,10 +12,8 @@ import {
   Shirt,
   Pill,
   Wrench,
-  ChevronRight,
   LayoutGrid,
   List,
-  Filter,
   Package,
   Tag,
   CheckCircle2,
@@ -34,6 +31,14 @@ import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { ProductCleanup } from "@/components/products/ProductCleanup";
 import { Input } from "@/components/ui/Input";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { Select } from "@/components/ui/Select";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { FilterBar } from "@/components/ui/FilterBar";
+import { MetricTile } from "@/components/ui/MetricTile";
+import { DataTable, type Column } from "@/components/ui/Table";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { ErrorState, LoadingState } from "@/components/ui/StateViews";
 import { ImportModal } from "@/components/ui/ImportModal";
 import { fmtRelative } from "@/utils/format";
 import { getErrorMessage } from "@/utils/errors";
@@ -41,7 +46,7 @@ import type { Product, ProductStatus, IndustryCode } from "@/types/api";
 import { useProductImagesStore, getProductImage } from "@/stores/productImages";
 import { useWorkspaceIndustry } from "@/hooks/useWorkspaceIndustry";
 import { useAuthStore } from "@/stores/auth";
-import { industryAccent, industryGradient, industryDisplay } from "@/utils/colors";
+import { industryDisplay } from "@/utils/colors";
 import {
   parseFile,
   validateProductRows,
@@ -73,223 +78,52 @@ const INDUSTRY_CATEGORY_HINTS: Record<IndustryCode, string[]> = {
 // Status config
 // ─────────────────────────────────────────────────────────────────────────────
 const STATUS_CONFIG: Record<ProductStatus, { label: string; cls: string; icon: React.ReactNode }> = {
-  active: { label: "Active", cls: "text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/20 border-emerald-200 dark:border-emerald-800/40", icon: <CheckCircle2 size={10} /> },
-  seasonal: { label: "Seasonal", cls: "text-sky-600 dark:text-sky-400 bg-sky-50 dark:bg-sky-900/20 border-sky-200 dark:border-sky-800/40", icon: <Clock size={10} /> },
-  clearance: { label: "Clearance", cls: "text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-800/40", icon: <Tag size={10} /> },
+  active: { label: "Active", cls: "text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 border-emerald-500/30", icon: <CheckCircle2 size={10} /> },
+  seasonal: { label: "Seasonal", cls: "text-sky-700 dark:text-sky-300 bg-sky-500/10 border-sky-500/30", icon: <Clock size={10} /> },
+  clearance: { label: "Clearance", cls: "text-amber-700 dark:text-amber-300 bg-amber-500/10 border-amber-500/30", icon: <Tag size={10} /> },
   pre_launch: { label: "Pre-Launch", cls: "text-accent dark:text-accent bg-accent-soft dark:bg-accent-soft/20 border-accent/20 dark:border-accent/40", icon: <Star size={10} /> },
-  discontinued: { label: "Discontinued", cls: "text-rose-500 dark:text-rose-400 bg-rose-50 dark:bg-rose-900/20 border-rose-200 dark:border-rose-800/40", icon: <XCircle size={10} /> },
+  discontinued: { label: "Discontinued", cls: "text-rose-700 dark:text-rose-300 bg-rose-500/10 border-rose-500/30", icon: <XCircle size={10} /> },
 };
 
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Product Card (grid view)
 // ─────────────────────────────────────────────────────────────────────────────
-function ProductCard({
-  product,
-  accent,
-  images,
-  skuCountMap,
-  isSelected,
-  onToggleSelect,
-  onClick,
-}: {
+// The checkbox is a sibling of the open button: interactive content cannot nest.
+function ProductCard({ product, images, skuCount, isSelected, onToggleSelect, onOpen }: {
   product: Product;
-  accent: string;
   images: Record<string, string>;
-  skuCountMap: Record<string, number>;
+  skuCount: number | null;
   isSelected: boolean;
-  onToggleSelect: (e: React.MouseEvent) => void;
-  onClick: () => void;
+  onToggleSelect: () => void;
+  onOpen: () => void;
 }) {
-  const imgUrl = getProductImage(
-    product.id,
-    product.industry,
-    images,
-    [product.name, product.brand, product.category, product.subcategory].filter(Boolean).join(" "),
-  );
+  const imgUrl = getProductImage(product.id, product.industry, images, [product.name, product.brand, product.category, product.subcategory].filter(Boolean).join(" "));
   const status = STATUS_CONFIG[product.status];
-  const skuCount = skuCountMap[product.id] ?? 0;
-
   return (
-    <button
-      onClick={onClick}
-      className={clsx(
-        "w-full overflow-hidden rounded-2xl border text-left shadow-sm transition hover:-translate-y-0.5 hover:border-line-strong hover:shadow-md group cursor-pointer relative",
-        isSelected ? "border-accent/20 bg-accent-soft/10 ring-2 ring-accent/20" : "border-line bg-surface"
-      )}
-    >
-      {/* Product image banner */}
-      <div className="relative h-44 overflow-hidden bg-surface-2">
-        <img
-          src={imgUrl}
-          alt={product.name}
-          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.025]"
-        />
-        {/* Status badge on image */}
-        <div className="absolute top-2.5 left-2.5">
-          <span className={clsx("inline-flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border", status.cls)}>
-            {status.icon} {status.label}
-          </span>
+    <article className={clsx("group relative overflow-hidden rounded-2xl border bg-surface shadow-sm transition-colors duration-fast ease-standard", isSelected ? "border-accent ring-2 ring-accent/20" : "border-line hover:border-line-strong")}>
+      <button type="button" onClick={onOpen} className="focus-ring block w-full text-left" aria-label={`Open ${product.name}`}>
+        <div className="relative h-44 overflow-hidden bg-surface-2">
+          <img src={imgUrl} alt="" className="h-full w-full object-cover" />
+          <span className={clsx("absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium", status.cls)}>{status.icon} {status.label}</span>
         </div>
-        {/* Selection Checkbox */}
-        <div
-          className="absolute top-2.5 right-2.5 z-10 bg-surface/90 dark:bg-surface/90 backdrop-blur-sm p-1 rounded-md shadow"
-          onClick={(e) => {
-            e.stopPropagation();
-            onToggleSelect(e);
-          }}
-        >
-          <input
-            type="checkbox"
-            checked={isSelected}
-            onChange={() => {}}
-            className="h-4 w-4 rounded border-line-strong text-accent focus:ring-accent cursor-pointer block"
-            aria-label={`Select ${product.name}`}
-          />
-        </div>
-        {/* SKU count badge */}
-        {skuCount > 0 && (
-          <div className="absolute top-2.5 right-11 bg-black/50 backdrop-blur-sm text-white text-[9px] font-bold px-2 py-0.5 rounded-full">
-            {skuCount} SKU{skuCount !== 1 ? "s" : ""}
+        <div className="p-4">
+          <div className="mb-1.5 flex items-center justify-between gap-2">
+            {product.brand && <span className="t-label truncate">{product.brand}</span>}
+            <span className="ml-auto shrink-0 rounded border border-line bg-surface-2 px-1.5 py-0.5 text-[10px] text-content-muted">{product.category}</span>
           </div>
-        )}
-      </div>
-
-      <div className="p-4">
-        {/* Brand + category */}
-        <div className="flex items-center justify-between gap-2 mb-1.5">
-          {product.brand && (
-            <span className="text-[10px] font-bold text-content-subtle dark:text-content-muted uppercase tracking-wider truncate">{product.brand}</span>
-          )}
-          <span className="text-[9px] font-semibold text-content-subtle dark:text-content-muted bg-surface-2 dark:bg-surface-2/60 px-1.5 py-0.5 rounded border border-line/60 dark:border-line/40 shrink-0 ml-auto">
-            {product.category}
-          </span>
+          <h3 className="t-card line-clamp-2">{product.name}</h3>
+          {product.subcategory && <p className="mt-1 text-xs text-content-subtle">{product.subcategory}</p>}
+          <div className="mt-3 flex items-center justify-between border-t border-line pt-2 text-[11px] text-content-subtle">
+            <span>{skuCount == null ? "SKUs —" : `${skuCount} SKU${skuCount === 1 ? "" : "s"}`}</span>
+            <span>{fmtRelative(product.updated_at)}</span>
+          </div>
         </div>
-
-        {/* Product name */}
-        <h3 className="text-sm font-bold text-content dark:text-content leading-snug line-clamp-2 mb-1.5">
-          {product.name}
-        </h3>
-
-        {/* Subcategory */}
-        {product.subcategory && (
-          <p className="text-[10px] text-content-subtle dark:text-content-muted mb-3">{product.subcategory}</p>
-        )}
-
-        {/* External ID + updated */}
-        <div className="flex items-center justify-between pt-2 border-t border-line/80 dark:border-line/40">
-          {product.external_id ? (
-            <span className="font-mono text-[9px] text-content-subtle dark:text-content-muted">{product.external_id}</span>
-          ) : (
-            <span className="text-[9px] text-content-subtle dark:text-content-muted">—</span>
-          )}
-          <span className="text-[9px] text-content-subtle dark:text-content-muted">{fmtRelative(product.updated_at)}</span>
-        </div>
-      </div>
-
-      {/* Hover arrow */}
-      <div className="px-4 pb-3.5 flex items-center justify-end -mt-1 opacity-0 group-hover:opacity-100 transition-opacity">
-        <span className="flex items-center gap-1 text-[10px] font-bold" style={{ color: accent }}>
-          View details <ChevronRight size={11} />
-        </span>
-      </div>
-    </button>
-  );
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Product Row (list view)
-// ─────────────────────────────────────────────────────────────────────────────
-function ProductRow({
-  product,
-  gradient,
-  images,
-  skuCountMap,
-  isSelected,
-  onToggleSelect,
-  onClick,
-}: {
-  product: Product;
-  gradient: string;
-  images: Record<string, string>;
-  skuCountMap: Record<string, number>;
-  isSelected: boolean;
-  onToggleSelect: (e: React.MouseEvent) => void;
-  onClick: () => void;
-}) {
-  const imgUrl = getProductImage(
-    product.id,
-    product.industry,
-    images,
-    [product.name, product.brand, product.category, product.subcategory].filter(Boolean).join(" "),
-  );
-  const status = STATUS_CONFIG[product.status];
-  const skuCount = skuCountMap[product.id] ?? 0;
-
-  return (
-    <button
-      onClick={onClick}
-      className={clsx(
-        "w-full text-left flex items-center gap-3 p-3 rounded-xl transition-colors group border cursor-pointer",
-        isSelected
-          ? "bg-accent-soft/20 border-accent/20 dark:border-accent/50"
-          : "border-transparent hover:bg-surface dark:hover:bg-surface-2/40 hover:border-line/60 dark:hover:border-line/40"
-      )}
-    >
-      {/* Checkbox */}
-      <div
-        className="shrink-0 p-1"
-        onClick={(e) => {
-          e.stopPropagation();
-          onToggleSelect(e);
-        }}
-      >
-        <input
-          type="checkbox"
-          checked={isSelected}
-          onChange={() => {}}
-          className="h-4 w-4 rounded border-line-strong text-accent focus:ring-accent cursor-pointer block"
-          aria-label={`Select ${product.name}`}
-        />
-      </div>
-
-      {/* Colour dot */}
-      <div className="h-8 w-1 rounded-full shrink-0" style={{ background: gradient }} />
-
-      {/* Image thumbnail */}
-      <div className="h-10 w-10 rounded-xl overflow-hidden bg-surface dark:bg-surface-2/60 border border-line/60 dark:border-line/40 shrink-0">
-        <img src={imgUrl} alt={product.name} className="h-full w-full object-cover" />
-      </div>
-
-      {/* Name + brand + category */}
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2 mb-0.5">
-          <p className="text-sm font-semibold text-content dark:text-content truncate">{product.name}</p>
-        </div>
-        <p className="text-[10px] text-content-subtle dark:text-content-muted truncate">
-          {product.brand && <span className="font-semibold">{product.brand} · </span>}
-          {product.category}{product.subcategory && ` › ${product.subcategory}`}
-        </p>
-      </div>
-
-      {/* Status */}
-      <span className={clsx("shrink-0 inline-flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border hidden sm:inline-flex", status.cls)}>
-        {status.icon} {status.label}
-      </span>
-
-      {/* SKU count */}
-      <div className="text-right shrink-0 w-16 hidden md:block">
-        <div className="text-sm font-bold text-content dark:text-content">{skuCount}</div>
-        <div className="text-[9px] text-content-subtle dark:text-content-muted">SKUs</div>
-      </div>
-
-      {/* Updated */}
-      <div className="text-[10px] text-content-subtle dark:text-content-muted shrink-0 w-24 text-right hidden lg:block">
-        {fmtRelative(product.updated_at)}
-      </div>
-
-      <ChevronRight size={14} className="text-content-subtle dark:text-content-muted group-hover:text-content-muted dark:group-hover:text-content-subtle transition-colors shrink-0" />
-    </button>
+      </button>
+      <label className="absolute right-2.5 top-2.5 grid h-7 w-7 cursor-pointer place-items-center rounded-md bg-surface shadow-sm">
+        <input type="checkbox" checked={isSelected} onChange={onToggleSelect} aria-label={`Select ${product.name}`} className="focus-ring h-4 w-4 rounded border-line-strong accent-[var(--accent)]" />
+      </label>
+    </article>
   );
 }
 
@@ -303,8 +137,6 @@ export const ProductsPage = () => {
   const navigate = useNavigate();
   const industry = useWorkspaceIndustry();
   const tenantId = useAuthStore((state) => state.tenantId);
-  const accent = industryAccent[industry];
-  const gradient = industryGradient[industry];
   const displayName = industryDisplay[industry];
   const icon = INDUSTRY_ICONS[industry];
   const categoryHints = INDUSTRY_CATEGORY_HINTS[industry];
@@ -422,7 +254,7 @@ export const ProductsPage = () => {
   const prelaunchCount = products.filter((p) => p.status === "pre_launch").length;
 
   // Real SKU counts per product, grouped from the live SKU list.
-  const { data: liveSkus } = useQuery({
+  const { data: liveSkus, isError: skusFailed } = useQuery({
     queryKey: ["skus", "counts-by-product", tenantId, industry],
     queryFn: () => skusApi.listAll(),
     retry: 1,
@@ -440,273 +272,83 @@ export const ProductsPage = () => {
   const pageCount = Math.max(1, Math.ceil(filtered.length / 24));
   const page = pageState.scope === pageScope ? Math.min(pageState.page, pageCount - 1) : 0;
   const visible = filtered.slice(page * 24, (page + 1) * 24);
-  if (isPending) return <p role="status">Loading product catalogue…</p>;
-  if (isError) return <div role="alert"><p>The product catalogue could not be loaded.</p><Button onClick={() => void refetch()}>Retry catalogue</Button></div>;
+  // A product absent from a loaded SKU list has zero SKUs; an unloaded list says nothing.
+  const skuCount = (id: string): number | null => (skusFailed || !liveSkus ? null : skuCountMap[id] ?? 0);
+  const columns: Column<Product>[] = [
+    { key: "name", header: "Product", rowHeader: true, priority: "primary", sortValue: (p) => p.name, render: (p) => (
+        <span className="flex items-center gap-3">
+          <img src={getProductImage(p.id, p.industry, images, [p.name, p.brand, p.category, p.subcategory].filter(Boolean).join(" "))} alt="" className="h-9 w-9 shrink-0 rounded-lg border border-line object-cover" />
+          <span className="min-w-0"><span className="block truncate font-medium text-content">{p.name}</span><span className="block truncate text-xs text-content-subtle">{[p.brand, p.category, p.subcategory].filter(Boolean).join(" · ")}</span></span>
+        </span>) },
+    { key: "status", header: "Status", sortValue: (p) => STATUS_CONFIG[p.status].label, render: (p) => <span className={clsx("inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium", STATUS_CONFIG[p.status].cls)}>{STATUS_CONFIG[p.status].icon} {STATUS_CONFIG[p.status].label}</span> },
+    { key: "skus", header: "SKUs", align: "right", sortValue: (p) => skuCount(p.id), render: (p) => skuCount(p.id) ?? "—" },
+    { key: "updated", header: "Updated", align: "right", priority: "secondary", sortValue: (p) => p.updated_at, render: (p) => fmtRelative(p.updated_at) },
+  ];
+
+  if (isPending) return <LoadingState variant="table" label="Loading product catalogue" />;
+  if (isError) return <div className="rounded-2xl border border-line bg-surface"><ErrorState title="The product catalogue could not be loaded." retryLabel="Retry catalogue" onRetry={() => void refetch()} /></div>;
   return (
-    <div className="space-y-4 animate-fade-in" data-industry={industry}>
+    <div className="space-y-6" data-industry={industry}>
       <ProductCleanup skus={liveSkus || []} />
-      {/* ── Header ── */}
-      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
-        <div>
-          <div
-            className="inline-flex items-center gap-2 px-3 py-1 rounded-lg text-xs font-medium text-accent-fg mb-3"
-            style={{ background: gradient }}
-          >
-            {icon} {displayName}
-          </div>
-          <PageHeader title="Product Catalogue" description={<> All products in this industry. Each product groups one or more SKUs that carry pricing, lead time, and stock parameters for forecasting. </>} />
-        </div>
-        <div className="flex max-w-full flex-wrap items-center gap-2">
-          <Button
-            variant="secondary"
-            icon={<FileSpreadsheet size={14} />}
-            onClick={() => exportApi.productsCsv().catch(() => toast.error("Export failed"))}
-            className="glass border border-line dark:border-line"
-          >
-            Export CSV
-          </Button>
-          <Button
-            variant="secondary"
-            icon={<FileSpreadsheet size={14} />}
-            onClick={() => {
-              setAddProductOpen(true);
-              setModalTab("import");
-            }}
-            className="glass border border-line dark:border-line"
-          >
-            Import CSV
-          </Button>
-          <Button
-            icon={<Plus size={14} />}
-            onClick={() => {
-              setAddProductOpen(true);
-              setModalTab("manual");
-            }}
-            className="btn-primary"
-          >
-            New Product
-          </Button>
-          <Button
-            variant="secondary"
-            icon={<Trash2 size={14} />}
-            onClick={() => setConfirmDeleteAll(true)}
-            disabled={products.length === 0}
-            className="text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/20 border border-rose-200 dark:border-rose-900/40"
-          >
-            Delete All
-          </Button>
-        </div>
+      <PageHeader eyebrow={<>{icon} {displayName}</>} title="Product Catalogue"
+        description="All products in this industry. Each product groups one or more SKUs that carry pricing, lead time, and stock parameters for forecasting."
+        actions={<>
+          <Button variant="secondary" icon={<FileSpreadsheet size={14} aria-hidden="true" />} onClick={() => exportApi.productsCsv().catch(() => toast.error("Export failed"))}>Export CSV</Button>
+          <Button variant="secondary" icon={<Upload size={14} aria-hidden="true" />} onClick={() => { setAddProductOpen(true); setModalTab("import"); }}>Import CSV</Button>
+          <Button icon={<Plus size={14} aria-hidden="true" />} onClick={() => { setAddProductOpen(true); setModalTab("manual"); }}>New Product</Button>
+          <Button variant="danger" icon={<Trash2 size={14} aria-hidden="true" />} disabled={products.length === 0} onClick={() => setConfirmDeleteAll(true)}>Delete All</Button>
+        </>} />
+
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <MetricTile label="Total products" provenance="recorded" value={products.length} hint="In this catalogue" icon={<Package size={16} aria-hidden="true" />} />
+        <MetricTile label="Active" provenance="recorded" value={activeCount} hint="Status set to active" icon={<CheckCircle2 size={16} aria-hidden="true" />} />
+        <MetricTile label="Categories" provenance="recorded" value={categories_count} hint={categories.slice(0, 2).join(", ") || undefined} icon={<Tag size={16} aria-hidden="true" />} />
+        <MetricTile label="Pre-launch" provenance="recorded" value={prelaunchCount} hint="Status set to pre-launch" icon={<Star size={16} aria-hidden="true" />} />
       </div>
 
-      {/* ── Summary KPIs ── */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        {[
-          { label: "Total Products", value: products.length.toString(), sub: "In this catalogue", icon: <Package size={15} />, tone: "default" },
-          { label: "Active", value: activeCount.toString(), sub: "Live in market", icon: <CheckCircle2 size={15} />, tone: "up" },
-          { label: "Categories", value: categories_count.toString(), sub: `${categoryHints.slice(0, 2).join(", ")}…`, icon: <Tag size={15} />, tone: "default" },
-          { label: "Pre-Launch", value: prelaunchCount.toString(), sub: "Coming soon", icon: <Star size={15} />, tone: prelaunchCount > 0 ? "warn" : "default" },
-        ].map(({ label, value, sub, icon: ic, tone }) => (
-          <div key={label} className="glass rounded-2xl p-4">
-            <div className={clsx(
-              "h-8 w-8 rounded-lg flex items-center justify-center mb-3",
-              tone === "up" ? "bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400" :
-              tone === "warn" ? "bg-amber-50 dark:bg-amber-900/20 text-amber-600 dark:text-amber-400" :
-              "bg-accent-soft dark:bg-accent-soft/20 text-accent dark:text-accent"
-            )}>
-              {ic}
-            </div>
-            <div className="text-2xl font-semibold text-content dark:text-content">{value}</div>
-            <div className="text-[10px] font-bold uppercase tracking-wider text-content-subtle dark:text-content-muted mt-0.5">{label}</div>
-            <div className="text-[10px] text-content-subtle dark:text-content-muted">{sub}</div>
-          </div>
-        ))}
-      </div>
+      <FilterBar label="Catalogue filters" activeCount={(query ? 1 : 0) + (filterStatus !== "all" ? 1 : 0) + (filterCategory !== "all" ? 1 : 0)}
+        onClear={() => { setQuery(""); setFilterStatus("all"); setFilterCategory("all"); }}
+        filters={<>
+          <div className="w-64"><Input icon={<Search size={14} aria-hidden="true" />} label="Search products" placeholder="Search name, brand, category…" value={query} onChange={(e) => setQuery(e.target.value)} /></div>
+          <div className="w-44"><Select label="Status" value={filterStatus} onChange={(e) => setFilterStatus(e.target.value as FilterStatus)} options={statuses.map((s) => ({ value: s, label: s === "all" ? "All statuses" : STATUS_CONFIG[s].label }))} /></div>
+          <div className="w-48"><Select label="Category" value={filterCategory} onChange={(e) => setFilterCategory(e.target.value)} options={[{ value: "all", label: "All categories" }, ...categories.map((c) => ({ value: c, label: c }))]} /></div>
+        </>}
+        actions={<SegmentedControl label="Catalogue view" value={viewMode} onChange={setViewMode} options={[
+          { value: "grid", label: <span className="inline-flex items-center gap-1.5"><LayoutGrid size={14} aria-hidden="true" />Grid</span> },
+          { value: "list", label: <span className="inline-flex items-center gap-1.5"><List size={14} aria-hidden="true" />List</span> },
+        ]} />} />
+      {skusFailed && <p role="status" className="text-xs text-content-subtle">SKU counts are unavailable because the SKU list could not be loaded.</p>}
 
-      {/* ── Controls bar ── */}
-      <div className="flex flex-wrap items-center gap-3">
-        {/* Search */}
-        <div className="flex-1 min-w-48 max-w-72">
-          <Input
-            icon={<Search size={14} />}
-            placeholder="Search name, brand, category…"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-        </div>
-
-        {/* Status filter pills */}
-        <div className="flex items-center gap-1 bg-surface-2 dark:bg-surface-2/60 rounded-xl p-1">
-          {statuses.map((s) => (
-            <button
-              key={s}
-              onClick={() => setFilterStatus(s)}
-              className={clsx(
-                "px-3 py-1.5 rounded-lg text-[10px] font-bold capitalize transition-all whitespace-nowrap",
-                filterStatus === s
-                  ? "bg-surface dark:bg-surface-2 text-content dark:text-content shadow-sm"
-                  : "text-content-subtle dark:text-content-muted hover:text-content-muted dark:hover:text-content-subtle"
-              )}
-            >
-              {s === "all" ? "All" : STATUS_CONFIG[s as ProductStatus]?.label}
-            </button>
-          ))}
-        </div>
-
-        {/* Category filter */}
-        <div className="flex items-center gap-2">
-          <Filter size={13} className="text-content-subtle dark:text-content-muted" />
-          <select
-            value={filterCategory}
-            onChange={(e) => setFilterCategory(e.target.value)}
-            className="text-xs font-semibold text-content-muted dark:text-content-subtle bg-transparent border-none outline-none cursor-pointer"
-          >
-            <option value="all">All categories</option>
-            {categories.map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
-        </div>
-
-        {/* View toggle */}
-        <div className="flex items-center gap-1 bg-surface-2 dark:bg-surface-2/60 rounded-xl p-1 ml-auto">
-          <button
-            onClick={() => setViewMode("grid")}
-            className={clsx("p-1.5 rounded-lg transition", viewMode === "grid" ? "bg-surface dark:bg-surface-2 shadow-sm text-content dark:text-content" : "text-content-subtle dark:text-content-muted")}
-          >
-            <LayoutGrid size={14} />
-          </button>
-          <button
-            onClick={() => setViewMode("list")}
-            className={clsx("p-1.5 rounded-lg transition", viewMode === "list" ? "bg-surface dark:bg-surface-2 shadow-sm text-content dark:text-content" : "text-content-subtle dark:text-content-muted")}
-          >
-            <List size={14} />
-          </button>
-        </div>
-      </div>
-
-      {/* ── Bulk selection bar ── */}
       {selectedIds.size > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-2xl bg-accent/10 border border-accent/30 backdrop-blur-md animate-fade-in">
-          <div className="flex items-center gap-2 text-xs font-bold text-accent dark:text-accent">
-            <span className="h-2 w-2 rounded-full bg-accent animate-pulse" />
-            <span>
-              {selectedIds.size} of {products.length} product{selectedIds.size !== 1 ? "s" : ""} selected
-            </span>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => setSelectedIds(new Set())}
-              className="text-xs"
-            >
-              Deselect All
-            </Button>
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => setSelectedIds(new Set(filtered.map((p) => p.id)))}
-              className="text-xs"
-            >
-              Select Filtered ({filtered.length})
-            </Button>
-            <Button
-              size="sm"
-              icon={<Trash2 size={13} />}
-              onClick={() => setConfirmDeleteSelected(true)}
-              className="bg-rose-600 hover:bg-rose-700 text-white text-xs"
-            >
-              Delete Selected ({selectedIds.size})
-            </Button>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-accent/30 bg-accent-soft px-4 py-2.5 text-sm">
+          <span className="font-medium text-content">{selectedIds.size} of {products.length} product{selectedIds.size !== 1 ? "s" : ""} selected</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" variant="ghost" onClick={() => setSelectedIds(new Set())}>Deselect All</Button>
+            <Button size="sm" variant="secondary" onClick={() => setSelectedIds(new Set(filtered.map((p) => p.id)))}>Select Filtered ({filtered.length})</Button>
+            <Button size="sm" variant="danger" icon={<Trash2 size={13} aria-hidden="true" />} onClick={() => setConfirmDeleteSelected(true)}>Delete Selected ({selectedIds.size})</Button>
           </div>
         </div>
       )}
 
-      {/* ── Product Grid / List ── */}
       {products.length === 0 ? (
-        <div className="glass rounded-2xl p-16 text-center">
-          <Package size={32} className="mx-auto text-content-subtle dark:text-content-muted mb-3" />
-          <p className="text-sm font-semibold text-content-muted dark:text-content-subtle">Your Product Catalogue is Empty</p>
-          <p className="text-xs text-content-subtle dark:text-content-muted mt-1">Import a product catalog via CSV or click "New Product" to get started.</p>
-        </div>
+        <div className="rounded-2xl border border-line bg-surface"><EmptyState icon={<Package size={22} aria-hidden="true" />} title="Your Product Catalogue is Empty" description='Import a product catalog via CSV or click "New Product" to get started.' /></div>
       ) : filtered.length === 0 ? (
-        <div className="glass rounded-2xl p-16 text-center">
-          <Package size={32} className="mx-auto text-content-subtle dark:text-content-muted mb-3" />
-          <p className="text-sm font-semibold text-content-muted dark:text-content-subtle">No products match your search</p>
-          <p className="text-xs text-content-subtle dark:text-content-muted mt-1">Try adjusting your filter or search term</p>
-        </div>
+        <div className="rounded-2xl border border-line bg-surface"><EmptyState icon={<Package size={22} aria-hidden="true" />} title="No products match your search" description="Try adjusting your filter or search term." /></div>
       ) : viewMode === "grid" ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-          {visible.map((p) => (
-            <ProductCard
-              key={p.id}
-              product={p}
-              accent={accent}
-              images={images}
-              skuCountMap={skuCountMap}
-              isSelected={selectedIds.has(p.id)}
-              onToggleSelect={() => toggleSelect(p.id)}
-              onClick={() => navigate(`/workspace/products/${p.id}`)}
-            />
-          ))}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {visible.map((p) => <ProductCard key={p.id} product={p} images={images} skuCount={skuCount(p.id)} isSelected={selectedIds.has(p.id)} onToggleSelect={() => toggleSelect(p.id)} onOpen={() => navigate(`/workspace/products/${p.id}`)} />)}
         </div>
       ) : (
-        <div className="glass rounded-2xl overflow-hidden">
-          {/* List header */}
-          <div className="flex items-center gap-3 px-4 py-2.5 border-b border-line dark:border-line/40 text-[10px] font-bold uppercase tracking-wider text-content-subtle dark:text-content-muted">
-            <div className="shrink-0 p-1">
-              <input
-                type="checkbox"
-                checked={filtered.length > 0 && filtered.every((p) => selectedIds.has(p.id))}
-                onChange={(e) => {
-                  if (e.target.checked) {
-                    setSelectedIds((prev) => {
-                      const next = new Set(prev);
-                      filtered.forEach((p) => next.add(p.id));
-                      return next;
-                    });
-                  } else {
-                    setSelectedIds((prev) => {
-                      const next = new Set(prev);
-                      filtered.forEach((p) => next.delete(p.id));
-                      return next;
-                    });
-                  }
-                }}
-                className="h-4 w-4 rounded border-line-strong text-accent focus:ring-accent cursor-pointer block"
-                aria-label="Select all products"
-              />
-            </div>
-            <div className="w-1 shrink-0" />
-            <div className="w-10 shrink-0" />
-            <div className="flex-1">Product</div>
-            <div className="w-24 hidden sm:block">Status</div>
-            <div className="w-16 text-center hidden md:block">SKUs</div>
-            <div className="w-24 text-right hidden lg:block">Updated</div>
-            <div className="w-4 shrink-0" />
-          </div>
-          <div className="divide-y divide-line/60 dark:divide-line/30 p-2">
-            {visible.map((p) => (
-              <ProductRow
-                key={p.id}
-                product={p}
-                gradient={gradient}
-                images={images}
-                skuCountMap={skuCountMap}
-                isSelected={selectedIds.has(p.id)}
-                onToggleSelect={() => toggleSelect(p.id)}
-                onClick={() => navigate(`/workspace/products/${p.id}`)}
-              />
-            ))}
-          </div>
-        </div>
+        <DataTable data={visible} columns={columns} rowKey={(p) => p.id} caption="Products" mobile="cards" onRowClick={(p) => navigate(`/workspace/products/${p.id}`)}
+          selection={{ selected: selectedIds, onChange: setSelectedIds, label: (p) => p.name, allLabel: "Select all products on page" }} />
       )}
 
-      {/* Count */}
-      <p className="text-[11px] text-content-subtle dark:text-content-muted text-center">
-        Showing <strong className="text-content-muted dark:text-content-subtle">{visible.length}</strong> of <strong className="text-content-muted dark:text-content-subtle">{filtered.length}</strong> matching products
+      <p className="text-center text-xs text-content-subtle">
+        Showing <strong className="text-content-muted">{visible.length}</strong> of <strong className="text-content-muted">{filtered.length}</strong> matching products
       </p>
       <nav aria-label="Product pages" className="flex items-center justify-center gap-4">
         <Button variant="secondary" disabled={page === 0} onClick={() => setPageState({ scope: pageScope, page: page - 1 })}>Previous page</Button>
-        <span>Page {page + 1} of {pageCount}</span>
+        <span className="text-sm text-content-muted">Page {page + 1} of {pageCount}</span>
         <Button variant="secondary" disabled={page + 1 >= pageCount} onClick={() => setPageState({ scope: pageScope, page: page + 1 })}>Next page</Button>
       </nav>
 
@@ -785,8 +427,8 @@ export const ProductsPage = () => {
                   </div>
                   <label className="flex-1 flex flex-col items-center justify-center border border-dashed border-line/80 dark:border-line/60 rounded-2xl py-3 px-4 hover:border-accent/20 hover:bg-accent-soft/10 transition-all duration-200 cursor-pointer select-none">
                     <Upload size={14} className="text-accent mb-1" />
-                    <span className="text-xs font-bold text-slate-705 dark:text-content">Choose Image</span>
-                    <span className="text-[10px] text-content-subtle dark:text-slate-550 mt-0.5">PNG, JPG or WEBP</span>
+                    <span className="text-xs font-medium text-content">Choose Image</span>
+                    <span className="mt-0.5 text-[10px] text-content-subtle">PNG, JPG or WEBP</span>
                     <input
                       type="file"
                       accept="image/*"
@@ -844,7 +486,7 @@ export const ProductsPage = () => {
               Are you sure you want to delete all <strong>{products.length}</strong> products in the{" "}
               <strong>{displayName}</strong> catalogue?
             </p>
-            <p className="text-xs text-rose-600 dark:text-rose-400 font-medium">
+            <p className="text-xs text-rose-700 dark:text-rose-300 font-medium">
               This will also permanently delete all associated SKUs. This action cannot be undone.
             </p>
           </div>
@@ -865,7 +507,7 @@ export const ProductsPage = () => {
             <p>
               Are you sure you want to delete the <strong>{selectedIds.size}</strong> selected products?
             </p>
-            <p className="text-xs text-rose-600 dark:text-rose-400 font-medium">
+            <p className="text-xs text-rose-700 dark:text-rose-300 font-medium">
               Any child SKUs belonging to these products will also be deleted. This action cannot be undone.
             </p>
           </div>
