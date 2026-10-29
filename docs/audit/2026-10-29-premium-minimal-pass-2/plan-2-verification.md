@@ -38,10 +38,19 @@ HybridForecasts review test looked up the old empty-state text; the text was
 updated (assertion unchanged) and both cases pass. Two Daily-toggle assertions
 moved from `button`/`aria-pressed` to `radio`/`aria-checked`.
 
-`forecast.spec.ts` (3 tests): **not verified** — it logs in through the real
-backend, and no backend was running on `:8000`. Its locators are generic
-(`button` filtered by text, `.recharts-wrapper`, `table`) and do not depend on a
-role this plan changed.
+`forecast.spec.ts` (3 tests), run against the dev stack backend on `:8010`
+(`VITE_PROXY_TARGET=http://127.0.0.1:8010`; `:8000` is an unrelated local app):
+
+- "navigate to forecasts page and display the forecast panel": **passed**.
+- "trigger a forecast run and render results": **failed on data, not UI**. The
+  `sanket-dev` workspace has no sales history, so the service refused the run.
+  The page showed its heading, the status "No saved forecast yet", the alert
+  "Forecast could not be generated. Cannot zero-shot forecast: no SKU has the 8
+  weekly observations…", a "Retry forecast" button and the "No forecast to
+  display" state. The spec waits for a chart, a table or `data-testid="forecast-error"`,
+  none of which a refused run renders.
+- "show forecast for a specific SKU": **skipped** by the spec itself (no
+  `select[name*='sku']` on this build).
 
 ## Not verified
 
