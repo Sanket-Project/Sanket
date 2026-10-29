@@ -297,3 +297,26 @@ it("names each SKU chart's size toggle", async () => {
   const toggle = await screen.findByRole("button", { name: "Expand chart for Kurti 1" });
   expect(toggle).toHaveAttribute("aria-expanded", "false");
 });
+
+it("opens run details in a drawer with the model detail and uncertainty guide", async () => {
+  setForecast(response(1));
+  renderPage();
+  await userEvent.setup().click(await screen.findByRole("button", { name: "Run details" }));
+  const drawer = screen.getByRole("dialog", { name: "Run details" });
+  expect(within(drawer).getByText(/History used: complete weeks before 2026-10-26/)).toBeInTheDocument();
+  expect(within(drawer).getByText("P50 — Expected")).toBeInTheDocument();
+});
+
+it("chooses the horizon from a single-choice control that marks the recommendation", async () => {
+  setForecast(response(1));
+  renderPage();
+  await userEvent.setup().click(await screen.findByText("Forecast settings"));
+  const group = screen.getByRole("radiogroup", { name: "Forecast horizon" });
+  expect(within(group).getByRole("radio", { name: "12w · recommended" })).toHaveAttribute("aria-checked", "true");
+});
+
+it("lists omitted SKUs in a table", async () => {
+  setForecast(response(1, { omitted: [{ sku_id: "sku-7", reason: "no_sales_history", observations: 0 }] }));
+  renderPage();
+  expect(await screen.findByRole("table", { name: "SKUs not forecast" })).toBeInTheDocument();
+});

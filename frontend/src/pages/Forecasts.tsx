@@ -14,7 +14,6 @@ import {
   Layers,
   Clock,
   AlertCircle,
-  Info,
   ChevronDown,
   ChevronUp,
   RefreshCw,
@@ -34,13 +33,19 @@ import { getErrorMessage } from "@/utils/errors";
 import { usePersistedForecast } from "@/hooks/usePersistedForecast";
 import { ForecastRunStatus } from "@/components/charts/ForecastRunStatus";
 import { SKUS_PER_PAGE, describeSource, omissionReason } from "@/utils/forecastPresentation";
-import { industryDisplay, industryGradient } from "@/utils/colors";
+import { industryDisplay } from "@/utils/colors";
 import { fmtCompact } from "@/utils/format";
 import type { ForecastRow, IndustryCode } from "@/types/api";
 import { periodProjectionApi } from "@/api/periodProjection";
 import { AverageSalesProjection } from "@/components/charts/AverageSalesProjection";
 import { PageLoader } from "@/components/ui/Spinner";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { Select } from "@/components/ui/Select";
+import { Input } from "@/components/ui/Input";
+import { Table, type Column } from "@/components/ui/Table";
+import { Drawer } from "@/components/ui/Drawer";
+import { Section } from "@/components/ui/Section";
+import { ErrorState, LoadingState, QueryBoundary, UnavailableState } from "@/components/ui/StateViews";
 import { MetricTile } from "@/components/ui/MetricTile";
 import { useAuthStore } from "@/stores/auth";
 
@@ -207,30 +212,29 @@ function SkuForecastChart({ skuId, skuCode, skuLabel, rows }: { skuId: string; s
 // ─────────────────────────────────────────────────────────────────────────────
 function LocationForecastView({ skuId, runId }: { skuId: string; runId: string | undefined }) {
   const [location, setLocation] = useState("");
-  const { data, isLoading, isError } = useQuery({
-    queryKey: ["location-forecast", skuId, runId], queryFn: () => locationsApi.forecast(skuId, runId),
-  });
-  if (isLoading) return <p>Loading location forecast…</p>;
-  if (isError) return <p role="alert">Location forecast could not be loaded.</p>;
-  if (!data) return null;
-  return <div className="space-y-3">
-    {data.locations.length > 0 && <select aria-label="Forecast location" value={location}
-      onChange={(e) => setLocation(e.target.value)} className="rounded-lg border border-line bg-surface px-3 py-2 text-sm">
-      <option value="">All locations</option>{data.locations.map((loc) => <option key={loc.location_id} value={loc.code}>{loc.name}</option>)}
-    </select>}
-    {data.degraded && <p className="text-sm text-amber-700" role="status">
-      Location split incomplete: {data.unassigned_share == null ? "Unknown" : Math.round(data.unassigned_share * 100)}% of sales have no location
-    </p>}
-    {!data.locations.length ? <p>{data.reason}</p> : <div className="overflow-x-auto"><table className="w-full text-left text-sm">
-      <caption className="sr-only">Expected units per location and forecast week. Exact values include the uncertainty range.</caption>
-      <thead><tr><th className="p-2">Location</th>{Array.from({ length: Math.max(...data.locations.map((l) => l.p50.length)) }, (_, i) =>
-        <th key={i} className="p-2">{data.locations[0]?.forecast_dates?.[i] ? format(parseISO(data.locations[0].forecast_dates[i]), "d MMM yyyy") : `Week ${i + 1}`}</th>)}</tr></thead>
-      <tbody>{data.locations.filter((loc) => !location || loc.code === location).map((loc) => <tr key={loc.location_id} className="border-t border-line">
-        <th scope="row" className="p-2">{loc.name}</th>{loc.p50.map((p50, i) =>
-          <td key={i} className="p-2 tabular-nums" title={`P10 ${loc.p10[i]} – P90 ${loc.p90[i]}`}><span aria-label={`${p50.toLocaleString()} expected units; uncertainty range ${loc.p10[i].toLocaleString()} to ${loc.p90[i].toLocaleString()} units`}>{p50.toLocaleString()} units</span><span className="sr-only">, range {loc.p10[i].toLocaleString()} to {loc.p90[i].toLocaleString()} units</span></td>)}
-      </tr>)}</tbody>
-    </table></div>}
-  </div>;
+  const query = useQuery({ queryKey: ["location-forecast", skuId, runId], queryFn: () => locationsApi.forecast(skuId, runId) });
+  return <QueryBoundary query={query} loading={<LoadingState variant="table" rows={3} label="Loading location forecast" />} errorTitle="Location forecast could not be loaded.">
+    {(data) => {
+      const weeks = Math.max(0, ...data.locations.map((l) => l.p50.length));
+      const dates = data.locations[0]?.forecast_dates ?? [];
+      type Loc = (typeof data.locations)[number];
+      const columns: Column<Loc>[] = [
+        { key: "name", header: "Location", rowHeader: true, render: (l) => l.name },
+        ...Array.from({ length: weeks }, (_, i): Column<Loc> => ({
+          key: `w${i}`, header: dates[i] ? format(parseISO(dates[i]), "d MMM yyyy") : `Week ${i + 1}`, align: "right",
+          render: (l) => <span title={`P10 ${l.p10[i]} – P90 ${l.p90[i]}`}><span aria-label={`${l.p50[i].toLocaleString()} expected units; uncertainty range ${l.p10[i].toLocaleString()} to ${l.p90[i].toLocaleString()} units`}>{l.p50[i].toLocaleString()} units</span><span className="sr-only">, range {l.p10[i].toLocaleString()} to {l.p90[i].toLocaleString()} units</span></span>,
+        })),
+      ];
+      return <div className="space-y-3">
+        {data.locations.length > 0 && <Select size="sm" className="w-56" aria-label="Forecast location" value={location} onChange={(e) => setLocation(e.target.value)}
+          options={[{ value: "", label: "All locations" }, ...data.locations.map((l) => ({ value: l.code, label: l.name }))]} />}
+        {data.degraded && <p className="text-sm text-amber-700 dark:text-amber-300" role="status">Location split incomplete: {data.unassigned_share == null ? "Unknown" : Math.round(data.unassigned_share * 100)}% of sales have no location</p>}
+        {!data.locations.length ? <p className="t-body">{data.reason}</p>
+          : <Table caption="Expected units per location and forecast week. Exact values include the uncertainty range." density="compact" rowKey={(l) => l.location_id}
+              columns={columns} data={data.locations.filter((l) => !location || l.code === location)} />}
+      </div>;
+    }}
+  </QueryBoundary>;
 }
 
 export const ForecastsPage = () => {
@@ -257,7 +261,6 @@ function ForecastMethods() {
 
 const ChronosForecastPage = () => {
   const industry = useWorkspaceIndustry();
-  const gradient = industryGradient[industry];
   const displayName = industryDisplay[industry];
   const icon = INDUSTRY_ICONS[industry];
   const presets = HORIZON_PRESETS[industry];
@@ -269,6 +272,7 @@ const ChronosForecastPage = () => {
   const [locationSku, setLocationSku] = useState("");
   const [locationSearch, setLocationSearch] = useState("");
   const [pageRun, setPageRun] = useState<string | undefined>();
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const run = usePersistedForecast({ horizon, offset: page * SKUS_PER_PAGE, search, runId: page ? pageRun : undefined });
   const locationCatalog = useQuery({
     queryKey: ["forecast-location-skus", industry, locationSearch],
@@ -342,117 +346,64 @@ const ChronosForecastPage = () => {
       <ForecastRunStatus forecast={result} stale={run.stale} refreshing={run.refreshing} generating={run.generating} queued={run.refreshStatus?.status === "pending"} waitingForOtherIndustry={run.waitingForOtherIndustry} error={run.refreshError} />
       {(run.refreshError || runError) && <Button variant="secondary" onClick={() => { void run.refetch(); run.requestRefresh(); }}>Retry forecast</Button>}
       {/* ── Error: say what the service said, never a blank page ── */}
-      {runError && (
-        <div role="alert" className="flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50/70 p-4 text-sm text-rose-800 dark:border-rose-800/50 dark:bg-rose-900/15 dark:text-rose-200">
-          <AlertCircle size={18} className="mt-0.5 shrink-0" />
-          <div>
-            <p className="font-semibold">Saved forecast could not be loaded</p>
-            <p className="mt-0.5">{runError}</p>
-          </div>
-        </div>
-      )}
+      {runError && <ErrorState title="Saved forecast could not be loaded" message={runError} />}
 
       {/* ── What produced this result (from the response, never assumed) ── */}
       {currentResult && (
-        <div className="flex items-start gap-4 p-4 rounded-2xl border bg-surface/80 border-line/60 dark:bg-surface-2/30 dark:border-line/40">
-          <div className="h-10 w-10 rounded-xl flex items-center justify-center shrink-0 bg-surface-2 dark:bg-surface-2/60 text-content-muted dark:text-content-subtle">
-            <Info size={18} />
-          </div>
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-semibold text-content dark:text-content leading-snug">
+        <div className="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-line bg-surface p-4">
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-medium leading-snug text-content">
               {source.short} · Saved forecast: {actualHorizon} weeks · {displayName}
             </p>
-            <p className="text-[11px] text-content-muted dark:text-content-subtle mt-0.5">{source.detail}</p>
-            <p className="text-[11px] text-content-muted dark:text-content-subtle mt-0.5">
+            <p className="mt-1 text-xs text-content-muted">
               {result?.source === "hybrid-trend-fused" ? "Trend-adjusted forecast from a completed Hybrid run." : <>No external signals applied to this forecast — trend and signal adjustment happen only in <Link to="/workspace/forecasts/hybrid" className="font-medium text-accent underline underline-offset-2">Hybrid forecasts</Link>.</>}
-              {result?.history_end ? ` History used: complete weeks before ${result.history_end} (weeks start Monday, UTC).` : ""}
             </p>
           </div>
+          <Button variant="secondary" size="sm" onClick={() => setDetailsOpen(true)}>Run details</Button>
         </div>
       )}
+      <Drawer open={detailsOpen} onClose={() => setDetailsOpen(false)} title="Run details" description={`${source.short} · ${actualHorizon ?? "—"} weeks · ${displayName}`} width="lg">
+        <div className="space-y-6">
+          <Section title="Model" divider={false}>
+            <p className="t-body">{source.detail}</p>
+            {result?.history_end && <p className="t-body mt-2">History used: complete weeks before {result.history_end} (weeks start Monday, UTC).</p>}
+          </Section>
+          <Section title="How uncertainty is shown"><QuantileGuide /></Section>
+        </div>
+      </Drawer>
 
       {/* ── Configure Run ── */}
       <details className="group rounded-2xl border border-line bg-surface px-5 py-4">
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-4">
-          <span><span className="flex items-center gap-2 text-sm font-semibold text-content"><BarChart2 size={15} className="text-[var(--accent)]" />Forecast settings</span><span className="mt-1 block text-xs text-content-muted">{horizon} weeks · {result ? source.short : "Chronos zero-shot (pretrained model)"}</span></span>
-          <ChevronDown size={16} className="text-content-subtle transition group-open:rotate-180" />
+        <summary className="focus-ring flex cursor-pointer list-none items-center justify-between gap-4 rounded">
+          <span><span className="flex items-center gap-2 text-sm font-medium text-content"><BarChart2 size={15} aria-hidden="true" className="text-accent" />Forecast settings</span><span className="mt-1 block text-xs text-content-muted">{horizon} weeks · {result ? source.short : "Chronos zero-shot (pretrained model)"}</span></span>
+          <ChevronDown size={16} aria-hidden="true" className="text-content-subtle transition-transform duration-base ease-standard group-open:rotate-180" />
         </summary>
         <div className="mt-5 space-y-5 border-t border-line pt-4">
-          {/* Horizon selector */}
           <div>
-            <div className="flex items-center justify-between mb-2">
-              <label className="text-[10px] font-bold uppercase tracking-widest text-content-subtle dark:text-content-muted">
-                Forecast Horizon
-              </label>
-              <span className="text-[10px] text-content-subtle dark:text-content-muted italic">
-                {INDUSTRY_HORIZON_HINT[industry]}
-              </span>
-            </div>
-            <div className="flex gap-2 flex-wrap">
-              {presets.map(({ label, weeks, recommended }) => (
-                <button
-                  key={weeks}
-                  onClick={() => handleHorizonChange(weeks)}
-                  className={clsx(
-                    "relative px-4 py-2 rounded-xl text-sm font-bold border transition-all duration-200 tactile-press",
-                    horizon === weeks
-                      ? "text-accent-fg border-transparent shadow-sm"
-                      : "bg-surface dark:bg-surface-2/60 border-line dark:border-line text-content-muted dark:text-content-subtle hover:border-line-strong dark:hover:border-line-strong"
-                  )}
-                  style={horizon === weeks ? { background: gradient } : {}}
-                >
-                  {label}
-                  {recommended && (
-                    <span className="absolute -top-1.5 -right-1.5 text-[8px] font-semibold bg-amber-400 text-white px-1 py-0.5 rounded-full leading-none">
-                      REC
-                    </span>
-                  )}
-                </button>
-              ))}
-            </div>
+            <p className="t-label mb-2">Forecast horizon</p>
+            <SegmentedControl label="Forecast horizon" value={String(horizon)} onChange={(v) => handleHorizonChange(Number(v))}
+              options={presets.map(({ label, weeks, recommended }) => ({ value: String(weeks), label: recommended ? `${label} · recommended` : label }))} />
+            <p className="mt-2 text-xs text-content-subtle">{INDUSTRY_HORIZON_HINT[industry]}</p>
           </div>
-
-          {/* The model this page runs, stated plainly */}
           <div>
-            <label className="text-[10px] font-bold uppercase tracking-widest text-content-subtle dark:text-content-muted block mb-2">
-              Model
-            </label>
-            <p className="text-xs text-content-muted max-w-xl">
-              {describeSource(result?.source ?? "chronos_zero_shot").detail}
-            </p>
+            <p className="t-label mb-2">Model</p>
+            <p className="max-w-xl text-xs text-content-muted">{describeSource(result?.source ?? "chronos_zero_shot").detail}</p>
           </div>
-
-          {/* Generate button */}
           <div className="flex items-center gap-3 pt-1">
             <Button
-              icon={run.refreshing ? <RefreshCw size={14} className="animate-spin" /> : <Play size={14} />}
+              icon={run.refreshing ? <RefreshCw size={14} className="animate-spin" aria-hidden="true" /> : <Play size={14} aria-hidden="true" />}
               loading={run.refreshing}
               onClick={() => { setPage(0); setPageRun(undefined); run.requestRefresh(); }}
-              className="btn-primary tactile-press px-6 py-2.5 font-semibold"
             >
               {run.refreshing ? "Refreshing…" : "Refresh forecast"}
             </Button>
-
           </div>
         </div>
-      </details>
-
-      {/* ── Progressive disclosure keeps model terminology out of the main task. ── */}
-      <details className="group rounded-xl border border-line bg-surface px-4 py-3">
-        <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-semibold text-content-muted">
-          <span className="flex items-center gap-2"><Info size={13} />How uncertainty is shown</span>
-          <ChevronDown size={15} className="transition group-open:rotate-180" />
-        </summary>
-        <div className="mt-4 border-t border-line pt-4"><QuantileGuide /></div>
       </details>
 
       {/* ── Results ── */}
       {!currentResult ? (
-        <div className="glass rounded-2xl p-16 text-center">
-          <BarChart2 size={32} className="mx-auto text-content-subtle dark:text-content-muted mb-3 animate-pulse" />
-          <p className="text-sm font-semibold text-content-muted dark:text-content-subtle">No forecast to display</p>
-          <p className="text-xs text-content-subtle dark:text-content-muted mt-1">Import sufficient sales history, then use Refresh forecast to generate a real forecast.</p>
-        </div>
+        <UnavailableState title="No forecast to display" reason="Import sufficient sales history, then use Refresh forecast to generate a real forecast." />
       ) : (
         <div className="space-y-5">
           <p className="text-sm text-content-muted">
@@ -471,43 +422,28 @@ const ChronosForecastPage = () => {
 
 
           {/* Per-SKU Charts */}
-          {<div className="rounded-2xl border border-line bg-surface p-4 space-y-3">
-            <h2 className="font-heading font-semibold">By location</h2>
-            <label className="block text-xs font-semibold text-content-muted">Find a SKU
-              <input aria-label="Location forecast SKU search" type="search" value={locationSearch} onChange={(e) => setLocationSearch(e.target.value)}
-                placeholder="Search product or SKU" className="mt-1.5 w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm" />
-            </label>
-            <select aria-label="Location forecast SKU" value={locationSku} onChange={(e) => setLocationSku(e.target.value)}
-              className="rounded-lg border border-line bg-surface px-3 py-2 text-sm">
-              <option value="">Choose SKU</option>{Array.from(locationSkuLookup.entries()).map(([id, label]) => <option key={id} value={id}>{label.code} · {label.name}</option>)}
-            </select>
-            {locationSku && <LocationForecastView skuId={locationSku} runId={result?.run_id} />}
-          </div>}
-          <div>
-            <div className="flex items-center gap-2 mb-4">
-              <div className="h-px flex-1 bg-surface-2 dark:bg-surface-2/60" />
-              <span className="text-[10px] font-bold uppercase tracking-widest text-content-subtle dark:text-content-muted px-3">
-                Expected demand by SKU
-              </span>
-              <div className="h-px flex-1 bg-surface-2 dark:bg-surface-2/60" />
+          <Section title="By location" divider={false}>
+            <div className="flex flex-wrap items-end gap-3">
+              <div className="w-72 max-w-full"><Input type="search" label="Find a SKU" aria-label="Location forecast SKU search" value={locationSearch} onChange={(e) => setLocationSearch(e.target.value)} placeholder="Search product or SKU" /></div>
+              <Select size="sm" className="w-72 max-w-full" aria-label="Location forecast SKU" value={locationSku} onChange={(e) => setLocationSku(e.target.value)}
+                options={[{ value: "", label: "Choose SKU" }, ...Array.from(locationSkuLookup.entries()).map(([id, label]) => ({ value: id, label: `${label.code} · ${label.name}` }))]} />
             </div>
-            <label className="mb-3 block max-w-md text-xs font-semibold text-content-muted">Search forecasts
-              <input aria-label="Search forecasts" type="search" value={search} onChange={(e) => { setSearch(e.target.value); setPage(0); setPageRun(undefined); }}
-                placeholder="Product name or SKU" className="mt-1.5 w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm" />
-            </label>
+            {locationSku && <div className="mt-4"><LocationForecastView skuId={locationSku} runId={result?.run_id} /></div>}
+          </Section>
+          <div>
+            <h2 className="t-section mb-3">Expected demand by SKU</h2>
+            <div className="mb-3 max-w-md"><Input type="search" label="Search forecasts" aria-label="Search forecasts" value={search} onChange={(e) => { setSearch(e.target.value); setPage(0); setPageRun(undefined); }} placeholder="Product name or SKU" /></div>
             <div className="mb-3 flex items-center justify-between text-xs text-content-muted">
               <span>
                 Showing {grouped.length ? pageStart + 1 : 0}–{Math.min(pageStart + SKUS_PER_PAGE, totalSkus)} of {totalSkus} SKUs
               </span>
               {pageCount > 1 && (
                 <span className="flex items-center gap-2">
-                  <button type="button" aria-label="Previous page" disabled={page === 0}
-                    onClick={() => setPage((p) => Math.max(0, p - 1))}
-                    className="rounded-lg border border-line px-2 py-1 disabled:opacity-40">Previous</button>
+                  <Button variant="secondary" size="sm" aria-label="Previous page" disabled={page === 0}
+                    onClick={() => setPage((p) => Math.max(0, p - 1))}>Previous</Button>
                   <span>Page {page + 1} of {pageCount}</span>
-                  <button type="button" aria-label="Next page" disabled={page >= pageCount - 1}
-                    onClick={() => { setPageRun(result?.run_id); setPage((p) => Math.min(pageCount - 1, p + 1)); }}
-                    className="rounded-lg border border-line px-2 py-1 disabled:opacity-40">Next</button>
+                  <Button variant="secondary" size="sm" aria-label="Next page" disabled={page >= pageCount - 1}
+                    onClick={() => { setPageRun(result?.run_id); setPage((p) => Math.min(pageCount - 1, p + 1)); }}>Next</Button>
                 </span>
               )}
             </div>
@@ -530,21 +466,11 @@ const ChronosForecastPage = () => {
             </div>
           </div>
 
-          {omitted.length > 0 && (
-            <div className="rounded-2xl border border-line bg-surface p-4">
-              <p className="text-sm font-semibold text-content">
-                {omitted.length} SKU{omitted.length === 1 ? "" : "s"} not forecast
-              </p>
-              <ul className="mt-2 divide-y divide-line text-xs">
-                {omitted.map((o) => (
-                  <li key={o.sku_id} className="flex justify-between gap-4 py-1.5">
-                    <span className="font-mono">{skuLookup.get(o.sku_id)?.code ?? o.sku_id}</span>
-                    <span className="text-content-muted text-right">{omissionReason(o)}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
+          {omitted.length > 0 && <Section title={`${omitted.length} SKU${omitted.length === 1 ? "" : "s"} not forecast`}>
+            <Table caption="SKUs not forecast" density="compact" rowKey={(o) => o.sku_id} data={omitted}
+              columns={[{ key: "sku", header: "SKU", rowHeader: true, render: (o) => <span className="font-mono">{skuLookup.get(o.sku_id)?.code ?? o.sku_id}</span> },
+                { key: "why", header: "Reason", render: (o) => omissionReason(o) }]} />
+          </Section>}
 
           {/* The confidence drill-down follows the forecast itself, so the
               planner sees the answer before the model diagnostics. */}
