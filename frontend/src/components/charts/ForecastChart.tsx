@@ -14,6 +14,7 @@ import { format, parseISO } from "date-fns";
 import type { ForecastRow } from "@/types/api";
 import { fmtNumber } from "@/utils/format";
 import { chartSummary, prepareHistory, type HistoryPoint } from "@/components/charts/forecastChartData";
+import { AXIS_PROPS, ChartTooltip, GRID_PROPS, type TooltipSeries } from "@/components/charts/kit";
 
 interface Props {
   rows: ForecastRow[];
@@ -33,31 +34,11 @@ type ChartPoint = {
   band: [number, number] | null;
 };
 
-function ForecastTooltip({ active, payload, label }: {
-  active?: boolean;
-  payload?: Array<{ payload?: ChartPoint }>;
-  label?: string;
-}) {
-  if (!active || !payload?.length || !label) return null;
-  const point = payload[0]?.payload;
-  if (!point) return null;
-  return (
-    <div className="min-w-44 rounded-xl border border-line-strong bg-surface p-3 text-xs shadow-md">
-      <p className="font-semibold text-content">{format(parseISO(label), "MMM d, yyyy")}</p>
-      <dl className="mt-2 space-y-1.5">
-        {point.actual != null && (
-          <div className="flex justify-between gap-6"><dt className="text-content-subtle">Actual</dt><dd className="font-mono font-semibold text-content">{fmtNumber(point.actual)}</dd></div>
-        )}
-        {point.p50 != null && (
-          <div className="flex justify-between gap-6"><dt className="text-content-subtle">Expected</dt><dd className="font-mono font-semibold text-content">{fmtNumber(point.p50)}</dd></div>
-        )}
-        {point.band && (
-          <div className="flex justify-between gap-6"><dt className="text-content-subtle">Expected range</dt><dd className="font-mono font-semibold text-content">{fmtNumber(point.band[0])}–{fmtNumber(point.band[1])}</dd></div>
-        )}
-      </dl>
-    </div>
-  );
-}
+export const FORECAST_TOOLTIP_SERIES: TooltipSeries[] = [
+  { key: "actual", label: "Actual", kind: "actual" },
+  { key: "p50", label: "Expected", kind: "expected" },
+  { key: "band", label: "80% model interval", kind: "range" },
+];
 
 export const ForecastChart = memo(function ForecastChart({
   rows,
@@ -106,19 +87,10 @@ export const ForecastChart = memo(function ForecastChart({
       <div aria-hidden="true">
         <ResponsiveContainer width="100%" height={height}>
           <ComposedChart data={data} margin={{ top: 8, right: 12, left: compact ? -18 : -4, bottom: 0 }}>
-            <CartesianGrid stroke="var(--border)" vertical={false} />
-            <XAxis
-              dataKey="date"
-              tickFormatter={(date) => format(parseISO(date), "MMM d")}
-              tick={{ fontSize: 11, fill: "var(--text-subtle)" }}
-              tickLine={false}
-              axisLine={{ stroke: "var(--border-strong)" }}
-              minTickGap={28}
-            />
+            <CartesianGrid {...GRID_PROPS} />
+            <XAxis dataKey="date" {...AXIS_PROPS} tickFormatter={(date) => format(parseISO(date), "MMM d")} minTickGap={28} />
             <YAxis
-              tick={{ fontSize: 11, fill: "var(--text-subtle)" }}
-              tickLine={false}
-              axisLine={false}
+              {...AXIS_PROPS}
               width={44}
               tickFormatter={(value) => fmtNumber(value)}
               domain={[
@@ -126,7 +98,7 @@ export const ForecastChart = memo(function ForecastChart({
                 (dataMax: number) => Math.ceil(dataMax * 1.1),
               ]}
             />
-            <Tooltip content={<ForecastTooltip />} cursor={{ stroke: "var(--border-strong)", strokeWidth: 1 }} />
+            <Tooltip content={<ChartTooltip series={FORECAST_TOOLTIP_SERIES} labelFormatter={(d) => format(parseISO(d), "MMM d, yyyy")} unit={unitLabel} />} cursor={{ stroke: "var(--border-strong)", strokeWidth: 1 }} />
             <Area
               type="linear"
               dataKey="band"
@@ -134,7 +106,6 @@ export const ForecastChart = memo(function ForecastChart({
               fill={accent}
               fillOpacity={0.12}
               isAnimationActive={false}
-              tooltipType="none"
               connectNulls
             />
             <Line

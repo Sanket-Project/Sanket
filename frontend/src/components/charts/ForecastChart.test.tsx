@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { ForecastChart } from "@/components/charts/ForecastChart";
+import { FORECAST_TOOLTIP_SERIES, ForecastChart } from "@/components/charts/ForecastChart";
+import { ChartTooltip } from "@/components/charts/kit";
 import { chartSummary, prepareHistory } from "@/components/charts/forecastChartData";
 import type { ForecastRow } from "@/types/api";
 
@@ -71,4 +72,11 @@ describe("ForecastChart", () => {
     render(<ForecastChart rows={[row("2026-10-26", 5)]} unitLabel="units / week" />);
     expect(screen.getByText("units / week")).toBeInTheDocument();
   });
+});
+
+it("tooltip lists actual, expected, then the model interval as one range", () => {
+  render(<ChartTooltip active label="2026-10-26" series={FORECAST_TOOLTIP_SERIES}
+    payload={[{ dataKey: "band", value: [5, 15] }, { dataKey: "p50", value: 10 }, { dataKey: "actual", value: 9 }]} />);
+  const items = screen.getAllByRole("listitem").map((li) => li.textContent);
+  expect(items).toEqual(["Actual9", "Expected10", "80% model interval5–15"]);
 });
