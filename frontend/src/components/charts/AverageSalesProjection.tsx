@@ -1,14 +1,21 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { periodProjectionApi } from "@/api/periodProjection";
+import { periodProjectionApi, type ProjectionRow } from "@/api/periodProjection";
 import { useWorkspaceIndustry } from "@/hooks/useWorkspaceIndustry";
 import { useAuthStore } from "@/stores/auth";
-import { Card } from "@/components/ui/Card";
-import { PageLoader } from "@/components/ui/Spinner";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { FilterBar } from "@/components/ui/FilterBar";
+import { Select } from "@/components/ui/Select";
+import { Input } from "@/components/ui/Input";
+import { Button } from "@/components/ui/Button";
+import { MetricTile } from "@/components/ui/MetricTile";
+import { Section } from "@/components/ui/Section";
+import { Table, type Column } from "@/components/ui/Table";
+import { LoadingState, QueryBoundary } from "@/components/ui/StateViews";
 
-const input = "rounded-lg border border-line bg-surface px-3 py-2 text-sm text-content focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)]";
 const number = (n: number | null) => n == null ? "Unavailable" : n.toLocaleString("en-IN", { maximumFractionDigits: 2 });
 const date = (value: string) => new Date(`${value}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const PAGE = 25;
 
 export function AverageSalesProjection() {
   const tenant = useAuthStore(s => s.tenantId);
@@ -18,56 +25,65 @@ export function AverageSalesProjection() {
   const [offset, setOffset] = useState(0);
   const query = useQuery({
     queryKey: ["average-sales", tenant, industry, horizon, search, offset],
-    queryFn: () => periodProjectionApi.get({ horizon_weeks: horizon, search, offset, limit: 25 }),
+    queryFn: () => periodProjectionApi.get({ horizon_weeks: horizon, search, offset, limit: PAGE }),
     retry: false,
   });
-  const data = query.data;
-  return <div className="space-y-5">
-    <header><p className="text-xs font-semibold uppercase tracking-wider text-[var(--accent)]">Forecasts · Report-based estimate</p>
-      <h1 className="mt-2 text-3xl font-bold text-content">Average-sales projection</h1>
-      <p className="mt-2 max-w-3xl text-sm text-content-muted">A constant daily rate from reported period sales. This estimate does not measure seasonal changes, recent trends, or demand hidden by stockouts.</p>
-    </header>
-    <div className="flex flex-wrap items-end gap-4">
-      <label className="text-sm text-content">Projection horizon<select aria-label="Projection horizon" className={`${input} mt-1 block`} value={horizon} onChange={e => { setHorizon(Number(e.target.value)); setOffset(0); }}>
-        {[4, 8, 12, 26, 52].map(weeks => <option key={weeks} value={weeks}>{weeks} weeks</option>)}</select></label>
-      <label className="min-w-48 flex-1 text-sm text-content">Search projected SKUs<input aria-label="Search projected SKUs" type="search" value={search} onChange={e => { setSearch(e.target.value); setOffset(0); }} className={`${input} mt-1 block w-full`} placeholder="SKU code or product" /></label>
-      <button className={input} onClick={() => void query.refetch()} disabled={query.isFetching}>Refresh projection</button>
-    </div>
-    {query.isError ? <div role="alert" className="rounded-xl border border-line p-5 text-content">Projection could not be loaded. Use Refresh projection to retry; no zero-demand result has been inferred.</div>
-      : !data ? <PageLoader /> : <>
-        <Card title="Coverage and assumptions">
-          <p className="text-lg font-semibold text-content">{number(data.eligible_skus)} of {number(data.catalogue_skus)} catalogue SKUs have a usable reported average.</p>
-          <p className="mt-2 text-sm text-content-muted">{number(data.missing_skus)} have no matching period sales; {number(data.unsupported_skus)} have unsupported, nonpositive or stale totals. These SKUs are excluded.</p>
-          {data.source_periods.map(p => <p key={`${p.source}:${p.start}:${p.end}`} className="mt-3 text-sm text-content-muted">{p.source} · {date(p.start)}–{date(p.end)} · {p.days} days</p>)}
-          <ul className="mt-4 list-disc space-y-2 pl-5 text-sm text-content-muted">{data.limitations.map(line => <li key={line}>{line}</li>)}</ul>
-        </Card>
+  const columns: Column<ProjectionRow>[] = [
+    { key: "sku", header: "Product / SKU", priority: "primary", render: (row) => <>
+      <p className="font-medium text-content">{row.product_name}</p>
+      <p className="mt-0.5 font-mono text-xs text-content-muted">{row.sku_code}</p>
+      <p className="mt-1 text-xs text-content-muted">{number(row.reported_units)} reported units / {row.days} days</p>
+      {row.locations.length > 0 && <details className="mt-1">
+        <summary className="focus-ring cursor-pointer rounded py-1 text-xs font-medium text-accent">Store estimates</summary>
+        {row.locations.map(loc => <div key={loc.location} className="mt-2 border-l-2 border-line pl-3 text-xs text-content-muted">
+          <p className="font-medium text-content">{loc.location}</p>
+          <p className="mt-1">Units / week: {number(loc.weekly_units)} · Projected units: {number(loc.projected_units)}</p>
+          <p className="mt-1">Stock: {number(loc.available_units)} · Est. cover days: {number(loc.estimated_cover_days)}</p>
+        </div>)}
+      </details>}
+    </> },
+    { key: "weekly", header: "Units / week", align: "right", sortValue: (r) => r.weekly_units, render: (r) => number(r.weekly_units) },
+    { key: "projected", header: `${horizon}-week units`, align: "right", priority: "secondary", sortValue: (r) => r.projected_units, render: (r) => number(r.projected_units) },
+    { key: "stock", header: "Stock", align: "right", sortValue: (r) => r.available_units, render: (r) => number(r.available_units) },
+    { key: "cover", header: "Est. cover days", align: "right", sortValue: (r) => r.estimated_cover_days, render: (r) => number(r.estimated_cover_days) },
+  ];
+
+  return <div className="space-y-6">
+    <PageHeader eyebrow="Forecasts · Report-based estimate" title="Average-sales projection"
+      description="A constant daily rate from reported period sales. This estimate does not measure seasonal changes, recent trends, or demand hidden by stockouts." />
+    <FilterBar label="Projection filters" filters={<>
+      <Select label="Projection horizon" aria-label="Projection horizon" className="w-40" value={String(horizon)}
+        onChange={e => { setHorizon(Number(e.target.value)); setOffset(0); }}
+        options={[4, 8, 12, 26, 52].map(w => ({ value: String(w), label: `${w} weeks` }))} />
+      <div className="min-w-48 flex-1"><Input type="search" label="Search projected SKUs" aria-label="Search projected SKUs" value={search}
+        onChange={e => { setSearch(e.target.value); setOffset(0); }} placeholder="SKU code or product" /></div>
+    </>} actions={<Button variant="secondary" onClick={() => void query.refetch()} loading={query.isFetching}>Refresh projection</Button>} />
+    {query.isError && <p className="t-body">No zero-demand result has been inferred.</p>}
+    <QueryBoundary query={query} loading={<LoadingState variant="table" rows={6} label="Loading projection" />} errorTitle="Projection could not be loaded" retryLabel="Retry projection">
+      {(data) => <>
         <div className="grid gap-4 sm:grid-cols-3">
-          <Card title="Projected units" description="Eligible SKUs matching the current search"><p className="text-2xl font-semibold text-content">{number(data.projected_units)}</p></Card>
-          <Card title="Projection window"><p className="text-sm text-content">{date(data.projection_start)}–{date(data.projection_end)}</p></Card>
-          <Card title="Method"><p className="text-sm text-content">Reported units ÷ source days × future days. Point estimate only.</p></Card>
+          <MetricTile label="Projected units" provenance="estimated" value={number(data.projected_units)} hint="Eligible SKUs matching the current search" />
+          <MetricTile label="Projection window" provenance="estimated" value={<span className="text-lg">{date(data.projection_start)}–{date(data.projection_end)}</span>} />
+          <MetricTile label="Method" provenance="estimated" value={<span className="text-base font-medium">Average rate</span>} hint="Reported units ÷ source days × future days. Point estimate only." />
         </div>
-        <Card title="SKU estimates" description="Fractional units are planning averages. Stock cover pools locations; open store estimates for local coverage.">
-          {!data.rows.length ? <p className="text-sm text-content-muted">No eligible SKUs match this selection. Missing sales are not evidence of zero demand.</p>
-            : <div className="overflow-x-auto"><table className="w-full text-left text-sm text-content">
-              <thead><tr className="border-b border-line text-content-muted">{["Product / SKU", "Units / week", `${horizon}-week units`, "Stock", "Est. cover days"].map((h, i) => <th key={h} scope="col" className={`px-3 py-3 font-medium ${i ? "text-right" : ""}`}>{h}</th>)}</tr></thead>
-              <tbody>{data.rows.map(row => <tr key={row.sku_id} className="border-b border-line align-top last:border-0">
-                <td className="min-w-64 px-3 py-4"><p className="font-medium">{row.product_name}</p><p className="mt-1 font-mono text-xs text-content-muted">{row.sku_code}</p>
-                  <p className="mt-2 text-xs text-content-muted">{number(row.reported_units)} reported units / {row.days} days</p>
-                  <details className="mt-2"><summary className="cursor-pointer py-1 text-xs font-medium text-[var(--accent)]">Store estimates</summary>
-                    {row.locations.map(loc => <div key={loc.location} className="mt-3 border-l-2 border-line pl-3 text-xs text-content-muted">
-                      <p className="font-medium text-content">{loc.location}</p>
-                      <p className="mt-1">Units / week: {number(loc.weekly_units)} · Projected units: {number(loc.projected_units)}</p>
-                      <p className="mt-1">Stock: {number(loc.available_units)} · Est. cover days: {number(loc.estimated_cover_days)}</p>
-                    </div>)}
-                  </details>
-                </td>
-                {[row.weekly_units, row.projected_units, row.available_units, row.estimated_cover_days].map((v, i) => <td key={i} className="whitespace-nowrap px-3 py-4 text-right tabular-nums">{number(v)}</td>)}
-              </tr>)}</tbody>
-            </table></div>}
-          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 text-sm text-content-muted"><span>{data.filtered_skus ? `${offset + 1}–${Math.min(offset + 25, data.filtered_skus)} of ${number(data.filtered_skus)} eligible SKUs` : "No matching eligible SKUs"}</span>
-            <div className="flex gap-2"><button className={input} disabled={offset === 0 || query.isFetching} onClick={() => setOffset(Math.max(0, offset - 25))} aria-label="Previous projection page">Previous</button><button className={input} disabled={offset + 25 >= data.filtered_skus || query.isFetching} onClick={() => setOffset(offset + 25)} aria-label="Next projection page">Next</button></div>
+        <Section title="Coverage and assumptions">
+          <p className="t-card">{number(data.eligible_skus)} of {number(data.catalogue_skus)} catalogue SKUs have a usable reported average.</p>
+          <p className="t-body mt-2">{number(data.missing_skus)} have no matching period sales; {number(data.unsupported_skus)} have unsupported, nonpositive or stale totals. These SKUs are excluded.</p>
+          {data.source_periods.map(p => <p key={`${p.source}:${p.start}:${p.end}`} className="t-body mt-2">{p.source} · {date(p.start)}–{date(p.end)} · {p.days} days</p>)}
+          {data.limitations.length > 0 && <ul className="t-body mt-3 list-disc space-y-1.5 pl-5">{data.limitations.map(line => <li key={line}>{line}</li>)}</ul>}
+        </Section>
+        <Section title="SKU estimates" description="Fractional units are planning averages. Stock cover pools locations; open store estimates for local coverage.">
+          <Table caption="SKU estimates" mobile="cards" rowKey={(r) => r.sku_id} columns={columns} data={data.rows}
+            empty="No eligible SKUs match this selection. Missing sales are not evidence of zero demand." />
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-content-muted">
+            <span>{data.filtered_skus ? `${offset + 1}–${Math.min(offset + PAGE, data.filtered_skus)} of ${number(data.filtered_skus)} eligible SKUs` : "No matching eligible SKUs"}</span>
+            <div className="flex gap-2">
+              <Button variant="secondary" size="sm" aria-label="Previous projection page" disabled={offset === 0 || query.isFetching} onClick={() => setOffset(Math.max(0, offset - PAGE))}>Previous</Button>
+              <Button variant="secondary" size="sm" aria-label="Next projection page" disabled={offset + PAGE >= data.filtered_skus || query.isFetching} onClick={() => setOffset(offset + PAGE)}>Next</Button>
+            </div>
           </div>
-        </Card>
+        </Section>
       </>}
+    </QueryBoundary>
   </div>;
 }

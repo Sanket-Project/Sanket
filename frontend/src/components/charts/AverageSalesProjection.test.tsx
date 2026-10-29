@@ -50,3 +50,12 @@ it("reports a failed request without showing a zero projection", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent("Projection could not be loaded");
   expect(screen.queryByText("0 projected units")).not.toBeInTheDocument();
 });
+
+it("labels the projection as an estimate in a captioned, sortable table", async () => {
+  renderPanel();
+  expect(await screen.findByRole("heading", { level: 1, name: "Average-sales projection" })).toBeInTheDocument();
+  expect(await screen.findByRole("table", { name: "SKU estimates" })).toBeInTheDocument();
+  expect(screen.getAllByText("Estimated").length).toBe(3);
+  expect(screen.getByRole("columnheader", { name: /Units \/ week/ })).toHaveAttribute("aria-sort", "none");
+  expect(screen.getByRole("combobox", { name: "Projection horizon" })).toHaveValue("12");
+});
