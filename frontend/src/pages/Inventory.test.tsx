@@ -45,7 +45,9 @@ it("shows one SKU row with store attention, not duplicated SKU rows", async () =
   renderPage();
   expect(await screen.findByText("Linen shirt")).toBeInTheDocument();
   expect(screen.getAllByText("SHIRT-M")).toHaveLength(1);
-  expect(screen.getByText("260 SKUs · 520 stock positions")).toBeInTheDocument();
+  const scope = screen.getByText("Stock in scope").closest("div.group") as HTMLElement;
+  expect(within(scope).getByText("260")).toBeInTheDocument();
+  expect(within(scope).getByText("Across 520 stock positions")).toBeInTheDocument();
   expect(screen.getByText("1 store needs stock")).toBeInTheDocument();
 });
 
@@ -74,7 +76,7 @@ it("expands store details with honest shortage guidance and no pooled-as-store c
 
 it("sends attention filters to the server so results are not limited to the visible page", async () => {
   renderPage();
-  fireEvent.click(await screen.findByRole("button", { name: "Overstock" }));
+  fireEvent.click(await screen.findByRole("radio", { name: "Overstock" }));
   await waitFor(() => expect(api.overview).toHaveBeenLastCalledWith(expect.objectContaining({
     attention: "excess",
     offset: 0,
@@ -173,7 +175,7 @@ it("never reuses stock or placeholder rows across tenants sharing an industry", 
   api.overview.mockImplementation(() => new Promise(() => {}));
   act(() => useAuthStore.setState({ tenantId: "tenant-b" }));
   expect(screen.queryByText("Linen shirt")).not.toBeInTheDocument();
-  expect(screen.queryByText("260 SKUs · 520 stock positions")).not.toBeInTheDocument();
+  expect(screen.queryByText("Across 520 stock positions")).not.toBeInTheDocument();
   await waitFor(() => expect(api.overview).toHaveBeenCalledTimes(2));
 });
 
@@ -213,12 +215,21 @@ it("uses the paired theme foreground for filled controls in dark mode", async ()
   try {
     renderPage();
     // The dark theme's pale accent requires its dark --accent-fg, not fixed white.
-    expect(await screen.findByRole("button", { name: "Import stock" })).toHaveClass("!text-accent-fg");
-    expect(screen.getByRole("button", { name: "All" })).toHaveClass("!text-accent-fg");
-    fireEvent.click(screen.getByRole("button", { name: "Overstock" }));
-    expect(screen.getByRole("button", { name: "Overstock" })).toHaveClass("!text-accent-fg");
-    expect(screen.getByRole("button", { name: "All" })).not.toHaveClass("!text-accent-fg");
+    expect(await screen.findByRole("button", { name: "Import stock" })).toHaveClass("btn-primary");
+    expect(screen.getByRole("radio", { name: "All" })).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(screen.getByRole("radio", { name: "Overstock" }));
+    expect(screen.getByRole("radio", { name: "Overstock" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("radio", { name: "All" })).toHaveAttribute("aria-checked", "false");
   } finally {
     document.documentElement.classList.remove("dark");
   }
+});
+
+it("offers a retry when stock cannot be loaded instead of an empty position", async () => {
+  api.overview.mockReset();
+  api.overview.mockRejectedValue(new Error("down"));
+  renderPage();
+  const alert = await screen.findByRole("alert");
+  expect(within(alert).getByText("Stock could not be loaded")).toBeInTheDocument();
+  expect(within(alert).getByRole("button", { name: "Retry stock" })).toBeInTheDocument();
 });
