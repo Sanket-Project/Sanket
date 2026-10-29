@@ -42,13 +42,12 @@ moved from `button`/`aria-pressed` to `radio`/`aria-checked`.
 (`VITE_PROXY_TARGET=http://127.0.0.1:8010`; `:8000` is an unrelated local app):
 
 - "navigate to forecasts page and display the forecast panel": **passed**.
-- "trigger a forecast run and render results": **failed on data, not UI**. The
-  `sanket-dev` workspace has no sales history, so the service refused the run.
-  The page showed its heading, the status "No saved forecast yet", the alert
+- "trigger a forecast run and render results": **passed** after the refusal
+  alert gained `data-testid="forecast-error"`. The `sanket-dev` workspace has
+  no sales history, so the service refuses the run; the page shows the alert
   "Forecast could not be generated. Cannot zero-shot forecast: no SKU has the 8
-  weekly observations…", a "Retry forecast" button and the "No forecast to
-  display" state. The spec waits for a chart, a table or `data-testid="forecast-error"`,
-  none of which a refused run renders.
+  weekly observations…", "Retry forecast" and the "No forecast to display"
+  state. This exercises the refusal path, not a populated forecast.
 - "show forecast for a specific SKU": **skipped** by the spec itself (no
   `select[name*='sku']` on this build).
 
