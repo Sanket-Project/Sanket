@@ -1,6 +1,7 @@
 import { format, parseISO } from "date-fns";
 import type { ForecastRow } from "@/types/api";
 import { fmtNumber } from "@/utils/format";
+import type { TooltipSeries } from "@/components/charts/kit";
 
 /** One history bucket. `actual: null` means no records, not zero sales. */
 export interface HistoryPoint {
@@ -41,3 +42,17 @@ export function chartSummary(rows: ForecastRow[], history: HistoryPoint[]): stri
   if (missing) parts.push(`${plural(missing, "week")} with no records ${missing === 1 ? "is" : "are"} shown as a gap.`);
   return parts.join(" ");
 }
+
+/** Tooltip rows for ForecastChart: actual, expected, then the P10–P90 band as one range. */
+export const FORECAST_TOOLTIP_SERIES: TooltipSeries[] = [
+  { key: "actual", label: "Actual", kind: "actual" },
+  { key: "p50", label: "Expected", kind: "expected" },
+  { key: "band", label: "80% model interval", kind: "range" },
+];
+
+/** Tooltip rows for ScenarioBands. */
+export const SCENARIO_TOOLTIP_SERIES: TooltipSeries[] = [
+  { key: "p50", label: "Scenario demand", kind: "expected" },
+  { key: "baseline", label: "Baseline", kind: "other" },
+  { key: "band", label: "Scenario range (P10–P90)", kind: "range" },
+];

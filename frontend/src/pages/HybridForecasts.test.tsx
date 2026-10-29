@@ -5,7 +5,7 @@ import { expect, it, vi } from "vitest";
 vi.mock("@/hooks/useWorkspaceIndustry", () => ({ useWorkspaceIndustry: () => "fashion" }));
 vi.mock("@/hooks/useWebSocket", () => ({ useWebSocket: () => ({ subscribe: () => () => {} }) }));
 import { HybridForecastsPage } from "./HybridForecasts";
-import { SCENARIO_TOOLTIP_SERIES } from "@/components/charts/ScenarioBands";
+import { SCENARIO_TOOLTIP_SERIES } from "@/components/charts/forecastChartData";
 
 it("labels hybrid output as scenario-only and disables operational alerts", () => {
   render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><HybridForecastsPage /></MemoryRouter></QueryClientProvider>);

@@ -1,5 +1,5 @@
 import type { Decision } from "@/api/decisions";
-import type { ForecastOmission, ForecastResponse } from "@/types/api";
+import type { ForecastOmission, ForecastResponse, ForecastRow } from "@/types/api";
 
 /** Charts per page on the Forecasts screen; every SKU stays reachable. */
 export const SKUS_PER_PAGE = 6;
@@ -104,4 +104,10 @@ export function buildIndicativePlan(
     source: "indicative",
     context_source: "open decision inputs",
   };
+}
+
+/** First-to-last change in P50 as a percentage; null without two weeks or a positive first week. */
+export function skuChange(rows: ForecastRow[]): number | null {
+  if (rows.length < 2 || !(rows[0].p50 > 0)) return null;
+  return ((rows[rows.length - 1].p50 - rows[0].p50) / rows[0].p50) * 100;
 }

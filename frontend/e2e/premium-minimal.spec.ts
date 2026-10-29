@@ -117,7 +117,7 @@ for (const screen of screens) {
         await expect(page.getByRole("tab", { name: "Workspace", exact: true })).toHaveAttribute("aria-selected", "true");
       }
       if (screen === "HybridForecasts") {
-        const emptyPanel = page.getByText("No hybrid projections active", { exact: true }).locator("..").locator("..");
+        const emptyPanel = page.getByText("No hybrid projections yet", { exact: true }).locator("..");
         await expect(emptyPanel).toHaveCSS("background-image", "none");
       }
       if (screen.startsWith("Onboarding") && dark) await expect(page.getByRole("img", { name: "SANKET", exact: true })).toBeVisible();

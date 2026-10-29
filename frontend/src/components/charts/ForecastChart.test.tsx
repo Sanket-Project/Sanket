@@ -1,8 +1,8 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { FORECAST_TOOLTIP_SERIES, ForecastChart } from "@/components/charts/ForecastChart";
+import { ForecastChart } from "@/components/charts/ForecastChart";
 import { ChartTooltip } from "@/components/charts/kit";
-import { chartSummary, prepareHistory } from "@/components/charts/forecastChartData";
+import { FORECAST_TOOLTIP_SERIES, chartSummary, prepareHistory } from "@/components/charts/forecastChartData";
 import type { ForecastRow } from "@/types/api";
 
 // jsdom has no ResizeObserver; recharts' ResponsiveContainer needs one to mount.

@@ -36,7 +36,8 @@ vi.mock("@/api/locations", () => ({ locationsApi: { forecast: api.locationForeca
 vi.mock("@/api/export", () => ({ exportApi: { forecastXlsx: vi.fn(), signalsCsv: vi.fn() } }));
 vi.mock("@/hooks/useWorkspaceIndustry", () => ({ useWorkspaceIndustry: () => "fashion" }));
 
-import { ForecastsPage, skuChange } from "@/pages/Forecasts";
+import { ForecastsPage } from "@/pages/Forecasts";
+import { skuChange } from "@/utils/forecastPresentation";
 
 const response = (n: number, extra: Partial<PersistedForecast> = {}): PersistedForecast => ({
   run_id: "run-1",

@@ -13,8 +13,8 @@ import { memo, useMemo } from "react";
 import { format, parseISO } from "date-fns";
 import type { ForecastRow } from "@/types/api";
 import { fmtNumber } from "@/utils/format";
-import { chartSummary, prepareHistory, type HistoryPoint } from "@/components/charts/forecastChartData";
-import { AXIS_PROPS, ChartTooltip, GRID_PROPS, type TooltipSeries } from "@/components/charts/kit";
+import { FORECAST_TOOLTIP_SERIES, chartSummary, prepareHistory, type HistoryPoint } from "@/components/charts/forecastChartData";
+import { AXIS_PROPS, ChartTooltip, GRID_PROPS } from "@/components/charts/kit";
 
 interface Props {
   rows: ForecastRow[];
@@ -33,12 +33,6 @@ type ChartPoint = {
   p50: number | null;
   band: [number, number] | null;
 };
-
-export const FORECAST_TOOLTIP_SERIES: TooltipSeries[] = [
-  { key: "actual", label: "Actual", kind: "actual" },
-  { key: "p50", label: "Expected", kind: "expected" },
-  { key: "band", label: "80% model interval", kind: "range" },
-];
 
 export const ForecastChart = memo(function ForecastChart({
   rows,

@@ -32,7 +32,7 @@ import { useWorkspaceIndustry } from "@/hooks/useWorkspaceIndustry";
 import { getErrorMessage } from "@/utils/errors";
 import { usePersistedForecast } from "@/hooks/usePersistedForecast";
 import { ForecastRunStatus } from "@/components/charts/ForecastRunStatus";
-import { SKUS_PER_PAGE, describeSource, omissionReason } from "@/utils/forecastPresentation";
+import { SKUS_PER_PAGE, describeSource, omissionReason, skuChange } from "@/utils/forecastPresentation";
 import { industryDisplay } from "@/utils/colors";
 import { fmtCompact } from "@/utils/format";
 import type { ForecastRow, IndustryCode } from "@/types/api";
@@ -173,10 +173,6 @@ function getForecastSummary(rows: ForecastRow[]) {
 }
 
 /** Single SKU forecast card: the shared forecast chart plus a plain-language summary. */
-export function skuChange(rows: ForecastRow[]): number | null {
-  if (rows.length < 2 || !(rows[0].p50 > 0)) return null;
-  return ((rows[rows.length - 1].p50 - rows[0].p50) / rows[0].p50) * 100;
-}
 
 function SkuForecastChart({ skuId, skuCode, skuLabel, rows }: { skuId: string; skuCode?: string; skuLabel: string; rows: ForecastRow[] }) {
   const [expanded, setExpanded] = useState(false);

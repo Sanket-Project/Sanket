@@ -2,13 +2,8 @@ import { Area, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis, 
 import { useMemo } from "react";
 import { format, parseISO } from "date-fns";
 import type { HybridForecastSeries } from "@/types/api";
-import { AXIS_PROPS, ChartTooltip, GRID_PROPS, formatCompact, type TooltipSeries } from "@/components/charts/kit";
-
-export const SCENARIO_TOOLTIP_SERIES: TooltipSeries[] = [
-  { key: "p50", label: "Scenario demand", kind: "expected" },
-  { key: "baseline", label: "Baseline", kind: "other" },
-  { key: "band", label: "Scenario range (P10–P90)", kind: "range" },
-];
+import { AXIS_PROPS, ChartTooltip, GRID_PROPS, formatCompact } from "@/components/charts/kit";
+import { SCENARIO_TOOLTIP_SERIES } from "@/components/charts/forecastChartData";
 
 interface Props { series: HybridForecastSeries; accent?: string; height?: number; showBaseline?: boolean }
 
