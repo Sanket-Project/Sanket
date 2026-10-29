@@ -36,7 +36,7 @@ vi.mock("@/api/locations", () => ({ locationsApi: { forecast: api.locationForeca
 vi.mock("@/api/export", () => ({ exportApi: { forecastXlsx: vi.fn(), signalsCsv: vi.fn() } }));
 vi.mock("@/hooks/useWorkspaceIndustry", () => ({ useWorkspaceIndustry: () => "fashion" }));
 
-import { ForecastsPage } from "@/pages/Forecasts";
+import { ForecastsPage, skuChange } from "@/pages/Forecasts";
 
 const response = (n: number, extra: Partial<PersistedForecast> = {}): PersistedForecast => ({
   run_id: "run-1",
@@ -282,4 +282,18 @@ it("shows unrecorded coverage as unavailable, not as a value, and labels provena
   expect(await screen.findByText("Coverage was not recorded for this run")).toBeInTheDocument();
   expect(screen.queryByText("Unknown")).not.toBeInTheDocument();
   expect(screen.getAllByText("Recorded").length).toBeGreaterThanOrEqual(4);
+});
+
+it("computes change only against a positive first week", () => {
+  const row = (p50: number) => ({ sku_id: "s", forecast_date: "2026-10-26", p10: 0, p50, p90: 0 });
+  expect(skuChange([row(10), row(15)])).toBeCloseTo(50);
+  expect(skuChange([row(0), row(15)])).toBeNull();
+  expect(skuChange([row(10)])).toBeNull();
+});
+
+it("names each SKU chart's size toggle", async () => {
+  setForecast(response(1));
+  renderPage();
+  const toggle = await screen.findByRole("button", { name: "Expand chart for Kurti 1" });
+  expect(toggle).toHaveAttribute("aria-expanded", "false");
 });

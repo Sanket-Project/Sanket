@@ -10,38 +10,24 @@ import {
   Shirt,
   Pill,
   Wrench,
-  TrendingUp,
-  TrendingDown,
-  Minus,
   BarChart2,
   Layers,
   Clock,
   AlertCircle,
-  CheckCircle2,
   Info,
   ChevronDown,
   ChevronUp,
-  Sparkles,
   RefreshCw,
 } from "@/components/ui/icons";
 import toast from "react-hot-toast";
 import clsx from "clsx";
-import {
-  ComposedChart,
-  Area,
-  Line,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  ReferenceLine,
-} from "recharts";
 import { format, parseISO } from "date-fns";
 import { exportApi } from "@/api/export";
 import { forecastsApi } from "@/api/forecasts";
 import { locationsApi } from "@/api/locations";
 import { Button } from "@/components/ui/Button";
+import { ForecastChart } from "@/components/charts/ForecastChart";
+import { ChartLegend } from "@/components/charts/kit";
 import { ForecastConfidencePanel } from "@/components/charts/ForecastConfidencePanel";
 import { useWorkspaceIndustry } from "@/hooks/useWorkspaceIndustry";
 import { getErrorMessage } from "@/utils/errors";
@@ -49,7 +35,7 @@ import { usePersistedForecast } from "@/hooks/usePersistedForecast";
 import { ForecastRunStatus } from "@/components/charts/ForecastRunStatus";
 import { SKUS_PER_PAGE, describeSource, omissionReason } from "@/utils/forecastPresentation";
 import { industryDisplay, industryGradient } from "@/utils/colors";
-import { fmtCompact, fmtNumber } from "@/utils/format";
+import { fmtCompact } from "@/utils/format";
 import type { ForecastRow, IndustryCode } from "@/types/api";
 import { periodProjectionApi } from "@/api/periodProjection";
 import { AverageSalesProjection } from "@/components/charts/AverageSalesProjection";
@@ -118,62 +104,19 @@ const HORIZON_PRESETS: Record<IndustryCode, { label: string; weeks: number; reco
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** Optional explanation for planners who want to inspect the uncertainty model. */
-function QuantileGuide({ accent }: { accent: string }) {
+function QuantileGuide() {
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
       {[
-        {
-          label: "P10 — Conservative",
-          badge: "Lower Bound",
-          badgeCls: "bg-rose-50 text-rose-600 border-rose-200 dark:bg-rose-900/20 dark:text-rose-400 dark:border-rose-800/40",
-          borderCls: "border-rose-200/70 dark:border-rose-800/40",
-          bgCls: "bg-rose-50/30 dark:bg-rose-900/10",
-          icon: <AlertCircle size={13} className="text-rose-500" />,
-          iconBg: "bg-rose-100 dark:bg-rose-900/40",
-          desc: "90% chance demand will exceed this. Use to avoid overstocking and free up working capital.",
-          use: "Minimise excess stock",
-          color: "#ef4444",
-        },
-        {
-          label: "P50 — Expected",
-          badge: "Most Likely",
-          badgeCls: "border-accent/20 dark:border-accent/40",
-          borderCls: "border-accent/70 dark:border-accent/40",
-          bgCls: "bg-accent-soft/30 dark:bg-accent-soft/10",
-          icon: <Sparkles size={13} className="text-accent" />,
-          iconBg: "bg-accent-soft dark:bg-accent-soft/40",
-          desc: "The median forecast — equally likely to be higher or lower. Your baseline planning number.",
-          use: "Day-to-day planning",
-          color: accent,
-        },
-        {
-          label: "P90 — Optimistic",
-          badge: "Upper Bound",
-          badgeCls: "bg-emerald-50 text-emerald-600 border-emerald-200 dark:bg-emerald-900/20 dark:text-emerald-400 dark:border-emerald-800/40",
-          borderCls: "border-emerald-200/70 dark:border-emerald-800/40",
-          bgCls: "bg-emerald-50/30 dark:bg-emerald-900/10",
-          icon: <CheckCircle2 size={13} className="text-emerald-500" />,
-          iconBg: "bg-emerald-100 dark:bg-emerald-900/40",
-          desc: "Only 10% chance demand exceeds this. Use to set safety stock so you're protected against demand spikes.",
-          use: "Safety stock target",
-          color: "#10b981",
-        },
-      ].map(({ label, badge, badgeCls, borderCls, bgCls, icon, iconBg, desc, use, color }) => (
-        <div key={label} className={clsx("rounded-xl border p-4", borderCls, bgCls)}>
-          <div className="flex items-center justify-between mb-3">
-            <div className={clsx("h-7 w-7 rounded-lg flex items-center justify-center", iconBg)}>
-              {icon}
-            </div>
-            <span className={clsx("text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border", badgeCls)}>
-              {badge}
-            </span>
-          </div>
-          <p className="text-xs font-bold text-content dark:text-content mb-1">{label}</p>
-          <p className="text-[11px] text-content-muted dark:text-content-subtle leading-relaxed">{desc}</p>
-          <div className="mt-3 flex items-center gap-1.5">
-            <div className="h-1.5 w-1.5 rounded-full" style={{ background: color }} />
-            <span className="text-[10px] font-semibold text-content-muted dark:text-content-subtle">{use}</span>
-          </div>
+        { label: "P10 — Conservative", badge: "Lower bound", desc: "90% chance demand will exceed this. Use to avoid overstocking and free up working capital.", use: "Minimise excess stock" },
+        { label: "P50 — Expected", badge: "Most likely", desc: "The median forecast — equally likely to be higher or lower. Your baseline planning number.", use: "Day-to-day planning" },
+        { label: "P90 — Optimistic", badge: "Upper bound", desc: "Only 10% chance demand exceeds this. Use to set safety stock so you're protected against demand spikes.", use: "Safety stock target" },
+      ].map(({ label, badge, desc, use }) => (
+        <div key={label} className="rounded-xl border border-line bg-surface p-4">
+          <p className="t-label">{badge}</p>
+          <p className="mt-1 text-sm font-medium text-content">{label}</p>
+          <p className="mt-1 text-xs leading-relaxed text-content-muted">{desc}</p>
+          <p className="mt-3 text-xs font-medium text-content-muted">{use}</p>
         </div>
       ))}
     </div>
@@ -199,7 +142,6 @@ function getForecastSummary(rows: ForecastRow[]) {
   if (rising && wideband) {
     return {
       badge: "Projected demand rising · wide range",
-      badgeCls: "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-900/20 dark:text-amber-400 dark:border-amber-800/40",
       dotCls: "bg-amber-400",
       message: "The median forecast rises across this window, with a wide forecast range. Review stock coverage and lead times in Decisions before choosing an order.",
     };
@@ -207,7 +149,6 @@ function getForecastSummary(rows: ForecastRow[]) {
   if (rising) {
     return {
       badge: "Projected demand rising",
-      badgeCls: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-900/20 dark:text-emerald-400 dark:border-emerald-800/40",
       dotCls: "bg-emerald-500",
       message: "The median forecast rises across this window. Review stock coverage and lead times in Decisions before choosing an order.",
     };
@@ -215,179 +156,49 @@ function getForecastSummary(rows: ForecastRow[]) {
   if (falling) {
     return {
       badge: "Projected demand falling",
-      badgeCls: "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-900/20 dark:text-rose-400 dark:border-rose-800/40",
       dotCls: "bg-rose-500",
       message: "The median forecast falls across this window. Ordering needs also depend on stock coverage and lead times; review Decisions.",
     };
   }
   return {
     badge: "Projected median broadly flat",
-    badgeCls: "bg-surface text-content-muted border-line dark:bg-surface-2/40 dark:text-content-subtle dark:border-line/40",
     dotCls: "bg-surface-3",
     message: "The median forecast changes little across this window. This does not establish whether stock is sufficient; review coverage and lead times in Decisions.",
   };
 }
 
-/** Single SKU forecast chart with one clear demand line and a restrained range. */
-function SkuForecastChart({
-  skuId,
-  skuCode,
-  skuLabel,
-  rows,
-  accent,
-}: {
-  skuId: string;
-  skuCode?: string;
-  skuLabel: string;
-  rows: ForecastRow[];
-  accent: string;
-}) {
+/** Single SKU forecast card: the shared forecast chart plus a plain-language summary. */
+export function skuChange(rows: ForecastRow[]): number | null {
+  if (rows.length < 2 || !(rows[0].p50 > 0)) return null;
+  return ((rows[rows.length - 1].p50 - rows[0].p50) / rows[0].p50) * 100;
+}
+
+function SkuForecastChart({ skuId, skuCode, skuLabel, rows }: { skuId: string; skuCode?: string; skuLabel: string; rows: ForecastRow[] }) {
   const [expanded, setExpanded] = useState(false);
-
-  const chartData = rows.map((r) => ({
-    date: r.forecast_date,
-    p10: r.p10,
-    p50: r.p50,
-    p90: r.p90,
-    band: [r.p10, r.p90] as [number, number],
-  }));
-
-  const p50Values = rows.map((r) => r.p50);
-  const maxP50 = Math.max(...p50Values);
-  const minP50 = Math.min(...p50Values);
-  const trend = p50Values[p50Values.length - 1] - p50Values[0];
-  const trendPct = ((trend / (p50Values[0] || 1)) * 100).toFixed(1);
-  const isUp = trend > 0;
-  const TrendIcon = trend > p50Values[0] * 0.02 ? TrendingUp : trend < -p50Values[0] * 0.02 ? TrendingDown : Minus;
-  const trendColor = isUp ? "text-emerald-600 dark:text-emerald-400" : trend < 0 ? "text-rose-500 dark:text-rose-400" : "text-content-subtle";
-
-  const displayHeight = expanded ? 300 : 200;
+  const p50 = rows.map((r) => r.p50);
+  const change = skuChange(rows);
   const rec = getForecastSummary(rows);
-
   return (
-    <div className="glass rounded-2xl overflow-hidden card-hover-premium">
-      {/* Header */}
-      <div className="p-4 border-b border-line/80 dark:border-line/40">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="font-mono text-[10px] font-bold bg-surface-2 dark:bg-surface-2/60 text-content-muted dark:text-content-subtle px-2 py-0.5 rounded border border-line/60 dark:border-line/40">
-                {skuCode || skuId}
-              </span>
-              <span className="text-xs font-semibold text-content dark:text-content truncate">
-                {skuLabel}
-              </span>
-            </div>
-            <div className="flex items-center gap-3 mt-1.5 text-[10px] text-content-muted dark:text-content-subtle">
-              <span className="flex items-center gap-1">
-                <span className="font-semibold text-content dark:text-content">{rows.length}</span> weeks
-              </span>
-              <span>·</span>
-              <span>Peak P50 <strong className="text-content dark:text-content">{fmtCompact(maxP50)}</strong></span>
-              <span>·</span>
-              <span>Floor <strong className="text-content dark:text-content">{fmtCompact(minP50)}</strong></span>
-            </div>
-          </div>
-          <div className="flex max-w-full flex-wrap items-center gap-2">
-            <div className={clsx("flex items-center gap-1 text-[10px] font-bold", trendColor)}>
-              <TrendIcon size={12} />
-              {isUp ? "+" : ""}{trendPct}%
-            </div>
-            <button
-              onClick={() => setExpanded(!expanded)}
-              className="h-6 w-6 rounded-lg bg-surface-2 dark:bg-surface-2/60 flex items-center justify-center text-content-subtle hover:text-content-muted dark:hover:text-content transition-colors"
-            >
-              {expanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
-            </button>
-          </div>
+    <article aria-label={skuLabel} className="min-w-0 rounded-2xl border border-line bg-surface shadow-sm">
+      <header className="flex items-start justify-between gap-3 border-b border-line p-4">
+        <div className="min-w-0">
+          <p className="flex flex-wrap items-center gap-2"><span className="rounded border border-line bg-surface-2 px-1.5 py-px font-mono text-[11px] text-content-muted">{skuCode || skuId}</span><span className="t-card truncate">{skuLabel}</span></p>
+          <p className="mt-1.5 text-xs text-content-muted">{rows.length} weeks · Peak expected <strong className="font-medium text-content">{fmtCompact(Math.max(...p50))}</strong> · Lowest <strong className="font-medium text-content">{fmtCompact(Math.min(...p50))}</strong></p>
         </div>
-      </div>
-
-      {/* Chart */}
-      <div className="p-4">
-        <ResponsiveContainer width="100%" height={displayHeight}>
-          <ComposedChart data={chartData} margin={{ top: 8, right: 8, left: -8, bottom: 0 }}>
-            <CartesianGrid vertical={false} strokeDasharray="2 6" stroke="var(--line)" />
-            <XAxis
-              dataKey="date"
-              tickFormatter={(d) => format(parseISO(d), "MMM d")}
-              tick={{ fontSize: 10, fill: "#94a3b8" }}
-              tickLine={false}
-              axisLine={false}
-              interval={Math.max(1, Math.floor(rows.length / 6))}
-            />
-            <YAxis
-              tick={{ fontSize: 10, fill: "#94a3b8" }}
-              tickLine={false}
-              axisLine={false}
-              tickFormatter={(v) => fmtCompact(v)}
-              domain={[
-                (dataMin: number) => Math.max(0, Math.floor(dataMin * 0.9)),
-                (dataMax: number) => Math.ceil(dataMax * 1.1),
-              ]}
-            />
-            <Tooltip
-              contentStyle={{
-                background: "#fff",
-                border: "1px solid #e2e8f0",
-                borderRadius: 10,
-                fontSize: 11,
-                boxShadow: "0 4px 20px rgba(15,23,42,0.08)",
-              }}
-              labelFormatter={(d) => format(parseISO(d as string), "MMM d, yyyy")}
-              formatter={(value: number, name: string) => {
-                const labels: Record<string, string> = { p10: "P10 (Conservative)", p50: "P50 (Expected)", p90: "P90 (Optimistic)" };
-                return [fmtNumber(value), labels[name] ?? name];
-              }}
-            />
-            {/* Today reference line */}
-            <ReferenceLine
-              x={new Date().toISOString().slice(0, 10)}
-              stroke="#94a3b8"
-              strokeDasharray="4 4"
-              label={{ value: "Today", position: "top", fontSize: 9, fill: "#94a3b8" }}
-            />
-            {/* Uncertainty band */}
-            <Area
-              type="linear"
-              dataKey="band"
-              stroke="none"
-              fill={accent}
-              fillOpacity={0.1}
-              isAnimationActive={false}
-              name="Expected range"
-            />
-            {/* P50 median — bold */}
-            <Line
-              type="linear"
-              dataKey="p50"
-              stroke={accent}
-              strokeWidth={2}
-              dot={false}
-              isAnimationActive={false}
-              name="Expected demand"
-            />
-          </ComposedChart>
-        </ResponsiveContainer>
-        <div className="mt-2 flex flex-wrap items-center gap-5 text-[11px] text-content-muted">
-          <span className="inline-flex items-center gap-2"><span className="h-0.5 w-7 rounded-full" style={{ background: accent }} />Expected demand</span>
-          <span className="inline-flex items-center gap-2"><span className="h-3 w-7 rounded-sm" style={{ background: accent, opacity: 0.1 }} />Expected range</span>
-          <span className="ml-auto text-content-subtle">Hover for low, expected, and high values</span>
+        <div className="flex shrink-0 items-center gap-2">
+          <span className="text-xs font-medium tabular-nums text-content-muted" title="Change in expected demand, first to last forecast week">{change == null ? "Change —" : `${change > 0 ? "+" : ""}${change.toFixed(1)}%`}</span>
+          <button type="button" onClick={() => setExpanded(!expanded)} aria-expanded={expanded} aria-label={`${expanded ? "Collapse" : "Expand"} chart for ${skuLabel}`}
+            className="focus-ring grid h-8 w-8 place-items-center rounded-lg text-content-subtle transition-colors duration-fast ease-standard hover:bg-surface-2 hover:text-content">
+            {expanded ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
+          </button>
         </div>
-
-      </div>
-
-      {/* ── AI Buy Recommendation ── */}
-      <div className="border-t border-line/80 dark:border-line/40 px-4 py-3 flex items-start gap-3">
-        <div className={clsx("h-2 w-2 rounded-full mt-1.5 shrink-0 animate-pulse", rec.dotCls)} />
-        <div className="flex-1 min-w-0">
-          <span className={clsx("inline-block text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border mb-1.5", rec.badgeCls)}>
-            {rec.badge}
-          </span>
-          <p className="text-[11px] text-content-muted dark:text-content-subtle leading-relaxed">{rec.message}</p>
-        </div>
-      </div>
-    </div>
+      </header>
+      <div className="p-4"><ForecastChart rows={rows} compact height={expanded ? 300 : 200} unitLabel="units / week" /></div>
+      <footer className="flex items-start gap-3 border-t border-line px-4 py-3">
+        <span aria-hidden="true" className={clsx("mt-1.5 h-2 w-2 shrink-0 rounded-full", rec.dotCls)} />
+        <div className="min-w-0"><p className="text-xs font-medium text-content">{rec.badge}</p><p className="mt-0.5 text-xs leading-relaxed text-content-muted">{rec.message}</p></div>
+      </footer>
+    </article>
   );
 }
 
@@ -446,7 +257,6 @@ function ForecastMethods() {
 
 const ChronosForecastPage = () => {
   const industry = useWorkspaceIndustry();
-  const accent = "var(--chart-forecast)";
   const gradient = industryGradient[industry];
   const displayName = industryDisplay[industry];
   const icon = INDUSTRY_ICONS[industry];
@@ -633,7 +443,7 @@ const ChronosForecastPage = () => {
           <span className="flex items-center gap-2"><Info size={13} />How uncertainty is shown</span>
           <ChevronDown size={15} className="transition group-open:rotate-180" />
         </summary>
-        <div className="mt-4 border-t border-line pt-4"><QuantileGuide accent={accent} /></div>
+        <div className="mt-4 border-t border-line pt-4"><QuantileGuide /></div>
       </details>
 
       {/* ── Results ── */}
@@ -701,6 +511,7 @@ const ChronosForecastPage = () => {
                 </span>
               )}
             </div>
+            <div className="mb-4"><ChartLegend items={[{ label: "Expected demand", color: "var(--chart-forecast)", style: "dashed" }, { label: "80% model interval (coverage not validated)", color: "var(--chart-forecast)", style: "band" }]} /></div>
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
               {visible.map(([skuId, rows]) => {
                 const skuInfo = skuLookup.get(skuId);
@@ -713,7 +524,6 @@ const ChronosForecastPage = () => {
                     skuCode={codeToShow !== skuId ? codeToShow : undefined}
                     skuLabel={labelToShow}
                     rows={rows}
-                    accent={accent}
                   />
                 );
               })}
