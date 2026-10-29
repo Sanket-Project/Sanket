@@ -21,8 +21,12 @@ import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { PageLoader } from "@/components/ui/Spinner";
-import { KPICard } from "@/components/charts/KPICard";
+import { MetricTile } from "@/components/ui/MetricTile";
+import { FilterBar } from "@/components/ui/FilterBar";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { Select } from "@/components/ui/Select";
+import { Section } from "@/components/ui/Section";
+import { ErrorState, LoadingState } from "@/components/ui/StateViews";
 import { useFormattedCurrency } from "@/hooks/useFormattedCurrency";
 import { useWorkspaceIndustry } from "@/hooks/useWorkspaceIndustry";
 import { getErrorMessage } from "@/utils/errors";
@@ -87,7 +91,7 @@ export const DecisionsPage = () => {
       invalidate();
       setSkipped(res.skipped ?? []);
       setNotes(res.notes ?? []);
-      if (res.reason) toast(res.reason, { icon: "ℹ️", duration: 6000 });
+      if (res.reason) toast(res.reason, { duration: 6000 });
       else toast.success(`${res.generated} recommendation(s) from ${res.skus_evaluated} SKUs`);
     },
     onError: (e) => toast.error(getErrorMessage(e)),
@@ -144,8 +148,8 @@ export const DecisionsPage = () => {
   }, [decisions, sortBy]);
   const totals = data?.totals;
   const currency = totals?.currency ?? "INR";
-  const fmt = (n: number | null | undefined) =>
-    n == null ? "Unavailable" : formatPrice(n, currency, { compact: true });
+  // Missing money is null, so the tile says unavailable rather than showing a number.
+  const money = (n: number | null | undefined) => (n == null ? null : formatPrice(n, currency, { compact: true }));
   const missingCost = decisions.filter((d) => d.kind === "purchase_order" && d.unit_cost == null).length;
   const missingPrice = decisions.filter((d) => d.kind === "purchase_order" && d.unit_price == null).length;
   const valuationNote = [
@@ -153,130 +157,68 @@ export const DecisionsPage = () => {
     missingPrice ? `${missingPrice} missing unit price` : null,
   ].filter(Boolean).join(" · ");
 
-  if (isLoading) return <PageLoader />;
+  if (isLoading) return <LoadingState variant="card" label="Loading decisions" />;
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2 text-sm font-medium uppercase tracking-wider text-[var(--accent)]">
-            <Target size={14} /> Decision engine
-          </div>
-          <PageHeader title="What to order, and why" description={<> Forecasts turned into purchase decisions, sized against your lead times, service level
-            and stock on hand. </>} />
-        </div>
-        <Button
-          onClick={() => refresh.mutate()}
-          loading={refresh.isPending}
-          icon={<RefreshCw size={15} />}
-        >
-          Recompute from latest forecast
-        </Button>
-      </div>
+      <PageHeader
+        eyebrow={<><Target size={14} aria-hidden="true" /> Decision engine</>}
+        title="What to order, and why"
+        description="Forecasts turned into purchase decisions, sized against your lead times, service level and stock on hand."
+        actions={<Button onClick={() => refresh.mutate()} loading={refresh.isPending} icon={<RefreshCw size={15} aria-hidden="true" />}>Recompute from latest forecast</Button>}
+      />
 
       {isError && (
-        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">
-          <span className="flex items-center gap-2"><AlertTriangle size={16} /> Decisions could not be loaded. This is not an empty queue.</span>
-          <Button size="sm" variant="secondary" onClick={() => void refetch()}>Retry</Button>
+        <div className="rounded-2xl border border-line bg-surface">
+          <ErrorState title="Decisions could not be loaded" message="This is not an empty queue." retryLabel="Retry decisions" onRetry={() => void refetch()} />
         </div>
       )}
 
       {skipped.length > 0 && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
-          <p className="font-semibold">{skipped.length} SKU{skipped.length === 1 ? " was" : "s were"} left out of the last recompute</p>
+        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-900 dark:text-amber-100">
+          <p className="font-medium">{skipped.length} SKU{skipped.length === 1 ? " was" : "s were"} left out of the last recompute</p>
           <ul className="mt-1 space-y-0.5 text-xs">
             {skipped.slice(0, 8).map((item) => (
               <li key={item.sku_code}><span className="font-mono font-semibold">{item.sku_code}</span> — {item.reason}</li>
             ))}
           </ul>
           {skipped.length > 8 && <p className="mt-1 text-xs">…and {skipped.length - 8} more.</p>}
-          <Link to="/workspace/inventory" className="mt-1 inline-block text-xs font-semibold underline">Update stock in Inventory</Link>
+          <Link to="/workspace/inventory" className="focus-ring mt-1 inline-block rounded text-xs font-medium underline">Update stock in Inventory</Link>
         </div>
       )}
-      {notes.length > 0 && <Card title="Network setup needed">
-        <ul>{notes.map((note) => <li key={note}>{note}</li>)}</ul>
-        <Link to="/workspace/settings?tab=network" className="text-sm underline">Set up network in Settings</Link>
-      </Card>}
+      {notes.length > 0 && (
+        <Section title="Network setup needed" divider={false}>
+          <ul className="t-body list-disc pl-5">{notes.map((note) => <li key={note}>{note}</li>)}</ul>
+          <Link to="/workspace/settings?tab=network" className="focus-ring mt-2 inline-block rounded text-sm font-medium text-accent underline">Set up network in Settings</Link>
+        </Section>
+      )}
 
       {totals && totals.purchase_orders > 0 && (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <KPICard
-            label="Orders to place"
-            provenance="forecast"
-            value={totals.purchase_orders}
-            subtitle={`${totals.units_to_order.toLocaleString()} units`}
-            icon={<Package size={16} />}
-            tone={totals.critical > 0 ? "danger" : "default"}
-          />
-          <KPICard
-            label="Capital committed"
-            provenance="forecast"
-            value={fmt(totals.capital_committed)}
-            subtitle={totals.capital_committed == null ? `Needs unit cost — ${valuationNote}` : "If you accept every order"}
-            unavailableReason={totals.capital_committed == null ? `Needs unit cost — ${valuationNote}` : undefined}
-            tone="default"
-          />
-          <KPICard
-            label="Working capital vs. old policy (estimate)"
-            provenance="estimated"
-            value={fmt(totals.working_capital_released_vs_baseline)}
-            subtitle={totals.working_capital_released_vs_baseline == null ? "Needs unit cost for every order" : "Modeled difference versus buying P90 demand every week"}
-            unavailableReason={totals.working_capital_released_vs_baseline == null ? "Needs unit cost for every order" : undefined}
-            tone="success"
-          />
-          <KPICard
-            label="Revenue at risk covered (estimate)"
-            provenance="estimated"
-            value={fmt(totals.revenue_protected)}
-            subtitle={totals.revenue_protected == null ? "Needs unit price for every order" : "Demand your stock cannot cover today"}
-            unavailableReason={totals.revenue_protected == null ? "Needs unit price for every order" : undefined}
-            tone={(totals.revenue_protected ?? 0) > 0 ? "warning" : "default"}
-          />
+          <MetricTile label="Orders to place" provenance="forecast" value={totals.purchase_orders} hint={`${totals.units_to_order.toLocaleString()} units`} icon={<Package size={16} aria-hidden="true" />} tone={totals.critical > 0 ? "danger" : "default"} />
+          <MetricTile label="Capital committed" provenance="forecast" value={money(totals.capital_committed)} hint="If you accept every order" unavailableReason={`Needs unit cost — ${valuationNote}`} />
+          <MetricTile label="Working capital vs. old policy" provenance="estimated" value={money(totals.working_capital_released_vs_baseline)} hint="Modeled difference versus buying P90 demand every week" unavailableReason="Needs unit cost for every order" tone="success" />
+          <MetricTile label="Revenue at risk covered" provenance="estimated" value={money(totals.revenue_protected)} hint="Demand your stock cannot cover today" unavailableReason="Needs unit price for every order" tone={totals.revenue_protected != null && totals.revenue_protected > 0 ? "warning" : "default"} />
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface px-3 py-2.5">
-        <div className="flex gap-2">
-          {(["open", "accepted", "dismissed"] as const).map((s) => (
-          <button
-            key={s}
-            onClick={() => setStatusFilter(s)}
-            className={`rounded-lg border px-3 py-1.5 text-xs font-semibold capitalize transition-colors ${
-              statusFilter === s
-                ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
-                : "border-line text-content-muted hover:text-content"
-            }`}
-          >
-            {s}
-          </button>
-          ))}
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {statusFilter === "open" && selected.size > 0 && (
-            <Button
-              size="sm"
-              icon={<Check size={14} />}
-              loading={bulkAccept.isPending}
-              onClick={() => bulkAccept.mutate(visibleDecisions.filter((decision) => selected.has(decision.id)))}
-            >
-              Accept selected ({selected.size})
-            </Button>
-          )}
-          <label className="flex items-center gap-2 text-xs font-medium text-content-muted">
-            Sort
-            <select
-              value={sortBy}
-              onChange={(event) => setSortBy(event.target.value as typeof sortBy)}
-              className="rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs font-semibold text-content"
-              aria-label="Sort decisions"
-            >
-              <option value="urgency">Urgency</option>
-              <option value="cover">Cover left</option>
-              <option value="value">Revenue protected</option>
-            </select>
-          </label>
-        </div>
-      </div>
+      <FilterBar
+        label="Decision filters"
+        filters={<>
+          <SegmentedControl label="Decision status" value={statusFilter} onChange={setStatusFilter}
+            options={[{ value: "open", label: "Open" }, { value: "accepted", label: "Accepted" }, { value: "dismissed", label: "Dismissed" }]} />
+          <div className="w-48">
+            <Select label="Sort" aria-label="Sort decisions" size="sm" value={sortBy} onChange={(event) => setSortBy(event.target.value as typeof sortBy)}
+              options={[{ value: "urgency", label: "Urgency" }, { value: "cover", label: "Cover left" }, { value: "value", label: "Revenue protected" }]} />
+          </div>
+        </>}
+        actions={statusFilter === "open" && selected.size > 0 ? (
+          <Button size="sm" icon={<Check size={14} aria-hidden="true" />} loading={bulkAccept.isPending}
+            onClick={() => bulkAccept.mutate(visibleDecisions.filter((decision) => selected.has(decision.id)))}>
+            Accept selected ({selected.size})
+          </Button>
+        ) : undefined}
+      />
 
       {isError ? null : decisions.length === 0 ? (
         <Card padding="none">
@@ -333,8 +275,7 @@ export const DecisionsPage = () => {
               })}
             />
           ))}
-          {groupByRoute(visibleDecisions).map((group) => <section key={group.key} className="space-y-3">
-            <h2 className="font-heading font-semibold">{`${group.source} → ${group.destination} · ${group.items.length} lines · ${group.units} units`}</h2>
+          {groupByRoute(visibleDecisions).map((group) => <Section key={group.key} divider={false} title={`${group.source} → ${group.destination} · ${group.items.length} lines · ${group.units} units`}><div className="space-y-3">
             {group.items.map((d) => <DecisionRow key={d.id} decision={d} expanded={expanded === d.id}
               onToggle={() => setExpanded(expanded === d.id ? null : d.id)}
               onAccept={(units) => accept.mutate({ id: d.id, units })} onDismiss={() => dismiss.mutate(d.id)}
@@ -344,7 +285,7 @@ export const DecisionsPage = () => {
                 if (checked) next.add(d.id); else next.delete(d.id);
                 return next;
               })} />)}
-          </section>)}
+          </div></Section>)}
         </div>
       )}
     </div>
@@ -387,15 +328,17 @@ function DecisionRow({
             checked={selected}
             onChange={(event) => onSelectedChange(event.target.checked)}
             aria-label={`Select ${d.sku_code ?? "decision"}`}
-            className="mt-1 h-4 w-4 shrink-0 rounded border-line accent-[var(--accent)]"
+            className="focus-ring mt-1 h-4 w-4 shrink-0 rounded border-line accent-[var(--accent)]"
           />
         )}
         <button
+          type="button"
           onClick={onToggle}
-            className="mt-0.5 shrink-0 text-content-subtle transition-colors hover:text-content"
+          className="focus-ring mt-0.5 shrink-0 rounded text-content-subtle transition-colors duration-fast ease-standard hover:text-content"
           aria-label={expanded ? "Hide working" : "Show working"}
+          aria-expanded={expanded}
         >
-          {expanded ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
+          {expanded ? <ChevronDown size={18} aria-hidden="true" /> : <ChevronRight size={18} aria-hidden="true" />}
         </button>
 
         <div className="min-w-0 flex-1">
@@ -431,7 +374,7 @@ function DecisionRow({
           {!expanded && d.reasons.length > 3 && (
             <button
               onClick={onToggle}
-              className="mt-2 text-xs font-semibold text-[var(--accent)] hover:underline"
+              className="focus-ring mt-2 rounded text-xs font-medium text-accent hover:underline"
             >
               Show the full working ({d.reasons.length - 3} more)
             </button>
@@ -443,7 +386,7 @@ function DecisionRow({
             {typeof cover === "number" && (
               <div className="flex justify-between">
                 <dt className="text-content-subtle">Cover left</dt>
-                <dd className={cover <= (d.inputs.lead_time_days ?? 0) ? "font-semibold text-rose-600" : "font-semibold"}>
+                <dd className={typeof d.inputs.lead_time_days === "number" && cover <= d.inputs.lead_time_days ? "font-semibold text-rose-600 dark:text-rose-400" : "font-semibold"}>
                   {cover.toFixed(0)} days
                 </dd>
               </div>
@@ -451,13 +394,13 @@ function DecisionRow({
             {d.economics.revenue_protected != null && d.economics.revenue_protected > 0 && (
               <div className="flex justify-between">
                 <dt className="text-content-subtle">Revenue protected</dt>
-                <dd className="font-semibold text-emerald-600">{fmt(d.economics.revenue_protected)}</dd>
+                <dd className="font-semibold text-emerald-600 dark:text-emerald-400">{fmt(d.economics.revenue_protected)}</dd>
               </div>
             )}
             {d.economics.working_capital_released != null && d.economics.working_capital_released > 0 && (
               <div className="flex justify-between">
                 <dt className="text-content-subtle">vs. old policy</dt>
-                <dd className="font-semibold text-emerald-600">
+                <dd className="font-semibold text-emerald-600 dark:text-emerald-400">
                   −{fmt(d.economics.working_capital_released)}
                 </dd>
               </div>
@@ -465,7 +408,7 @@ function DecisionRow({
             {d.economics.capital_locked != null && (
               <div className="flex justify-between">
                 <dt className="text-content-subtle">Capital locked up</dt>
-                <dd className="font-semibold text-amber-600">{fmt(d.economics.capital_locked)}</dd>
+                <dd className="font-semibold text-amber-600 dark:text-amber-400">{fmt(d.economics.capital_locked)}</dd>
               </div>
             )}
             {d.unit_cost == null && (

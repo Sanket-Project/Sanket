@@ -192,3 +192,31 @@ describe("Decisions page (deep audit F3, F6, F8, F14)", () => {
     expect(screen.getByText(/last updated 40 days ago/)).toBeInTheDocument();
   });
 });
+
+it("states missing money as unavailable with its reason, never as zero", async () => {
+  api.list.mockResolvedValue(listOf([decision()], { capital_committed: null }));
+  renderPage();
+  const tile = (await screen.findByText("Capital committed")).closest("div.group") as HTMLElement;
+  expect(within(tile).getByText("—")).toBeInTheDocument();
+  expect(within(tile).getByText(/Needs unit cost/)).toBeInTheDocument();
+  expect(screen.queryByText("₹0")).not.toBeInTheDocument();
+});
+
+it("filters by status with a labelled radio group and retries a failed load by name", async () => {
+  api.list.mockRejectedValueOnce(new Error("down")).mockResolvedValue(listOf([decision()]));
+  renderPage();
+  const alert = await screen.findByRole("alert");
+  fireEvent.click(within(alert).getByRole("button", { name: "Retry decisions" }));
+  expect(await screen.findByText("Raise a purchase order for 60 units")).toBeInTheDocument();
+  const status = screen.getByRole("radiogroup", { name: "Decision status" });
+  fireEvent.click(within(status).getByRole("radio", { name: "Accepted" }));
+  await waitFor(() => expect(api.list).toHaveBeenLastCalledWith(expect.objectContaining({ status: "accepted" })));
+});
+
+it("does not mark cover as short when the lead time is unknown", async () => {
+  api.list.mockResolvedValue(listOf([decision({ inputs: { ...decision().inputs, lead_time_days: undefined as unknown as number, days_of_cover: 0 } })]));
+  renderPage();
+  // 0 days against an unknown lead time: the old `lead_time_days ?? 0` compared 0 <= 0 and painted it as short.
+  const cover = await screen.findByText("0 days");
+  expect(cover).not.toHaveClass("text-rose-600");
+});
