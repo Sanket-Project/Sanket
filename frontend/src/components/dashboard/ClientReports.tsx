@@ -1,5 +1,13 @@
 import { Card } from "@/components/ui/Card";
 import { BranchSales } from "@/components/charts/BranchSales";
+import { Table, type Column } from "@/components/ui/Table";
+
+type Row = { key: string; name: string; a: number; b: number };
+const cols = (h: [string, string, string], fa: (n: number) => string, fb: (n: number) => string): Column<Row>[] => [
+  { key: "name", header: h[0], rowHeader: true, priority: "primary", sortValue: r => r.name, render: r => r.name },
+  { key: "a", header: h[1], align: "right", sortValue: r => r.a, render: r => fa(r.a) },
+  { key: "b", header: h[2], align: "right", priority: "secondary", sortValue: r => r.b, render: r => fb(r.b) },
+];
 
 export interface ClientReportData {
   industry: string;
@@ -56,14 +64,17 @@ export function ClientReports({ report }: { report: ClientReportData }) {
     </div>
     {profitBranches.length > 0 && <Card title="Profit by branch" description={report.gross_profit.period}>
       <p className="mb-4 text-sm text-content-muted">Sales excluding tax: {money(report.gross_profit.sales_ex_tax)} · Cost of goods excluding tax: {money(report.gross_profit.cogs_ex_tax)}</p>
-      <ReportTable headings={["Branch", "Sales excl. tax", "Gross profit"]} rows={[...profitBranches].sort((a, b) => b.profit - a.profit).map(r => [r.name, money(r.sales_ex_tax), money(r.profit)])} />
+      <Table caption="Profit by branch" mobile="cards" rowKey={r => r.key} columns={cols(["Branch", "Sales excl. tax", "Gross profit"], money, money)}
+        data={[...profitBranches].sort((a, b) => b.profit - a.profit).map(r => ({ key: r.name, name: r.name, a: r.sales_ex_tax, b: r.profit }))} />
     </Card>}
     <Card title="Products earning the most profit" description={report.gross_profit.period}>
       <p className="mb-4 text-sm text-content-muted">These are product codes (SKUs) ranked by reported gross profit, rather than items sold.</p>
-        <ReportTable headings={["SKU", "Reported units", "Gross profit"]} rows={report.gross_profit.top_skus.map(r => [r.sku, count(r.units), money(r.profit)])} />
+        <Table caption="Products earning the most profit" mobile="cards" rowKey={r => r.key} columns={cols(["SKU", "Reported units", "Gross profit"], count, money)}
+        data={report.gross_profit.top_skus.map(r => ({ key: r.sku, name: r.sku, a: r.units, b: r.profit }))} />
     </Card>
     <Card title="Supplier purchases" description={`${report.purchases.rows} invoice and purchase-return records. Amounts include reported taxes and discounts.`}>
-      <ReportTable headings={["Supplier", "Net units", "Net purchases"]} rows={report.purchases.suppliers.map(r => [r.name, count(r.net_units), money(r.net_amount)])} />
+      <Table caption="Supplier purchases" mobile="cards" rowKey={r => r.key} columns={cols(["Supplier", "Net units", "Net purchases"], count, money)}
+        data={report.purchases.suppliers.map(r => ({ key: r.name, name: r.name, a: r.net_units, b: r.net_amount }))} />
     </Card>
     <Card title="About these numbers">
       <p className="mb-4 text-sm text-content-muted">Only figures present in your reports are shown. A sales-over-time chart needs dated sales records.</p>
@@ -73,9 +84,3 @@ export function ClientReports({ report }: { report: ClientReportData }) {
   </div>;
 }
 
-function ReportTable({ headings, rows }: { headings: string[]; rows: string[][] }) {
-  return <div className="overflow-x-auto"><table className="w-full text-left text-sm text-content">
-    <thead><tr className="border-b border-line">{headings.map((heading, i) => <th scope="col" key={heading} className={`px-3 py-3 font-medium text-content-muted ${i ? "text-right" : ""}`}>{heading}</th>)}</tr></thead>
-    <tbody>{rows.map((row) => <tr key={row[0]} className="border-b border-line last:border-0">{row.map((cell, i) => <td key={i} className={`px-3 py-3 ${i ? "whitespace-nowrap text-right tabular-nums" : "min-w-48"}`}>{cell}</td>)}</tr>)}</tbody>
-  </table></div>;
-}
