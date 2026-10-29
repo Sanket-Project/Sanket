@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { useMemo, useState, type ReactNode } from "react";
+import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronUp } from "@/components/ui/icons";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 
@@ -21,6 +21,8 @@ interface Selection<T> {
   selected: Set<string>;
   onChange: (next: Set<string>) => void;
   label?: (row: T) => string;
+  /** Accessible name of the select-all checkbox. */
+  allLabel?: string;
 }
 
 interface Props<T> {
@@ -37,6 +39,8 @@ interface Props<T> {
   mobile?: "scroll" | "cards";
   selection?: Selection<T>;
   caption?: string;
+  /** Content under a row: a full-width row on desktop, below the fields on cards. Return null for none. */
+  expandedRow?: (row: T) => ReactNode;
 }
 
 type Sort = { key: string; dir: "asc" | "desc" } | null;
@@ -57,7 +61,7 @@ function sortRows<T>(data: T[], columns: Column<T>[], sort: Sort): T[] {
   });
 }
 
-export function Table<T>({ data, columns, empty, rowKey, onRowClick, className, loading, loadingRows = 5, density = "comfortable", maxHeight, mobile = "scroll", selection, caption }: Props<T>) {
+export function Table<T>({ data, columns, empty, rowKey, onRowClick, className, loading, loadingRows = 5, density = "comfortable", maxHeight, mobile = "scroll", selection, caption, expandedRow }: Props<T>) {
   const [sort, setSort] = useState<Sort>(null);
   const rows = useMemo(() => sortRows(data, columns, sort), [data, columns, sort]);
   const small = useMediaQuery("(max-width: 767px)");
@@ -73,8 +77,15 @@ export function Table<T>({ data, columns, empty, rowKey, onRowClick, className, 
     if (next.has(key)) next.delete(key); else next.add(key);
     selection.onChange(next);
   };
-  const allSelected = selection ? rows.length > 0 && rows.every((r) => selection.selected.has(rowKey(r))) : false;
-  const toggleAll = () => selection?.onChange(allSelected ? new Set() : new Set(rows.map(rowKey)));
+  const visibleKeys = rows.map(rowKey);
+  const allSelected = selection ? visibleKeys.length > 0 && visibleKeys.every((k) => selection.selected.has(k)) : false;
+  // Only the rows on screen change; keys selected on other pages stay selected.
+  const toggleAll = () => {
+    if (!selection) return;
+    const next = new Set(selection.selected);
+    visibleKeys.forEach((k) => (allSelected ? next.delete(k) : next.add(k)));
+    selection.onChange(next);
+  };
   const activate = (row: T) => onRowClick?.(row);
 
   if (small && mobile === "cards" && !loading) {
@@ -95,6 +106,7 @@ export function Table<T>({ data, columns, empty, rowKey, onRowClick, className, 
             <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
               {rest.map((c) => (<div key={c.key} className="min-w-0"><dt className="text-content-subtle">{c.header}</dt><dd className="tabular-nums text-content-muted">{c.render(row)}</dd></div>))}
             </dl>
+            {(() => { const extra = expandedRow?.(row); return extra ? <div className="mt-3">{extra}</div> : null; })()}
           </li>
         ))}
       </ul>
@@ -109,7 +121,7 @@ export function Table<T>({ data, columns, empty, rowKey, onRowClick, className, 
           <tr className="bg-surface-2">
             {selection && (
               <th scope="col" className={clsx(cellPad, "w-10 border-b border-line")}>
-                <input type="checkbox" aria-label="Select all rows" checked={allSelected} onChange={toggleAll} />
+                <input type="checkbox" aria-label={selection.allLabel ?? "Select all rows"} checked={allSelected} onChange={toggleAll} />
               </th>
             )}
             {columns.map((c) => {
@@ -140,8 +152,10 @@ export function Table<T>({ data, columns, empty, rowKey, onRowClick, className, 
               ))
             : rows.map((row, i) => {
                 const key = rowKey(row);
+                const extra = expandedRow?.(row);
                 return (
-                  <tr key={key}
+                  <Fragment key={key}>
+                  <tr
                     tabIndex={onRowClick ? 0 : undefined}
                     onClick={(e) => { if (!isInteractiveTarget(e.target)) activate(row); }}
                     onKeyDown={(e) => { if (e.target === e.currentTarget && onRowClick && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); activate(row); } }}
@@ -156,6 +170,12 @@ export function Table<T>({ data, columns, empty, rowKey, onRowClick, className, 
                       return <Cell key={c.key} scope={c.rowHeader ? "row" : undefined} className={clsx(cellPad, "font-medium text-content-muted tabular-nums", alignCls(c.align))}>{c.render(row)}</Cell>;
                     })}
                   </tr>
+                  {extra && (
+                    <tr className="border-b border-line last:border-0">
+                      <td colSpan={columns.length + (selection ? 1 : 0)} className="p-0">{extra}</td>
+                    </tr>
+                  )}
+                  </Fragment>
                 );
               })}
         </tbody>

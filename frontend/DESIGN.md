@@ -70,7 +70,7 @@ Use the shared kit before writing page-local UI. All live in `src/components/ui/
 |---|---|---|
 | A KPI | `MetricTile` | `provenance` is required: recorded, estimated, forecast or heuristic. `null` shows "—" plus a reason. `KPICard` (`components/charts/KPICard`) is a legacy adapter: it takes an optional `provenance` (default recorded) and an explicit `unavailableReason`; the legacy sentinel values "Unavailable" / "—" map to the unavailable state, and `subtitle` stays a hint. |
 | A retry inside an error | `ErrorState` / `QueryBoundary` | Pass `retryLabel` when the page names what is retried ("Retry sales"). |
-| A table | `DataTable` (`Table`) | `sortValue` per column, `loading`, `density`, `maxHeight`, `mobile="cards"` with column `priority`, `selection` only where bulk actions exist, `caption`. |
+| A table | `DataTable` (`Table`) | `sortValue` per column, `loading`, `density`, `maxHeight`, `mobile="cards"` with column `priority`, `selection` only where bulk actions exist, `caption`. `expandedRow` for per-row disclosure; `selection.allLabel` names the select-all box, which toggles only the visible rows. |
 | Filters | `FilterBar` + `Select` / `SegmentedControl` | Native select. Segmented control for 2–5 views. |
 | Views on one page | `Tabs` | WAI-ARIA tabs; arrow keys move focus, Enter selects. |
 | Grouping without a card | `Section` | Heading, hairline divider, actions. |
