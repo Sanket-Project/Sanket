@@ -56,7 +56,7 @@ describe("Company Trend Analysis", () => {
     const user = userEvent.setup();
     api.company.mockImplementation((params) => Promise.resolve(params?.district ? { ...result(), sales: { ...result().sales, status: "unmapped_geography", current_units: null, previous_units: null, change_pct: null, series: [], leaders: [] }, external: { status: "no_matches", as_of: null, items: [] } } : result()));
     renderPage();
-    await user.click(await screen.findByRole("button", { name: "Regional insights" }));
+    await user.click(await screen.findByRole("radio", { name: "Regional insights" }));
     await user.click(screen.getByRole("combobox", { name: "State" }));
     await user.click(screen.getByRole("option", { name: "Telangana" }));
     await user.click(screen.getByRole("combobox", { name: "District" }));

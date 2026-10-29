@@ -6,16 +6,19 @@ import palette from "../../tailwind.config";
 
 const trendSource = readFileSync("src/pages/TrendAnalysis.tsx", "utf8");
 const selectSource = readFileSync("src/components/ui/SearchableSelect.tsx", "utf8");
+const segmentedSource = readFileSync("src/components/ui/SegmentedControl.tsx", "utf8");
 const gaugeSource = readFileSync("src/components/charts/TrendScoreGauge.tsx", "utf8");
 const compile = async (raw: string) => (await postcss([tailwindcss({ ...palette, content: [{ raw, extension: "tsx" }] })]).process("@tailwind utilities;", { from: undefined })).css;
 
 describe("Trend control design tokens", () => {
-  it("generates the active tab's themed background and matching foreground in the actual palette", async () => {
-    const activeClasses = trendSource.match(/tab === id \? "([^"]+)"/)?.[1];
+  // The trend view switch is the kit SegmentedControl; its checked option carries the active styling.
+  it("generates the active view's themed background and matching foreground in the actual palette", async () => {
+    expect(trendSource).toContain('label="Trend views"');
+    const activeClasses = segmentedSource.match(/checked \? "([^"]+)"/)?.[1];
     expect(activeClasses).toBeTruthy();
     const css = await compile(activeClasses!);
-    expect(css).toMatch(/background-color:\s*rgb\(var\(--accent-rgb\)/);
-    expect(css).toMatch(/color:\s*rgb\(var\(--accent-fg-rgb\)/);
+    expect(css).toMatch(/background-color:\s*rgb\(var\(--surface-rgb\)/);
+    expect(css).toMatch(/color:\s*rgb\(var\(--text-rgb\)/);
   });
 
   it("generates CSS for every brand color utility used by the trend and dropdown controls", async () => {
