@@ -25,6 +25,8 @@ it("reports a product that could not be loaded instead of loading forever", asyn
   show();
   const alert = await screen.findByRole("alert");
   expect(within(alert).getByRole("button", { name: "Retry product" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { level: 1, name: "Product details" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: /Back to Products/ })).toBeInTheDocument();
 });
 
 it("says the SKU list is unavailable rather than that the product has none", async () => {

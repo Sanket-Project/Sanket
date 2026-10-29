@@ -19,6 +19,7 @@ import toast from "react-hot-toast";
 import { skusApi } from "@/api/skus";
 import { forecastsApi } from "@/api/forecasts";
 import { Button } from "@/components/ui/Button";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Section } from "@/components/ui/Section";
 import { MetricTile } from "@/components/ui/MetricTile";
@@ -119,9 +120,18 @@ export const SkuDetailPage = () => {
 
   const { images, uploadImage, removeImage } = useProductImagesStore();
 
-  if (isLoading) return <LoadingState variant="card" label="Loading SKU" />;
+  // Before the record is known, the page still names itself and offers the way back.
+  const fallbackHeader = (
+    <div className="space-y-4">
+      <Link to="/workspace/skus" className="focus-ring inline-flex items-center gap-2 rounded text-sm font-medium text-content-muted hover:text-content">
+        <ArrowLeft size={14} aria-hidden="true" /> Back to SKUs
+      </Link>
+      <PageHeader title="SKU details" />
+    </div>
+  );
+  if (isLoading) return <div className="space-y-6">{fallbackHeader}<LoadingState variant="card" label="Loading SKU" /></div>;
   if (isError || !sku) {
-    return <div className="rounded-2xl border border-line bg-surface"><ErrorState title="This SKU could not be loaded" retryLabel="Retry SKU" onRetry={() => void refetch()} /></div>;
+    return <div className="space-y-6">{fallbackHeader}<div className="rounded-2xl border border-line bg-surface"><ErrorState title="This SKU could not be loaded" retryLabel="Retry SKU" onRetry={() => void refetch()} /></div></div>;
   }
 
   const imgUrl = getProductImage(

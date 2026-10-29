@@ -263,18 +263,21 @@ export const SkusPage = () => {
   ];
   // The "Sort SKUs" select owns ordering, so columns carry no competing sortValue.
 
-  if (isPending) return <LoadingState variant="table" label="Loading SKU catalogue" />;
-  if (isError) return <div className="rounded-2xl border border-line bg-surface"><ErrorState title="The SKU catalogue could not be loaded." message="This is not an empty catalogue." retryLabel="Retry SKUs" onRetry={() => void refetch()} /></div>;
+  const header = (
+        <PageHeader eyebrow={<>{icon} {displayName}</>} title="SKU Catalogue"
+          description="All stock-keeping units for this industry. Each SKU carries cost, pricing, lead time, and safety stock values that flow directly into demand forecasts and replenishment logic."
+          actions={<>
+            <Button variant="secondary" icon={<FileSpreadsheet size={14} aria-hidden="true" />} onClick={() => exportApi.skusCsv().catch(() => toast.error("Export failed"))}>Export CSV</Button>
+            <Button variant="secondary" icon={<Upload size={14} aria-hidden="true" />} onClick={() => setImportOpen(true)}>Import CSV</Button>
+            <Button variant="danger" icon={<Trash2 size={14} aria-hidden="true" />} disabled={skus.length === 0} onClick={() => setConfirmDeleteAll(true)}>Delete All</Button>
+          </>} />
+  );
+  if (isPending) return <div className="space-y-6">{header}<LoadingState variant="table" label="Loading SKU catalogue" /></div>;
+  if (isError) return <div className="space-y-6">{header}<div className="rounded-2xl border border-line bg-surface"><ErrorState title="The SKU catalogue could not be loaded." message="This is not an empty catalogue." retryLabel="Retry SKUs" onRetry={() => void refetch()} /></div></div>;
 
   return (
     <div className="space-y-6" data-industry={industry}>
-      <PageHeader eyebrow={<>{icon} {displayName}</>} title="SKU Catalogue"
-        description="All stock-keeping units for this industry. Each SKU carries cost, pricing, lead time, and safety stock values that flow directly into demand forecasts and replenishment logic."
-        actions={<>
-          <Button variant="secondary" icon={<FileSpreadsheet size={14} aria-hidden="true" />} onClick={() => exportApi.skusCsv().catch(() => toast.error("Export failed"))}>Export CSV</Button>
-          <Button variant="secondary" icon={<Upload size={14} aria-hidden="true" />} onClick={() => setImportOpen(true)}>Import CSV</Button>
-          <Button variant="danger" icon={<Trash2 size={14} aria-hidden="true" />} disabled={skus.length === 0} onClick={() => setConfirmDeleteAll(true)}>Delete All</Button>
-        </>} />
+      {header}
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <MetricTile label="Total SKUs" provenance="recorded" value={skus.length} hint={`${activeCount} active`} icon={<Package size={16} aria-hidden="true" />} />

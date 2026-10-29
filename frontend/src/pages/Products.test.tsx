@@ -36,6 +36,7 @@ it("reports catalogue errors instead of claiming the catalogue is empty", async 
   const alert = await screen.findByRole("alert");
   expect(within(alert).getByText(/catalogue could not be loaded/i)).toBeInTheDocument();
   expect(screen.queryByText("Your Product Catalogue is Empty")).not.toBeInTheDocument();
+  expect(screen.getByRole("heading", { level: 1, name: "Product Catalogue" })).toBeInTheDocument();
 });
 
 it("switches views with a labelled control and keeps selection checkboxes outside the open-product control", async () => {

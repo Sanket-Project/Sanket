@@ -53,4 +53,6 @@ it("reports a SKU that could not be loaded instead of loading forever", async ()
   skus.get.mockRejectedValue(new Error("down"));
   show();
   expect(within(await screen.findByRole("alert")).getByRole("button", { name: "Retry SKU" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { level: 1, name: "SKU details" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: /Back to SKUs/ })).toBeInTheDocument();
 });

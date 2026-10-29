@@ -26,6 +26,7 @@ import clsx from "clsx";
 import { productsApi } from "@/api/products";
 import { skusApi } from "@/api/skus";
 import { Button } from "@/components/ui/Button";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Section } from "@/components/ui/Section";
 import { MetricTile } from "@/components/ui/MetricTile";
@@ -101,9 +102,18 @@ export const ProductDetailPage = () => {
 
   const { images, uploadImage, removeImage } = useProductImagesStore();
 
-  if (isLoading) return <LoadingState variant="card" label="Loading product" />;
+  // Before the record is known, the page still names itself and offers the way back.
+  const fallbackHeader = (
+    <div className="space-y-4">
+      <Link to="/workspace/products" className="focus-ring inline-flex items-center gap-2 rounded text-sm font-medium text-content-muted hover:text-content">
+        <ArrowLeft size={14} aria-hidden="true" /> Back to Products
+      </Link>
+      <PageHeader title="Product details" />
+    </div>
+  );
+  if (isLoading) return <div className="space-y-6">{fallbackHeader}<LoadingState variant="card" label="Loading product" /></div>;
   if (isError || !product) {
-    return <div className="rounded-2xl border border-line bg-surface"><ErrorState title="This product could not be loaded" retryLabel="Retry product" onRetry={() => void refetch()} /></div>;
+    return <div className="space-y-6">{fallbackHeader}<div className="rounded-2xl border border-line bg-surface"><ErrorState title="This product could not be loaded" retryLabel="Retry product" onRetry={() => void refetch()} /></div></div>;
   }
 
   const imgUrl = getProductImage(

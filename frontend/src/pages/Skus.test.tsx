@@ -38,6 +38,7 @@ it("reports a failed load instead of an empty catalogue", async () => {
   const alert = await screen.findByRole("alert", {}, { timeout: 3000 });
   expect(within(alert).getByRole("button", { name: "Retry SKUs" })).toBeInTheDocument();
   expect(screen.queryByText("Your SKU Catalogue is Empty")).not.toBeInTheDocument();
+  expect(screen.getByRole("heading", { level: 1, name: "SKU Catalogue" })).toBeInTheDocument();
 });
 
 it("lists SKUs in a selectable table with unpriced rows sorted last", async () => {

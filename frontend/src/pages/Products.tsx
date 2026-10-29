@@ -285,19 +285,22 @@ export const ProductsPage = () => {
     { key: "updated", header: "Updated", align: "right", priority: "secondary", sortValue: (p) => p.updated_at, render: (p) => fmtRelative(p.updated_at) },
   ];
 
-  if (isPending) return <LoadingState variant="table" label="Loading product catalogue" />;
-  if (isError) return <div className="rounded-2xl border border-line bg-surface"><ErrorState title="The product catalogue could not be loaded." retryLabel="Retry catalogue" onRetry={() => void refetch()} /></div>;
+  const header = (
+        <PageHeader eyebrow={<>{icon} {displayName}</>} title="Product Catalogue"
+          description="All products in this industry. Each product groups one or more SKUs that carry pricing, lead time, and stock parameters for forecasting."
+          actions={<>
+            <Button variant="secondary" icon={<FileSpreadsheet size={14} aria-hidden="true" />} onClick={() => exportApi.productsCsv().catch(() => toast.error("Export failed"))}>Export CSV</Button>
+            <Button variant="secondary" icon={<Upload size={14} aria-hidden="true" />} onClick={() => { setAddProductOpen(true); setModalTab("import"); }}>Import CSV</Button>
+            <Button icon={<Plus size={14} aria-hidden="true" />} onClick={() => { setAddProductOpen(true); setModalTab("manual"); }}>New Product</Button>
+            <Button variant="danger" icon={<Trash2 size={14} aria-hidden="true" />} disabled={products.length === 0} onClick={() => setConfirmDeleteAll(true)}>Delete All</Button>
+          </>} />
+  );
+  if (isPending) return <div className="space-y-6">{header}<LoadingState variant="table" label="Loading product catalogue" /></div>;
+  if (isError) return <div className="space-y-6">{header}<div className="rounded-2xl border border-line bg-surface"><ErrorState title="The product catalogue could not be loaded." retryLabel="Retry catalogue" onRetry={() => void refetch()} /></div></div>;
   return (
     <div className="space-y-6" data-industry={industry}>
       <ProductCleanup skus={liveSkus || []} />
-      <PageHeader eyebrow={<>{icon} {displayName}</>} title="Product Catalogue"
-        description="All products in this industry. Each product groups one or more SKUs that carry pricing, lead time, and stock parameters for forecasting."
-        actions={<>
-          <Button variant="secondary" icon={<FileSpreadsheet size={14} aria-hidden="true" />} onClick={() => exportApi.productsCsv().catch(() => toast.error("Export failed"))}>Export CSV</Button>
-          <Button variant="secondary" icon={<Upload size={14} aria-hidden="true" />} onClick={() => { setAddProductOpen(true); setModalTab("import"); }}>Import CSV</Button>
-          <Button icon={<Plus size={14} aria-hidden="true" />} onClick={() => { setAddProductOpen(true); setModalTab("manual"); }}>New Product</Button>
-          <Button variant="danger" icon={<Trash2 size={14} aria-hidden="true" />} disabled={products.length === 0} onClick={() => setConfirmDeleteAll(true)}>Delete All</Button>
-        </>} />
+      {header}
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <MetricTile label="Total products" provenance="recorded" value={products.length} hint="In this catalogue" icon={<Package size={16} aria-hidden="true" />} />
