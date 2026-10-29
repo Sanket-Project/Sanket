@@ -54,6 +54,8 @@ import type { ForecastRow, IndustryCode } from "@/types/api";
 import { periodProjectionApi } from "@/api/periodProjection";
 import { AverageSalesProjection } from "@/components/charts/AverageSalesProjection";
 import { PageLoader } from "@/components/ui/Spinner";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { MetricTile } from "@/components/ui/MetricTile";
 import { useAuthStore } from "@/stores/auth";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -389,60 +391,6 @@ function SkuForecastChart({
   );
 }
 
-/** Summary stat card */
-function SummaryCard({
-  label,
-  value,
-  sub,
-  icon,
-  tone = "default",
-}: {
-  label: string;
-  value: string;
-  sub: string;
-  icon: React.ReactNode;
-  tone?: "default" | "up" | "down";
-}) {
-  const iconBg = tone === "up" ? "bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400" :
-    tone === "down" ? "bg-rose-50 dark:bg-rose-900/20 text-rose-500 dark:text-rose-400" :
-    "bg-accent-soft dark:bg-accent-soft/20 text-accent dark:text-accent";
-
-  return (
-    <div className="glass rounded-2xl p-5 card-hover-premium">
-      <div className="flex items-center gap-3 mb-3">
-        <div className={clsx("h-9 w-9 rounded-xl flex items-center justify-center shrink-0", iconBg)}>
-          {icon}
-        </div>
-        <span className="text-[10px] font-bold uppercase tracking-widest text-content-subtle dark:text-content-muted">{label}</span>
-      </div>
-      <div className="text-3xl font-semibold text-content dark:text-content tracking-tight">{value}</div>
-      <div className="text-[11px] text-content-subtle dark:text-content-muted mt-1 font-medium">{sub}</div>
-    </div>
-  );
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// SKU label lookup per industry
-// ─────────────────────────────────────────────────────────────────────────────
-const SKU_LABELS: Record<string, string> = {
-  "AGR-FERT-001": "Urea Fertilizer 50kg",
-  "AGR-SEED-012": "Hybrid Corn Seeds 20kg",
-  "AGR-PEST-007": "Herbicide 1L",
-  "AGR-IRRI-003": "Drip Irrigation Kit",
-  "ELC-PHN-001": "Flagship Smartphone",
-  "ELC-LAP-003": "Ultra Laptop 14in",
-  "ELC-AUD-008": "Noise-Cancel Earbuds",
-  "ELC-SHM-002": "Smart Home Hub",
-  "FSH-WOM-001": "Women's Blazer — SS26",
-  "FSH-MEN-004": "Men's Chino Trousers",
-  "FSH-SHO-011": "Platform Sneakers",
-  "FSH-ACC-006": "Woven Tote Bag",
-  "PHA-ONC-001": "Oncology API — Batch C",
-  "PHA-ALL-007": "Antihistamine Tabs 30ct",
-  "PHA-INS-002": "Insulin Vials 10mL",
-  "PHA-ANT-009": "Broad-Spectrum Antibiotic",
-};
-
 // ─────────────────────────────────────────────────────────────────────────────
 // Main page
 // ─────────────────────────────────────────────────────────────────────────────
@@ -489,10 +437,11 @@ function ForecastMethods() {
   if (query.isLoading) return <PageLoader />;
   if (query.isError && method !== "model") return <div role="alert" className="space-y-4 rounded-xl border border-line p-5 text-content"><p>Forecast methods could not be loaded.</p><Button onClick={() => void query.refetch()}>Retry methods</Button><Button variant="secondary" onClick={() => setMethod("model")}>Open Chronos model</Button></div>;
   if (query.data?.status !== "available") return <ChronosForecastPage />;
-  return <div className="space-y-5"><div className="flex flex-wrap gap-2" aria-label="Forecast method">
-    <Button variant={method !== "model" ? "primary" : "secondary"} aria-pressed={method !== "model"} onClick={() => setMethod("average")}>Average-sales projection</Button>
-    <Button variant={method === "model" ? "primary" : "secondary"} aria-pressed={method === "model"} onClick={() => setMethod("model")}>Chronos model</Button>
-  </div>{method === "model" ? <ChronosForecastPage /> : <AverageSalesProjection />}</div>;
+  return <div className="space-y-5">
+    <SegmentedControl label="Forecast method" value={method === "model" ? "model" : "average"} onChange={setMethod}
+      options={[{ value: "average", label: "Average-sales projection" }, { value: "model", label: "Chronos model" }]} />
+    {method === "model" ? <ChronosForecastPage /> : <AverageSalesProjection />}
+  </div>;
 }
 
 const ChronosForecastPage = () => {
@@ -573,37 +522,12 @@ const ChronosForecastPage = () => {
     <div className="space-y-4 animate-fade-in" data-industry={industry}>
 
       {/* ── Page Header ── */}
-      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
-        <div>
-          {/* Industry pill */}
-          <div
-            className="inline-flex items-center gap-2 px-3 py-1 rounded-lg text-xs font-medium text-accent-fg mb-3"
-            style={{ background: gradient }}
-          >
-            {icon} {displayName}
-          </div>
-          <PageHeader title="Demand Forecasts" description={<> Expected demand by SKU, with a restrained range showing likely variation. Start with the recommendation; open settings only when you need them. </>} />
-        </div>
-
-        {/* Export buttons — shown when result exists */}
-        {currentResult && (
-          <div className="flex max-w-full flex-wrap items-center gap-2">
-
-            <button
-              onClick={() => exportApi.forecastXlsx(industry).catch(() => toast.error("Export failed"))}
-              className="tactile-press flex items-center gap-1.5 text-xs font-bold px-3.5 py-2 rounded-xl border border-line dark:border-line text-content dark:text-content-subtle hover:bg-surface dark:hover:bg-surface-2 transition glass"
-            >
-              <Download size={13} /> Excel
-            </button>
-            <button
-              onClick={() => exportApi.signalsCsv(industry).catch(() => toast.error("Export failed"))}
-              className="tactile-press flex items-center gap-1.5 text-xs font-bold px-3.5 py-2 rounded-xl border border-line dark:border-line text-content dark:text-content-subtle hover:bg-surface dark:hover:bg-surface-2 transition glass"
-            >
-              <Download size={13} /> Signals CSV
-            </button>
-          </div>
-        )}
-      </div>
+      <PageHeader eyebrow={<>{icon} {displayName}</>} title="Demand Forecasts"
+        description="Expected demand by SKU, with a restrained range showing likely variation. Start with the recommendation; open settings only when you need them."
+        actions={currentResult && <>
+          <Button variant="secondary" size="sm" icon={<Download size={14} aria-hidden="true" />} onClick={() => exportApi.forecastXlsx(industry).catch(() => toast.error("Export failed"))}>Excel</Button>
+          <Button variant="secondary" size="sm" icon={<Download size={14} aria-hidden="true" />} onClick={() => exportApi.signalsCsv(industry).catch(() => toast.error("Export failed"))}>Signals CSV</Button>
+        </>} />
 
       <ForecastRunStatus forecast={result} stale={run.stale} refreshing={run.refreshing} generating={run.generating} queued={run.refreshStatus?.status === "pending"} waitingForOtherIndustry={run.waitingForOtherIndustry} error={run.refreshError} />
       {(run.refreshError || runError) && <Button variant="secondary" onClick={() => { void run.refetch(); run.requestRefresh(); }}>Retry forecast</Button>}
@@ -726,32 +650,15 @@ const ChronosForecastPage = () => {
             against your own sales before relying on them.
           </p>
           {/* Summary KPIs */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-            <SummaryCard
-              label="SKUs forecast"
-              value={`${fmtCompact(totalSkus)} SKUs forecast`}
-              sub="SKUs in the saved run"
-              icon={<Layers size={16} />}
-            />
-            <SummaryCard
-              label="Not forecast"
-              value={result?.omitted_count == null ? "Unknown" : fmtCompact(result.omitted_count)}
-              sub={result?.omitted_count == null ? "Coverage was not recorded for this run" : result.omitted_count ? "See recorded omissions below" : "No omissions recorded"}
-              icon={<AlertCircle size={16} />}
-            />
-            <SummaryCard
-              label="Horizon"
-              value={`${actualHorizon}w`}
-              sub="Saved forecast horizon"
-              icon={<Clock size={16} />}
-            />
-            <SummaryCard
-              label="Model"
-              value={source.short}
-              sub={source.isModel ? "As reported by the forecast service" : "Not a model forecast"}
-              icon={<BarChart2 size={16} />}
-            />
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+            <MetricTile label="SKUs forecast" provenance="recorded" icon={<Layers size={16} aria-hidden="true" />} value={fmtCompact(totalSkus)} hint="SKUs in the saved run" />
+            <MetricTile label="Not forecast" provenance="recorded" icon={<AlertCircle size={16} aria-hidden="true" />}
+              value={result?.omitted_count == null ? null : fmtCompact(result.omitted_count)} unavailableReason="Coverage was not recorded for this run"
+              hint={result?.omitted_count ? "See recorded omissions below" : "No omissions recorded"} />
+            <MetricTile label="Horizon" provenance="recorded" icon={<Clock size={16} aria-hidden="true" />} value={actualHorizon ?? null} unit="weeks" hint="Saved forecast horizon" />
+            <MetricTile label="Model" provenance="recorded" icon={<BarChart2 size={16} aria-hidden="true" />} value={source.short} hint={source.isModel ? "As reported by the forecast service" : "Not a model forecast"} />
           </div>
+
 
           {/* Per-SKU Charts */}
           {<div className="rounded-2xl border border-line bg-surface p-4 space-y-3">
@@ -798,7 +705,7 @@ const ChronosForecastPage = () => {
               {visible.map(([skuId, rows]) => {
                 const skuInfo = skuLookup.get(skuId);
                 const codeToShow = skuInfo?.code || skuId;
-                const labelToShow = skuInfo?.name || SKU_LABELS[codeToShow] || codeToShow;
+                const labelToShow = skuInfo?.name || codeToShow;
                 return (
                   <SkuForecastChart
                     key={skuId}

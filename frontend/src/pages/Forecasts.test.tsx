@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -107,7 +107,7 @@ it("defaults to an available average-sales projection without starting Chronos",
     projection_start: "2026-10-27", projection_end: "2027-01-18", source_periods: [], limitations: [], rows: [] });
   renderPage();
   expect(await screen.findByRole("heading", { name: "Average-sales projection" })).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Chronos model" })).toBeInTheDocument();
+  expect(screen.getByRole("radio", { name: "Chronos model" })).toBeInTheDocument();
   expect(api.latest).not.toHaveBeenCalled();
   expect(api.refresh).not.toHaveBeenCalled();
 });
@@ -267,4 +267,19 @@ it("explains when this industry is waiting behind another tenant forecast", asyn
   renderPage();
   expect(await screen.findByText(/Waiting for another forecast to finish/)).toBeInTheDocument();
   expect(screen.queryByText(/Generating your first forecast/)).not.toBeInTheDocument();
+});
+
+it("offers the forecast method as a single choice", async () => {
+  api.average.mockResolvedValue({ status: "available", rows: [], limitations: [], source_periods: [] });
+  renderPage();
+  const group = await screen.findByRole("radiogroup", { name: "Forecast method" });
+  expect(within(group).getByRole("radio", { name: "Average-sales projection" })).toHaveAttribute("aria-checked", "true");
+});
+
+it("shows unrecorded coverage as unavailable, not as a value, and labels provenance", async () => {
+  setForecast(response(2, { omitted_count: null as unknown as number }));
+  renderPage();
+  expect(await screen.findByText("Coverage was not recorded for this run")).toBeInTheDocument();
+  expect(screen.queryByText("Unknown")).not.toBeInTheDocument();
+  expect(screen.getAllByText("Recorded").length).toBeGreaterThanOrEqual(4);
 });
