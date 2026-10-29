@@ -122,7 +122,7 @@ describe("Sales analytics currency (audit F03)", () => {
     renderPage();
     expect(await screen.findByRole("heading", { name: "Your sales, at a glance" })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Sales performance overview" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Daily" }));
+    fireEvent.click(await screen.findByRole("radio", { name: "Daily" }));
     expect(api.timeseries).toHaveBeenLastCalledWith("day", 365);
     fireEvent.change(screen.getByLabelText("Sales date range"), { target: { value: "90" } });
     expect(await screen.findByText("Last 90 days", { selector: "option" })).toBeInTheDocument();
@@ -155,6 +155,21 @@ describe("Sales analytics currency (audit F03)", () => {
     renderPage();
     expect(await screen.findByText("No sales history for this date range")).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Sales by branch" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the page heading when every sales source is unavailable", async () => {
+    reports.mockRejectedValue(new Error("offline"));
+    renderPage();
+    expect(await screen.findByRole("button", { name: "Retry reports" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Your sales, at a glance" })).toBeInTheDocument();
+  });
+
+  it("offers chart grouping as a single-choice control", async () => {
+    api.summary.mockResolvedValue(summary(bucket({}), "INR", ["INR"]));
+    api.topProducts.mockResolvedValue({ products: [] });
+    renderPage();
+    const group = await screen.findByRole("radiogroup", { name: "Chart grouping" });
+    expect(within(group).getByRole("radio", { name: "Monthly" })).toHaveAttribute("aria-checked", "true");
   });
 
   it("explains change using the last two completed chart periods", async () => {

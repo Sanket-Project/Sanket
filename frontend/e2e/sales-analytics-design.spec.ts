@@ -65,8 +65,8 @@ for (const mode of ["imported", "transactions"] as const) {
           await expect(page.getByText(/Sales rose 25.0% in Sep 2026/)).toBeVisible();
           await page.getByText("See exact sales history").click();
           await expect(page.getByRole("table", { name: "Sales history, before returns" })).toBeVisible();
-          await page.getByRole("button", { name: "Daily", exact: true }).click();
-          await expect(page.getByRole("button", { name: "Daily", exact: true })).toHaveAttribute("aria-pressed", "true");
+          await page.getByRole("radio", { name: "Daily", exact: true }).click();
+          await expect(page.getByRole("radio", { name: "Daily", exact: true })).toHaveAttribute("aria-checked", "true");
         }
         expect(errors).toEqual([]);
       });

@@ -455,7 +455,6 @@ h1, h2, h3, h4, h5, .font-heading, .font-display {
 .sales-analysis-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 1.25rem; align-items: start; }
 .sales-analysis-grid > * { min-width: 0; }
 .sales-analysis-grid ol { max-height: 440px; overflow-y: auto; }
-.sales-overview > button { float: right; }
 .sales-imported { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
 .sales-imported > * { margin-top: 0 !important; min-width: 0; }
 .sales-imported > section { align-self: start; }

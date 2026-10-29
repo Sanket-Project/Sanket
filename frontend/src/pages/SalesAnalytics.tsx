@@ -1,13 +1,22 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Line, LineChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Link } from "react-router-dom";
 import { format, parseISO } from "date-fns";
-import { Activity, ShoppingCart } from "@/components/ui/icons";
-import { salesAnalyticsApi, type SalesBucket, type TopProductPeriod } from "@/api/salesAnalytics";
+import { Activity } from "@/components/ui/icons";
+import { salesAnalyticsApi, type SalesBucket, type SalesTimeseriesPoint, type TopProductPeriod, type TopProductRow } from "@/api/salesAnalytics";
 import { Card } from "@/components/ui/Card";
+import { Button } from "@/components/ui/Button";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { FilterBar } from "@/components/ui/FilterBar";
+import { Select } from "@/components/ui/Select";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { Section } from "@/components/ui/Section";
+import { MetricTile } from "@/components/ui/MetricTile";
+import { Table, type Column } from "@/components/ui/Table";
+import { ErrorState, LoadingState, UnavailableState } from "@/components/ui/StateViews";
+import { ChartFrame, ChartTooltip, AXIS_PROPS, GRID_PROPS } from "@/components/charts/kit";
 import { BranchSales } from "@/components/charts/BranchSales";
-import { PageLoader } from "@/components/ui/Spinner";
 import { LiveIndicator } from "@/components/realtime/LiveIndicator";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { useWorkspaceIndustry } from "@/hooks/useWorkspaceIndustry";
@@ -22,22 +31,22 @@ import { getErrorMessage } from "@/utils/errors";
 type Granularity = "day" | "week" | "month";
 type DateRange = "30" | "90" | "365";
 const dateLabel = (date: string) => format(parseISO(date), "d MMM yyyy");
-const controlClass = "min-h-11 rounded-xl border border-line bg-surface px-3 py-2 text-sm text-content";
+const GROUPING: { value: Granularity; label: string }[] = [{ value: "day", label: "Daily" }, { value: "week", label: "Weekly" }, { value: "month", label: "Monthly" }];
+const RANGES = [{ value: "30", label: "Last 30 days" }, { value: "90", label: "Last 90 days" }, { value: "365", label: "Last 12 months" }];
+const TOP_PERIODS = [{ value: "today", label: "Today" }, { value: "week", label: "This week" }, { value: "month", label: "This month" }, { value: "year", label: "This year" }, { value: "all", label: "All time" }];
+const connectSource = <Link to="/workspace/integrations" className="focus-ring rounded-lg border border-line px-4 py-2.5 text-sm font-medium text-content">Connect a sales source</Link>;
 
 export const SalesAnalyticsPage = () => {
   const industry = useWorkspaceIndustry();
   const { subscribe } = useWebSocket();
   const cache = useQueryClient();
   const role = useAuthStore(state => state.role);
+  const canDelete = role === "owner" || role === "admin";
   const [confirmDelete, setConfirmDelete] = useState(false);
   const deletion = useMutation({ mutationFn: salesAnalyticsApi.deleteAll, onSuccess: async () => {
     setConfirmDelete(false);
     await Promise.all(["client-reports", "sales-summary", "sales-timeseries", "sales-top-products", "sales-branches"].map(key => cache.invalidateQueries({ queryKey: [key] })));
   }});
-  const deleteControl = (role === "owner" || role === "admin") && <>
-    <button className="rounded-lg border border-red-600 px-4 py-3 text-sm font-medium text-red-700" onClick={() => setConfirmDelete(true)}>Delete all sales</button>
-    <ConfirmDialog open={confirmDelete} onClose={() => { setConfirmDelete(false); deletion.reset(); }} title="Delete all sales?" confirmLabel="Confirm delete all sales" loading={deletion.isPending} onConfirm={() => deletion.mutate()} message={<><p>This permanently deletes sales history, related returns and imported reports for {industry}. Products and inventory are kept.</p>{deletion.isError && <p role="alert" className="mt-3 text-sm text-red-700">{getErrorMessage(deletion.error, "Sales could not be deleted. Please try again.")}</p>}</>} />
-  </>;
   const { formatPrice } = useFormattedCurrency();
   const [granularity, setGranularity] = useState<Granularity>("month");
   const [dateRange, setDateRange] = useState<DateRange>("365");
@@ -87,28 +96,38 @@ export const SalesAnalyticsPage = () => {
   const trend = before != null && after != null && before > 0
     ? `${chartMetric === "revenue" ? "Sales" : "Items sold"} ${after === before ? "stayed the same" : `${after > before ? "rose" : "fell"} ${(Math.abs(after - before) / before * 100).toFixed(1)}%`} in ${format(parseISO(latest.bucket), granularity === "month" ? "MMM yyyy" : "'the period starting' d MMM yyyy")} compared with ${format(parseISO(earlier.bucket), granularity === "month" ? "MMM yyyy" : "d MMM yyyy")}.`
     : null;
+  const money = (value: number) => chartMetric === "revenue" ? formatPrice(value, series?.currency) : fmtNumber(value);
 
-  if (reports.isLoading) return <PageLoader />;
-  if (reports.isError) return <Retry title="Client reports unavailable" button="Retry reports" onRetry={() => void reports.refetch()} />;
-  if (reports.data?.report) return <div className="space-y-4">{deleteControl}<ClientReports report={reports.data.report} /></div>;
-  if (summaryQuery.isLoading) return <PageLoader />;
-  if (summaryQuery.isError || !summaryQuery.data) return <Retry title="Sales unavailable" button="Retry sales" onRetry={() => void summaryQuery.refetch()} />;
+  const historyColumns: Column<SalesTimeseriesPoint>[] = [
+    { key: "bucket", header: "Period starting", rowHeader: true, render: p => dateLabel(p.bucket) },
+    { key: "units", header: "Items sold", align: "right", render: p => p.units_sold == null ? "No records" : fmtNumber(p.units_sold) },
+    { key: "sales", header: "Sales", align: "right", render: p => p.units_sold == null ? "No records" : p.gross_revenue == null ? Object.entries(p.revenue_by_currency ?? {}).map(([code, amount]) => formatPrice(amount, code)).join(" · ") || "Unavailable" : formatPrice(p.gross_revenue, series?.currency) },
+  ];
+  const productColumns: Column<TopProductRow & { rank: number }>[] = [
+    { key: "rank", header: "#", width: "3rem", render: p => <span className="text-content-subtle">{String(p.rank).padStart(2, "0")}</span> },
+    { key: "name", header: "Product", priority: "primary", sortValue: p => p.product_name, render: p => <><p className="break-words font-medium text-content">{p.product_name}</p><p className="mt-0.5 break-all text-xs text-content-muted">Product code: {p.sku_code}</p></> },
+    { key: "units", header: "Items sold", align: "right", priority: "secondary", sortValue: p => p.units_sold, render: p => fmtNumber(p.units_sold) },
+    { key: "sales", header: "Sales", align: "right", sortValue: p => p.gross_revenue, render: p => <>{formatPrice(p.gross_revenue, p.currency)}{p.returns > 0 && <span className="block text-xs text-content-muted">{fmtNumber(p.returns)} returned</span>}</> },
+  ];
+
+  const header = <PageHeader eyebrow={<><Activity size={15} aria-hidden="true" /> Sales analytics</>} title="Your sales, at a glance"
+    description="How much you sold. What sold best. Where it happened."
+    actions={canDelete && <Button variant="danger" onClick={() => setConfirmDelete(true)}>Delete all sales</Button>} />;
+  const deleteDialog = canDelete && <ConfirmDialog open={confirmDelete} onClose={() => { setConfirmDelete(false); deletion.reset(); }} title="Delete all sales?" confirmLabel="Confirm delete all sales" loading={deletion.isPending} onConfirm={() => deletion.mutate()} message={<><p>This permanently deletes sales history, related returns and imported reports for {industry}. Products and inventory are kept.</p>{deletion.isError && <p role="alert" className="mt-3 text-sm text-red-700">{getErrorMessage(deletion.error, "Sales could not be deleted. Please try again.")}</p>}</>} />;
+  const page = (body: ReactNode) => <section aria-label="Sales performance overview" className="sales-overview space-y-6">{header}{deleteDialog}{body}</section>;
+
+  if (reports.isLoading) return page(<LoadingState variant="card" label="Loading sales" />);
+  if (reports.isError) return page(<ErrorState title="Client reports unavailable" message="We couldn't load these numbers. Try again." retryLabel="Retry reports" onRetry={() => void reports.refetch()} />);
+  if (reports.data?.report) return <div className="space-y-4">{canDelete && <div className="flex justify-end"><Button variant="danger" onClick={() => setConfirmDelete(true)}>Delete all sales</Button></div>}{deleteDialog}<ClientReports report={reports.data.report} /></div>;
+  if (summaryQuery.isLoading) return page(<LoadingState variant="card" label="Loading sales" />);
+  if (summaryQuery.isError || !summaryQuery.data) return page(<ErrorState title="Sales unavailable" message="We couldn't load these numbers. Try again." retryLabel="Retry sales" onRetry={() => void summaryQuery.refetch()} />);
   const summary = summaryQuery.data;
 
-  return <section aria-label="Sales performance overview" className="sales-overview space-y-6">
-    {deleteControl}
-    <header className="flex flex-wrap items-end justify-between gap-5">
-      <div>
-        <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-content-muted"><Activity size={15} aria-hidden="true" /> Sales analytics</p>
-        <h1 className="mt-2 font-heading text-3xl font-semibold tracking-tight text-content sm:text-4xl">Your sales, at a glance</h1>
-        <p className="mt-2 text-sm text-content-muted">How much you sold. What sold best. Where it happened.</p>
-      </div>
-      <label className="flex flex-col gap-1 text-xs font-medium text-content-muted">Show sales for
-        <select aria-label="Sales date range" className={controlClass} value={dateRange} onChange={event => setDateRange(event.target.value as DateRange)}>
-          <option value="30">Last 30 days</option><option value="90">Last 90 days</option><option value="365">Last 12 months</option>
-        </select>
-      </label>
-    </header>
+  return page(<>
+    <FilterBar label="Sales filters" filters={<>
+      <Select label="Show sales for" aria-label="Sales date range" value={dateRange} onChange={event => setDateRange(event.target.value as DateRange)} options={RANGES} className="w-44" />
+      <SegmentedControl label="Chart grouping" value={granularity} onChange={setGranularity} options={GROUPING} />
+    </>} />
 
     <Card className="sales-summary !border-0 !bg-transparent !p-0 !shadow-none">
       <div className="sales-summary-grid">
@@ -128,69 +147,66 @@ export const SalesAnalyticsPage = () => {
     </Card>
 
     <div className="sales-analysis-grid">
-    <Card title="How sales changed" description="Higher points mean more sales. Gaps mean there are no records.">
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-1 rounded-xl bg-surface-2 p-1" aria-label="Chart grouping">
-          {([['day', 'Daily'], ['week', 'Weekly'], ['month', 'Monthly']] as const).map(([value, label]) => <button key={value} aria-pressed={granularity === value} onClick={() => setGranularity(value)} className={`min-h-11 rounded-lg px-3 text-sm ${granularity === value ? "bg-[var(--accent)] text-[var(--accent-fg)]" : "text-content-muted"}`}>{label}</button>)}
-        </div>
-        {!mixed && <label className="text-xs text-content-muted">Chart shows <select aria-label="Chart measure" className={controlClass} value={metric} onChange={event => setMetric(event.target.value as typeof metric)}><option value="revenue">Sales amount</option><option value="units">Items sold</option></select></label>}
+      <div className="min-w-0 space-y-3">
+        <ChartFrame title="How sales changed" description="Higher points mean more sales. Gaps mean there are no records." height={280}
+          controls={!mixed && <Select size="sm" aria-label="Chart measure" value={metric} onChange={event => setMetric(event.target.value as typeof metric)} options={[{ value: "revenue", label: "Sales amount" }, { value: "units", label: "Items sold" }]} />}
+          state={seriesQuery.isLoading ? "loading" : seriesQuery.isError ? "error" : !observed.length ? "empty" : "ready"}
+          emptyTitle="No sales history for this date range" emptyReason={<>Try another period, or connect a sales source and import your history. <span className="mt-3 block">{connectSource}</span></>}
+          onRetry={() => void seriesQuery.refetch()}>
+          <div role="img" aria-label={`${chartMetric === "revenue" ? "Sales amount" : "Items sold"} by ${granularity}. Exact values are in the sales history table below.`}>
+            <ResponsiveContainer width="100%" height={280}>
+              <LineChart data={chartData} margin={{ top: 15, right: 16, left: 8, bottom: 10 }}>
+                <CartesianGrid {...GRID_PROPS} />
+                <XAxis dataKey="bucket" {...AXIS_PROPS} tickFormatter={value => format(parseISO(value), granularity === "month" ? "MMM yy" : "d MMM")} minTickGap={32} />
+                <YAxis {...AXIS_PROPS} width={76} tickFormatter={value => chartMetric === "revenue" ? formatPrice(value as number, series?.currency, { compact: true }) : fmtNumber(value as number)} />
+                <Tooltip content={<ChartTooltip labelFormatter={dateLabel} series={[{ key: chartMetric, label: chartMetric === "revenue" ? "Sales before returns" : "Items sold", kind: "actual", format: money }]} />} cursor={{ stroke: "var(--border-strong)", strokeWidth: 1 }} />
+                <Line type="linear" dataKey={chartMetric} stroke="var(--chart-actual)" strokeWidth={2.5} dot={chartData.length < 16} connectNulls={false} isAnimationActive={false} />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        </ChartFrame>
+        {seriesQuery.isSuccess && observed.length > 0 && <>
+          {trend && <p className="t-body font-medium text-content">{trend}</p>}
+          {mixed && <p className="text-sm text-content-muted">Amounts use different currencies. This chart compares items sold instead.</p>}
+          <p className="text-xs text-content-muted">The latest {granularity} is still in progress. A zero means no sales were recorded after trading began; a gap means no history is available.</p>
+          <details className="border-t border-line pt-3">
+            <summary className="focus-ring cursor-pointer rounded py-2 text-sm font-medium text-content">See exact sales history</summary>
+            <Table data={series?.series ?? []} rowKey={p => p.bucket} columns={historyColumns} caption="Sales history, before returns" density="compact" maxHeight={320} />
+          </details>
+        </>}
       </div>
-      {seriesQuery.isLoading ? <p className="py-16 text-center text-sm text-content-muted">Loading sales history…</p> : seriesQuery.isError ? <Retry title="Sales history unavailable" button="Retry history" onRetry={() => void seriesQuery.refetch()} /> : !observed.length ? <EmptyState title="No sales history for this date range" /> : <>
-        {trend && <p className="mb-5 text-base font-medium text-content">{trend}</p>}
-        {mixed && <p className="mb-4 text-sm text-content-muted">Amounts use different currencies. This chart compares items sold instead.</p>}
-        <div role="img" aria-label={`${chartMetric === "revenue" ? "Sales amount" : "Items sold"} by ${granularity}. Exact values are in the sales history table below.`}>
-          <ResponsiveContainer width="100%" height={280}>
-            <LineChart data={chartData} margin={{ top: 15, right: 16, left: 8, bottom: 10 }}>
-              <CartesianGrid vertical={false} strokeDasharray="3 6" stroke="var(--border)" />
-              <XAxis dataKey="bucket" tickFormatter={value => format(parseISO(value), granularity === "month" ? "MMM yy" : "d MMM")} tick={{ fill: "var(--text-muted)", fontSize: 11 }} tickLine={false} axisLine={false} minTickGap={32} />
-              <YAxis width={76} tickFormatter={value => chartMetric === "revenue" ? formatPrice(value as number, series?.currency, { compact: true }) : fmtNumber(value as number)} tick={{ fill: "var(--text-muted)", fontSize: 11 }} tickLine={false} axisLine={false} />
-              <Tooltip contentStyle={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 12, color: "var(--text)", fontSize: 12 }} labelFormatter={value => dateLabel(String(value))} formatter={(value: number) => [chartMetric === "revenue" ? formatPrice(value, series?.currency) : fmtNumber(value), chartMetric === "revenue" ? "Sales before returns" : "Items sold"]} />
-              <Line type="linear" dataKey={chartMetric} stroke="var(--accent)" strokeWidth={3} dot={chartData.length < 16} connectNulls={false} isAnimationActive={false} />
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
-        <p className="mt-3 text-xs text-content-muted">The latest {granularity} is still in progress. A zero means no sales were recorded after trading began; a gap means no history is available.</p>
-        <details className="mt-4 border-t border-line pt-3">
-          <summary className="cursor-pointer py-2 text-sm font-medium text-content">See exact sales history</summary>
-          <div className="max-h-80 overflow-auto"><table className="w-full text-left text-sm text-content"><caption className="sr-only">Sales history, before returns</caption><thead><tr><th scope="col" className="py-3">Period starting</th><th scope="col" className="p-3 text-right">Items sold</th><th scope="col" className="py-3 text-right">Sales</th></tr></thead><tbody>{series?.series.map(point => <tr key={point.bucket} className="border-t border-line"><th scope="row" className="py-3 text-left font-normal">{dateLabel(point.bucket)}</th><td className="p-3 text-right font-mono">{point.units_sold == null ? "No records" : fmtNumber(point.units_sold)}</td><td className="py-3 text-right font-mono">{point.units_sold == null ? "No records" : point.gross_revenue == null ? Object.entries(point.revenue_by_currency ?? {}).map(([code, amount]) => formatPrice(amount, code)).join(" · ") || "Unavailable" : formatPrice(point.gross_revenue, series.currency)}</td></tr>)}</tbody></table></div>
-        </details>
-      </>}
-    </Card>
 
-    <Card title="What sold best" description="Ranked by items sold. Choose the product reporting period below.">
-      <label className="mb-5 flex flex-wrap items-center gap-3 text-sm text-content-muted">Product sales period
-        <select aria-label="Product sales period" value={topPeriod} onChange={event => setTopPeriod(event.target.value as TopProductPeriod)} className={controlClass}><option value="today">Today</option><option value="week">This week</option><option value="month">This month</option><option value="year">This year</option><option value="all">All time</option></select>
-      </label>
-      {topQuery.isLoading ? <p className="py-8 text-sm text-content-muted">Loading products…</p> : topQuery.isError ? <Retry title="Product sales unavailable" button="Retry products" onRetry={() => void topQuery.refetch()} /> : !topQuery.data?.products.length ? <EmptyState /> : <ol className="divide-y divide-line">{topQuery.data.products.map((product, index) => <li key={product.sku_id} className="flex flex-wrap items-center justify-between gap-4 py-4">
-        <div className="flex min-w-0 items-center gap-4"><span aria-hidden="true" className="font-mono text-sm text-content-subtle">{String(index + 1).padStart(2, "0")}</span><div className="min-w-0"><p className="break-words font-medium text-content">{product.product_name}</p><p className="mt-1 break-all text-xs text-content-muted">Product code: {product.sku_code}</p></div></div>
-        <div className="ml-auto text-right"><p className="font-mono font-semibold text-content">{fmtNumber(product.units_sold)} <span className="font-sans text-xs font-normal text-content-muted">items sold</span></p><p className="mt-1 font-mono text-sm text-content-muted">{formatPrice(product.gross_revenue, product.currency)}</p>{product.returns > 0 && <p className="mt-1 text-xs text-content-muted">{fmtNumber(product.returns)} returned</p>}</div>
-      </li>)}</ol>}
-    </Card>
-
+      <Section title="What sold best" description="Ranked by items sold. Choose the product reporting period." divider={false}
+        actions={<Select size="sm" aria-label="Product sales period" value={topPeriod} onChange={event => setTopPeriod(event.target.value as TopProductPeriod)} options={TOP_PERIODS} />}>
+        {topQuery.isLoading ? <LoadingState variant="table" rows={5} label="Loading products" />
+          : topQuery.isError ? <ErrorState title="Product sales unavailable" retryLabel="Retry products" onRetry={() => void topQuery.refetch()} />
+          : !topQuery.data?.products.length ? <UnavailableState title="No sales recorded for this period" reason="Try another period, or connect a sales source and import your history." action={connectSource} />
+          : <Table data={topQuery.data.products.map((p, i) => ({ ...p, rank: i + 1 }))} rowKey={p => p.sku_id} columns={productColumns} caption="Best-selling products" density="compact" mobile="cards" maxHeight={440} />}
+      </Section>
     </div>
-    {branchesQuery.isError ? <Retry title="Location comparison unavailable" button="Retry locations" onRetry={() => void branchesQuery.refetch()} /> : <BranchSales grouping="location" period={branchesQuery.data?.period_start ? `${dateLabel(branchesQuery.data.period_start)} – ${dateLabel(branchesQuery.data.as_of)}` : period} rows={(branchesQuery.data?.branches ?? []).map(row => ({ name: row.name, amount: row.gross_revenue, units: row.units_sold, currency: row.currency, revenue_by_currency: row.revenue_by_currency }))} unassigned={branchesQuery.data?.unassigned_records} />}
 
+    {branchesQuery.isError ? <ErrorState title="Location comparison unavailable" retryLabel="Retry locations" onRetry={() => void branchesQuery.refetch()} /> : <BranchSales grouping="location" period={branchesQuery.data?.period_start ? `${dateLabel(branchesQuery.data.period_start)} – ${dateLabel(branchesQuery.data.as_of)}` : period} rows={(branchesQuery.data?.branches ?? []).map(row => ({ name: row.name, amount: row.gross_revenue, units: row.units_sold, currency: row.currency, revenue_by_currency: row.revenue_by_currency }))} unassigned={branchesQuery.data?.unassigned_records} />}
 
-    <Card title="Today · live feed" description={`Recorded totals · updated ${format(parseISO(summary.as_of), "d MMM, HH:mm")} · times shown in your local timezone`} action={<LiveIndicator />}>
-      <div className="grid gap-5 sm:grid-cols-3"><div><p className="text-sm text-content-muted">Sales before returns</p><p className="mt-2 font-mono text-xl font-semibold text-content"><BucketMoney bucket={summary.today} currency={summary.currency} /></p></div><div><p className="text-sm text-content-muted">Items sold</p><p className="mt-2 font-mono text-xl font-semibold text-content">{fmtNumber(summary.today.units_sold)}</p></div><div><p className="text-sm text-content-muted">Sales records</p><p className="mt-2 font-mono text-xl font-semibold text-content">{fmtNumber(summary.today.transactions)}</p><p className="mt-1 text-xs text-content-muted">{summary.today.returns ? `${fmtNumber(summary.today.returns)} items returned` : "No returns today"}</p></div></div>
-    </Card>
+    <Section title="Today · live feed" description={`Recorded totals · updated ${format(parseISO(summary.as_of), "d MMM, HH:mm")} · times shown in your local timezone`} actions={<LiveIndicator />}>
+      <div className="grid gap-4 sm:grid-cols-3">
+        <MetricTile label="Sales before returns" provenance="recorded" value={<BucketMoney bucket={summary.today} currency={summary.currency} />} />
+        <MetricTile label="Items sold" provenance="recorded" value={fmtNumber(summary.today.units_sold)} />
+        <MetricTile label="Sales records" provenance="recorded" value={fmtNumber(summary.today.transactions)} hint={summary.today.returns ? `${fmtNumber(summary.today.returns)} items returned` : "No returns today"} />
+      </div>
+    </Section>
 
     <details className="rounded-2xl border border-line bg-surface p-6">
-      <summary className="cursor-pointer py-1 font-medium text-content">Calendar totals & comparisons</summary>
+      <summary className="focus-ring cursor-pointer rounded py-1 font-medium text-content">Calendar totals & comparisons</summary>
       <p className="mt-3 text-sm text-content-muted">Comparisons use the same elapsed time in the previous calendar period. Sales amounts are before returns. Sales records may contain multiple items.</p>
-      <div className="mt-5 grid gap-4 sm:grid-cols-3">{([['This year', summary.year, 'the same elapsed period last year'], ['This month', summary.month, 'the same elapsed period last month'], ['This week', summary.week, 'the same elapsed period last week']] as const).map(([label, bucket, baseline]) => <div key={label} className="rounded-xl bg-surface-2 p-4"><p className="text-sm text-content-muted">{label}</p><p className="mt-2 break-words font-mono text-xl font-semibold text-content"><BucketMoney bucket={bucket} currency={summary.currency} /></p><p className="mt-2 text-xs text-content-muted">{fmtNumber(bucket.units_sold)} items sold</p><p className="mt-2 text-xs text-content-muted">{bucket.revenue_delta == null ? "Comparison unavailable" : `${Math.abs(bucket.revenue_delta * 100).toFixed(1)}% ${bucket.revenue_delta >= 0 ? "more" : "less"} sales`} · vs {baseline}</p></div>)}</div>
+      <div className="mt-5 grid gap-4 sm:grid-cols-3">{([["This year", summary.year, "the same elapsed period last year"], ["This month", summary.month, "the same elapsed period last month"], ["This week", summary.week, "the same elapsed period last week"]] as const).map(([label, b, baseline]) =>
+        <MetricTile key={label} label={label} provenance="recorded" value={<BucketMoney bucket={b} currency={summary.currency} />}
+          hint={<>{fmtNumber(b.units_sold)} items sold<span className="mt-1 block">{b.revenue_delta == null ? "Comparison unavailable" : `${Math.abs(b.revenue_delta * 100).toFixed(1)}% ${b.revenue_delta >= 0 ? "more" : "less"} sales`} · vs {baseline}</span></>} />)}</div>
       <p className="mt-4 text-sm text-content-muted">Average sales amount per record this month: {month?.gross_revenue == null || !month.transactions ? "Unavailable" : formatPrice(month.gross_revenue / month.transactions, month.currency)}</p>
     </details>
-  </section>;
+  </>);
 };
 
 function BucketMoney({ bucket, currency }: { bucket: SalesBucket; currency: string | null }) {
   const { formatPrice } = useFormattedCurrency();
   return <>{bucket.gross_revenue != null ? formatPrice(bucket.gross_revenue, bucket.currency ?? currency) : Object.entries(bucket.revenue_by_currency).map(([code, value]) => formatPrice(value, code)).join(" · ") || "Unavailable"}{bucket.gross_revenue == null && <span className="mt-1 block font-sans text-xs font-normal text-content-muted">Mixed currencies · shown separately</span>}</>;
-}
-function Retry({ title, button, onRetry }: { title: string; button: string; onRetry: () => void }) {
-  return <div role="alert" className="rounded-xl border border-line bg-surface p-5"><p className="font-medium text-content">{title}</p><p className="mt-1 text-sm text-content-muted">We couldn't load these numbers. Try again.</p><button onClick={onRetry} className="mt-3 min-h-11 rounded-lg border border-line px-4 py-2 text-sm font-medium text-content">{button}</button></div>;
-}
-function EmptyState({ title = "No sales recorded for this period" }: { title?: string }) {
-  return <div className="flex flex-col items-center py-10 text-center"><ShoppingCart size={28} aria-hidden="true" className="mb-3 text-content-subtle" /><p className="font-medium text-content">{title}</p><p className="mt-2 max-w-sm text-sm text-content-muted">Try another period, or connect a sales source and import your history.</p><Link to="/workspace/integrations" className="mt-4 rounded-lg border border-line px-4 py-3 text-sm font-medium text-content">Connect a sales source</Link></div>;
 }
