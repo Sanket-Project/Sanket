@@ -2,16 +2,13 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Webhook,
   Plus,
   RefreshCw,
   Trash2,
   Copy,
   Check,
-  Server,
   Code,
   Terminal,
-  Activity,
   Calendar,
   AlertCircle,
   Play
@@ -23,13 +20,15 @@ import {
   type WebhookEndpoint,
   type WebhookDelivery,
 } from "@/api/webhooks";
-import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
+import { Drawer } from "@/components/ui/Drawer";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
-import { Table, type Column } from "@/components/ui/Table";
-import { PageLoader } from "@/components/ui/Spinner";
+import { Section } from "@/components/ui/Section";
+import { LoadingState, QueryBoundary } from "@/components/ui/StateViews";
+import { DataTable, type Column } from "@/components/ui/Table";
+import { Tabs } from "@/components/ui/Tabs";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { fmtRelative, fmtDateTime } from "@/utils/format";
 import { getErrorMessage } from "@/utils/errors";
@@ -46,23 +45,35 @@ const STATUS_VARIANT: Record<
 
 const CopyButton = ({ text, className = "" }: { text: string; className?: string }) => {
   const [copied, setCopied] = useState(false);
-  const handleCopy = (e: React.MouseEvent) => {
+  const handleCopy = async (e: React.MouseEvent) => {
     e.stopPropagation();
-    navigator.clipboard.writeText(text);
-    setCopied(true);
-    toast.success("Copied to clipboard");
-    setTimeout(() => setCopied(false), 2000);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      toast.success("Copied to clipboard");
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      toast.error("Could not copy. Select the text and copy it manually.");
+    }
   };
   return (
     <button
+      type="button"
       onClick={handleCopy}
-      className={`p-1.5 rounded-lg text-content-subtle hover:text-accent hover:bg-accent-soft border border-transparent hover:border-accent/20 transition-all duration-200 active:scale-90 ${className}`}
-      title="Copy to clipboard"
+      aria-label="Copy to clipboard"
+      className={`focus-ring rounded-lg p-1.5 text-content-subtle transition-colors duration-fast ease-standard hover:bg-accent-soft hover:text-accent focus-visible:opacity-100 ${className}`}
     >
-      {copied ? <Check size={13} /> : <Copy size={13} />}
+      {copied ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
     </button>
   );
 };
+
+const InspectorCell = ({ label, children }: { label: string; children: React.ReactNode }) => (
+  <div className="min-w-0 rounded-xl border border-line p-2.5">
+    <dt className="t-label">{label}</dt>
+    <dd className="mt-1 truncate text-xs font-medium text-content">{children}</dd>
+  </div>
+);
 
 export const WebhooksPage = () => {
   const qc = useQueryClient();
@@ -70,13 +81,12 @@ export const WebhooksPage = () => {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [revealedSecret, setRevealedSecret] = useState<{ id: string; secret: string } | null>(null);
   const [selectedDelivery, setSelectedDelivery] = useState<WebhookDelivery | null>(null);
-  const [activeTab, setActiveTab] = useState<"payload" | "response">("payload");
 
-  const { data: endpoints, isLoading: l1 } = useQuery({
+  const endpoints = useQuery({
     queryKey: ["webhooks", "endpoints"],
     queryFn: webhooksApi.list,
   });
-  const { data: deliveries } = useQuery({
+  const deliveries = useQuery({
     queryKey: ["webhooks", "deliveries"],
     queryFn: () => webhooksApi.deliveries({ limit: 50 }),
     refetchInterval: 15_000,
@@ -101,6 +111,9 @@ export const WebhooksPage = () => {
       toast.success("Endpoint removed");
       qc.invalidateQueries({ queryKey: ["webhooks"] });
     },
+    onError: (e: unknown) => {
+      toast.error(getErrorMessage(e, "Failed to remove endpoint"));
+    },
   });
 
   const retry = useMutation({
@@ -111,21 +124,22 @@ export const WebhooksPage = () => {
       // If we are looking at the details modal of the delivery we just retried, close it or refresh active status
       setSelectedDelivery(null);
     },
+    onError: (e: unknown) => {
+      toast.error(getErrorMessage(e, "Failed to queue the retry"));
+    },
   });
-
-  if (l1) return <PageLoader />;
 
   const endpointCols: Column<WebhookEndpoint>[] = [
     {
       key: "url",
       header: "Endpoint URL",
+      rowHeader: true,
+      priority: "primary",
+      sortValue: (e) => e.url,
       render: (e) => (
         <div className="flex items-center gap-2 group max-w-[480px]">
-          <div className="h-8 w-8 rounded-lg bg-surface border border-line/60 flex items-center justify-center shrink-0 text-content-subtle group-hover:text-accent transition-colors">
-            <Server size={14} />
-          </div>
           <div className="truncate flex-1">
-            <div className="font-mono text-xs text-content font-semibold truncate hover:text-content">
+            <div className="font-mono text-xs text-content font-semibold truncate">
               {e.url}
             </div>
             {e.description && (
@@ -157,6 +171,7 @@ export const WebhooksPage = () => {
     {
       key: "status",
       header: "Status",
+      sortValue: (e) => (e.is_active ? "Active" : "Paused"),
       render: (e) =>
         e.is_active ? (
           <Badge variant="success">Active</Badge>
@@ -168,9 +183,10 @@ export const WebhooksPage = () => {
       key: "failures",
       header: "Failures",
       align: "center",
+      sortValue: (e) => e.failure_count,
       render: (e) =>
         e.failure_count > 0 ? (
-          <Badge variant="danger" className="animate-pulse">
+          <Badge variant="danger">
             {e.failure_count}
           </Badge>
         ) : (
@@ -179,14 +195,14 @@ export const WebhooksPage = () => {
     },
     {
       key: "actions",
-      header: "",
+      header: "Actions",
       align: "right",
       render: (e) => (
         <Button
           variant="ghost"
           size="sm"
           icon={<Trash2 size={13} />}
-          className="text-content-subtle hover:text-rose-600 hover:bg-rose-50/50 border border-transparent hover:border-rose-100 transition-colors"
+          className="text-content-subtle hover:text-rose-600 dark:hover:text-rose-400"
           onClick={(ev) => {
             ev.stopPropagation();
             setConfirmDeleteId(e.id);
@@ -202,22 +218,22 @@ export const WebhooksPage = () => {
     {
       key: "event",
       header: "Event Trigger",
-      render: (d) => (
-        <div className="flex items-center gap-2">
-          <div className="h-2 w-2 rounded-full bg-accent shrink-0" />
-          <span className="font-mono text-xs font-semibold text-content">{d.event_type}</span>
-        </div>
-      ),
+      rowHeader: true,
+      priority: "primary",
+      sortValue: (d) => d.event_type,
+      render: (d) => <span className="font-mono text-xs font-semibold text-content">{d.event_type}</span>,
     },
     {
       key: "status",
       header: "Delivery Status",
+      sortValue: (d) => d.status,
       render: (d) => <Badge variant={STATUS_VARIANT[d.status]}>{d.status}</Badge>,
     },
     {
       key: "attempts",
       header: "Attempts",
       align: "center",
+      sortValue: (d) => d.attempt_count,
       render: (d) => <span className="font-mono text-xs font-semibold text-content-muted">{d.attempt_count}</span>,
     },
     {
@@ -244,6 +260,7 @@ export const WebhooksPage = () => {
     {
       key: "when",
       header: "Delivered",
+      sortValue: (d) => new Date(d.delivered_at ?? d.created_at).getTime(),
       render: (d) => (
         <span
           title={fmtDateTime(d.delivered_at ?? d.created_at)}
@@ -255,7 +272,7 @@ export const WebhooksPage = () => {
     },
     {
       key: "retry",
-      header: "",
+      header: "Retry",
       align: "right",
       render: (d) =>
         d.status === "failed" || d.status === "dead_letter" ? (
@@ -278,78 +295,42 @@ export const WebhooksPage = () => {
 
   return (
     <div className="space-y-6">
-      {/* Header section */}
-      <div className="flex items-center justify-between animate-fade-in stagger-1 bg-surface/70 border border-line/60 p-6 rounded-2xl shadow-sm backdrop-blur-md">
-        <div className="flex items-center gap-4">
-          <div className="h-12 w-12 rounded-2xl bg-accent-soft border border-accent/60 flex items-center justify-center text-accent shadow-inner shrink-0">
-            <Webhook size={24} className="animate-pulse" />
-          </div>
-          <div>
-            <PageHeader title="Webhooks" description={<> Manage developer endpoint routes, monitor live telemetry, and review delivery history. </>} />
-          </div>
-        </div>
-        <Button icon={<Plus size={15} />} onClick={() => setOpenCreate(true)}>
-          New Endpoint
-        </Button>
-      </div>
+      <PageHeader
+        title="Webhooks"
+        description="Manage developer endpoint routes, monitor live telemetry, and review delivery history."
+        actions={<Button icon={<Plus size={15} aria-hidden="true" />} onClick={() => setOpenCreate(true)}>New Endpoint</Button>}
+      />
 
-      {/* Webhook Endpoints List Card */}
-      <Card
-        padding="sm"
-        className="animate-fade-in stagger-2 shadow-sm"
-        title={
-          <div className="flex items-center gap-2">
-            <Server size={16} className="text-content-subtle" />
-            <span>Active Integrations</span>
-            <Badge variant="primary" className="ml-1 text-[9px] py-0.5 px-2">
-              {endpoints?.length ?? 0}
-            </Badge>
-          </div>
-        }
-      >
-        <Table
-          data={endpoints ?? []}
-          columns={endpointCols}
-          rowKey={(e) => e.id}
-          empty={
-            <div className="py-6 text-center text-content-subtle text-sm font-medium">
-              No webhook endpoints configured yet.
-            </div>
-          }
-        />
-      </Card>
+      <Section title="Active Integrations" divider={false} actions={endpoints.data && <Badge variant="primary">{endpoints.data.length}</Badge>}>
+        <QueryBoundary query={endpoints} loading={<LoadingState variant="table" label="Loading endpoints" />} errorTitle="Couldn't load endpoints" retryLabel="Retry endpoints">
+          {(rows) => (
+            <DataTable
+              data={rows}
+              columns={endpointCols}
+              rowKey={(e) => e.id}
+              mobile="cards"
+              caption="Webhook endpoints"
+              empty="No webhook endpoints configured yet."
+            />
+          )}
+        </QueryBoundary>
+      </Section>
 
-      {/* Deliveries Card */}
-      <Card
-        padding="sm"
-        className="animate-fade-in stagger-3 shadow-sm"
-        title={
-          <div className="flex items-center justify-between w-full">
-            <div className="flex items-center gap-2">
-              <Activity size={16} className="text-content-subtle" />
-              <span>Real-time Deliveries</span>
-            </div>
-            <span className="text-[10px] text-content-subtle font-semibold tracking-wider uppercase bg-surface border border-line rounded-lg px-2.5 py-1">
-              Click row to inspect payload
-            </span>
-          </div>
-        }
-      >
-        <Table
-          data={deliveries ?? []}
-          columns={deliveryCols}
-          rowKey={(d) => String(d.id)}
-          onRowClick={(d) => {
-            setSelectedDelivery(d);
-            setActiveTab("payload");
-          }}
-          empty={
-            <div className="py-6 text-center text-content-subtle text-sm font-medium">
-              No webhook deliveries recorded yet.
-            </div>
-          }
-        />
-      </Card>
+      <Section title="Real-time Deliveries" description="Click a row to inspect its payload.">
+        <QueryBoundary query={deliveries} loading={<LoadingState variant="table" label="Loading deliveries" />} errorTitle="Couldn't load deliveries" retryLabel="Retry deliveries">
+          {(rows) => (
+            <DataTable
+              data={rows}
+              columns={deliveryCols}
+              rowKey={(d) => String(d.id)}
+              mobile="cards"
+              caption="Webhook deliveries"
+              onRowClick={setSelectedDelivery}
+              empty="No webhook deliveries recorded yet."
+            />
+          )}
+        </QueryBoundary>
+      </Section>
 
       {/* Modal - Create Endpoint */}
       <CreateModal
@@ -363,74 +344,51 @@ export const WebhooksPage = () => {
       <Modal
         open={!!revealedSecret}
         onClose={() => setRevealedSecret(null)}
-        title={
-          <div className="flex items-center gap-2.5">
-            <div className="h-7 w-7 rounded-lg bg-emerald-50 border border-emerald-200/50 flex items-center justify-center text-emerald-600">
-              <Check size={14} className="stroke-[3]" />
-            </div>
-            <span className="font-bold text-content">Signing Secret Generated</span>
-          </div>
-        }
+        title="Signing Secret Generated"
         footer={
           <Button onClick={() => setRevealedSecret(null)}>I've Saved It Safely</Button>
         }
       >
         <div className="space-y-4">
           <p className="text-sm text-content-muted leading-relaxed">
-            This secret signature will **only be shown once**. Copy and save it immediately to securely verify the HMAC signature header on incoming payloads.
+            This secret signature will <strong className="font-semibold text-content">only be shown once</strong>. Copy and save it immediately to securely verify the HMAC signature header on incoming payloads.
           </p>
 
-          <div className="bg-surface border border-line/80 p-3 rounded-xl flex items-center justify-between gap-3 shadow-inner">
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface-2 p-3">
             <span className="font-mono text-xs text-content font-semibold truncate select-all">
               {revealedSecret?.secret}
             </span>
-            <CopyButton text={revealedSecret?.secret ?? ""} className="bg-surface hover:bg-accent-soft shadow-sm border border-line" />
+            <CopyButton text={revealedSecret?.secret ?? ""} />
           </div>
 
-          <div className="flex gap-2.5 items-start bg-amber-50 border border-amber-200/50 p-3.5 rounded-xl text-xs text-amber-800 font-medium leading-relaxed">
-            <AlertCircle size={15} className="shrink-0 mt-0.5 text-amber-600" />
+          <div className="flex gap-2.5 items-start rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs font-medium leading-relaxed text-amber-800 dark:text-amber-200">
+            <AlertCircle size={15} aria-hidden="true" className="shrink-0 mt-0.5" />
             <div>
-              Verification header format is: <code className="bg-amber-100/70 border border-amber-200 px-1 py-0.5 rounded font-mono text-[10px]">X-Sanket-Signature</code>. Use your endpoint code to recalculate the HMAC SHA256 hex digest using this key.
+              Verification header format is: <code className="rounded border border-amber-500/30 px-1 py-0.5 font-mono text-[11px]">X-Sanket-Signature</code>. Use your endpoint code to recalculate the HMAC SHA256 hex digest using this key.
             </div>
           </div>
         </div>
       </Modal>
 
-      {/* Modal - Interactive Delivery Payload Drawer */}
-      <Modal
+      <Drawer
         open={!!selectedDelivery}
         onClose={() => setSelectedDelivery(null)}
-        size="lg"
-        title={
-          selectedDelivery && (
-            <div className="flex items-center gap-3">
-              <div className="h-8 w-8 rounded-lg bg-surface border border-line/50 flex items-center justify-center text-content-subtle">
-                <Code size={15} />
-              </div>
-              <div>
-                <span className="font-bold text-content tracking-tight text-lg">Delivery Inspector</span>
-                <div className="text-[10px] text-content-subtle font-mono mt-0.5">
-                  ID: {selectedDelivery.event_id}
-                </div>
-              </div>
-            </div>
-          )
-        }
+        width="lg"
+        title="Delivery Inspector"
+        description={selectedDelivery && <span className="font-mono text-xs">ID: {selectedDelivery.event_id}</span>}
         footer={
           selectedDelivery && (
-            <div className="flex items-center justify-between w-full">
-              <div className="flex items-center gap-1.5">
-                <Calendar size={13} className="text-content-subtle" />
-                <span className="text-xs text-content-muted font-medium">
-                  {fmtDateTime(selectedDelivery.created_at)}
-                </span>
-              </div>
+            <div className="flex w-full flex-wrap items-center justify-between gap-2">
+              <span className="flex items-center gap-1.5 text-xs font-medium text-content-muted">
+                <Calendar size={13} aria-hidden="true" className="text-content-subtle" />
+                {fmtDateTime(selectedDelivery.created_at)}
+              </span>
               <div className="flex items-center gap-2">
                 {(selectedDelivery.status === "failed" || selectedDelivery.status === "dead_letter") && (
                   <Button
                     variant="primary"
                     size="sm"
-                    icon={<Play size={12} />}
+                    icon={<Play size={12} aria-hidden="true" />}
                     loading={retry.isPending}
                     onClick={() => retry.mutate(selectedDelivery.id)}
                   >
@@ -446,98 +404,55 @@ export const WebhooksPage = () => {
         }
       >
         {selectedDelivery && (
-          <div className="space-y-4 animate-fade-in">
-            {/* Status overview badges */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="bg-surface border border-line/50 p-2.5 rounded-xl">
-                <div className="text-[10px] font-semibold text-content-subtle uppercase tracking-wider">Event Trigger</div>
-                <div className="text-xs font-mono font-bold text-content mt-1 truncate">
-                  {selectedDelivery.event_type}
-                </div>
-              </div>
-              <div className="bg-surface border border-line/50 p-2.5 rounded-xl">
-                <div className="text-[10px] font-semibold text-content-subtle uppercase tracking-wider">Status</div>
-                <div className="mt-1">
-                  <Badge variant={STATUS_VARIANT[selectedDelivery.status]} className="text-[9px]">
-                    {selectedDelivery.status}
+          <div className="space-y-4">
+            <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <InspectorCell label="Event Trigger"><span className="font-mono">{selectedDelivery.event_type}</span></InspectorCell>
+              <InspectorCell label="Status"><Badge variant={STATUS_VARIANT[selectedDelivery.status]}>{selectedDelivery.status}</Badge></InspectorCell>
+              <InspectorCell label="Attempt Count">{selectedDelivery.attempt_count} / 5</InspectorCell>
+              <InspectorCell label="Response Status">
+                {selectedDelivery.response_status != null ? (
+                  <Badge variant={selectedDelivery.response_status < 300 ? "success" : "danger"} className="font-mono">
+                    HTTP {selectedDelivery.response_status}
                   </Badge>
-                </div>
-              </div>
-              <div className="bg-surface border border-line/50 p-2.5 rounded-xl">
-                <div className="text-[10px] font-semibold text-content-subtle uppercase tracking-wider">Attempt Count</div>
-                <div className="text-xs font-bold text-content mt-1">
-                  {selectedDelivery.attempt_count} / 5
-                </div>
-              </div>
-              <div className="bg-surface border border-line/50 p-2.5 rounded-xl">
-                <div className="text-[10px] font-semibold text-content-subtle uppercase tracking-wider">Response Status</div>
-                <div className="mt-1">
-                  {selectedDelivery.response_status != null ? (
-                    <Badge
-                      variant={selectedDelivery.response_status < 300 ? "success" : "danger"}
-                      className="text-[9px] font-mono"
-                    >
-                      HTTP {selectedDelivery.response_status}
-                    </Badge>
+                ) : "None"}
+              </InspectorCell>
+            </dl>
+
+            <Tabs
+              label="Delivery detail"
+              tabs={[
+                {
+                  value: "payload",
+                  label: <span className="inline-flex items-center gap-1.5"><Terminal size={12} aria-hidden="true" />Request JSON Payload</span>,
+                  content: (
+                    <div className="relative">
+                      <div className="absolute right-2 top-2 z-10">
+                        <CopyButton text={JSON.stringify(selectedDelivery.payload, null, 2)} />
+                      </div>
+                      <pre className="max-h-[350px] overflow-auto rounded-xl border border-line bg-surface-2 p-4 font-mono text-xs text-content">
+                        {JSON.stringify(selectedDelivery.payload, null, 2)}
+                      </pre>
+                    </div>
+                  ),
+                },
+                {
+                  value: "response",
+                  label: <span className="inline-flex items-center gap-1.5"><Code size={12} aria-hidden="true" />Response Header Body</span>,
+                  content: selectedDelivery.response_body ? (
+                    <pre className="max-h-[350px] overflow-auto rounded-xl border border-line bg-surface-2 p-4 font-mono text-xs text-content">
+                      {selectedDelivery.response_body}
+                    </pre>
                   ) : (
-                    <span className="text-xs font-semibold text-content-subtle">NONE</span>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* Custom Tab selectors */}
-            <div className="tab-group-container my-3">
-              <div
-                onClick={() => setActiveTab("payload")}
-                className={activeTab === "payload" ? "tab-item-active flex-1 text-center" : "tab-item-inactive flex-1 text-center"}
-              >
-                <div className="flex items-center justify-center gap-1.5">
-                  <Terminal size={12} />
-                  <span>Request JSON Payload</span>
-                </div>
-              </div>
-              <div
-                onClick={() => setActiveTab("response")}
-                className={activeTab === "response" ? "tab-item-active flex-1 text-center" : "tab-item-inactive flex-1 text-center"}
-              >
-                <div className="flex items-center justify-center gap-1.5">
-                  <Code size={12} />
-                  <span>Response Header Body</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Content areas */}
-            {activeTab === "payload" ? (
-              <div className="relative group">
-                <div className="absolute top-3 right-3 z-10">
-                  <CopyButton
-                    text={JSON.stringify(selectedDelivery.payload, null, 2)}
-                    className="bg-surface-2/80 border border-line/80 hover:bg-surface-2/90 text-content-subtle hover:text-white backdrop-blur shadow-md"
-                  />
-                </div>
-                <pre className="bg-surface text-content font-mono text-xs p-4 rounded-xl max-h-[350px] overflow-auto border border-line/90 shadow-2xl">
-                  {JSON.stringify(selectedDelivery.payload, null, 2)}
-                </pre>
-              </div>
-            ) : (
-              <div className="space-y-2">
-                <div className="text-[10px] font-bold text-content-subtle uppercase tracking-widest px-1">Raw Response Body</div>
-                {selectedDelivery.response_body ? (
-                  <pre className="bg-surface text-rose-300 border border-line font-mono text-xs p-4 rounded-xl max-h-[350px] overflow-auto">
-                    {selectedDelivery.response_body}
-                  </pre>
-                ) : (
-                  <div className="border border-line/60 rounded-xl bg-surface/50 p-8 text-center text-content-subtle text-sm font-semibold">
-                    No response headers or body were received back from your webhook endpoint.
-                  </div>
-                )}
-              </div>
-            )}
+                    <p className="rounded-xl border border-line p-8 text-center text-sm text-content-subtle">
+                      No response headers or body were received back from your webhook endpoint.
+                    </p>
+                  ),
+                },
+              ]}
+            />
           </div>
         )}
-      </Modal>
+      </Drawer>
 
       <ConfirmDialog
         open={!!confirmDeleteId}
@@ -588,14 +503,7 @@ const CreateModal = ({
     <Modal
       open={open}
       onClose={onClose}
-      title={
-        <div className="flex items-center gap-2.5">
-          <div className="h-8 w-8 rounded-lg bg-accent-soft border border-accent/50 flex items-center justify-center text-accent">
-            <Webhook size={16} />
-          </div>
-          <span className="font-bold text-content">Add Webhook Endpoint</span>
-        </div>
-      }
+      title="Add Webhook Endpoint"
       size="lg"
       footer={
         <>
@@ -640,14 +548,14 @@ const CreateModal = ({
               <button
                 type="button"
                 onClick={selectAll}
-                className="text-[10px] text-accent font-bold hover:text-accent bg-accent-soft hover:bg-accent-soft px-2 py-1 rounded-md transition"
+                className="focus-ring rounded-md bg-accent-soft px-2 py-1 text-xs font-medium text-accent"
               >
                 Select All
               </button>
               <button
                 type="button"
                 onClick={selectNone}
-                className="text-[10px] text-content-muted font-bold hover:text-content bg-surface-2 hover:bg-surface-3 px-2 py-1 rounded-md transition"
+                className="focus-ring rounded-md bg-surface-2 px-2 py-1 text-xs font-medium text-content-muted hover:text-content"
               >
                 Clear
               </button>
@@ -660,10 +568,10 @@ const CreateModal = ({
               return (
                 <label
                   key={ev}
-                  className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl border cursor-pointer transition-all duration-200 hover:-translate-y-px select-none active:scale-[0.985] ${
+                  className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl border cursor-pointer transition-colors duration-fast ease-standard select-none focus-within:outline focus-within:outline-2 focus-within:outline-accent ${
                     isSelected
-                      ? "bg-accent-soft/70 border-accent/20 text-accent shadow-sm"
-                      : "bg-surface border-line hover:bg-surface text-content-muted"
+                      ? "bg-accent-soft border-accent/20 text-accent"
+                      : "bg-surface border-line text-content-muted hover:border-line-strong"
                   }`}
                 >
                   <input
@@ -673,7 +581,7 @@ const CreateModal = ({
                     onChange={() => toggle(ev)}
                   />
                   <div className={`h-4.5 w-4.5 rounded-md border flex items-center justify-center transition-colors ${
-                    isSelected ? "bg-accent border-accent/20 text-white" : "border-line-strong bg-surface"
+                    isSelected ? "bg-accent border-accent text-accent-fg" : "border-line-strong bg-surface"
                   }`}>
                     {isSelected && <Check size={12} className="stroke-[3.5]" />}
                   </div>
