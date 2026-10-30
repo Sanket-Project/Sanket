@@ -11,6 +11,9 @@ import {
   type PlanEvaluation,
 } from "@/api/integrations";
 import { Button } from "@/components/ui/Button";
+import { Drawer } from "@/components/ui/Drawer";
+import { Select } from "@/components/ui/Select";
+import { DataTable, type Column } from "@/components/ui/Table";
 import { AlertTriangle, CheckCircle, Sparkles, UploadCloud } from "@/components/ui/icons";
 import { useAuthStore } from "@/stores/auth";
 import { getErrorMessage } from "@/utils/errors";
@@ -72,6 +75,9 @@ function summary(result: PlanConfirmResult): string {
   ].filter(Boolean);
   return `Imported ${parts.join(", ")}`;
 }
+
+const ALERT = "flex gap-2 text-xs text-rose-700 dark:text-rose-300";
+type PreviewRow = { index: number; values: Record<string, unknown> };
 
 export function SmartImport({ onImported }: { onImported?: () => void }) {
   const role = useAuthStore((s) => s.role);
@@ -136,6 +142,9 @@ export function SmartImport({ onImported }: { onImported?: () => void }) {
     for (const [index, card] of cards.entries()) if (ready(card)) await confirm(index, card);
   }
 
+  const fileCount = cards.length + failed.length;
+  const importedCount = cards.filter((c) => c.result).length;
+
   function onDrop(e: DragEvent) {
     e.preventDefault();
     void plan(Array.from(e.dataTransfer.files ?? []));
@@ -152,6 +161,9 @@ export function SmartImport({ onImported }: { onImported?: () => void }) {
     </label>
     {planning && <p role="status">Reading files and drafting a plan for each…</p>}
     {error && <p role="alert" className="rounded-xl border border-line p-3">{error}</p>}
+    {fileCount > 0 && <p role="status" aria-label="Import outcome" className="t-card">
+      {importedCount} of {fileCount} files imported{failed.length > 0 ? ` · ${failed.length} could not be read` : ""}
+    </p>}
     {failed.map((f) => <section key={f.filename} aria-label={f.filename} className="rounded-xl border border-line p-3">
       <h4 className="font-medium">{f.filename}</h4>
       <p className="text-xs text-content-muted">{f.error}</p>
@@ -171,12 +183,17 @@ function PlanCard({ card, canImport, onEdit, onRefresh, onConfirm }: {
   const unusable = decision.destinations.length === 0 && plan.unusable_reason;
   const [sizeSearch, setSizeSearch] = useState("");
   const [reviewOnly, setReviewOnly] = useState(false);
+  const [excludedOpen, setExcludedOpen] = useState(false);
   const needsReview = (code: PlanEvaluation["size_codes"][number]) =>
     !Object.hasOwn(decision.size_map, code.code) && !code.suggestion;
   const reviewCount = evaluation.size_codes.filter(needsReview).length;
   const visibleSizes = evaluation.size_codes.filter((c) =>
     (!reviewOnly || needsReview(c)) && `${c.code} ${c.meaning ?? ""} ${c.suggestion ?? ""}`.toLowerCase().includes(sizeSearch.trim().toLowerCase()));
   const missing = Object.entries(evaluation.missing).filter(([, m]) => m?.length);
+  const afterRows: PreviewRow[] = preview.after.map((values, index) => ({ index, values }));
+  const afterColumns: Column<PreviewRow>[] = Object.keys(preview.after[0] ?? {}).map((f) => ({
+    key: f, header: f, render: (row) => (row.values[f] == null ? "—" : String(row.values[f])),
+  }));
 
   return <section aria-label={plan.filename} className="space-y-3 rounded-xl border border-line bg-surface-2 p-3">
     <header className="flex flex-wrap items-center justify-between gap-2">
@@ -219,12 +236,11 @@ function PlanCard({ card, canImport, onEdit, onRefresh, onConfirm }: {
 
       <details className="text-xs"><summary>Column mapping</summary>
         <div className="mt-2 grid gap-2 sm:grid-cols-2">{fieldsFor(decision.destinations).map((field) =>
-          <label key={field} className="flex flex-col gap-1">{field.replaceAll("_", " ")}
-            <select className="input" aria-label={`${plan.filename}: ${field}`} value={decision.mapping[field] ?? ""}
-              onChange={(e) => onEdit({ mapping: { ...decision.mapping, [field]: e.target.value } })}>
-              <option value="">Skip / not supplied</option>
-              {plan.columns.map((c) => <option key={c.id} value={c.id}>{c.label}{plan.provenance[c.id] === "ai" ? " (AI)" : ""}</option>)}
-            </select></label>)}</div>
+          <Select key={field} label={field.replaceAll("_", " ")} aria-label={`${plan.filename}: ${field}`} value={decision.mapping[field] ?? ""}
+            onChange={(e) => onEdit({ mapping: { ...decision.mapping, [field]: e.target.value } })}>
+            <option value="">Skip / not supplied</option>
+            {plan.columns.map((c) => <option key={c.id} value={c.id}>{c.label}{plan.provenance[c.id] === "ai" ? " (AI)" : ""}</option>)}
+          </Select>)}</div>
       </details>
 
       {evaluation.size_codes.length > 0 && <details className="rounded-xl border border-line-strong bg-surface p-4 text-xs" open>
@@ -248,12 +264,10 @@ function PlanCard({ card, canImport, onEdit, onRefresh, onConfirm }: {
                 <dd className="mt-1 font-mono text-base text-content">{c.count.toLocaleString()}</dd></div>
             </dl>
             <p className="mb-3 min-h-8 text-content-muted">{c.meaning ?? (c.suggestion ? `Letter size: ${c.suggestion}` : "Source-specific code — review required")}</p>
-            <label className="flex flex-col gap-1">Detected size / override
-              <select className="input w-full" aria-label={`Size for code ${c.code}`} value={decision.size_map[c.code] ?? c.suggestion ?? ""}
-                onChange={(e) => onEdit({ size_map: { ...decision.size_map, [c.code]: e.target.value } })}>
-                <option value="">Leave blank</option>{SIZES.map((s) => <option key={s} value={s}>{s}</option>)}
-              </select>
-            </label>
+            <Select label="Detected size / override" aria-label={`Size for code ${c.code}`} value={decision.size_map[c.code] ?? c.suggestion ?? ""}
+              onChange={(e) => onEdit({ size_map: { ...decision.size_map, [c.code]: e.target.value } })}>
+              <option value="">Leave blank</option>{SIZES.map((s) => <option key={s} value={s}>{s}</option>)}
+            </Select>
             <div className="mt-2 flex min-h-7 items-center justify-between gap-2">
               <span className="text-content-subtle">{overridden ? (decision.size_map[c.code] ? "Your selection" : "Reviewed · left blank") : c.suggestion ? "Automatically recognised" : "Needs review"}</span>
               {overridden ? <button type="button" className="underline" onClick={() => {
@@ -272,18 +286,21 @@ function PlanCard({ card, canImport, onEdit, onRefresh, onConfirm }: {
         {preview.conflicts ? ` · ${preview.conflicts} SKUs had pieces with differing price or details (most common kept)` : ""}
         {card.stale ? " · preview out of date" : ""}
       </p>
-      {preview.after.length > 0 && <div className="overflow-x-auto"><table className="w-full text-left text-xs">
-        <caption className="text-left text-content-subtle">After (first rows)</caption>
-        <thead><tr>{Object.keys(preview.after[0]).map((f) => <th key={f} className="p-1">{f}</th>)}</tr></thead>
-        <tbody>{preview.after.map((row, i) => <tr key={i}>{Object.keys(preview.after[0]).map((f) =>
-          <td key={f} className="p-1">{row[f] == null ? "—" : String(row[f])}</td>)}</tr>)}</tbody>
-      </table></div>}
-      {evaluation.exclusions.length > 0 && <details className="text-xs"><summary>{preview.excluded_rows} excluded rows</summary>
-        <ul>{evaluation.exclusions.map((e) => <li key={e.row}>Row {e.row}: {EXCLUSION[e.reason] ?? e.reason}</li>)}</ul></details>}
-      {missing.length > 0 && <p role="alert" className="text-xs">Map required fields: {missing.map(([d, m]) =>
-        `${d.replace("_", " ")} needs ${m!.map((f) => (f === "period" ? "a period" : f)).join(", ")}`).join("; ")}</p>}
-      {card.evaluation.problems?.map((problem) => <p key={problem} role="alert" className="text-xs">{problem}</p>)}
-      {card.error && <p role="alert" className="rounded-lg border border-line p-2 text-xs">{card.error}</p>}
+      {afterRows.length > 0 && <div className="space-y-1">
+        <p className="t-label">After (first rows)</p>
+        <DataTable data={afterRows} columns={afterColumns} rowKey={(row) => String(row.index)} density="compact" caption={`${plan.filename}: rows after import`} />
+      </div>}
+      {evaluation.exclusions.length > 0 && <>
+        <Button size="sm" variant="ghost" onClick={() => setExcludedOpen(true)}>Review {preview.excluded_rows} excluded row{preview.excluded_rows === 1 ? "" : "s"}</Button>
+        <Drawer open={excludedOpen} onClose={() => setExcludedOpen(false)} title={`${plan.filename}: excluded rows`}
+          description={evaluation.exclusions.length < preview.excluded_rows ? `First ${evaluation.exclusions.length} of ${preview.excluded_rows}` : undefined}>
+          <ul className="t-body space-y-1">{evaluation.exclusions.map((e) => <li key={e.row}>Row {e.row}: {EXCLUSION[e.reason] ?? e.reason}</li>)}</ul>
+        </Drawer>
+      </>}
+      {missing.length > 0 && <p role="alert" className={ALERT}><AlertTriangle size={14} aria-hidden="true" className="mt-0.5 shrink-0" /><span>Map required fields: {missing.map(([d, m]) =>
+        `${d.replace("_", " ")} needs ${m!.map((f) => (f === "period" ? "a period" : f)).join(", ")}`).join("; ")}</span></p>}
+      {card.evaluation.problems?.map((problem) => <p key={problem} role="alert" className={ALERT}><AlertTriangle size={14} aria-hidden="true" className="mt-0.5 shrink-0" /><span>{problem}</span></p>)}
+      {card.error && <p role="alert" className={ALERT}><AlertTriangle size={14} aria-hidden="true" className="mt-0.5 shrink-0" /><span>{card.error}</span></p>}
       {card.result ? <p role="status" className="flex items-center gap-1 text-xs"><CheckCircle size={14} aria-hidden="true" />{summary(card.result)}</p>
         : <div className="sticky bottom-0 z-10 flex flex-wrap gap-2 border-t border-line bg-surface-2 py-3">
           <Button size="sm" variant="ghost" onClick={onRefresh} disabled={card.busy}>Update preview</Button>

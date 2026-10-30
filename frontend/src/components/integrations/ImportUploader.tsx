@@ -2,7 +2,10 @@ import { useEffect, useId, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { integrationsApi, type ImportAnalysis, type TableSelection, type UploadOptions, type UploadResult, type V2Preview } from "@/api/integrations";
 import { Button } from "@/components/ui/Button";
+import { Drawer } from "@/components/ui/Drawer";
 import { FileDropzone } from "@/components/ui/FileDropzone";
+import { Select } from "@/components/ui/Select";
+import { DataTable } from "@/components/ui/Table";
 import { useAuthStore } from "@/stores/auth";
 import { getErrorMessage } from "@/utils/errors";
 import { describeUploadResult } from "@/utils/uploadSummary";
@@ -52,6 +55,7 @@ export function ImportUploader({ kind, onImported, mode = "onboarding" }: {
   const [manualSheet, setManualSheet] = useState("CSV");
   const [headerStart, setHeaderStart] = useState(1);
   const [headerEnd, setHeaderEnd] = useState(1);
+  const [detail, setDetail] = useState<{ title: string; items: string[] } | null>(null);
 
   useEffect(() => {
     version.current += 1;
@@ -166,6 +170,14 @@ export function ImportUploader({ kind, onImported, mode = "onboarding" }: {
   }
 
   return <div className="space-y-3 text-sm">
+    {result && <section role="status" aria-label="Import result" className="space-y-1 rounded-xl border border-line p-3 text-xs">
+      <p className="t-card">{describeUploadResult(result)}</p>
+      {!!result.source_columns_preserved && <p>{result.source_columns_preserved} row(s) include preserved source fields that SANKET does not currently analyze.</p>}
+      {result.analytics_readiness && <ul>{Object.values(result.analytics_readiness).map((metric) =>
+        <li key={metric.label}>{metric.label}: {metric.status === "available" ? "ready" : metric.reason || "unavailable"}</li>
+      )}</ul>}
+    </section>}
+    {v2Result && <p role="status" className="t-card">V2 import complete: {String(v2Result.rows ?? 0)} rows, {String(v2Result.inserted ?? 0)} inserted, {String(v2Result.skipped ?? 0)} skipped.</p>}
     <FileDropzone file={file} onFile={(selected) => void analyze(selected)} accept=".csv,.tsv,.xlsx,.xlsm" hint="CSV or Excel · up to 10 MB" disabled={busy} />
     {pending && <p role="status">Analyzing file layout…</p>}
     {v2Preview && <section className="space-y-2 rounded-xl border border-line bg-surface-2 p-3" aria-label="V2 preview">
@@ -200,39 +212,33 @@ export function ImportUploader({ kind, onImported, mode = "onboarding" }: {
             {(selected.mapping.sku !== table.mapping.sku || selected.mapping.name !== table.mapping.name) && <p>The SKU mapping changed. Review the selected source column; new codes are checked again on import.</p>}
             <label className="flex items-center gap-2"><input type="checkbox" checked={!!selected.allow_new_skus} onChange={(e) => update(table.id, { allow_new_skus: e.target.checked })} />Create new SKUs from the selected mapping</label>
           </fieldset>}
-          {kind === "sales" && <div className="space-y-2 text-xs"><label>Date interpretation<select className="input" aria-label={`${table.sheet}: date order`} value={selected.date_order || ""} onChange={(e) => update(table.id, { date_order: (e.target.value || undefined) as TableSelection["date_order"] })}><option value="">Use unambiguous source dates</option><option value="dmy">Day / month / year</option><option value="mdy">Month / day / year</option></select></label>
+          {kind === "sales" && <div className="space-y-2 text-xs"><Select label="Date interpretation" aria-label={`${table.sheet}: date order`} value={selected.date_order || ""} onChange={(e) => update(table.id, { date_order: (e.target.value || undefined) as TableSelection["date_order"] })}><option value="">Use unambiguous source dates</option><option value="dmy">Day / month / year</option><option value="mdy">Month / day / year</option></Select>
             {(table.date_reviews?.[selected.mapping.timestamp] || []).map((date) => <p key={date.row}>Row {date.row}: {date.value} → day/month: {date.dmy}; month/day: {date.mdy}</p>)}
           </div>}
-          <div className="grid gap-2 sm:grid-cols-2">{(analysis.fields || LEGACY_FIELDS[kind]).map((field) => <label className="flex flex-col gap-1 text-xs" key={field}>
-            {field.replaceAll("_", " ")}
-            <select className="input" aria-label={`${table.sheet}: ${field}`} value={selected.mapping[field] || ""} onChange={(e) => update(table.id, { mapping: { ...selected.mapping, [field]: e.target.value } })}>
-              <option value="">Skip / not supplied</option>{table.columns.map((c) => <option key={c.id} value={c.id}>{c.display_label}</option>)}
-            </select>
-          </label>)}</div>
+          <div className="grid gap-2 sm:grid-cols-2">{(analysis.fields || LEGACY_FIELDS[kind]).map((field) => <Select key={field} label={field.replaceAll("_", " ")} aria-label={`${table.sheet}: ${field}`} value={selected.mapping[field] || ""} onChange={(e) => update(table.id, { mapping: { ...selected.mapping, [field]: e.target.value } })}>
+            <option value="">Skip / not supplied</option>{table.columns.map((c) => <option key={c.id} value={c.id}>{c.display_label}</option>)}
+          </Select>)}</div>
           <ul className="space-y-1 text-xs">{table.columns.map((c) => <li key={c.id}>{c.display_label}: {table.provenance[c.id] === "ai" ? `AI-generated · Model estimate: ${table.confidence[c.id] || "unknown"}` : table.provenance[c.id] === "saved" ? "Human-confirmed format" : table.provenance[c.id] === "alias" ? "Header match" : "Unmapped / unsupported"}</li>)}</ul>
-          {table.sample_rows?.length > 0 && <div className="overflow-x-auto"><table className="w-full text-left text-xs"><caption className="text-left">Source preview</caption><thead><tr>{table.columns.map((c) => <th className="p-1" key={c.id}>{c.display_label}</th>)}</tr></thead><tbody>{table.sample_rows.map((row, i) => <tr key={i}>{table.columns.map((c) => <td className="p-1" key={c.id}>{row[c.id] == null ? "Missing" : String(row[c.id])}</td>)}</tr>)}</tbody></table></div>}
-          {table.exclusions.length > 0 && <details><summary>{table.exclusions.length} excluded summary/header rows</summary><ul>{table.exclusions.map((r) => <li key={r.row}>Row {r.row}: {r.reason}</li>)}</ul></details>}
-          {table.review_rows.map((row) => <label className="block text-xs" key={row}>Review row {row}<select className="input" aria-label={`Row ${row}`} value={selected.include_review_rows.includes(row) ? "include" : selected.exclude_rows.includes(row) ? "exclude" : ""} onChange={(e) => update(table.id, { include_review_rows: [...selected.include_review_rows.filter((n) => n !== row), ...(e.target.value === "include" ? [row] : [])], exclude_rows: [...selected.exclude_rows.filter((n) => n !== row), ...(e.target.value === "exclude" ? [row] : [])] })}><option value="">Choose</option><option value="include">Include as detail</option><option value="exclude">Exclude</option></select></label>)}
-          {table.warning_count > 0 && <details><summary>{table.warning_count} source warnings</summary><ul>{table.warnings.map((warning, i) => <li key={i}>{warning}</li>)}</ul></details>}
+          {table.sample_rows?.length > 0 && <div className="space-y-1"><p className="t-label">Source preview</p>
+            <DataTable data={table.sample_rows.map((row, index) => ({ index, row }))} rowKey={(r) => String(r.index)} density="compact" caption={`${table.sheet}: source preview`}
+              columns={table.columns.map((c) => ({ key: c.id, header: c.display_label, render: (r: { row: Record<string, unknown> }) => (r.row[c.id] == null ? "Missing" : String(r.row[c.id])) }))} /></div>}
+          {table.exclusions.length > 0 && <Button size="sm" variant="ghost" onClick={() => setDetail({ title: `${table.sheet}: excluded rows`, items: table.exclusions.map((r) => `Row ${r.row}: ${r.reason}`) })}>Review {table.exclusions.length} excluded row{table.exclusions.length === 1 ? "" : "s"}</Button>}
+          {table.review_rows.map((row) => <Select key={row} label={`Review row ${row}`} aria-label={`Row ${row}`} value={selected.include_review_rows.includes(row) ? "include" : selected.exclude_rows.includes(row) ? "exclude" : ""} onChange={(e) => update(table.id, { include_review_rows: [...selected.include_review_rows.filter((n) => n !== row), ...(e.target.value === "include" ? [row] : [])], exclude_rows: [...selected.exclude_rows.filter((n) => n !== row), ...(e.target.value === "exclude" ? [row] : [])] })}><option value="">Choose</option><option value="include">Include as detail</option><option value="exclude">Exclude</option></Select>)}
+          {table.warning_count > 0 && <Button size="sm" variant="ghost" onClick={() => setDetail({ title: `${table.sheet}: source warnings`, items: table.warnings })}>Review {table.warning_count} source warning{table.warning_count === 1 ? "" : "s"}</Button>}
         </>}
       </section>;
     })}
-    {analysis && !analysis.tables && <div className="grid gap-2 sm:grid-cols-2">{LEGACY_FIELDS[kind].map((field) => <label key={field}>{field}<select className="input" value={legacyMapping[field] || ""} onChange={(e) => setLegacyMapping((m) => ({ ...m, [field]: e.target.value }))}><option value="">Skip</option>{analysis.headers.map((h) => <option key={h} value={h}>{h}</option>)}</select></label>)}</div>}
+    {analysis && !analysis.tables && <div className="grid gap-2 sm:grid-cols-2">{LEGACY_FIELDS[kind].map((field) => <Select key={field} label={field} value={legacyMapping[field] || ""} onChange={(e) => setLegacyMapping((m) => ({ ...m, [field]: e.target.value }))}><option value="">Skip</option>{analysis.headers.map((h) => <option key={h} value={h}>{h}</option>)}</Select>)}</div>}
     {analysis && kind === "sales" && <fieldset className="space-y-2 rounded-xl border border-line p-3 text-xs"><legend>If this file is uploaded again</legend>
       <label className="block"><input type="radio" name={identityId} checked={identity === "transaction"} onChange={() => setIdentity("transaction")} /> Individual sales (identical rows are skipped)</label>
       <label className="block"><input type="radio" name={identityId} checked={identity === "period"} onChange={() => setIdentity("period")} /> {mode === "integrations" ? "Daily or weekly totals (corrections replace)" : "Weekly/daily totals (corrections replace)"}</label>
-      <label className="block">Currency of prices<select className="input" value={currency} onChange={(e) => setCurrency(e.target.value)}><option value="">Workspace default</option><option value="INR">INR</option><option value="USD">USD</option></select></label>
+      <Select label="Currency of prices" value={currency} onChange={(e) => setCurrency(e.target.value)}><option value="">Workspace default</option><option value="INR">INR</option><option value="USD">USD</option></Select>
     </fieldset>}
     {analysis?.analysis_token && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />Remember confirmed format in this workspace after a successful import</label>}
-    {problem && <p role="alert" className="rounded-xl border border-line p-3 text-sm">{problem}</p>}
-    {result && <section role="status" aria-label="Import result" className="space-y-1 rounded-xl border border-line p-3 text-xs">
-      <p>{describeUploadResult(result)}</p>
-      {!!result.source_columns_preserved && <p>{result.source_columns_preserved} row(s) include preserved source fields that SANKET does not currently analyze.</p>}
-      {result.analytics_readiness && <ul>{Object.values(result.analytics_readiness).map((metric) =>
-        <li key={metric.label}>{metric.label}: {metric.status === "available" ? "ready" : metric.reason || "unavailable"}</li>
-      )}</ul>}
-    </section>}
-    {v2Result && <p role="status">V2 import complete: {String(v2Result.rows ?? 0)} rows, {String(v2Result.inserted ?? 0)} inserted, {String(v2Result.skipped ?? 0)} skipped.</p>}
+    {problem && <p role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-700 dark:text-rose-300">{problem}</p>}
     <Button size="sm" variant="secondary" onClick={() => void run()} loading={busy} disabled={(!analysis && !v2Preview) || !file || pending || busy || !!problem || role === "viewer"}>{result || v2Result ? "Re-import" : "Import"}</Button>
+    <Drawer open={detail !== null} onClose={() => setDetail(null)} title={detail?.title ?? ""}>
+      <ul className="t-body space-y-1">{detail?.items.map((item) => <li key={item}>{item}</li>)}</ul>
+    </Drawer>
   </div>;
 }

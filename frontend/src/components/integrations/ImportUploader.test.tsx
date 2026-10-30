@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import { ImportUploader } from "./ImportUploader";
@@ -181,4 +181,24 @@ it("requires explicit new SKU creation consent and clears it after mapping edits
   })));
   await userEvent.selectOptions(screen.getByLabelText("Sales: price"), "c1");
   expect(consent).not.toBeChecked();
+});
+
+it("shows the import outcome above the file picker", async () => {
+  const { container } = render(<ImportUploader kind="sales" mode="integrations" />);
+  await userEvent.upload(container.querySelector('input[type="file"]') as HTMLInputElement, new File(["a"], "sales.csv"));
+  await screen.findByText(/Saved workspace format/);
+  await userEvent.click(screen.getByRole("button", { name: "Import" }));
+  const result = await screen.findByRole("status", { name: "Import result" });
+  expect(result.compareDocumentPosition(screen.getByRole("button", { name: "Remove file" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+it("opens source warnings and excluded rows in drawers", async () => {
+  api.analyze.mockResolvedValue({ ...analysis, tables: [{ ...analysis.tables[0], warnings: ["Row 9 has no price"], warning_count: 1, exclusions: [{ row: 4, reason: "Total row" }] }] });
+  const { container } = render(<ImportUploader kind="sales" mode="integrations" />);
+  await userEvent.upload(container.querySelector('input[type="file"]') as HTMLInputElement, new File(["a"], "sales.csv"));
+  await userEvent.click(await screen.findByRole("button", { name: "Review 1 source warning" }));
+  expect(within(await screen.findByRole("dialog", { name: "Sales: source warnings" })).getByText("Row 9 has no price")).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Close" }));
+  await userEvent.click(screen.getByRole("button", { name: "Review 1 excluded row" }));
+  expect(within(await screen.findByRole("dialog", { name: "Sales: excluded rows" })).getByText("Row 4: Total row")).toBeInTheDocument();
 });

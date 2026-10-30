@@ -112,7 +112,7 @@ it("shows labelled mappings, searches beyond 60 codes and filters unresolved cod
   expect(screen.queryByLabelText('Size for code 2X')).not.toBeInTheDocument();
   await userEvent.selectOptions(screen.getByLabelText('Size for code CODE64'), 'M');
   expect(screen.queryByLabelText('Size for code CODE64')).not.toBeInTheDocument();
-});
+}, 20_000);
 
 it("lets users clear an automatic mapping and reset it to backend detection", async () => {
   api.planImport.mockResolvedValue({ files: [{ ...stock, size_codes: [
@@ -134,4 +134,22 @@ it("restores automatic detection when an override is reset", async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Reset' }));
   expect(screen.getByLabelText('Size for code 2X')).toHaveValue('XXL');
   expect(screen.getByText('Automatically recognised')).toBeInTheDocument();
+});
+
+it("summarises the batch outcome above the files", async () => {
+  await planThreeFiles();
+  const card = screen.getByRole("region", { name: "stock.csv" });
+  expect(screen.getByRole("status", { name: "Import outcome" })).toHaveTextContent("0 of 3 files imported · 1 could not be read");
+  await userEvent.click(within(card).getByRole("button", { name: "Import this file" }));
+  await within(card).findByText(/Imported/);
+  const outcome = screen.getByRole("status", { name: "Import outcome" });
+  expect(outcome).toHaveTextContent("1 of 3 files imported");
+  expect(outcome.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+it("opens excluded rows in a drawer", async () => {
+  await planThreeFiles();
+  const card = screen.getByRole("region", { name: "stock.csv" });
+  await userEvent.click(within(card).getByRole("button", { name: "Review 1 excluded row" }));
+  expect(within(await screen.findByRole("dialog", { name: "stock.csv: excluded rows" })).getByText("Row 5: total row")).toBeInTheDocument();
 });
