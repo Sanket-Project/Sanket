@@ -35,6 +35,21 @@ const trends = { catalogue: { product_count: 2, sku_count: 5 }, period: { days: 
 const alerts = [{ id: "review-alert-1", tenant_id: "review", industry: "fashion", sku_id: "REVIEW-001", rule_id: "review-rule", severity: "critical", status: "open", risk_score: 0.82, coverage_days: 3, p10_demand: null, p50_demand: 50, p90_demand: null, trend_score: null, drivers: [], title: "REVIEW-001 runs out before the next delivery", message: "Synthetic review fixture: 3 days of cover against a 14-day lead time.", fired_at: now, acknowledged_by: null, acknowledged_at: null, resolved_at: null }];
 const rules = [{ id: "review-rule", rule_name: "Default stock cover", warn_coverage_days: 21, critical_coverage_days: 7, inventory_weight: 0.5, p90_weight: 0.3, trend_weight: 0.2, cooldown_minutes: 360 }];
 
+const finding = (key: string, label: string, severity: string, count: number, autofix: string | null, sample: object[]) => ({ key, label, severity, count, why_it_matters: "Synthetic review fixture: this check would skew the forecast.", how_to_fix: "Synthetic review fixture: correct the source file and re-import.", sample, autofix });
+const dataQuality = { critical: 1, warnings: 1, issues_found: 2, health_score: 72, grade: "Needs review", checks_run: 8, fixable_automatically: ["dedupe_sales"], findings: [finding("duplicates", "Duplicated sales rows", "critical", 3, "dedupe_sales", codes.slice(0, 3).map((code, i) => ({ sku_code: code, sold_on: date(i), quantity: 4 + i, copies: 2 }))), finding("no_inventory_record", "SKUs without a stock record", "warning", 2, null, [])] };
+const connector = (key: string, name: string, status: string, connected: boolean, extra: object = {}) => ({ key, name, category: "erp", availability: "live", summary: "Synthetic review fixture connector.", feeds: ["sales", "inventory"], auth_fields: [{ key: "api_key", label: "API key", type: "text", required: true, secret: true }], icon: "plug", accent: "teal", status, connected, supports_sync: connected, last_sync_at: connected ? now : null, ...extra });
+const catalog = { connected: 1, total: 3, live: 3, groups: [{ category: "erp", label: "Accounting & ERP", connectors: [connector("tally_prime", "Tally", "connected", true), connector("zoho_books", "Zoho Books", "error", true, { error_message: "Synthetic review fixture: token expired." }), connector("odoo", "Odoo", "disconnected", false)] }] };
+const webhookEndpoints = [{ id: "review-endpoint", url: "https://review.test/webhooks/sanket", enabled_events: ["forecast.completed", "alert.created", "decision.approved"], is_active: true, description: "Synthetic review fixture", last_delivery_at: now, failure_count: 2, created_at: now }];
+const webhookDeliveries = [{ id: 1, endpoint_id: "review-endpoint", event_type: "forecast.completed", event_id: "evt_review_1", status: "succeeded", attempt_count: 1, response_status: 200, response_body: "ok", payload: { run_id: "synthetic-review" }, delivered_at: now, next_retry_at: null, created_at: now }, { id: 2, endpoint_id: "review-endpoint", event_type: "alert.created", event_id: "evt_review_2", status: "failed", attempt_count: 3, response_status: 502, response_body: "Bad gateway", payload: { alert_id: "review-alert-1" }, delivered_at: null, next_retry_at: now, created_at: now }];
+const digestConfig = { enabled: false, recipients: [{ phone: "+910000000000", name: "Review owner", role: null }], send_hour: 8, timezone: "Asia/Kolkata", min_confidence: 60, max_items: 5, include_alerts: true };
+const digestDelivery = { provider: "console", configured: false, detail: "Synthetic review fixture: delivery is off." };
+const digestPreview = { digest: { tenant_name: "Review", industry: "fashion", currency: "INR", items: [], open_alerts: 1, total_units: 60, total_value: null, more_count: 0, generated_at: now, empty_reason: null }, body: "Synthetic review digest
+Order 60 units of REVIEW-001", characters: 52, would_send: false, recipients: digestConfig.recipients, delivery: digestDelivery };
+const subscription = { id: "review-subscription", plan_id: "review-growth", status: "active", current_period_start: "2026-10-01T00:00:00Z", current_period_end: "2026-11-01T00:00:00Z", cancel_at_period_end: false };
+const plans = [{ id: "review-growth", display_name: "Review Growth", tier: "growth", base_price_cents: 4900000, billing_interval: "month", included_quotas: { skus: 1000, seats: 5 }, overage_rates_cents: {} }, { id: "review-scale", display_name: "Review Scale", tier: "scale", base_price_cents: 14900000, billing_interval: "month", included_quotas: { skus: 10000, seats: 25 }, overage_rates_cents: {} }];
+const industryOverview = { industry: "fashion", kpis: { active_skus: 5, validated_signals: 2, active_weather_signals: 1, validated_regulatory_signals: 0, active_price_signals: 3, validated_supply_signals: 1, logistics_disruption_signals: 7, competitor_price_signals: 2, batches_total: 40, batches_released: 30, batches_in_quarantine: 6, batches_non_conforming: 4, batches_expiring_in_90_days: 2, batches_expiring_critical_30_days: 1, active_regulatory_signals: 1 }, top_categories: [{ category: "Shirts", count: 3 }, { category: "Kurtas", count: 2 }], forecast_horizon_weeks: 12, active_models: ["Chronos"] };
+const batches = [{ id: "review-batch-1", sku_id: "REVIEW-001", lot_number: "LOT-REVIEW-1", ndc_code: "00000-000-01", expiry_date: "2026-11-20", quantity_remaining: 1200, cold_chain_required: true }, { id: "review-batch-2", sku_id: "REVIEW-002", lot_number: "LOT-REVIEW-2", ndc_code: null, expiry_date: "2027-01-10", quantity_remaining: 300, cold_chain_required: false }];
+
 export function installPlanningFixture() {
   apiClient.defaults.adapter = async config => {
     const url = config.url ?? "";
@@ -56,12 +71,22 @@ export function installPlanningFixture() {
     else if (url.includes("/forecasts/confidence")) data = { run_id: "synthetic-review", portfolio_confidence: 35, scored: 5, skus: codes.map((code, i) => ({ sku_id: code, sku_code: code, confidence: [28, 42, 38, 71, 63][i], band: i < 3 ? "low" : "moderate", actionable: false, reasons: ["Synthetic review fixture"], deductions: [] })) };
     else if (url.includes("/analytics/sales/timeseries")) data = { granularity: "week", current_bucket: "2026-10-26", series: weekly.map((units, i) => ({ bucket: date(i), units_sold: units })) };
     else if (url.includes("/inventory/coverage")) data = coverage;
-    else if (url.includes("/data-quality/report")) data = { critical: 0, warnings: 3, issues_found: 3, health_score: 85, grade: "B", checks_run: 8, findings: [], fixable_automatically: [] };
-    else if (url.includes("/integrations/catalog")) data = { connected: 2, total: 2, live: 2, groups: [] };
-    else if (url.includes("/notifications/whatsapp")) data = { config: { enabled: false, recipients: [], send_hour: 8, timezone: "Asia/Kolkata" }, delivery: { state: "disabled" } };
-    else if (url.includes("/industry/context")) data = { code: "fashion", display_name: "Fashion & Apparel", is_gxp: false };
-    else if (url.includes("/billing/subscription")) data = { status: "active" };
-    else if (url.includes("/billing/config")) data = { plans: [] };
+    else if (url.includes("/data-quality/report")) data = dataQuality;
+    else if (url.includes("/integrations/catalog")) data = catalog;
+    else if (url.includes("/webhooks/endpoints")) data = webhookEndpoints;
+    else if (url.includes("/webhooks/deliveries")) data = webhookDeliveries;
+    else if (url.includes("/notifications/whatsapp/preview")) data = digestPreview;
+    else if (url.includes("/notifications/whatsapp")) data = { config: digestConfig, delivery: digestDelivery };
+    else if (url.includes("/industry/context")) data = { code: "fashion", display_name: "Fashion & Apparel", is_gxp: false, default_horizon_weeks: 12, audit_level: "standard", forecast_models: ["Chronos"], optimization_models: ["Newsvendor"] };
+    else if (url.includes("/billing/subscription")) data = subscription;
+    else if (url.includes("/billing/config")) data = { configured: false, key_id: null };
+    else if (url.includes("/billing/plans")) data = plans;
+    else if (url.includes("/billing/usage")) data = { period_start: now, period_end: now, meters: { forecast_runs: { used: 12, limit: 50, pct: 0.24 }, skus: { used: 820, limit: 1000, pct: 0.82 }, seats: { used: 4, limit: null, pct: 0 } } };
+    else if (/\/(fashion|electronics|pharma|agrocenter|hardware)\/overview/.test(url)) data = industryOverview;
+    else if (url.includes("/pharma/batches/expiring")) data = { count: batches.length, batches };
+    else if (url.includes("/planning/config")) data = { calendar: { fiscal_year_start_month: 4, period: "weekly", week_start: "monday", horizon_weeks: 12 }, rules: { min_history_weeks: 8, default_service_level: 0.95, review_cadence: "weekly" } };
+    else if (url.includes("/invites")) data = { seats_used: 2, seats_total: 5, invites: [{ id: "review-invite", email: "planner@review.test", role: "analyst", status: "pending" }] };
+    else if (url.includes("/forecasts/ml-health")) data = { status: "ok" };
     else if (url.includes("/alerts")) data = alerts;
     else throw new AxiosError("Synthetic review: this source is unavailable", "ERR_BAD_RESPONSE", config, undefined, { config, status: 503, statusText: "Unavailable", headers: {}, data: { detail: "Synthetic review source unavailable" } });
     return { config, status: 200, statusText: "OK", headers: {}, data };
