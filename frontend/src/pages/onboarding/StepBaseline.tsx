@@ -69,9 +69,9 @@ export const StepBaseline = forwardRef<StepHandle, StepProps>(function StepBasel
             className={clsx(
               "grid h-12 w-12 shrink-0 place-items-center rounded-2xl",
               status === "completed"
-                ? "bg-emerald-50 text-emerald-600"
+                ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
                 : status === "failed"
-                ? "bg-rose-50 text-rose-600"
+                ? "bg-rose-500/10 text-rose-600 dark:text-rose-400"
                 : "bg-accent-soft text-accent",
             )}
           >
@@ -145,7 +145,7 @@ export const StepBaseline = forwardRef<StepHandle, StepProps>(function StepBasel
               <span
                 className={clsx(
                   "inline-flex items-center gap-1.5 text-xs font-medium",
-                  mlReady ? "text-content-subtle" : "text-amber-600",
+                  mlReady ? "text-content-subtle" : "text-amber-600 dark:text-amber-400",
                 )}
               >
                 <span

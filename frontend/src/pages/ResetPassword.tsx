@@ -1,6 +1,7 @@
 import { useState, useEffect, type FormEvent } from "react";
 import { useSearchParams, Link } from "react-router-dom";
 import { Lock, CheckCircle2, XCircle, ArrowLeft } from "@/components/ui/icons";
+import { AuthCard } from "@/components/auth/AuthCard";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 
@@ -13,7 +14,7 @@ function getPasswordStrength(pw: string): { score: number; label: string; color:
   if (/[A-Z]/.test(pw) && /[a-z]/.test(pw)) score++;
   if (/\d/.test(pw) && /[^A-Za-z0-9]/.test(pw)) score++;
   const labels = ["Weak", "Fair", "Good", "Strong"];
-  const colors = ["bg-rose-500", "bg-amber-500", "bg-yellow-400", "bg-emerald-500"];
+  const colors = ["bg-rose-500", "bg-amber-500", "bg-sky-500", "bg-emerald-500"];
   return { score, label: labels[score - 1] ?? "Weak", color: colors[score - 1] ?? "bg-rose-500" };
 }
 
@@ -72,47 +73,22 @@ export const ResetPasswordPage = () => {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 relative overflow-hidden bg-surface dark:bg-ink-900 transition-colors duration-300">
-      {/* Skip link */}
-      <a
-        href="#reset-password-form"
-        className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 focus:z-50 focus:px-4 focus:py-2 focus:bg-accent focus:text-white focus:rounded-lg focus:text-sm focus:font-semibold"
-      >
-        Skip to main content
-      </a>
-
-      {/* Decorative orbs */}
-      <div className="absolute top-1/4 left-1/4 w-72 h-72 rounded-full bg-accent/15 blur-3xl pointer-events-none" aria-hidden="true" />
-      <div className="absolute bottom-1/4 right-1/4 w-72 h-72 rounded-full bg-cyan-500/10 blur-3xl pointer-events-none" aria-hidden="true" />
-
-      <main
-        id="reset-password-form"
-        className="relative w-full max-w-md glass-strong rounded-2xl shadow-2xl overflow-hidden bg-surface/70 dark:bg-[#0d1321]/80 border border-line/50 dark:border-white/10 p-10"
-        role="main"
-      >
-        {/* Brand */}
-        <div className="flex items-center gap-2 mb-8" aria-hidden="true">
-          <div className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-accent shadow-lg shadow-accent-primary/20">
-            <span className="text-lg font-bold text-white font-heading">P</span>
-          </div>
-          <span className="text-xl font-bold tracking-tight text-content dark:text-content font-heading">SANKET</span>
-        </div>
-
+    <AuthCard id="reset-password-form">
         {done ? (
           /* Success state */
-          <div className="text-center space-y-4" role="alert" aria-live="polite">
+          <div className="text-center space-y-4" role="status">
             <div className="flex justify-center">
-              <CheckCircle2 size={48} className="text-emerald-500" aria-hidden="true" />
+              <CheckCircle2 size={48} className="text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
             </div>
-            <h1 className="text-2xl font-bold text-content dark:text-content font-heading">
+            <h1 className="text-2xl font-bold text-content font-heading">
               Password updated
             </h1>
-            <p className="text-sm text-content-muted dark:text-content-subtle">
+            <p className="text-sm text-content-muted">
               Your password has been reset successfully. You can now sign in with your new password.
             </p>
             <Link
               to="/login"
-              className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-accent dark:text-accent hover:underline"
+              className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-accent hover:underline"
             >
               <ArrowLeft size={14} aria-hidden="true" />
               Go to sign in
@@ -120,19 +96,19 @@ export const ResetPasswordPage = () => {
           </div>
         ) : invalid ? (
           /* Invalid link state */
-          <div className="text-center space-y-4" role="alert" aria-live="polite">
+          <div className="text-center space-y-4" role="alert">
             <div className="flex justify-center">
-              <XCircle size={48} className="text-rose-500" aria-hidden="true" />
+              <XCircle size={48} className="text-rose-600 dark:text-rose-400" aria-hidden="true" />
             </div>
-            <h1 className="text-2xl font-bold text-content dark:text-content font-heading">
+            <h1 className="text-2xl font-bold text-content font-heading">
               Invalid reset link
             </h1>
-            <p className="text-sm text-content-muted dark:text-content-subtle">
+            <p className="text-sm text-content-muted">
               This password-reset link is invalid or has already been used.
             </p>
             <Link
               to="/forgot-password"
-              className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-accent dark:text-accent hover:underline"
+              className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-accent hover:underline"
             >
               Request a new link
             </Link>
@@ -141,10 +117,10 @@ export const ResetPasswordPage = () => {
           /* Reset form */
           <form onSubmit={onSubmit} className="space-y-5" aria-label="Reset password form" noValidate>
             <div className="space-y-1">
-              <h1 className="text-2xl font-bold text-content dark:text-content font-heading">
+              <h1 className="text-2xl font-bold text-content font-heading">
                 Set new password
               </h1>
-              <p className="text-xs text-content-muted dark:text-content-subtle">
+              <p className="text-xs text-content-muted">
                 Choose a strong password of at least 8 characters.
               </p>
             </div>
@@ -180,13 +156,13 @@ export const ResetPasswordPage = () => {
                     {[1, 2, 3, 4].map((i) => (
                       <div
                         key={i}
-                        className={`flex-1 rounded-full transition-colors duration-300 ${
-                          strength.score >= i ? strength.color : "bg-surface-3 dark:bg-surface-2"
+                        className={`flex-1 rounded-full transition-colors duration-base ease-standard ${
+                          strength.score >= i ? strength.color : "bg-surface-3"
                         }`}
                       />
                     ))}
                   </div>
-                  <p className="text-[10px] text-content-subtle">
+                  <p className="text-xs text-content-subtle">
                     Strength: <span className="font-semibold">{strength.label}</span>
                   </p>
                 </div>
@@ -222,7 +198,7 @@ export const ResetPasswordPage = () => {
             <div className="text-center">
               <Link
                 to="/login"
-                className="inline-flex items-center gap-1.5 text-xs text-content-muted hover:text-accent dark:hover:text-accent font-medium transition-colors"
+                className="inline-flex items-center gap-1.5 text-xs text-content-muted hover:text-accent font-medium transition-colors duration-fast ease-standard"
               >
                 <ArrowLeft size={12} aria-hidden="true" />
                 Back to sign in
@@ -230,7 +206,6 @@ export const ResetPasswordPage = () => {
             </div>
           </form>
         )}
-      </main>
-    </div>
+    </AuthCard>
   );
 };

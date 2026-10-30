@@ -205,7 +205,7 @@ export const OnboardingPage = () => {
         <button
           type="button"
           onClick={() => logout()}
-          className="inline-flex items-center gap-2 text-xs font-medium text-content-subtle tactile-press hover:text-content"
+          className="focus-ring inline-flex items-center gap-2 rounded text-xs font-medium text-content-subtle transition-colors duration-fast ease-standard hover:text-content"
         >
           <LogOut size={14} aria-hidden="true" />
           Sign out
@@ -217,7 +217,8 @@ export const OnboardingPage = () => {
         {/* progress meter */}
         <div className="h-1 w-full bg-surface-3">
           <div
-            className="h-full bg-accent transition-[width] duration-500 ease-out"
+            aria-label="Setup progress"
+            className="h-full bg-accent transition-[width] duration-base ease-standard"
             style={{ width: `${progress}%` }}
             role="progressbar"
             aria-valuenow={progress}
@@ -237,7 +238,7 @@ export const OnboardingPage = () => {
                 type="button"
                 onClick={handleSkipAll}
                 disabled={busy}
-                className="text-xs font-medium text-content-subtle tactile-press hover:text-content"
+                className="focus-ring rounded text-xs font-medium text-content-subtle transition-colors duration-fast ease-standard hover:text-content"
               >
                 Skip setup for now
               </button>

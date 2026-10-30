@@ -6,7 +6,11 @@ import toast from "react-hot-toast";
 import { invitesApi } from "@/api/onboarding";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { Input } from "@/components/ui/Input";
+import { Select } from "@/components/ui/Select";
+import { ErrorState } from "@/components/ui/StateViews";
 import type { InviteRole } from "@/types/api";
+import { getErrorMessage } from "@/utils/errors";
 import type { StepHandle, StepProps } from "./types";
 
 const ROLES: { value: InviteRole; label: string }[] = [
@@ -23,7 +27,8 @@ export const StepTeam = forwardRef<StepHandle, StepProps>(function StepTeam(
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<InviteRole>("analyst");
 
-  const { data } = useQuery({ queryKey: ["invites"], queryFn: invitesApi.list });
+  const invites = useQuery({ queryKey: ["invites"], queryFn: invitesApi.list });
+  const { data } = invites;
 
   const create = useMutation({
     mutationFn: () => invitesApi.create(email.trim(), role),
@@ -34,11 +39,17 @@ export const StepTeam = forwardRef<StepHandle, StepProps>(function StepTeam(
       navigator.clipboard?.writeText(url).catch(() => {});
       toast.success("Invite created — link copied to clipboard");
     },
+    onError: (e: unknown) => {
+      toast.error(getErrorMessage(e, "Could not create the invite"));
+    },
   });
 
   const revoke = useMutation({
     mutationFn: (id: string) => invitesApi.revoke(id),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["invites"] }),
+    onError: (e: unknown) => {
+      toast.error(getErrorMessage(e, "Could not revoke the invite"));
+    },
   });
 
   useImperativeHandle(ref, () => ({
@@ -63,33 +74,25 @@ export const StepTeam = forwardRef<StepHandle, StepProps>(function StepTeam(
   return (
     <div className="space-y-5">
       <form onSubmit={onAdd} className="flex flex-col gap-2.5 sm:flex-row">
-        <div className="relative flex-1">
-          <Mail
-            size={15}
-            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-content-subtle"
-            aria-hidden="true"
-          />
-          <input
+        <div className="flex-1">
+          <Input
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="teammate@company.com"
             aria-label="Invitee email"
-            className="input pl-9"
+            icon={<Mail size={15} aria-hidden="true" />}
             disabled={seatsFull}
           />
         </div>
-        <select
+        <Select
           value={role}
           onChange={(e) => setRole(e.target.value as InviteRole)}
           aria-label="Role"
-          className="input sm:w-36"
+          className="sm:w-36"
           disabled={seatsFull}
-        >
-          {ROLES.map((r) => (
-            <option key={r.value} value={r.value}>{r.label}</option>
-          ))}
-        </select>
+          options={ROLES}
+        />
         <Button
           type="submit"
           icon={<UserPlus size={15} aria-hidden="true" />}
@@ -109,11 +112,13 @@ export const StepTeam = forwardRef<StepHandle, StepProps>(function StepTeam(
           seats used
         </span>
         {seatsFull && (
-          <span className="text-xs text-amber-600">Seat limit reached</span>
+          <span className="text-xs text-amber-600 dark:text-amber-400">Seat limit reached</span>
         )}
       </div>
 
-      {data && data.invites.length > 0 ? (
+      {invites.isError && !data ? (
+        <ErrorState title="Couldn't load invites" onRetry={() => void invites.refetch()} retryLabel="Retry invites" />
+      ) : data && data.invites.length > 0 ? (
         <ul className="divide-y divide-line rounded-2xl border border-line bg-surface">
           {data.invites.map((inv) => (
             <li key={inv.id} className="flex items-center gap-3 px-4 py-3">
@@ -130,7 +135,7 @@ export const StepTeam = forwardRef<StepHandle, StepProps>(function StepTeam(
                 type="button"
                 onClick={() => revoke.mutate(inv.id)}
                 aria-label={`Revoke invite for ${inv.email}`}
-                className="rounded-lg p-1.5 text-content-subtle tactile-press hover:bg-surface-3 hover:text-rose-600"
+                className="focus-ring rounded-lg p-1.5 text-content-subtle transition-colors duration-fast ease-standard hover:bg-surface-3 hover:text-rose-600 dark:hover:text-rose-400"
               >
                 <Trash2 size={15} aria-hidden="true" />
               </button>

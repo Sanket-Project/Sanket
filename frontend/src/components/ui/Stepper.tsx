@@ -54,13 +54,14 @@ export const Stepper = ({ steps, current, completed, onStepClick, className }: P
               disabled={!reachable || !onStepClick}
               onClick={() => reachable && onStepClick?.(step.key)}
               className={clsx(
-                "relative z-10 mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-full border text-xs font-semibold tactile-press",
+                "focus-ring relative z-10 mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-full border text-xs font-semibold transition-colors duration-fast ease-standard",
                 isDone && "border-accent bg-accent text-accent-fg",
                 isCurrent && "border-accent bg-accent-soft text-accent",
                 !isDone && !isCurrent && "border-line-strong bg-surface text-content-subtle",
                 reachable && onStepClick ? "cursor-pointer" : "cursor-default",
               )}
               aria-current={isCurrent ? "step" : undefined}
+              aria-label={step.label}
             >
               {isDone ? <Check size={15} aria-hidden="true" /> : step.icon ?? i + 1}
             </button>

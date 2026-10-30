@@ -19,6 +19,7 @@ import {
 import toast from "react-hot-toast";
 
 import { industryApi } from "@/api/industry";
+import { LoadingState } from "@/components/ui/StateViews";
 import { useWorkspaceIndustry } from "@/hooks/useWorkspaceIndustry";
 import { useAuthStore } from "@/stores/auth";
 import type { IndustryCode } from "@/types/api";
@@ -119,7 +120,7 @@ export const StepIndustry = forwardRef<StepHandle, StepProps>(function StepIndus
   const current = catalog?.[industry];
 
   if (isLoading) {
-    return <div className="h-[88px] animate-pulse rounded-2xl bg-surface-3" />;
+    return <LoadingState variant="card" label="Loading your industry" />;
   }
 
   if (!correcting) {
@@ -187,10 +188,10 @@ export const StepIndustry = forwardRef<StepHandle, StepProps>(function StepIndus
               onClick={() => setSelected(code as IndustryCode)}
               aria-pressed={isSel}
               className={clsx(
-                "group relative flex items-start gap-3.5 rounded-2xl border p-4 text-left tactile-press",
+                "focus-ring group relative flex items-start gap-3.5 rounded-2xl border p-4 text-left transition-colors duration-fast ease-standard",
                 isSel
-                  ? "border-accent bg-accent-soft shadow-sm"
-                  : "border-line bg-surface hover:border-line-strong hover:shadow-sm",
+                  ? "border-accent bg-accent-soft"
+                  : "border-line bg-surface hover:border-line-strong",
               )}
             >
               <span
