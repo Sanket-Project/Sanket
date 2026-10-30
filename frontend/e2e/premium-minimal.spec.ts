@@ -2,7 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 
-const evidence = path.resolve("../docs/audit/2026-10-29-premium-minimal");
+const evidence = process.env.EVIDENCE_DIR ? path.resolve(process.env.EVIDENCE_DIR) : path.resolve("../docs/audit/2026-10-29-premium-minimal");
 
 // The real shell and stylesheet, isolated from customer data and authentication.
 // Deliberately unavailable APIs exercise honest failure states, never fake health.
@@ -154,17 +154,22 @@ for (const width of [390, 768, 1280, 1672, 1680]) {
     await page.setViewportSize({ width, height: 941 });
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/e2e/review.html?screen=Dashboard&fixture=planning");
-    await expect(page.getByRole("heading", { name: "Turn demand signals into confident decisions." })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Dashboard", exact: true })).toBeVisible();
+    await expect(page.getByRole("group", { name: "Items sold" })).toBeVisible();
+    await expect(page.getByRole("group", { name: "Busiest day" })).toBeVisible();
     await expect(page.getByRole("table", { name: "Recorded stock coverage and data confidence" })).toBeVisible();
     await page.evaluate(async () => { await document.fonts.ready; });
-    expect(await page.locator(".planning-hero-art").evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
     expect(await page.locator("#main-content").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     expect(errors).toEqual([]);
     if (width >= 1672) {
-      expect((await page.locator(".planning-forecast").boundingBox())!.y).toBeLessThan(480);
-      await expect(page.getByRole("heading", { name: "Decision readiness", exact: true })).toBeInViewport();
-      await expect(page.getByText("Review stock coverage before placing an order", { exact: true })).toBeInViewport();
-      await expect(page.getByRole("button", { name: "Review inventory", exact: true })).toBeInViewport();
+      expect((await page.getByRole("heading", { name: "Forecast snapshot" }).boundingBox())!.y).toBeLessThan(480);
+      // First screen: the forecast with its headline, and the busiest-day chart beside it.
+      await expect(page.getByRole("group", { name: "Expected demand" })).toBeInViewport();
+      await expect(page.getByRole("group", { name: "Busiest day" })).toBeInViewport();
+      // The decision card follows the forecast; it is below the first screen but present and readable.
+      await expect(page.getByRole("heading", { name: "Decision readiness", exact: true })).toBeVisible();
+      await expect(page.getByText("Review stock coverage before placing an order", { exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Review inventory", exact: true })).toBeVisible();
     }
     mkdirSync(evidence, { recursive: true });
     await page.screenshot({ path: path.join(evidence, `reference-planning-${width}.png`), fullPage: true });

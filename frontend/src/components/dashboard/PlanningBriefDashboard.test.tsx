@@ -19,6 +19,7 @@ const api = vi.hoisted(() => ({
   quality: vi.fn(),
   catalog: vi.fn(),
   timeseries: vi.fn(),
+  topProducts: vi.fn(),
   coverage: vi.fn(),
 }));
 vi.mock("@/api/decisions", () => ({ decisionsApi: { list: api.decisions, accept: vi.fn() } }));
@@ -28,12 +29,34 @@ vi.mock("@/api/forecasts", () => ({
 }));
 vi.mock("@/api/dataQuality", () => ({ dataQualityApi: { report: api.quality } }));
 vi.mock("@/api/integrations", () => ({ integrationsApi: { catalog: api.catalog } }));
-vi.mock("@/api/salesAnalytics", () => ({ salesAnalyticsApi: { timeseries: api.timeseries } }));
+vi.mock("@/api/salesAnalytics", () => ({ salesAnalyticsApi: { timeseries: api.timeseries, topProducts: api.topProducts } }));
 vi.mock("@/api/inventory", () => ({ inventoryApi: { coverage: api.coverage } }));
 vi.mock("@/components/dashboard/WhatsAppStatus", () => ({ WhatsAppStatus: () => null }));
+// The chat has its own tests (Interactive.test.tsx); here only its placement matters.
+vi.mock("@/components/ai/DataChat", () => ({ DataChat: ({ variant }: { variant?: string }) => <div data-testid="assistant" data-variant={variant} /> }));
 vi.mock("@/hooks/useWorkspaceIndustry", () => ({ useWorkspaceIndustry: () => "fashion" }));
 
 import { PlanningBriefDashboard } from "@/components/dashboard/PlanningBriefDashboard";
+
+const WEEKLY = {
+  granularity: "week", current_bucket: "2026-10-26", currency: "INR", currencies: ["INR"],
+  series: [
+    { bucket: "2026-10-12", units_sold: 12 },
+    { bucket: "2026-10-19", units_sold: 0 },
+    { bucket: "2026-10-26", units_sold: 2 },
+  ],
+};
+// 12 Oct and 19 Oct are Mondays, 13 Oct a Tuesday; 26 Oct is today and still filling up.
+const DAILY = {
+  granularity: "day", lookback_days: 90, current_bucket: "2026-10-26", currency: "INR", currencies: ["INR"],
+  previous_period: { period_start: "2026-07-14", period_end: "2026-10-12", units_sold: 20, transactions: 4, gross_revenue: 1000, currency: "INR", revenue_by_currency: { INR: 1000 } },
+  series: [
+    { bucket: "2026-10-12", units_sold: 10, transactions: 2, gross_revenue: 500, net_revenue: 500 },
+    { bucket: "2026-10-13", units_sold: 30, transactions: 3, gross_revenue: 1500, net_revenue: 1500 },
+    { bucket: "2026-10-19", units_sold: 20, transactions: 3, gross_revenue: 1000, net_revenue: 1000 },
+    { bucket: "2026-10-26", units_sold: 5, transactions: 1, gross_revenue: 250, net_revenue: 250 },
+  ],
+};
 
 const sku = (id: string, band: string, lead_time_assumed = false) => ({ sku_id: id, sku_code: id, band, lead_time_assumed });
 
@@ -56,14 +79,10 @@ function happyPath() {
   });
   api.quality.mockResolvedValue({ issues_found: 2, critical: 1, warnings: 1, findings: [] });
   api.catalog.mockResolvedValue({ connected: 1, total: 42, live: 6, groups: [] });
-  api.timeseries.mockResolvedValue({
-    granularity: "week", current_bucket: "2026-10-26",
-    series: [
-      { bucket: "2026-10-12", units_sold: 12 },
-      { bucket: "2026-10-19", units_sold: 0 },
-      { bucket: "2026-10-26", units_sold: 2 },
-    ],
-  });
+  api.timeseries.mockImplementation(async (granularity: string) => granularity === "day" ? DAILY : WEEKLY);
+  api.topProducts.mockResolvedValue({ industry: "fashion", period: "month", products: [
+    { sku_id: "a", sku_code: "PRD-1", product_name: "Linen Shirt", units_sold: 40, gross_revenue: 4000, currency: "INR", returns: 2 },
+  ] });
   api.coverage.mockResolvedValue({ skus: [
     { sku_id: "a", lead_time_assumed: true, sku_wide: { status: "unknown", cover_days: null } }, { sku_id: "b", lead_time_assumed: true, sku_wide: { status: "unknown", cover_days: null } },
     { sku_id: "c", lead_time_assumed: false, sku_wide: { status: "unknown", cover_days: null } },
@@ -114,6 +133,90 @@ describe("PlanningBriefDashboard", () => {
 
     await screen.findByText("units / week");
     expect(api.timeseries).toHaveBeenCalledWith("week", 84);
+  });
+
+  it("shows sales cards for the chosen range with the change against the previous period", async () => {
+    renderDashboard();
+
+    const units = await screen.findByRole("group", { name: "Items sold" });
+    expect(await within(units).findByText("65")).toBeInTheDocument();
+    expect(within(units).getByText(/225\.0%/)).toBeInTheDocument();
+    expect(within(units).getByText("vs previous period")).toBeInTheDocument();
+    const records = screen.getByRole("group", { name: "Sales records" });
+    expect(within(records).getByText("9")).toBeInTheDocument();
+    expect(within(records).getByText(/125\.0%/)).toBeInTheDocument();
+    expect(api.timeseries).toHaveBeenCalledWith("day", 90);
+  });
+
+  it("reloads the sales cards when the date range changes", async () => {
+    renderDashboard();
+    await screen.findByRole("group", { name: "Items sold" });
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Dashboard date range" }), { target: { value: "30" } });
+
+    await waitFor(() => expect(api.timeseries).toHaveBeenCalledWith("day", 30));
+  });
+
+  it("says sales are unavailable when the daily history fails, not zero", async () => {
+    api.timeseries.mockImplementation(async (granularity: string) => {
+      if (granularity === "day") throw new Error("503");
+      return WEEKLY;
+    });
+
+    renderDashboard();
+
+    const units = await screen.findByRole("group", { name: "Items sold" });
+    await waitFor(() => expect(units).toHaveTextContent("Unavailable"));
+    expect(units).not.toHaveTextContent(/\b0\b/);
+  });
+
+  it("names the busiest weekday from complete recorded days only", async () => {
+    renderDashboard();
+
+    const card = await screen.findByRole("group", { name: "Busiest day" });
+    expect(await within(card).findByText(/Tue is your busiest day.*30 units a day on average/)).toBeInTheDocument();
+    // Monday averages the two complete Mondays (10 and 20), not today's partial 5.
+    expect(within(card).getByText("Mon: 15 units a day on average")).toBeInTheDocument();
+  });
+
+  it("headlines expected demand and only compares it with recorded weeks that exist", async () => {
+    renderDashboard();
+
+    const card = await screen.findByRole("group", { name: "Expected demand" });
+    expect(await within(card).findByText("15")).toBeInTheDocument();
+    expect(within(card).getByText(/Not enough recorded history to compare/)).toBeInTheDocument();
+  });
+
+  it("lists the best-selling products with units, sales and returns", async () => {
+    renderDashboard();
+
+    expect((await screen.findAllByText("Linen Shirt")).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("PRD-1").length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/2 returned/).length).toBeGreaterThan(0);
+  });
+
+  it("says the best-seller list is unavailable when it fails, not that nothing sold", async () => {
+    api.topProducts.mockRejectedValue(new Error("503"));
+
+    renderDashboard();
+
+    expect(await screen.findByText("Product sales unavailable")).toBeInTheDocument();
+    expect(screen.queryByText("No sales recorded for this period")).not.toBeInTheDocument();
+  });
+
+  it("places the AI assistant as a card on the dashboard", async () => {
+    renderDashboard();
+
+    expect(await screen.findByTestId("assistant")).toHaveAttribute("data-variant", "card");
+  });
+
+  it("shows stockout risk as unavailable when decisions cannot be loaded", async () => {
+    api.decisions.mockRejectedValue(new Error("503"));
+
+    renderDashboard();
+
+    const card = await screen.findByRole("group", { name: "Stockout risk" });
+    await waitFor(() => expect(card).toHaveTextContent("Unavailable"));
   });
 
   it("does not call summed per-SKU bounds a calibrated portfolio range", async () => {

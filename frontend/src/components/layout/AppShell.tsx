@@ -1,4 +1,4 @@
-import { Outlet } from "react-router-dom";
+import { Outlet, useMatch } from "react-router-dom";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { TopBar } from "@/components/layout/TopBar";
 import { useWorkspaceIndustry } from "@/hooks/useWorkspaceIndustry";
@@ -11,6 +11,8 @@ import { DataChat } from "@/components/ai/DataChat";
 export const AppShell = () => {
   const industry = useWorkspaceIndustry();
   const { collapsed } = useSidebarStore();
+  // The dashboard has its own assistant card; a second chat bar above it would duplicate it.
+  const onDashboard = useMatch({ path: "/workspace", end: true }) !== null;
 
   return (
     <div
@@ -44,7 +46,7 @@ export const AppShell = () => {
           <div className="workspace-page mx-auto w-full max-w-[1480px]">
             <SetupBanner />
             <SubscriptionGate>
-              <DataChat />
+              {!onDashboard && <DataChat />}
               <Outlet />
             </SubscriptionGate>
           </div>

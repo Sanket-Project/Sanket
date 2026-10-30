@@ -1,20 +1,27 @@
-import { PlanningHero } from "./PlanningHero";
+import { useState } from "react";
 import { InventorySnapshot } from "./InventorySnapshot";
 import { Link } from "react-router-dom";
+import { format, parseISO } from "date-fns";
 import { AISummary } from "@/components/ai/AISummary";
+import { DataChat } from "@/components/ai/DataChat";
 import { WhatsAppStatus } from "@/components/dashboard/WhatsAppStatus";
+import { BestSellers } from "@/components/dashboard/BestSellers";
+import { ConfidenceGauge } from "@/components/dashboard/ConfidenceGauge";
+import { SalesKpiRow } from "@/components/dashboard/SalesKpiRow";
+import { WeekdayActivity } from "@/components/dashboard/WeekdayActivity";
+import { DateRangePill } from "@/components/sales/DateRangePill";
+import { KpiTrendCard } from "@/components/sales/KpiTrendCard";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import {
-  AlertTriangle,
+  ArrowDown,
   ArrowRight,
+  ArrowUp,
   Check,
   Database,
-  PackageCheck,
   Plug,
   RefreshCw,
-  ShoppingBag,
-  TrendingUp,
 } from "@/components/ui/icons";
 import { decisionsApi } from "@/api/decisions";
 import { forecastConfidenceApi } from "@/api/forecasts";
@@ -23,8 +30,9 @@ import { integrationsApi } from "@/api/integrations";
 import { salesAnalyticsApi } from "@/api/salesAnalytics";
 import { inventoryApi } from "@/api/inventory";
 import { INTEGRATION_CATALOG_KEY, invalidatePlanningData } from "@/api/planningKeys";
-import { weeklyHistory } from "@/components/dashboard/dashboardData";
+import { forecastOutlook, weeklyHistory } from "@/components/dashboard/dashboardData";
 import { getErrorMessage } from "@/utils/errors";
+import { fmtNumber } from "@/utils/format";
 import { ForecastChart } from "@/components/charts/ForecastChart";
 import { Button } from "@/components/ui/Button";
 import { useAuthStore } from "@/stores/auth";
@@ -34,6 +42,10 @@ import { useWorkspaceIndustry } from "@/hooks/useWorkspaceIndustry";
 import { getProductImage, useProductImagesStore } from "@/stores/productImages";
 import { useFormattedCurrency } from "@/hooks/useFormattedCurrency";
 import type { ForecastRow } from "@/types/api";
+
+type DateRange = "30" | "90" | "365";
+const RANGES = [{ value: "30", label: "Last 30 days" }, { value: "90", label: "Last 90 days" }, { value: "365", label: "Last 12 months" }];
+const dateLabel = (date: string) => format(parseISO(date), "d MMM yyyy");
 
 /**
  * Portfolio line = sum of per-SKU P50s (exact for expectations). The band is
@@ -59,38 +71,13 @@ function aggregateForecast(rows: ForecastRow[]): ForecastRow[] {
   return Array.from(byDate.values()).sort((a, b) => a.forecast_date.localeCompare(b.forecast_date));
 }
 
-function SummaryItem({
-  icon: Icon,
-  label,
-  value,
-  detail,
-  tone = "default",
-  testId,
-  card = false,
-}: {
-  icon: typeof ShoppingBag;
-  label: string;
-  value: string;
-  detail: string;
-  tone?: "default" | "success" | "warning" | "danger" | "info";
-  testId?: string;
-  card?: boolean;
-}) {
-  const tones = {
-    default: "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/12 dark:text-emerald-300",
-    success: "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/12 dark:text-emerald-300",
-    warning: "bg-amber-50 text-amber-700 dark:bg-amber-500/12 dark:text-amber-300",
-    danger: "bg-rose-50 text-rose-700 dark:bg-rose-500/12 dark:text-rose-300",
-    info: "bg-sky-50 text-sky-700 dark:bg-sky-500/12 dark:text-sky-300",
-  };
+/** One figure in the strip under the forecast; the coloured rule mirrors the reference's segments. */
+function StripItem({ label, value, detail, rule, testId }: { label: string; value: string; detail: string; rule: string; testId?: string }) {
   return (
-    <div className={card ? "flex min-w-0 items-center gap-3 rounded-2xl border border-line bg-surface p-4" : "flex min-w-0 items-center gap-3 py-3"}>
-      <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${tones[tone]}`}><Icon size={17} /></span>
-      <div className="min-w-0">
-        <p className="text-xs font-medium text-content-muted">{label}</p>
-        <p data-testid={testId} className={`mt-1 font-heading font-semibold leading-none text-content ${card && value !== "Unavailable" ? "text-2xl" : "text-lg"}`}>{value}</p>
-        <p className="mt-0.5 text-xs text-content-muted">{detail}</p>
-      </div>
+    <div className={`min-w-0 border-b-4 px-1 pb-3 ${rule}`}>
+      <p className="text-xs font-medium text-content-muted">{label}</p>
+      <p data-testid={testId} className={`mt-1 font-heading font-semibold leading-none text-content ${value === "Unavailable" ? "text-lg" : "text-2xl"}`}>{value}</p>
+      <p className="mt-1 text-xs text-content-muted">{detail}</p>
     </div>
   );
 }
@@ -102,6 +89,7 @@ export const PlanningBriefDashboard = () => {
   const { formatPrice } = useFormattedCurrency();
   const queryClient = useQueryClient();
   const decoded = decodeToken();
+  const [dateRange, setDateRange] = useState<DateRange>("90");
 
   const decisions = useQuery({
     queryKey: ["decisions", industry, "open"],
@@ -112,6 +100,12 @@ export const PlanningBriefDashboard = () => {
   const history = useQuery({
     queryKey: ["dashboard-history", industry, "week"],
     queryFn: () => salesAnalyticsApi.timeseries("week", 84),
+    retry: false,
+  });
+  // Daily, for the date-range cards and the busiest-day chart.
+  const sales = useQuery({
+    queryKey: ["dashboard-sales", industry, "day", dateRange],
+    queryFn: () => salesAnalyticsApi.timeseries("day", Number(dateRange)),
     retry: false,
   });
   const confidence = useQuery({
@@ -171,6 +165,8 @@ export const PlanningBriefDashboard = () => {
   const historyRows = history.data ? weeklyHistory(history.data) : [];
   const hasHistory = historyRows.some((point) => point.actual !== null);
   const forecastRows = aggregateForecast(forecast.data?.rows ?? []);
+  const outlook = forecastOutlook(forecastRows, historyRows);
+  const horizonWeeks = forecastRows.length;
   const productImage = primary ? getProductImage(
     primary.sku_id,
     industry,
@@ -182,18 +178,26 @@ export const PlanningBriefDashboard = () => {
   const suggestedUnits = primary?.recommended_units ?? 0;
   const plannerName = (decoded?.name as string | undefined)?.split(" ")[0] ?? "Sanket";
 
+  const days = sales.data?.series ?? [];
+  const range = days.length
+    ? `${dateLabel(days[0].bucket)} – ${dateLabel(sales.data?.current_bucket ?? days[days.length - 1].bucket)}`
+    : RANGES.find((option) => option.value === dateRange)!.label;
+  const moved = outlook.change != null && outlook.change !== 0;
+  const up = (outlook.change ?? 0) > 0;
+
   return (
-    <div className="planning-dashboard animate-fade-in">
-      <PlanningHero onGenerate={() => forecast.requestRefresh()} generating={forecast.isFetching} brief={
-        <div>
-          <h2 className="font-heading text-sm font-semibold tracking-tight text-content">
+    <div className="animate-fade-in min-w-0 space-y-4">
+      <PageHeader
+        title="Dashboard"
+        description={<>
+          <span className="block font-medium text-content">
             {decisionsFailed
               ? `Good morning, ${plannerName} — part of your planning brief is unavailable`
               : hasDecision
                 ? `Good morning, ${plannerName} — ${open.length} decision${open.length === 1 ? "" : "s"} need you`
                 : `Good morning, ${plannerName} — your planning brief is ready`}
-          </h2>
-          <p className="mt-0.5 text-xs text-content-muted" role={decisionsFailed ? "alert" : undefined}>
+          </span>
+          <span className="block" role={decisionsFailed ? "alert" : undefined}>
             {decisionsFailed
               ? "Decisions could not be loaded — the queue is unknown, not empty. Use Refresh brief to retry."
               : decisions.isPending
@@ -201,41 +205,43 @@ export const PlanningBriefDashboard = () => {
                 : hasDecision
                   ? "Here is the most important action to review today."
                   : "No open order decision currently requires approval."}
-          </p>
-        </div>
-      } actions={
-        <Button
-          variant="secondary"
-          size="sm"
-          icon={<RefreshCw size={14} />}
-          // Every panel here derives from the same stock/forecast inputs, so they
-          // refresh together (deep audit F9).
-          onClick={() => {
-            void invalidatePlanningData(queryClient);
-            forecast.requestRefresh();
-          }}
-          loading={decisions.isFetching || forecast.isFetching || quality.isFetching || coverage.isFetching}
-        >
-          Refresh brief
-        </Button>
-      } />
+          </span>
+        </>}
+        actions={<>
+          <DateRangePill label="Dashboard date range" text={range} value={dateRange} onChange={(value) => setDateRange(value as DateRange)} options={RANGES} />
+          <Link to="/workspace/trends" className="focus-ring inline-flex h-10 items-center gap-1.5 rounded-xl px-2 text-sm font-semibold text-[var(--accent)]">View latest insights <ArrowRight size={14} /></Link>
+          <Button
+            variant="secondary"
+            icon={<RefreshCw size={14} />}
+            // Every panel here derives from the same stock/forecast inputs, so they
+            // refresh together (deep audit F9).
+            onClick={() => {
+              void invalidatePlanningData(queryClient);
+              void queryClient.invalidateQueries({ queryKey: ["dashboard-sales"] });
+              void queryClient.invalidateQueries({ queryKey: ["dashboard-top-products"] });
+              forecast.requestRefresh();
+            }}
+            loading={decisions.isFetching || forecast.isFetching || quality.isFetching || coverage.isFetching}
+          >
+            Refresh brief
+          </Button>
+        </>}
+      />
 
-      <section className="planning-metrics grid gap-2 sm:grid-cols-2 2xl:grid-cols-4" aria-label="Planning metrics">
-        <SummaryItem card icon={ShoppingBag} label="Open order decisions" value={decisionsFailed ? unavailable : String(totals?.purchase_orders ?? open.length)} detail={decisionsFailed ? "Decision queue unavailable" : `${(totals?.units_to_order ?? 0).toLocaleString()} units`} />
-        <SummaryItem card icon={AlertTriangle} label="Stockout risk" value={decisionsFailed ? unavailable : String(stockoutRisk)} detail="Open items at or below lead time" tone={stockoutRisk ? "danger" : "success"} />
-        <SummaryItem card icon={TrendingUp} label="Confidence signal" value={portfolioConfidence == null ? unavailable : `${Math.round(portfolioConfidence)}%`} detail={confidenceBand ? `${confidenceBand}; heuristic, not accuracy` : confidence.data?.reason ?? "Not measured"} tone={confidenceBand === "Low" ? "warning" : "info"} />
-        <SummaryItem card icon={Database} label="Data readiness" value={quality.isError ? unavailable : `${criticalIssues} critical`} detail={warnings == null ? "Quality report unavailable" : `${warnings} issues found`} tone={criticalIssues ? "warning" : "success"} />
-      </section>
+      <SalesKpiRow series={sales.data} loading={sales.isLoading} failed={sales.isError}>
+        <KpiTrendCard label="Stockout risk" value={decisionsFailed ? unavailable : decisions.isPending ? "Loading…" : String(stockoutRisk)}
+          note="Open items at or below lead time" changeLabel="" unavailable="Based on open order decisions" />
+      </SalesKpiRow>
 
-      <div className="planning-body">
-        <div className="planning-main">
-          <section className="planning-forecast rounded-2xl border border-line bg-surface p-5">
-            <div className="mb-1 flex items-start justify-between gap-4">
+      <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1.9fr)_minmax(300px,1fr)]">
+        <div className="min-w-0 space-y-4">
+          <section className="rounded-2xl border border-line bg-surface p-5 shadow-sm">
+            <div className="mb-3 flex items-start justify-between gap-4">
               <div>
-                <h2 className="font-heading text-base font-semibold text-content">Forecast snapshot</h2>
-                <p className="mt-0.5 text-xs text-content-muted">Weekly actuals (complete Monday–Sunday UTC weeks) against expected weekly demand. The shaded band is the sum of per-SKU P10–P90 ranges — not a calibrated portfolio interval.</p>
+                <h2 className="font-heading text-[15px] font-semibold tracking-tight text-content">Forecast snapshot</h2>
+                <p className="mt-1 text-xs leading-relaxed text-content-muted">Weekly actuals (complete Monday–Sunday UTC weeks) against expected weekly demand. The shaded band is the sum of per-SKU P10–P90 ranges — not a calibrated portfolio interval.</p>
               </div>
-              <Link to="/workspace/forecasts" className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent)]">Open forecast <ArrowRight size={13} /></Link>
+              <Link to="/workspace/forecasts" className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[var(--accent)]">Open forecast <ArrowRight size={13} /></Link>
             </div>
             <ForecastRunStatus forecast={forecast.data} stale={forecast.stale} refreshing={forecast.refreshing} generating={forecast.generating} queued={forecast.refreshStatus?.status === "pending"} waitingForOtherIndustry={forecast.waitingForOtherIndustry} error={forecast.refreshError} />
             {forecast.isError && forecastRows.length > 0 && <p role="alert" className="text-xs text-content-muted">
@@ -244,12 +250,38 @@ export const PlanningBriefDashboard = () => {
             {forecast.isError && !forecastRows.length ? (
               <p role="alert" className="py-6 text-sm text-content-muted">Forecast service unavailable. Open Forecasts to retry; no substitute prediction is shown.</p>
             ) : forecastRows.length ? (
-              <ForecastChart rows={forecastRows} history={historyRows} height={180} unitLabel="units / week" />
+              <div className="mt-3 grid min-w-0 gap-5 lg:grid-cols-[minmax(150px,190px)_minmax(0,1fr)]">
+                <div role="group" aria-label="Expected demand" className="self-center">
+                  <p className="t-label">Expected demand</p>
+                  <p className="mt-2 font-heading text-4xl font-semibold tracking-tight tabular-nums text-content">{fmtNumber(Math.round(outlook.expected))}</p>
+                  <p className="mt-1 text-xs text-content-muted">units over the next {horizonWeeks} week{horizonWeeks === 1 ? "" : "s"}</p>
+                  <p className="mt-3 text-xs text-content-muted">
+                    {outlook.change == null
+                      ? "Not enough recorded history to compare"
+                      : <>
+                        {moved
+                          ? <span className={`inline-flex items-center gap-0.5 font-semibold ${up ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
+                              {up ? <ArrowUp size={12} aria-hidden="true" /> : <ArrowDown size={12} aria-hidden="true" />}
+                              <span className="sr-only">{up ? "Up " : "Down "}</span>{(Math.abs(outlook.change) * 100).toFixed(1)}%
+                            </span>
+                          : <span className="font-semibold text-content">No change</span>}
+                        {" "}vs the {horizonWeeks} recorded week{horizonWeeks === 1 ? "" : "s"} before
+                      </>}
+                  </p>
+                </div>
+                <ForecastChart rows={forecastRows} history={historyRows} height={220} unitLabel="units / week" />
+              </div>
             ) : <p className="py-6 text-sm text-content-muted">{forecast.isFetching ? "Generating forecast…" : "No forecast available. Upload sufficient sales history to begin."}</p>}
+
+            <div className="mt-5 grid gap-4 border-t border-line pt-4 sm:grid-cols-3">
+              <StripItem rule="border-[var(--accent)]" label="Orders due" value={decisionsFailed ? unavailable : String(totals?.purchase_orders ?? open.length)} detail={decisionsFailed ? "decisions could not be loaded" : `${(totals?.units_to_order ?? 0).toLocaleString()} units`} />
+              <StripItem rule="border-emerald-500" label="Revenue at risk (estimate)" value={decisionsFailed || totals?.revenue_protected == null ? unavailable : fmt(totals.revenue_protected)} detail={!decisionsFailed && totals && totals.revenue_protected == null ? "needs a unit price for every open order" : "covered if the open orders are placed"} />
+              <StripItem rule="border-amber-500" label="Data warnings" testId="summary-data-warnings" value={quality.isError ? unavailable : warnings == null ? "…" : String(warnings)} detail={quality.isError ? "data-quality check failed" : criticalIssues ? `${criticalIssues} critical` : "need attention"} />
+            </div>
           </section>
 
-          <section data-has-decision={hasDecision} className={`planning-decision rounded-2xl border p-4 dark:bg-surface ${hasDecision ? "border-emerald-700/20 bg-[color-mix(in_srgb,var(--surface)_88%,#DFF4EF)]" : "border-sky-700/20 bg-[color-mix(in_srgb,var(--surface)_90%,#E7F2F5)]"}`}>
-            <div className="planning-decision-intro flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <section data-has-decision={hasDecision} className={`rounded-2xl border p-4 dark:bg-surface ${hasDecision ? "border-emerald-700/20 bg-[color-mix(in_srgb,var(--surface)_88%,#DFF4EF)]" : "border-sky-700/20 bg-[color-mix(in_srgb,var(--surface)_90%,#E7F2F5)]"}`}>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div className="flex min-w-0 gap-3">
                 {productImage && <img
                   src={productImage}
@@ -284,7 +316,7 @@ export const PlanningBriefDashboard = () => {
                 ) : <p className="text-sm text-content-muted">No supporting reasons recorded. Review the decision inputs before acting.</p>}
               </div>
             ) : (
-              <div className="planning-readiness mt-4 border-t border-line pt-3">
+              <div className="mt-4 border-t border-line pt-3">
                 <div className="flex items-center justify-between gap-4">
                   <h3 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-content-subtle">Decision readiness</h3>
                   <span className="text-xs text-content-subtle">No recommendation invented</span>
@@ -297,7 +329,7 @@ export const PlanningBriefDashboard = () => {
               </div>
             )}
 
-            <div className="planning-next mt-4 flex flex-col gap-3 border-t border-line pt-3 lg:flex-row lg:items-end lg:justify-between">
+            <div className="mt-4 flex flex-col gap-3 border-t border-line pt-3 lg:flex-row lg:items-end lg:justify-between">
               <div>
                 <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-content-subtle">{hasDecision ? "Recommendation" : "Next planning step"}</p>
                 <p className="mt-1 font-heading text-xl font-semibold text-content">
@@ -329,50 +361,33 @@ export const PlanningBriefDashboard = () => {
             </div>
           </section>
 
-
+          <BestSellers />
         </div>
 
-        <aside className="planning-aside space-y-3">
-          <section className="rounded-2xl border border-line bg-surface px-4 py-3">
-            <h2 className="flex items-center gap-2 pb-2 font-heading text-base font-semibold text-content"><PackageCheck size={18} />Planning summary</h2>
-            <div className="mt-1 divide-y divide-line">
-              <SummaryItem icon={ShoppingBag} label="Orders due" value={decisionsFailed ? unavailable : String(totals?.purchase_orders ?? open.length)} detail={decisionsFailed ? "decisions could not be loaded" : `${(totals?.units_to_order ?? 0).toLocaleString()} units`} />
-              <SummaryItem icon={PackageCheck} label="Revenue at risk (estimate)" value={decisionsFailed || totals?.revenue_protected == null ? unavailable : fmt(totals.revenue_protected)} detail={!decisionsFailed && totals && totals.revenue_protected == null ? "needs a unit price for every open order" : "covered if the open orders are placed"} tone="success" />
-              <SummaryItem icon={AlertTriangle} label="Stockout approaching" value={decisionsFailed ? unavailable : String(stockoutRisk)} detail="SKUs at risk" tone="warning" />
-              <div role="group" aria-label="Forecast confidence" className="flex items-start gap-3 py-3">
-                <span className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-full bg-surface-3 text-[var(--accent)]"><TrendingUp size={17} /></span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs font-semibold text-content-muted">Forecast confidence</p>
-                  <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                    <p className="whitespace-nowrap font-mono text-lg font-semibold tabular-nums text-content">
-                      {confidence.isError ? unavailable : portfolioConfidence != null ? `${portfolioConfidence} / 100` : confidence.isPending ? "Checking…" : "Not scored"}
-                    </p>
-                    {!confidence.isError && confidenceBand && <span className="whitespace-nowrap text-xs font-medium text-content-muted">{confidenceBand}</span>}
-                  </div>
-                  <p className="mt-1 max-w-prose text-xs leading-relaxed text-content-subtle">
-                    {confidence.isError ? "Confidence could not be loaded. Refresh brief to retry." : portfolioConfidence == null ? confidence.data?.reason ?? "A saved forecast is needed to assess confidence." : "Data quality and forecast readiness."}
-                  </p>
-                  <Link to="/workspace/forecasts" className="mt-2 inline-flex text-xs font-semibold text-[var(--accent)] underline underline-offset-4">View reasons</Link>
-                </div>
-              </div>
-              <SummaryItem icon={AlertTriangle} label="Data warnings" testId="summary-data-warnings" value={quality.isError ? unavailable : warnings == null ? "…" : String(warnings)} detail={quality.isError ? "data-quality check failed" : criticalIssues ? `${criticalIssues} critical` : "need attention"} tone={quality.isError || (warnings ?? 0) > 0 ? "danger" : "success"} />
-            </div>
-          </section>
-
-          <InventorySnapshot skus={coverage.data?.skus} confidence={confidence.data?.skus} unavailable={coverage.isError} />
-
-
-        </aside>
+        <div className="min-w-0 space-y-4">
+          <WeekdayActivity series={sales.data} loading={sales.isLoading} failed={sales.isError} onRetry={() => void sales.refetch()} />
+          <ConfidenceGauge
+            score={confidence.isError ? null : portfolioConfidence}
+            band={confidenceBand}
+            pending={confidence.isPending}
+            failed={confidence.isError}
+            reason={confidence.data?.reason}
+          />
+          <DataChat variant="card" />
+        </div>
       </div>
-          <section className="planning-system flex flex-wrap items-center gap-x-8 gap-y-4 rounded-2xl border border-line bg-surface px-5 py-4">
-            <h2 className="font-heading text-sm font-semibold text-content">System readiness</h2>
-            <dl className="grid flex-1 gap-4 sm:grid-cols-3">
-              <div className="flex items-center gap-3"><Database size={17} className="text-emerald-600" /><div><dt className="text-xs font-semibold text-content">Data freshness</dt><dd className="text-xs text-content-subtle">{quality.isError ? "Check failed" : quality.data ? "Audit updated" : "Checking sources"}</dd></div></div>
-              <div className="flex items-center gap-3"><Plug size={17} className="text-emerald-600" /><div><dt className="text-xs font-semibold text-content">Integrations</dt><dd className="text-xs text-content-subtle">{integrations.isError ? unavailable : integrations.data ? `${integrations.data.connected} connected` : "Checking…"}</dd></div></div>
-              <WhatsAppStatus />
-            </dl>
-          </section>
-      <details open className="planning-ai-brief rounded-xl border border-line bg-surface px-4 py-2">
+
+      <InventorySnapshot skus={coverage.data?.skus} confidence={confidence.data?.skus} unavailable={coverage.isError} />
+
+      <section className="flex min-w-0 flex-wrap items-center gap-x-8 gap-y-4 rounded-2xl border border-line bg-surface px-5 py-4">
+        <h2 className="font-heading text-sm font-semibold text-content">System readiness</h2>
+        <dl className="grid flex-1 gap-4 sm:grid-cols-3">
+          <div className="flex items-center gap-3"><Database size={17} className="text-emerald-600" /><div><dt className="text-xs font-semibold text-content">Data freshness</dt><dd className="text-xs text-content-subtle">{quality.isError ? "Check failed" : quality.data ? "Audit updated" : "Checking sources"}</dd></div></div>
+          <div className="flex items-center gap-3"><Plug size={17} className="text-emerald-600" /><div><dt className="text-xs font-semibold text-content">Integrations</dt><dd className="text-xs text-content-subtle">{integrations.isError ? unavailable : integrations.data ? `${integrations.data.connected} connected` : "Checking…"}</dd></div></div>
+          <WhatsAppStatus />
+        </dl>
+      </section>
+      <details open className="min-w-0 rounded-xl border border-line bg-surface px-4 py-2">
         <summary className="cursor-pointer text-xs font-semibold text-content-muted">AI planning summary (optional)</summary>
         <div className="pt-2">
           <AISummary feature="planning_brief" runId={forecast.data?.run_id} contextKey={JSON.stringify([industry, decisions.data, forecast.data?.run_id, quality.data, coverage.data])} />

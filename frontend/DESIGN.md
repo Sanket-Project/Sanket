@@ -38,7 +38,7 @@ Use the 4/8/12/16/20/24/32px spacing rhythm. Cards use 20px padding, compact car
 
 The workspace uses a 244px collapsible white navigation rail and a quiet header with the actual navigation finder, breadcrumb, recorded-currency control, theme, alerts and account actions. The industry badge describes the authenticated workspace; it is not a switcher.
 
-The dashboard uses an original editorial hero, compact metrics, the actual-versus-expected forecast as its analytical anchor, a contextual summary and an API-backed inventory snapshot. Catalog and inventory pages prioritize toolbars and working tables/grids. Decisions prioritize evidence and actions. Imports prioritize review, mapping and outcomes. Settings and onboarding prioritize aligned forms and progress. Preserve workflow-specific composition instead of turning every page into identical cards.
+The dashboard follows the user's 30 October 2026 reference: a title row with the date-range pill, four metric cards (sales, items, sales records, stockout risk), then two columns. The wide column leads with the forecast card — an expected-demand headline beside the actual-versus-expected chart, over a strip of orders due, revenue at risk and data warnings — followed by the decision card and best sellers. The narrow column holds a busiest-weekday chart, the forecast-confidence gauge and the AI assistant card. The inventory snapshot and system readiness run full width below. Reference widgets with no recorded source (page views, visitors, clicks, customer segments, repeat-customer rate, ratings) are not reproduced; each slot carries a real signal instead. The date-range pill drives the metric cards and the busiest-weekday chart; the forecast and best sellers keep their own periods. Catalog and inventory pages prioritize toolbars and working tables/grids. Decisions prioritize evidence and actions. Imports prioritize review, mapping and outcomes. Settings and onboarding prioritize aligned forms and progress. Preserve workflow-specific composition instead of turning every page into identical cards.
 
 Complex tables scroll in their own region. The page itself must fit 390/768/1280/1536px widths. Dense navigation and filter controls wrap or scroll within their own boundary.
 
@@ -64,7 +64,7 @@ Use 120–180ms feedback and restrained 180–240ms disclosures. Respect reduced
 
 ## Reference and artwork
 
-The source image is `C:/Users/admin/Downloads/ChatGPT Image Oct 29, 2026, 02_26_03 PM.png`. Its records, products and numbers are visual examples, not production data. Original generated planning artwork lives in `public/images/planning-hero.png`; the optimized 42KB WebP is the consumed asset. It is decorative, not a representation of a customer's actual stock. Catalog imagery must come from existing product image sources.
+The source image is `C:/Users/admin/Downloads/ChatGPT Image Oct 29, 2026, 02_26_03 PM.png`. Its records, products and numbers are visual examples, not production data. Original generated planning artwork remains in `public/images/planning-hero.png` and `.webp`, but the dashboard no longer renders it. It was decorative, not a representation of a customer's actual stock. Catalog imagery must come from existing product image sources.
 
 Design-review fixtures live only in `e2e/` and are visibly labeled. The production application never imports or mounts them.
 

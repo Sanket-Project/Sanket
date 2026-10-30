@@ -1,4 +1,5 @@
 import type { HistoryPoint } from "@/components/charts/forecastChartData";
+import { percentChange } from "@/utils/salesComparison";
 
 /**
  * Weekly actuals on the forecast's calendar (Monday 00:00 UTC buckets).
@@ -15,4 +16,63 @@ export function weeklyHistory(response: {
   return response.series
     .filter((point) => point.bucket !== response.current_bucket)
     .map((point) => ({ date: point.bucket, actual: point.units_sold }));
+}
+
+/**
+ * Expected demand over the forecast horizon against the same number of recorded
+ * weeks just before it. `recorded` and `change` are null unless every one of
+ * those weeks has records: a week before the first sale is no data, not a zero,
+ * and comparing against a short window would invent growth.
+ */
+export function forecastOutlook(
+  forecast: Array<{ p50: number }>,
+  history: HistoryPoint[],
+): { expected: number; recorded: number | null; change: number | null } {
+  const expected = forecast.reduce((sum, row) => sum + row.p50, 0);
+  const window = history.slice(-forecast.length);
+  const complete = forecast.length > 0 && window.length === forecast.length && window.every((point) => point.actual !== null);
+  const recorded = complete ? window.reduce((sum, point) => sum + (point.actual as number), 0) : null;
+  return { expected, recorded, change: percentChange(expected, recorded) };
+}
+
+export interface WeekdayStat {
+  label: string;
+  /** Mean units per recorded day; null when no such weekday has records. */
+  average: number | null;
+  observedDays: number;
+}
+
+const WEEKDAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+/**
+ * Units per weekday from a daily series, Monday first.
+ *
+ * Averages rather than totals: a 30-day window holds four or five of each
+ * weekday, so totals would crown whichever weekday occurs more often. The day
+ * still filling up and days before the first sale are skipped; an observed
+ * zero counts. Buckets are UTC midnights, matching the API.
+ */
+export function weekdayActivity(response: {
+  current_bucket?: string | null;
+  series: Array<{ bucket: string; units_sold: number | null }>;
+}): { days: WeekdayStat[]; busiest: number | null } {
+  const sums = WEEKDAY_LABELS.map(() => ({ units: 0, count: 0 }));
+  for (const point of response.series) {
+    if (point.units_sold == null || point.bucket === response.current_bucket) continue;
+    const utcDay = new Date(`${point.bucket.slice(0, 10)}T00:00:00Z`).getUTCDay();
+    const slot = sums[(utcDay + 6) % 7];
+    slot.units += point.units_sold;
+    slot.count += 1;
+  }
+  const days = sums.map(({ units, count }, index) => ({
+    label: WEEKDAY_LABELS[index],
+    average: count ? units / count : null,
+    observedDays: count,
+  }));
+  let busiest: number | null = null;
+  days.forEach((stat, index) => {
+    if (stat.average == null) return;
+    if (busiest == null || stat.average > (days[busiest].average as number)) busiest = index;
+  });
+  return { days, busiest };
 }

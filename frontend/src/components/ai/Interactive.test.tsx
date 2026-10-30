@@ -54,6 +54,18 @@ describe("interactive AI review boundaries", () => {
     await waitFor(() => expect(screen.queryByText("Available units: 17.")).not.toBeInTheDocument());
   });
 
+  it("asks and cites sources from the dashboard card without opening a disclosure first", async () => {
+    api.question.mockResolvedValue({ state: "success", blocks: [{ text: "Available units: 17.", kind: "fact", sources: [{ fact_id: "stock", href: "/inventory" }] }] });
+    render(<DataChat variant="card" />);
+    expect(screen.queryByText("Sanket AI")).not.toBeInTheDocument();
+    await userEvent.type(screen.getByRole("textbox", { name: "Ask Sanket AI about your data" }), "How much stock?");
+    await userEvent.click(screen.getByRole("button", { name: "Send question" }));
+    await screen.findByText("Available units: 17.");
+    expect(api.question.mock.calls[0][0]).toBe("How much stock?");
+    expect(screen.getByRole("link", { name: "Source: inventory" })).toHaveAttribute("href", "/workspace/inventory");
+    expect(screen.getByRole("textbox", { name: "Ask Sanket AI about your data" })).toHaveValue("");
+  });
+
   it("allows cancellation and never exposes an unsafe source URL", async () => {
     let resolve!: (value: unknown) => void;
     api.question.mockReturnValue(new Promise((r) => { resolve = r; }));

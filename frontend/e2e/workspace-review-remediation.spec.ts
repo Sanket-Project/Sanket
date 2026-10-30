@@ -225,7 +225,8 @@ test.describe("Workspace review remediation (isolated synthetic stack)", () => {
 
   test("Dashboard: composition, honest forecast failure and weekly labelling", async ({ page }) => {
     // Registered before sign-in: the dashboard requests history as it mounts.
-    const historyResponse = page.waitForResponse((r) => r.url().includes("/analytics/sales/timeseries"));
+    // The daily sales cards also request a timeseries, so wait for the weekly one the forecast chart uses.
+    const historyResponse = page.waitForResponse((r) => r.url().includes("/analytics/sales/timeseries") && r.url().includes("granularity=week"));
     await signIn(page, A);
     await expect(page.getByRole("link", { name: /low-confidence SKU/ })).toBeVisible();
     await expect(page.getByText(/not measured forecast accuracy/)).toBeVisible();

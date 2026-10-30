@@ -9,6 +9,15 @@ const weekly = [1450, 1540, 1380, 1510, 1490, 1530, 1620, 1460, 1760, 1690, 1590
 const date = (week: number) => new Date(Date.UTC(2026, 7, 3 + week * 7)).toISOString().slice(0, 10);
 const forecast = { run_id: "synthetic-review", completed_at: "2026-10-26T08:00:00Z", age_seconds: 7200, horizon_weeks: 12, total_skus: 5, offset: 0, limit: 6, has_more: false, omitted_count: 0, location_status: "ready", rows: Array.from({ length: 12 }, (_, i) => ({ sku_id: "portfolio", forecast_date: date(12 + i), p10: 850 + i * 35, p50: 1640 + i * 12 + (i % 3) * 55, p90: 2780 + i * 46 })) };
 
+// 90 synthetic days ending the day before "now" (26 Oct), weekends busier, with the equal window before it for the comparison.
+const day = (offset: number) => new Date(Date.UTC(2026, 9, 26 - offset)).toISOString().slice(0, 10);
+const dailyUnits = (offset: number) => { const weekday = new Date(`${day(offset)}T00:00:00Z`).getUTCDay(); return 180 + (weekday === 0 || weekday === 6 ? 90 : 0) + (offset % 7) * 6; };
+const dailySeries = Array.from({ length: 90 }, (_, i) => { const offset = 89 - i + 1; const units = dailyUnits(offset); return { bucket: day(offset), units_sold: units, transactions: Math.round(units / 3), gross_revenue: units * 900, net_revenue: units * 880, revenue_by_currency: { INR: units * 900 } }; });
+const earlierUnits = Array.from({ length: 90 }, (_, i) => dailyUnits(i + 91)).reduce((sum, units) => sum + units, 0);
+const dailySales = { industry: "fashion", granularity: "day", lookback_days: 90, current_bucket: "2026-10-26", currency: "INR", currencies: ["INR"],
+  previous_period: { period_start: day(180), period_end: day(91), units_sold: earlierUnits, transactions: Math.round(earlierUnits / 3), gross_revenue: earlierUnits * 900, currency: "INR", revenue_by_currency: { INR: earlierUnits * 900 } },
+  series: [...dailySeries, { bucket: "2026-10-26", units_sold: 40, transactions: 13, gross_revenue: 36000, net_revenue: 35200, revenue_by_currency: { INR: 36000 } }] };
+
 const now = "2026-10-26T08:00:00Z";
 const products = [
   { id: "review-product-1", tenant_id: "review", industry: "fashion", external_id: "RV-P1", name: "Review linen shirt", brand: "Review brand", category: "Shirts", subcategory: "Linen", status: "active", attributes: { fabric: "Linen" }, created_at: now, updated_at: now },
@@ -68,7 +77,8 @@ export function installPlanningFixture() {
     else if (url.includes("/decisions")) data = decisionScreens.has(screen) ? decisions : emptyDecisions;
     else if (url.includes("/forecasts/latest")) data = { forecast, refresh: null, stale: false };
     else if (url.includes("/forecasts/confidence")) data = { run_id: "synthetic-review", portfolio_confidence: 35, scored: 5, skus: codes.map((code, i) => ({ sku_id: code, sku_code: code, confidence: [28, 42, 38, 71, 63][i], band: i < 3 ? "low" : "moderate", actionable: false, reasons: ["Synthetic review fixture"], deductions: [] })) };
-    else if (url.includes("/analytics/sales/timeseries")) data = { granularity: "week", current_bucket: "2026-10-26", series: weekly.map((units, i) => ({ bucket: date(i), units_sold: units })) };
+    else if (url.includes("/analytics/sales/timeseries")) data = config.params?.granularity === "day" ? dailySales : { granularity: "week", current_bucket: "2026-10-26", currency: "INR", currencies: ["INR"], series: weekly.map((units, i) => ({ bucket: date(i), units_sold: units })) };
+    else if (url.includes("/analytics/sales/top-products")) data = { industry: "fashion", period: config.params?.period ?? "month", products: codes.map((code, i) => ({ sku_id: code, sku_code: code, product_name: i < 3 ? "Review linen shirt" : "Review cotton kurta", units_sold: 900 - i * 140, gross_revenue: 810000 - i * 126000, currency: "INR", returns: i === 1 ? 4 : 0 })) };
     else if (url.includes("/inventory/coverage")) data = coverage;
     else if (url.includes("/data-quality/report")) data = dataQuality;
     else if (url.includes("/integrations/catalog")) data = catalog;
