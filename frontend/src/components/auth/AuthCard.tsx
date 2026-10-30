@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { LogoMark } from "@/components/ui/Logo";
+import { BrandLogo } from "@/components/ui/Logo";
 
 /** The centred card shared by the password pages. */
 export const AuthCard = ({ id, children }: { id: string; children: ReactNode }) => (
@@ -11,10 +11,7 @@ export const AuthCard = ({ id, children }: { id: string; children: ReactNode }) 
       Skip to main content
     </a>
     <main id={id} className="w-full max-w-md rounded-2xl border border-line bg-surface p-8 shadow-sm sm:p-10">
-      <div className="mb-8 flex items-center gap-2.5">
-        <LogoMark size={36} variant="tile" className="rounded-xl" />
-        <span className="font-heading text-lg font-bold tracking-tight text-content">SANKET</span>
-      </div>
+      <BrandLogo height={48} className="mb-8" />
       {children}
     </main>
   </div>

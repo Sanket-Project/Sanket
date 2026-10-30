@@ -120,7 +120,7 @@ for (const screen of screens) {
         const emptyPanel = page.getByText("No hybrid projections yet", { exact: true }).locator("..");
         await expect(emptyPanel).toHaveCSS("background-image", "none");
       }
-      if (screen.startsWith("Onboarding") && dark) await expect(page.getByRole("img", { name: "SANKET", exact: true })).toBeVisible();
+      if (screen.startsWith("Onboarding") && dark) await expect(page.getByRole("img", { name: "Sanket — Supply Chain & Forecasting", exact: true })).toBeVisible();
       const oversized = page.locator('[class*="rounded-[20px]"][class*="bg-surface"]');
       for (const panel of await oversized.all()) await expect(panel).toHaveCSS("border-radius", "12px");
       mkdirSync(evidence, { recursive: true });

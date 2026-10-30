@@ -9,9 +9,9 @@ import { ResetPasswordPage } from "./ResetPassword";
 vi.mock("@/lib/firebase", () => ({ firebaseAuth: {}, firebaseEnabled: true }));
 vi.mock("firebase/auth", () => ({ sendPasswordResetEmail: vi.fn().mockResolvedValue(undefined) }));
 
-it("shows the brand mark, not a letter", () => {
+it("shows the brand wordmark, not a letter", () => {
   render(<MemoryRouter><ForgotPasswordPage /></MemoryRouter>);
-  expect(screen.getByText("SANKET")).toBeInTheDocument();
+  expect(screen.getByRole("img", { name: "Sanket — Supply Chain & Forecasting" })).toBeInTheDocument();
   expect(screen.queryByText("P")).not.toBeInTheDocument();
 });
 

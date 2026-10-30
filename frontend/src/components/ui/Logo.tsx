@@ -7,7 +7,7 @@ interface BrandLogoProps {
   /** Rendered height of the supplied wordmark asset in pixels. */
   height?: number;
   className?: string;
-  /** Add a light surface so the dark wordmark stays legible on dark layouts. */
+  /** Always use the light surface, for layouts that stay dark in both themes. Dark mode adds it anyway. */
   surface?: boolean;
 }
 
@@ -22,7 +22,7 @@ export function BrandLogo({
       alt={WORDMARK_ALT}
       className={clsx(
         "block w-auto object-contain",
-        surface && "rounded-lg bg-white px-2 py-1",
+        surface ? "rounded-lg bg-white px-2 py-1" : "dark:rounded-lg dark:bg-white dark:px-2 dark:py-1",
         className,
       )}
       style={{ height }}

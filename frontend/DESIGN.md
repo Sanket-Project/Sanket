@@ -52,7 +52,9 @@ Import every UI icon through `src/components/ui/icons.tsx`; never directly from 
 
 Use `BrandLogo` from `src/components/ui/Logo.tsx` for full branding. It renders
 the supplied transparent `public/sanket-wordmark.png` asset with the
-“Sanket — Supply Chain & Forecasting” accessible label. Use `LogoMark` only for
+“Sanket — Supply Chain & Forecasting” accessible label. The artwork is dark, so
+in dark mode it sits on a light surface automatically; pass `surface` where the
+layout is dark in both themes. Use `LogoMark` only for
 compact square contexts such as the collapsed sidebar and favicon where the full
 wordmark cannot remain legible.
 

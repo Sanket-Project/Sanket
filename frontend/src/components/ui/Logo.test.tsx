@@ -13,4 +13,10 @@ describe("BrandLogo", () => {
 
     expect(logo).toHaveAttribute("src", "/sanket-wordmark.png");
   });
+
+  it("gives the dark wordmark a light surface in dark mode", () => {
+    render(<BrandLogo />);
+
+    expect(screen.getByRole("img").className).toContain("dark:bg-white");
+  });
 });
