@@ -84,6 +84,7 @@ The selected tab stays in the URL, as today.
 | `product_id` | FK to `products` |
 | `colour` | Display form used on the sheet, including `Not specified` |
 | `quantities` | JSONB `{size: units}`: Net to Produce at lock time |
+| `skipped_sizes` | JSONB list of sizes whose Net was unknown at lock time |
 | `horizon_days` | Horizon the quantities were calculated for |
 | `expected_on` | Date, required, not before today |
 | `locked_by`, `locked_at` | User and timestamp |
@@ -205,7 +206,7 @@ production_locks ─────► SheetInputs.locks
   6 Slow-Moving, with `winning_count` 30 and `moderate_count` 12 on that tenant.
 - 20 weeks of sales dated relative to now, stock dated now.
 - **Ruhani Muslin Thread Embroidery Kurti**, `SKU-1042`, Black and White, S to
-  XXL. Black M has 2 in stock against strong sales: a red Broken Size with a Net
+  XXL. Black M has 0 in stock against strong sales: a red Broken Size with a Net
   to Produce recommendation.
 - Forecasts come from the real pipeline. The script triggers a run and fails
   loudly if it does not complete. It writes no forecast rows itself.

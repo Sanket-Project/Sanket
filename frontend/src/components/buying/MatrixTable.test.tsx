@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import { lockKey, MatrixTable, sizeColumns } from './MatrixTable';
+import { MatrixTable } from './MatrixTable';
+import { lockKey, sizeColumns } from './matrixColumns';
 import type { SizeCell, StyleBlock } from '@/api/buyingSheet';
 
 const totals = { sold: 60, forecast: 90, in_stock: 2, to_order: 88, partial: false, partial_metrics: [] };
@@ -66,4 +67,10 @@ it('slow mode has only sold and stock, with no lock action', () => {
   expect(screen.getByText('Current stock')).toBeInTheDocument();
   expect(screen.queryByText('Net to Produce')).not.toBeInTheDocument();
   expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+});
+
+it('shows units on order under Net so the sum can be checked', () => {
+  const withInbound: StyleBlock = { ...style, colours: [{ colour: 'Black', totals, cells: { M: cell({ on_order: 12 }), L: cell({}) } }] };
+  render(<MatrixTable styles={[withInbound]} horizon={45} mode="plan" selected={new Set()} onToggle={vi.fn()} onLock={vi.fn()} />);
+  expect(screen.getAllByText('12 on order')).toHaveLength(1);
 });

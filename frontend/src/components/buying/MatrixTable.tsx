@@ -1,23 +1,13 @@
 import { Fragment } from 'react';
 import { Badge } from '@/components/ui/Badge';
 import { Lock } from '@/components/ui/icons';
+import { lockKey, sizeColumns } from './matrixColumns';
 import type { ColourBlock, Horizon, Metric, SizeCell, StyleBlock, Totals } from '@/api/buyingSheet';
 
-const BASE_SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
-const LARGE_SIZES = ['3XL', '4XL', '5XL', '6XL', 'FREE'];
 const reasons: Record<SizeCell['status'], string> = {
   ok: '', no_forecast: 'No forecast', short_forecast: 'Forecast too short', stock_stale: 'Stock out of date',
 };
 const format = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 0 });
-
-export const lockKey = (productId: string, colour: string) => `${productId}::${colour}`;
-
-export function sizeColumns(styles: StyleBlock[]) {
-  const seen = new Set(styles.flatMap(style => style.sizes));
-  const extra = [...seen].filter(size => !BASE_SIZES.includes(size));
-  const rank = (size: string) => { const i = LARGE_SIZES.indexOf(size); return i < 0 ? LARGE_SIZES.length : i; };
-  return [...BASE_SIZES, ...extra.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))];
-}
 
 function stockCell(cell: SizeCell) {
   if (cell.in_stock === null) return <span className="rp-reason">No recorded stock</span>;
@@ -30,7 +20,8 @@ function value(cell: SizeCell | undefined, metric: Metric) {
   if (!cell) return <span aria-label="No such SKU" />;
   if (metric === 'in_stock') return stockCell(cell);
   const known = cell[metric];
-  return known === null ? <span className="rp-reason">{reasons[cell.status]}</span> : format(known);
+  if (known === null) return <span className="rp-reason">{reasons[cell.status]}</span>;
+  return <>{format(known)}{metric === 'to_order' && !!cell.on_order && <span className="rp-reason block">{format(cell.on_order)} on order</span>}</>;
 }
 
 function total(totals: Totals, metric: Metric) {

@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { getErrorMessage } from '@/utils/errors';
+import { bySize } from './matrixColumns';
 
 interface Props { locks: LockedColour[]; onReleased: () => void }
 
@@ -28,7 +29,7 @@ export function InProductionTable({ locks, onReleased }: Props) {
         <th scope="row">{lock.name}</th>
         <td>{lock.colour}</td>
         <td>
-          {Object.entries(lock.quantities).map(([size, units]) => `${size} ${units}`).join(' · ') || 'None needed'}
+          {Object.keys(lock.quantities).sort(bySize).map(size => `${size} ${lock.quantities[size]}`).join(' · ') || 'None needed'}
           {lock.skipped_sizes.length > 0 && <span className="rp-reason block">{lock.skipped_sizes.join(', ')} not calculated</span>}
         </td>
         <td className="rp-total">{Object.values(lock.quantities).reduce((sum, units) => sum + units, 0)}</td>
