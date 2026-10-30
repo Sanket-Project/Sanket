@@ -140,7 +140,7 @@ export const HybridForecastsPage = () => {
       <Section title="Trend scenario setup" description="Explore assumed changes to the baseline. Use validated forecasts and current stock for ordering decisions.">
         <FilterBar label="Scenario run controls" filters={<>
           <div className="w-44"><Input type="number" min={1} max={52} label="Forecast horizon (weeks)" value={horizon} onChange={(e) => setHorizon(Number(e.target.value))} /></div>
-          <div><p className="t-label mb-1.5">Industry scope</p><p className="flex h-10 items-center rounded-lg border border-line bg-surface-2 px-3 text-sm capitalize text-content">{industry}</p></div>
+          <div className="w-44"><Input label="Industry scope" value={industry} readOnly className="capitalize" /></div>
           <label className="flex h-10 cursor-not-allowed items-center gap-2 text-sm text-content-muted">
             <input type="checkbox" checked={false} disabled title="Operational alerts are disabled for unvalidated scenarios" className="h-4 w-4 rounded border-line-strong accent-[var(--accent)]" />
             Generate shortage alerts
