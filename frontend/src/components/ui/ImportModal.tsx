@@ -1,5 +1,4 @@
-import { useCallback, useRef, useState, useEffect } from "react";
-import { createPortal } from "react-dom";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
   Upload,
   FileSpreadsheet,
@@ -7,7 +6,6 @@ import {
   CheckCircle,
   XCircle,
   AlertCircle,
-  X,
   ChevronDown,
   ChevronUp,
   BookOpen,
@@ -16,10 +14,14 @@ import {
   ArrowRight,
 } from "@/components/ui/icons";
 import { Button } from "@/components/ui/Button";
+import { FileDropzone } from "@/components/ui/FileDropzone";
+import { MetricTile } from "@/components/ui/MetricTile";
+import { Modal } from "@/components/ui/Modal";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { DataTable } from "@/components/ui/Table";
 import type { ParsedRow, ParseResult, ValidationResult } from "@/utils/csvImport";
 import { useWorkspaceIndustry } from "@/hooks/useWorkspaceIndustry";
-import { industryAccent, industryGradient, industryDisplay } from "@/utils/colors";
-import clsx from "clsx";
+import { industryDisplay } from "@/utils/colors";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -53,7 +55,7 @@ export interface ImportModalProps {
   /** Manual entry configuration for single item tab */
   manualEntry?: {
     label: string;
-    content: React.ReactNode;
+    content: ReactNode;
     onSubmit: () => void | Promise<void>;
     isSubmitting?: boolean;
     submitLabel?: string;
@@ -64,38 +66,49 @@ export interface ImportModalProps {
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
 type Phase = "idle" | "preview" | "importing" | "done";
+type Tab = "manual" | "import";
 
-interface ProgressBarProps {
-  done: number;
-  total: number;
-  accent: string;
-}
-const ProgressBar = ({ done, total, accent }: ProgressBarProps) => {
+const ProgressBar = ({ done, total }: { done: number; total: number }) => {
   const pct = total > 0 ? Math.round((done / total) * 100) : 0;
   return (
-    <div className="space-y-3 p-4 bg-surface rounded-2xl border border-line">
-      <div className="flex justify-between text-xs text-content-muted font-semibold uppercase tracking-wider">
+    <div className="space-y-2 rounded-xl border border-line bg-surface p-4">
+      <div className="flex justify-between text-xs font-medium text-content-muted">
         <span>Importing rows...</span>
-        <span>
-          {done} / {total}
-        </span>
+        <span className="tabular-nums">{done} / {total}</span>
       </div>
-      <div className="h-3 bg-surface-2 rounded-full overflow-hidden p-0.5 border border-line">
-        <div
-          className="h-full rounded-full transition-all duration-300 shadow-sm"
-          style={{
-            width: `${pct}%`,
-            background: accent,
-          }}
-        />
+      <div role="progressbar" aria-label="Import progress" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} className="h-2 overflow-hidden rounded-full bg-surface-3">
+        <div className="h-full rounded-full bg-accent transition-[width] duration-base ease-standard" style={{ width: `${pct}%` }} />
       </div>
-      <div className="flex justify-between items-center text-[11px] text-content-subtle font-medium">
+      <div className="flex items-center justify-between text-xs text-content-subtle">
         <span>{pct}% complete</span>
         <span>Please do not refresh this page</span>
       </div>
     </div>
   );
 };
+
+const Disclosure = ({ open, onToggle, tone, children, label }: { open: boolean; onToggle: () => void; tone: "warning" | "danger"; label: string; children: ReactNode }) => {
+  const color = tone === "danger" ? "text-rose-700 dark:text-rose-300" : "text-amber-700 dark:text-amber-300";
+  return (
+    <div className="overflow-hidden rounded-xl border border-line bg-surface">
+      <button type="button" aria-expanded={open} onClick={onToggle} className={`focus-ring flex w-full items-center justify-between px-4 py-3 text-xs font-semibold ${color}`}>
+        <span className="flex items-center gap-2">
+          {tone === "danger" ? <XCircle size={14} aria-hidden="true" /> : <AlertCircle size={14} aria-hidden="true" />}
+          {label}
+        </span>
+        {open ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
+      </button>
+      {open && <div className={`max-h-40 space-y-1.5 overflow-y-auto border-t border-line px-4 py-3 text-xs ${color}`}>{children}</div>}
+    </div>
+  );
+};
+
+const ErrorNote = ({ children }: { children: ReactNode }) => (
+  <div role="alert" className="flex items-start gap-2.5 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs font-medium text-rose-700 dark:text-rose-300">
+    <XCircle size={15} aria-hidden="true" className="mt-0.5 shrink-0" />
+    <span>{children}</span>
+  </div>
+);
 
 const INDUSTRY_CATEGORY_GUIDELINES: Record<string, string[]> = {
   fashion: ["Women's Apparel", "Men's Apparel", "Footwear", "Accessories", "Bags"],
@@ -122,13 +135,11 @@ export const ImportModal = ({
   defaultTab = "manual",
 }: ImportModalProps) => {
   const industry = useWorkspaceIndustry();
-  const accent = industryAccent[industry];
-  const gradient = industryGradient[industry];
   const displayName = industryDisplay[industry];
+  const hasManual = Boolean(manualEntry);
 
-  const [activeTab, setActiveTab] = useState<"manual" | "import">("manual");
+  const [activeTab, setActiveTab] = useState<Tab>(hasManual ? defaultTab : "import");
   const [phase, setPhase] = useState<Phase>("idle");
-  const [dragging, setDragging] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [parsed, setParsed] = useState<ParseResult | null>(null);
   const [validation, setValidation] = useState<ValidationResult | null>(null);
@@ -136,11 +147,9 @@ export const ImportModal = ({
   const [result, setResult] = useState<ImportResult | null>(null);
   const [parseError, setParseError] = useState<string | null>(null);
   const [showErrors, setShowErrors] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
 
-  const reset = () => {
+  const reset = useCallback(() => {
     setPhase("idle");
-    setDragging(false);
     setFile(null);
     setParsed(null);
     setValidation(null);
@@ -148,9 +157,11 @@ export const ImportModal = ({
     setResult(null);
     setParseError(null);
     setShowErrors(false);
-  };
+  }, []);
 
+  // The rows keep posting after a dismiss, so an import in flight holds the dialog open.
   const handleClose = () => {
+    if (phase === "importing") return;
     reset();
     onClose();
   };
@@ -158,45 +169,26 @@ export const ImportModal = ({
   // Sync tab choice with default tab prop when opening
   useEffect(() => {
     if (open) {
-      setActiveTab(manualEntry ? defaultTab : "import");
+      setActiveTab(hasManual ? defaultTab : "import");
       reset();
     }
-  }, [open, defaultTab, manualEntry]);
+  }, [open, defaultTab, hasManual, reset]);
 
-  const processFile = useCallback(
-    async (f: File) => {
-      setFile(f);
-      setParseError(null);
-      try {
-        const { parsed: p, validation: v } = await onParse(f);
-        if (p.errors.length > 0 && p.rows.length === 0) {
-          setParseError(p.errors[0]);
-          return;
-        }
-        setParsed(p);
-        setValidation(v);
-        setPhase("preview");
-      } catch (e) {
-        setParseError(String(e));
+  const processFile = async (f: File) => {
+    setFile(f);
+    setParseError(null);
+    try {
+      const { parsed: p, validation: v } = await onParse(f);
+      if (p.errors.length > 0 && p.rows.length === 0) {
+        setParseError(p.errors[0]);
+        return;
       }
-    },
-    [onParse],
-  );
-
-  const handleDrop = useCallback(
-    (e: React.DragEvent) => {
-      e.preventDefault();
-      setDragging(false);
-      const f = e.dataTransfer.files[0];
-      if (f) processFile(f);
-    },
-    [processFile],
-  );
-
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const f = e.target.files?.[0];
-    if (f) processFile(f);
-    e.target.value = "";
+      setParsed(p);
+      setValidation(v);
+      setPhase("preview");
+    } catch (e) {
+      setParseError(String(e));
+    }
   };
 
   const handleImport = async () => {
@@ -209,7 +201,6 @@ export const ImportModal = ({
         setProgress({ done, total });
       });
       setResult(res);
-      setPhase("done");
     } catch (e) {
       setResult({
         created: 0,
@@ -217,516 +208,208 @@ export const ImportModal = ({
         failed: validation.valid.length,
         errors: [{ row: {}, reason: String(e) }],
       });
-      setPhase("done");
     }
+    setPhase("done");
   };
 
-  if (!open) return null;
+  const manual = activeTab === "manual" && manualEntry;
+  const previewHeaders = parsed?.headers.slice(0, 6) ?? [];
 
-  return createPortal(
-    <div className="fixed inset-0 z-50 flex items-start justify-center p-4 py-4 sm:py-6 overflow-y-auto">
-      {/* Backdrop */}
-      <div
-        className="fixed inset-0 bg-slate-955/50 dark:bg-black/70 backdrop-blur-md transition-opacity duration-300"
-        onClick={handleClose}
-      />
+  const footer = manual ? (
+    <>
+      <Button variant="secondary" onClick={handleClose} disabled={manualEntry.isSubmitting}>Cancel</Button>
+      <Button loading={manualEntry.isSubmitting} onClick={manualEntry.onSubmit}>
+        {manualEntry.submitLabel ?? "Create Product"}
+        <ArrowRight size={14} aria-hidden="true" />
+      </Button>
+    </>
+  ) : phase === "done" ? (
+    <Button variant="secondary" onClick={handleClose}>Close</Button>
+  ) : (
+    <>
+      <Button variant="secondary" onClick={handleClose} disabled={phase === "importing"}>Cancel</Button>
+      {phase === "preview" && (
+        <Button onClick={handleImport} disabled={!validation || validation.valid.length === 0} icon={<Upload size={14} aria-hidden="true" />}>
+          Import {validation?.valid.length ?? 0} rows
+        </Button>
+      )}
+    </>
+  );
 
-      {/* Modal Container */}
-      <div className="relative z-10 w-full max-w-4xl glass-strong rounded-2xl flex flex-col max-h-[90vh] overflow-hidden transition-all duration-300 scale-100">
-        
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between px-6 py-4 border-b border-line bg-surface/50 gap-4">
-          <div className="flex items-center gap-3.5">
-            <div
-              className="h-10 w-10 rounded-2xl flex items-center justify-center text-accent-fg shadow-md shadow-sm/10 shrink-0"
-              style={{ background: gradient }}
-            >
-              <FileSpreadsheet size={20} />
-            </div>
-            <div>
-              <h2 className="font-heading text-lg font-semibold text-content leading-tight">
-                {activeTab === "manual" ? "Add New Product" : title}
-              </h2>
-              <p className="text-xs text-content-muted mt-0.5">
-                {activeTab === "manual" ? "Manually fill out product details" : description}
-              </p>
-            </div>
-          </div>
-
-          {/* Dynamic Tab Switcher (if manualEntry exists) */}
+  return (
+    <Modal open={open} onClose={handleClose} size="xl" title={manual ? "Add New Product" : title} footer={footer}>
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-xs text-content-muted">{manual ? "Manually fill out product details" : description}</p>
           {manualEntry && (
-            <div className="flex items-center gap-1 p-1 bg-surface-2 rounded-xl shadow-inner border border-line shrink-0 select-none">
-              <button
-                type="button"
-                onClick={() => setActiveTab("manual")}
-                className={clsx(
-                  "px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all duration-200 cursor-pointer",
-                  activeTab === "manual"
-                    ? "bg-surface text-content shadow-sm border border-line"
-                    : "text-content-subtle hover:text-slate-655"
-                )}
-              >
-                {manualEntry.label}
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab("import")}
-                className={clsx(
-                  "px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all duration-200 cursor-pointer",
-                  activeTab === "import"
-                    ? "bg-surface text-content shadow-sm border border-line"
-                    : "text-content-subtle hover:text-slate-655"
-                )}
-              >
-                Bulk Import (CSV)
-              </button>
-            </div>
+            <SegmentedControl<Tab>
+              label="How to add"
+              size="sm"
+              value={activeTab}
+              onChange={setActiveTab}
+              options={[{ value: "manual", label: manualEntry.label }, { value: "import", label: "Bulk Import (CSV)" }]}
+            />
           )}
-
-          <button
-            onClick={handleClose}
-            className="absolute top-4 right-4 sm:relative sm:top-0 sm:right-0 h-8 w-8 rounded-lg flex items-center justify-center text-content-subtle hover:text-content hover:bg-surface-2 transition-colors"
-          >
-            <X size={16} />
-          </button>
         </div>
 
-        {/* Dynamic Multi-Column Body */}
-        <div className="flex-1 overflow-hidden flex flex-col md:flex-row">
-          
-          {/* LEFT COLUMN: GUIDELINES & CONTEXT */}
-          <div className="w-full md:w-[35%] bg-slate-55 border-b md:border-b-0 md:border-r border-line p-6 overflow-y-auto space-y-6 shrink-0">
-            {activeTab === "manual" ? (
-              // Manual Form Left Sidebar Guidelines
-              <div className="space-y-5">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-widest text-slate-455">
-                    <Layers size={12} style={{ color: accent }} />
-                    Target Catalogue
-                  </div>
-                  <h3 className="text-base font-semibold text-content">{displayName}</h3>
+        <div className="flex flex-col gap-5 md:flex-row">
+          {/* Guidelines and context */}
+          <div className="w-full shrink-0 space-y-4 md:w-[35%]">
+            {manual ? (
+              <>
+                <div>
+                  <p className="t-label flex items-center gap-1.5"><Layers size={12} aria-hidden="true" /> Target Catalogue</p>
+                  <p className="t-card mt-1">{displayName}</p>
                 </div>
-
-                <div className="p-4 rounded-2xl bg-surface border border-line space-y-3">
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-content">
-                    <BookOpen size={13} style={{ color: accent }} />
-                    Quick Guidelines
-                  </div>
-                  <ul className="space-y-2 text-[11px] text-content-muted leading-relaxed list-disc pl-4">
-                    <li>Required fields are marked with an asterisk (<span className="text-rose-500">*</span>).</li>
-                    <li>Set an **External ID** to match SKU codes and link logistics data.</li>
+                <div className="space-y-2 rounded-xl border border-line bg-surface-2 p-4">
+                  <p className="flex items-center gap-1.5 text-xs font-semibold text-content"><BookOpen size={13} aria-hidden="true" /> Quick Guidelines</p>
+                  <ul className="list-disc space-y-1.5 pl-4 text-xs leading-relaxed text-content-muted">
+                    <li>Required fields are marked with an asterisk (<span className="text-rose-600 dark:text-rose-400">*</span>).</li>
+                    <li>Set an <strong className="font-semibold text-content">External ID</strong> to match SKU codes and link logistics data.</li>
                     <li>Choose a standard category. Clean taxonomies yield accurate forecast aggregations.</li>
                   </ul>
                 </div>
-
-                {/* Category Hints Drawer */}
                 {INDUSTRY_CATEGORY_GUIDELINES[industry] && (
-                  <div className="space-y-2.5">
-                    <div className="text-[10px] font-semibold uppercase tracking-widest text-slate-455">
-                      Standard Categories
-                    </div>
+                  <div className="space-y-2">
+                    <p className="t-label">Standard Categories</p>
                     <div className="flex flex-wrap gap-1.5">
                       {INDUSTRY_CATEGORY_GUIDELINES[industry].map((cat) => (
-                        <span
-                          key={cat}
-                          className="px-2.5 py-1 rounded-lg bg-surface-2 text-content-muted text-xs font-semibold border border-line"
-                        >
-                          {cat}
-                        </span>
+                        <span key={cat} className="rounded-lg border border-line bg-surface-2 px-2.5 py-1 text-xs font-medium text-content-muted">{cat}</span>
                       ))}
                     </div>
                   </div>
                 )}
-              </div>
+              </>
             ) : (
-              // CSV Import Left Sidebar Guidelines
-              <div className="space-y-5">
-                {/* Template Download Card */}
-                <div className="p-4 rounded-2xl bg-surface border border-line space-y-3">
-                  <div>
-                    <h4 className="text-xs font-bold text-content">Need a data template?</h4>
-                    <p className="text-[11px] text-content-subtle mt-1">
-                      Download our structured CSV spreadsheet to ensure formatting matches our parser rules.
-                    </p>
-                  </div>
-                  <button
-                    onClick={onDownloadTemplate}
-                    type="button"
-                    className="w-full flex items-center justify-center gap-1.5 py-2 rounded-xl bg-surface border border-line text-xs font-bold text-accent hover:bg-surface shadow-sm transition-colors cursor-pointer"
-                  >
-                    <Download size={13} />
+              <>
+                <div className="space-y-2 rounded-xl border border-line bg-surface-2 p-4">
+                  <p className="text-xs font-semibold text-content">Need a data template?</p>
+                  <p className="text-xs text-content-subtle">Download our structured CSV spreadsheet to ensure formatting matches our parser rules.</p>
+                  <Button variant="secondary" size="sm" className="w-full" icon={<Download size={13} aria-hidden="true" />} onClick={onDownloadTemplate}>
                     Download template CSV
-                  </button>
+                  </Button>
                 </div>
-
-                {/* Expected columns with tags */}
-                <div className="space-y-2.5">
-                  <div className="text-[10px] font-semibold uppercase tracking-widest text-slate-455">
-                    File Columns Mapping
-                  </div>
-                  <div className="space-y-2 max-h-[160px] overflow-y-auto pr-1">
+                <div className="space-y-2">
+                  <p className="t-label">File Columns Mapping</p>
+                  <ul className="max-h-40 space-y-1.5 overflow-y-auto pr-1">
                     {requiredColumns.map((col) => (
-                      <div
-                        key={col}
-                        className="flex items-center justify-between p-2 rounded-xl bg-surface-2 border border-line text-[11px] font-mono font-bold text-accent"
-                      >
+                      <li key={col} className="flex items-center justify-between rounded-lg border border-line bg-surface-2 p-2 font-mono text-xs font-medium text-content">
                         <span>{col}</span>
-                        <span className="text-[9px] font-sans font-semibold uppercase px-1.5 py-0.5 rounded bg-accent-soft text-accent tracking-wider">
-                          REQ
-                        </span>
-                      </div>
+                        <span className="rounded bg-accent-soft px-1.5 py-0.5 font-sans text-[10px] font-medium text-accent">Required</span>
+                      </li>
                     ))}
                     {optionalColumns.map((col) => (
-                      <div
-                        key={col}
-                        className="flex items-center justify-between p-2 rounded-xl bg-slate-55 border border-line text-[11px] font-mono text-content-muted"
-                      >
+                      <li key={col} className="flex items-center justify-between rounded-lg border border-line p-2 font-mono text-xs text-content-muted">
                         <span>{col}</span>
-                        <span className="text-[9px] font-sans font-bold uppercase text-content-subtle">
-                          OPT
-                        </span>
-                      </div>
+                        <span className="font-sans text-[10px] font-medium text-content-subtle">Optional</span>
+                      </li>
                     ))}
-                  </div>
+                  </ul>
                 </div>
-
                 {tip && (
-                  <div className="flex items-start gap-2 p-3.5 rounded-xl bg-surface-2 text-[11px] text-content-muted border border-line leading-relaxed">
-                    <Info size={14} className="shrink-0 text-content-subtle mt-0.5" />
+                  <p className="flex items-start gap-2 rounded-lg border border-line bg-surface-2 p-3 text-xs leading-relaxed text-content-muted">
+                    <Info size={14} aria-hidden="true" className="mt-0.5 shrink-0 text-content-subtle" />
                     <span>{tip}</span>
-                  </div>
+                  </p>
                 )}
-              </div>
+              </>
             )}
           </div>
 
-          {/* RIGHT COLUMN: WORKSPACE CONTENT */}
-          <div className="flex-1 p-6 overflow-y-auto flex flex-col justify-between bg-surface">
-            {activeTab === "manual" ? (
-              // MANUAL FORM VIEW
-              <div className="space-y-4">{manualEntry?.content}</div>
-            ) : (
-              // BULK IMPORT FLOW VIEW
-              <div className="space-y-5 flex-1">
-                
-                {/* ── PHASE: IDLE (DRAG & DROP ZONE) ── */}
+          {/* Workspace */}
+          <div className="min-w-0 flex-1 space-y-4">
+            {manual ? manualEntry.content : (
+              <>
                 {phase === "idle" && (
-                  <div className="space-y-4">
-                    <div
-                      onDrop={handleDrop}
-                      onDragOver={(e) => {
-                        e.preventDefault();
-                        setDragging(true);
-                      }}
-                      onDragLeave={() => setDragging(false)}
-                      onClick={() => inputRef.current?.click()}
-                      style={{
-                        borderColor: dragging ? accent : undefined,
-                        boxShadow: dragging ? "0 0 0 4px var(--accent-ring)" : undefined,
-                        background: dragging ? `color-mix(in srgb, ${accent} 4%, transparent)` : undefined,
-                      }}
-                      className={clsx(
-                        "border-2 border-dashed rounded-2xl p-12 flex flex-col items-center justify-center gap-4 cursor-pointer transition-all duration-300",
-                        dragging
-                          ? "scale-[1.01]"
-                          : "border-line hover:border-line-strong hover:bg-surface"
-                      )}
-                    >
-                      <div className="h-16 w-16 rounded-2xl bg-surface-2 flex items-center justify-center shadow-inner group-hover:scale-105 transition-transform duration-300">
-                        <Upload size={28} className="text-content-subtle animate-bounce" />
-                      </div>
-                      <div className="text-center space-y-1">
-                        <h4 className="font-heading text-sm font-semibold text-content">
-                          {dragging ? "Release to upload" : "Upload your inventory file"}
-                        </h4>
-                        <p className="text-xs text-content-subtle">
-                          Drag and drop files here, or <span className="text-accent font-bold hover:underline">browse files</span>
+                  <FileDropzone
+                    file={file}
+                    onFile={(f) => { if (f) void processFile(f); else setFile(null); }}
+                    accept=".csv,.xlsx,.xls"
+                    label="Upload your inventory file"
+                    hint="CSV or Excel (.xlsx, .xls)"
+                  />
+                )}
+
+                {parseError && <ErrorNote>{parseError}</ErrorNote>}
+
+                {phase === "preview" && parsed && validation && (
+                  <>
+                    <div className="flex items-center gap-3 rounded-xl border border-line px-4 py-3">
+                      <FileSpreadsheet size={20} aria-hidden="true" className="shrink-0 text-content-subtle" />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-xs font-semibold text-content">{file?.name}</p>
+                        <p className="mt-0.5 text-xs text-content-subtle">
+                          {parsed.rows.length} rows detected · {validation.valid.length} valid · {validation.invalid.length} invalid
                         </p>
                       </div>
-                      <span className="text-[10px] uppercase font-bold tracking-wider text-content-subtle bg-surface px-2.5 py-0.5 rounded border border-line">
-                        CSV or Excel (.xlsx, .xls)
-                      </span>
-                      <input
-                        ref={inputRef}
-                        type="file"
-                        accept=".csv,.xlsx,.xls"
-                        className="hidden"
-                        onChange={handleFileChange}
-                      />
-                    </div>
-                  </div>
-                )}
-
-                {parseError && (
-                  <div className="flex items-start gap-2.5 rounded-2xl bg-rose-50 border border-rose-200 p-4 text-xs font-medium text-rose-800">
-                    <XCircle size={16} className="shrink-0 mt-0.5 text-rose-500" />
-                    <span>{parseError}</span>
-                  </div>
-                )}
-
-                {/* ── PHASE: PREVIEW (FILE DETECTED) ── */}
-                {phase === "preview" && parsed && validation && (
-                  <div className="space-y-4">
-                    {/* Header: File info */}
-                    <div className="flex items-center gap-3 rounded-2xl bg-surface border border-line px-4 py-3">
-                      <FileSpreadsheet size={20} className="text-content-subtle shrink-0" />
-                      <div className="flex-1 min-w-0">
-                        <div className="text-xs font-bold text-content truncate">{file?.name}</div>
-                        <div className="text-[10px] text-content-subtle font-medium mt-0.5">
-                          {parsed.rows.length} rows detected · {validation.valid.length} valid ·{" "}
-                          {validation.invalid.length} invalid
-                        </div>
-                      </div>
-                      <button
-                        onClick={reset}
-                        type="button"
-                        style={{ color: accent }}
-                        className="text-xs font-bold hover:underline transition-colors cursor-pointer shrink-0"
-                      >
-                        Change file
-                      </button>
+                      <Button variant="ghost" size="sm" onClick={reset}>Change file</Button>
                     </div>
 
-                    {/* Quick Stats Grid */}
                     <div className="grid grid-cols-3 gap-3">
-                      <div className="rounded-2xl bg-surface border border-line p-3 text-center">
-                        <div className="text-xl font-heading font-semibold text-emerald-600">{validation.valid.length}</div>
-                        <div className="text-[10px] text-emerald-500 font-bold mt-0.5 uppercase tracking-wider">Ready</div>
-                      </div>
-                      <div className="rounded-2xl bg-surface border border-line p-3 text-center">
-                        <div className="text-xl font-heading font-semibold text-amber-600">{validation.invalid.length}</div>
-                        <div className="text-[10px] text-amber-500 font-bold mt-0.5 uppercase tracking-wider">Skipped</div>
-                      </div>
-                      <div className="rounded-2xl bg-surface border border-line p-3 text-center">
-                        <div className="text-xl font-heading font-semibold text-content">{parsed.rows.length}</div>
-                        <div className="text-[10px] text-content-muted font-bold mt-0.5 uppercase tracking-wider">Total</div>
-                      </div>
+                      <MetricTile label="Ready" value={validation.valid.length} provenance="recorded" tone="success" />
+                      <MetricTile label="Skipped" value={validation.invalid.length} provenance="recorded" tone={validation.invalid.length > 0 ? "warning" : "default"} />
+                      <MetricTile label="Total" value={parsed.rows.length} provenance="recorded" />
                     </div>
 
-                    {/* Preview Table */}
                     {parsed.rows.length > 0 && (
                       <div className="space-y-1.5">
-                        <div className="text-[10px] font-semibold text-content-subtle uppercase tracking-widest">
-                          Preview (First 5 Rows)
-                        </div>
-                        <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
-                          <table className="w-full text-xs">
-                            <thead className="bg-surface border-b border-line">
-                              <tr>
-                                {parsed.headers.slice(0, 6).map((h) => (
-                                  <th
-                                    key={h}
-                                    className="px-3 py-2 text-left font-bold text-content-muted font-mono tracking-tight"
-                                  >
-                                    {h}
-                                  </th>
-                                ))}
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-105">
-                              {parsed.rows.slice(0, 5).map((row, i) => (
-                                <tr key={i} className="hover:bg-surface/40">
-                                  {parsed.headers.slice(0, 6).map((h) => (
-                                    <td key={h} className="px-3 py-2 text-content-muted max-w-[120px] truncate">
-                                      {row[h] || <span className="text-content-subtle">—</span>}
-                                    </td>
-                                  ))}
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
+                        <p className="t-label">Preview (First 5 Rows)</p>
+                        <DataTable
+                          data={parsed.rows.slice(0, 5).map((row, index) => ({ index, row }))}
+                          rowKey={(r) => String(r.index)}
+                          density="compact"
+                          caption="First rows of the chosen file"
+                          columns={previewHeaders.map((h) => ({ key: h, header: h, render: (r: { row: ParsedRow }) => <span className="block max-w-[120px] truncate">{r.row[h] || "—"}</span> }))}
+                        />
                       </div>
                     )}
 
-                    {/* Validation Warnings */}
                     {validation.invalid.length > 0 && (
-                      <div className="rounded-2xl border border-line bg-surface overflow-hidden">
-                        <button
-                          type="button"
-                          onClick={() => setShowErrors((v) => !v)}
-                          className="w-full flex items-center justify-between px-4 py-3 text-xs font-bold text-amber-800"
-                        >
-                          <div className="flex items-center gap-2">
-                            <AlertCircle size={14} className="text-amber-500" />
-                            {validation.invalid.length} validation errors detected
-                          </div>
-                          {showErrors ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                        </button>
-                        {showErrors && (
-                          <div className="px-4 pb-3 space-y-1.5 max-h-32 overflow-y-auto border-t border-line pt-2.5">
-                            {validation.invalid.map((err, i) => (
-                              <div key={i} className="text-[11px] text-amber-700">
-                                <span className="font-mono font-bold">Row {err.rowIndex}:</span>{" "}
-                                {err.reason}
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
+                      <Disclosure tone="warning" open={showErrors} onToggle={() => setShowErrors((v) => !v)} label={`${validation.invalid.length} validation errors detected`}>
+                        {validation.invalid.map((err, i) => (
+                          <p key={i}><span className="font-mono font-semibold">Row {err.rowIndex}:</span> {err.reason}</p>
+                        ))}
+                      </Disclosure>
                     )}
 
-                    {validation.valid.length === 0 && (
-                      <div className="flex items-center gap-2.5 rounded-2xl bg-rose-50 border border-rose-200 p-4 text-xs font-medium text-rose-800">
-                        <XCircle size={15} className="text-rose-500 shrink-0" />
-                        <span>No valid rows found. Please fix columns or data and select another file.</span>
-                      </div>
-                    )}
-                  </div>
+                    {validation.valid.length === 0 && <ErrorNote>No valid rows found. Please fix columns or data and select another file.</ErrorNote>}
+                  </>
                 )}
 
-                {/* ── PHASE: IMPORTING (PROGRESS SCALING) ── */}
-                {phase === "importing" && (
-                  <div className="py-8">
-                    <ProgressBar done={progress.done} total={progress.total} accent={accent} />
-                  </div>
-                )}
+                {phase === "importing" && <ProgressBar done={progress.done} total={progress.total} />}
 
-                {/* ── PHASE: DONE (RESULTS LOG) ── */}
                 {phase === "done" && result && (
-                  <div className="space-y-4">
-                    <div className="flex flex-col items-center gap-3 py-4 text-center">
-                      {result.failed === 0 ? (
-                        <div
-                          className="h-16 w-16 rounded-2xl flex items-center justify-center text-white animate-scale-in shadow-lg"
-                          style={{
-                            background: `linear-gradient(135deg, #10B981 0%, #059669 100%)`,
-                            boxShadow: `0 8px 20px rgba(16, 185, 129, 0.25)`,
-                          }}
-                        >
-                          <CheckCircle size={28} />
-                        </div>
-                      ) : (
-                        <div
-                          className="h-16 w-16 rounded-2xl flex items-center justify-center text-white animate-scale-in shadow-lg"
-                          style={{
-                            background: `linear-gradient(135deg, #F59E0B 0%, #D97706 100%)`,
-                            boxShadow: `0 8px 20px rgba(245, 158, 11, 0.25)`,
-                          }}
-                        >
-                          <AlertCircle size={28} />
-                        </div>
-                      )}
-                      <div>
-                        <h4 className="font-heading text-lg font-semibold text-content">
-                          {result.failed === 0 ? "Import Complete!" : "Import Finished with Errors"}
-                        </h4>
-                        <p className="text-xs text-content-subtle mt-0.5">
-                          CSV rows processed successfully through API upsert.
-                        </p>
-                      </div>
+                  <>
+                    <div className="flex flex-col items-center gap-2 py-3 text-center">
+                      {result.failed === 0
+                        ? <CheckCircle size={32} aria-hidden="true" className="text-emerald-600 dark:text-emerald-400" />
+                        : <AlertCircle size={32} aria-hidden="true" className="text-amber-600 dark:text-amber-400" />}
+                      <h3 className="t-section">{result.failed === 0 ? "Import Complete!" : "Import Finished with Errors"}</h3>
+                      <p className="text-xs text-content-subtle">{result.created} of {result.created + result.skipped + result.failed} rows created.</p>
                     </div>
 
-                    {/* Result breakdown grids */}
                     <div className="grid grid-cols-3 gap-3">
-                      <div className="rounded-2xl bg-surface border border-line p-3 text-center">
-                        <div className="text-xl font-heading font-semibold text-emerald-600">{result.created}</div>
-                        <div className="text-[10px] text-emerald-500 font-bold mt-0.5 uppercase tracking-wider">Created</div>
-                      </div>
-                      <div className="rounded-2xl bg-surface border border-line p-3 text-center">
-                        <div className="text-xl font-heading font-semibold text-content-muted">{result.skipped}</div>
-                        <div className="text-[10px] text-slate-455 font-bold mt-0.5 uppercase tracking-wider">Skipped</div>
-                      </div>
-                      <div className="rounded-2xl bg-surface border border-line p-3 text-center">
-                        <div className="text-xl font-heading font-semibold text-rose-500">{result.failed}</div>
-                        <div className="text-[10px] text-rose-400 font-bold mt-0.5 uppercase tracking-wider">Failed</div>
-                      </div>
+                      <MetricTile label="Created" value={result.created} provenance="recorded" tone="success" />
+                      <MetricTile label="Skipped" value={result.skipped} provenance="recorded" />
+                      <MetricTile label="Failed" value={result.failed} provenance="recorded" tone={result.failed > 0 ? "danger" : "default"} />
                     </div>
 
                     {result.errors.length > 0 && (
-                      <div className="rounded-2xl border border-slate-205 bg-surface overflow-hidden">
-                        <button
-                          type="button"
-                          onClick={() => setShowErrors((v) => !v)}
-                          className="w-full flex items-center justify-between px-4 py-3 text-xs font-bold text-rose-800"
-                        >
-                          <div className="flex items-center gap-2">
-                            <XCircle size={14} className="text-rose-500" />
-                            {result.errors.length} rows encountered import errors
-                          </div>
-                          {showErrors ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                        </button>
-                        {showErrors && (
-                          <div className="px-4 pb-3 space-y-1.5 max-h-32 overflow-y-auto border-t border-line pt-2.5">
-                            {result.errors.map((err, i) => (
-                              <div key={i} className="text-[11px] text-rose-700">
-                                <span className="font-mono font-bold">
-                                  {err.row["name"] || err.row["sku_code"] || `Item ${i + 1}`}:
-                                </span>{" "}
-                                {err.reason}
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
+                      <Disclosure tone="danger" open={showErrors} onToggle={() => setShowErrors((v) => !v)} label={`${result.errors.length} rows encountered import errors`}>
+                        {result.errors.map((err, i) => (
+                          <p key={i}>
+                            <span className="font-mono font-semibold">{err.row["name"] || err.row["sku_code"] || `Item ${i + 1}`}:</span> {err.reason}
+                          </p>
+                        ))}
+                      </Disclosure>
                     )}
-                  </div>
+                  </>
                 )}
-              </div>
+              </>
             )}
           </div>
         </div>
-
-        {/* Dynamic Footer */}
-        <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-line bg-surface/50 shrink-0">
-          {activeTab === "manual" && manualEntry ? (
-            <>
-              <Button
-                variant="secondary"
-                onClick={handleClose}
-                disabled={manualEntry.isSubmitting}
-                className="btn-secondary"
-              >
-                Cancel
-              </Button>
-              <Button
-                loading={manualEntry.isSubmitting}
-                onClick={manualEntry.onSubmit}
-                style={{
-                  background: manualEntry.isSubmitting ? undefined : accent,
-                  borderColor: accent,
-                  boxShadow: "var(--shadow-sm)",
-                }}
-                className="text-accent-fg font-semibold flex items-center gap-1 cursor-pointer"
-              >
-                {manualEntry.submitLabel ?? "Create Product"}
-                <ArrowRight size={14} />
-              </Button>
-            </>
-          ) : phase === "done" ? (
-            <Button onClick={handleClose} className="btn-secondary">
-              Close
-            </Button>
-          ) : (
-            <>
-              <Button
-                variant="secondary"
-                onClick={handleClose}
-                disabled={phase === "importing"}
-                className="btn-secondary"
-              >
-                Cancel
-              </Button>
-              {phase === "preview" && (
-                <Button
-                  onClick={handleImport}
-                  disabled={!validation || validation.valid.length === 0}
-                  icon={<Upload size={14} />}
-                  style={{
-                    background: accent,
-                    borderColor: accent,
-                    boxShadow: "var(--shadow-sm)",
-                  }}
-                  className="text-accent-fg font-semibold flex items-center gap-1.5 cursor-pointer animate-pulse-glow"
-                >
-                  Import {validation?.valid.length ?? 0} rows
-                </Button>
-              )}
-            </>
-          )}
-        </div>
       </div>
-    </div>,
-    document.body,
+    </Modal>
   );
 };
