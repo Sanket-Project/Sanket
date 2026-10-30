@@ -131,6 +131,8 @@ _RETURN_EVENT = or_(
          HistoricalSale.gross_revenue < 0),
 )
 _GROSS_BEFORE_RETURNS = case((_RETURN_EVENT, 0), else_=HistoricalSale.gross_revenue)
+#: Sales records, not items: a return event is not an order, so it stays out of the count.
+_TRANSACTIONS = func.count().filter(~func.coalesce(_RETURN_EVENT, False)).label("transactions")
 
 
 def _money(rows: list[Any]) -> dict[str, Any]:
@@ -316,6 +318,7 @@ async def sales_timeseries(
                         func.coalesce(func.sum(HistoricalSale.units_sold), 0).label("units"),
                         func.coalesce(func.sum(_GROSS_BEFORE_RETURNS), 0).label("gross"),
                         func.coalesce(func.sum(HistoricalSale.net_revenue), 0).label("net"),
+                        _TRANSACTIONS,
                     )
                     .select_from(HistoricalSale)
                     .outerjoin(Sku, Sku.id == HistoricalSale.sku_id)
@@ -334,6 +337,32 @@ async def sales_timeseries(
                     HistoricalSale.industry == industry,
                 )
             )
+            # The window of equal length just before the range. It is only comparable
+            # when recorded history reaches back to its start: a partly empty window
+            # would read "we had not started selling yet" as growth.
+            previous_start = window_start - (now - window_start)
+            previous_rows = None
+            if first_sale is not None and first_sale <= previous_start:
+                previous_rows = (
+                    await session.execute(
+                        select(
+                            _SKU_CURRENCY,
+                            func.coalesce(func.sum(HistoricalSale.units_sold), 0).label("units"),
+                            func.coalesce(func.sum(_GROSS_BEFORE_RETURNS), 0).label("gross"),
+                            func.coalesce(func.sum(HistoricalSale.net_revenue), 0).label("net"),
+                            _TRANSACTIONS,
+                        )
+                        .select_from(HistoricalSale)
+                        .outerjoin(Sku, Sku.id == HistoricalSale.sku_id)
+                        .where(
+                            HistoricalSale.tenant_id == tenant_id,
+                            HistoricalSale.industry == industry,
+                            HistoricalSale.sale_time >= previous_start,
+                            HistoricalSale.sale_time < window_start,
+                        )
+                        .group_by(_SKU_CURRENCY)
+                    )
+                ).fetchall()
 
         first_bucket = (
             _trunc_start(first_sale.astimezone(UTC), granularity) if first_sale else None
@@ -353,6 +382,7 @@ async def sales_timeseries(
                     {
                         "bucket": cursor.date().isoformat(),
                         "units_sold": None,
+                        "transactions": None,
                         "gross_revenue": None,
                         "net_revenue": None,
                         "revenue_by_currency": {},
@@ -366,6 +396,7 @@ async def sales_timeseries(
                 {
                     "bucket": cursor.date().isoformat(),
                     "units_sold": int(sum(r.units or 0 for r in bucket_rows)),
+                    "transactions": int(sum(r.transactions or 0 for r in bucket_rows)),
                     "gross_revenue": None if mixed else (money["gross_revenue"] or 0.0),
                     "net_revenue": None if mixed else (money["net_revenue"] or 0.0),
                     "revenue_by_currency": money["revenue_by_currency"],
@@ -373,23 +404,43 @@ async def sales_timeseries(
             )
             cursor = _step(cursor, granularity)
 
+        currency = currencies[0] if len(currencies) == 1 else None
+        previous_period = None
+        if previous_rows is not None:
+            earlier = _money(previous_rows)
+            previous_period = {
+                "period_start": previous_start.date().isoformat(),
+                "period_end": window_start.date().isoformat(),
+                "units_sold": int(sum(r.units or 0 for r in previous_rows)),
+                "transactions": int(sum(r.transactions or 0 for r in previous_rows)),
+                # A change in rupees against dollars is not a percentage.
+                "gross_revenue": (
+                    earlier["gross_revenue"]
+                    if currency is not None and earlier["currency"] == currency
+                    else None
+                ),
+                "currency": earlier["currency"],
+                "revenue_by_currency": earlier["revenue_by_currency"],
+            }
+
         return {
             "industry": ctx.code,
             "granularity": granularity,
             "lookback_days": lookback_days,
-            "currency": currencies[0] if len(currencies) == 1 else None,
+            "currency": currency,
             "currencies": currencies,
             "first_sale_at": first_sale.astimezone(UTC).isoformat() if first_sale else None,
             # The bucket containing "now" is still filling up.
             "current_bucket": _trunc_start(now, granularity).date().isoformat(),
             "units_basis": "gross_units_sold_returns_not_netted",
+            "previous_period": previous_period,
             "series": series,
         }
 
     cache = get_response_cache(request)
     return await cache.get_or_set(
         tenant_id=tenant_id,
-        name="sales:timeseries:v2",
+        name="sales:timeseries:v3",
         params={"industry": ctx.code, "granularity": granularity, "lookback_days": lookback_days},
         ttl_s=get_settings().api_cache_ttl_s,
         producer=_compute,

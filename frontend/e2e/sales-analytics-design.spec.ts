@@ -4,7 +4,8 @@ import path from "node:path";
 
 // Render the real page and stylesheet in isolation. All API data below is
 // explicitly synthetic test data; no workspace or customer records are changed.
-const evidence = path.resolve("../docs/audit/2026-10-29-premium-minimal/sales");
+// EVIDENCE_DIR redirects the screenshots so a verification run does not rewrite tracked audit images.
+const evidence = process.env.EVIDENCE_DIR ?? path.resolve("../docs/audit/2026-10-29-premium-minimal/sales");
 const report = {
   industry: "fashion", currency: "INR", imported_at: "2026-10-28",
   sales: { period: "1–25 October 2026", net_amount: 1248000, net_units: 2840, rows: 75, stores: [
@@ -45,18 +46,20 @@ for (const mode of ["imported", "transactions"] as const) {
             : endpoint === "summary" ? { industry: "fashion", as_of: "2026-10-28T08:00:00Z", currency: "INR", currencies: ["INR"], today: bucket, week: bucket, month: bucket, year: bucket }
             : endpoint === "branches" ? { period_start: "2026-08-01", as_of: "2026-10-28", unassigned_records: 3, branches: report.sales.stores.map(row => ({ name: row.name, gross_revenue: row.net_amount, units_sold: row.net_units, currency: "INR", revenue_by_currency: { INR: row.net_amount } })) }
             : endpoint === "top-products" ? { products: [{ sku_id: "synthetic", product_name: "Cotton kurta", sku_code: "COTTON-KURTA-M", units_sold: 500, gross_revenue: 250000, currency: "INR", returns: 2 }] }
-            : { currency: "INR", currencies: ["INR"], current_bucket: "2026-10-01", series: [
-              { bucket: "2026-08-01", units_sold: 2000, gross_revenue: 800000, revenue_by_currency: { INR: 800000 } },
-              { bucket: "2026-09-01", units_sold: 2400, gross_revenue: 1000000, revenue_by_currency: { INR: 1000000 } },
-              { bucket: "2026-10-01", units_sold: 2840, gross_revenue: 1248000, revenue_by_currency: { INR: 1248000 } },
+            : { currency: "INR", currencies: ["INR"], current_bucket: "2026-10-01",
+              previous_period: { period_start: "2026-02-01", period_end: "2026-08-01", units_sold: 5400, transactions: 1900, gross_revenue: 2600000, currency: "INR", revenue_by_currency: { INR: 2600000 } },
+              series: [
+              { bucket: "2026-08-01", units_sold: 2000, transactions: 600, gross_revenue: 800000, revenue_by_currency: { INR: 800000 } },
+              { bucket: "2026-09-01", units_sold: 2400, transactions: 700, gross_revenue: 1000000, revenue_by_currency: { INR: 1000000 } },
+              { bucket: "2026-10-01", units_sold: 2840, transactions: 780, gross_revenue: 1248000, revenue_by_currency: { INR: 1248000 } },
             ] };
           return route.fulfill({ json: data });
         });
         await page.goto("/__sales-design-review");
-        await expect(page.getByRole("heading", { name: "Your sales, at a glance" })).toBeVisible();
+        await expect(page.getByRole("heading", { name: mode === "imported" ? "Your sales, at a glance" : "Sales Analytics" })).toBeVisible();
         await expect(page.getByRole("region", { name: mode === "imported" ? "Sales by branch" : "Sales by location" })).toBeVisible();
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-        const hero = mode === "imported" ? page.locator(".sales-imported > div").first() : page.locator(".sales-summary-grid > div").first();
+        const hero = mode === "imported" ? page.locator(".sales-imported > div").first() : page.getByRole("group", { name: "Sales (before returns)" });
         const colors = await hero.evaluate(element => ({ bg: getComputedStyle(element).backgroundColor, fg: getComputedStyle(element).color }));
         expect(colors.bg).not.toBe(colors.fg);
         expect(colors.bg).toBe(dark ? "rgb(24, 42, 51)" : "rgb(255, 255, 255)");

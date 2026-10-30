@@ -58,6 +58,7 @@
   --chart-actual: rgb(var(--navy-700));
   --chart-forecast: #0A998D;
   --chart-comparison: #6996AF;
+  --chart-area: #0A998D;
   --success: #18724F;
   --warning: #936018;
   --danger: #BA354C;
@@ -102,6 +103,7 @@
   --chart-actual: #C2DCE3;
   --chart-forecast: #8AD5CA;
   --chart-comparison: #83B5CB;
+  --chart-area: #8AD5CA;
   --success: #75D6A8;
   --warning: #F4CC83;
   --danger: #FF9EB1;
@@ -452,21 +454,11 @@ h1, h2, h3, h4, h5, .font-heading, .font-display {
 
 /* Sales overview: a clear total, paired analysis, and progressively disclosed detail. */
 .sales-overview > header h1 { font-size: clamp(1.75rem, 3vw, 2.25rem); }
-.sales-analysis-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 1.25rem; align-items: start; }
-.sales-analysis-grid > * { min-width: 0; }
-.sales-analysis-grid ol { max-height: 440px; overflow-y: auto; }
 .sales-imported { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
 .sales-imported > * { margin-top: 0 !important; min-width: 0; }
 .sales-imported > section { align-self: start; }
-@media (max-width: 1023px) { .sales-analysis-grid, .sales-imported { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1023px) { .sales-imported { grid-template-columns: minmax(0, 1fr); } }
 
-.sales-summary-grid { display:grid; grid-template-columns:minmax(0,1.4fr) repeat(2,minmax(0,1fr)); gap:1rem; }
-.sales-summary-grid > div { border-radius:12px; padding:20px; min-width:0; }
-.sales-summary-primary { background:var(--surface); color:var(--text); border:1px solid var(--border); }
-.sales-summary-secondary { background:var(--surface); color:var(--text); border:1px solid var(--border); }
-.sales-summary-primary > p:nth-child(2) { font-family:"IBM Plex Mono",monospace; font-size:clamp(1.5rem,2.5vw,2.5rem); }
-@media(max-width:1100px){.sales-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.sales-summary-primary{grid-column:1/-1}}
-@media(max-width:480px){.sales-summary-grid{grid-template-columns:minmax(0,1fr)}.sales-summary-grid > div{padding:20px}}
 
 /* Reference-led planning composition: illustration, metrics, forecast, context. */
 .planning-dashboard { display: grid; min-width: 0; gap: 14px; }

@@ -34,9 +34,26 @@ export interface SalesTimeseriesPoint {
   bucket: string;
   /** null before the tenant's first recorded sale (no records); 0 is an observed zero. */
   units_sold: number | null;
+  /** Sales records (orders), not items. null before the first sale; absent from older responses. */
+  transactions?: number | null;
   gross_revenue: number | null;
   net_revenue: number | null;
   revenue_by_currency?: Record<string, number>;
+}
+
+/**
+ * Totals for the window of equal length just before the requested range. The API
+ * withholds the whole block (null) when recorded history does not reach back to its
+ * start, and withholds gross_revenue when its currency is not the range's.
+ */
+export interface SalesPreviousPeriod {
+  period_start: string;
+  period_end: string;
+  units_sold: number;
+  transactions: number;
+  gross_revenue: number | null;
+  currency: string | null;
+  revenue_by_currency: Record<string, number>;
 }
 
 export interface SalesTimeseriesResponse {
@@ -51,6 +68,7 @@ export interface SalesTimeseriesResponse {
   current_bucket?: string;
   /** Units are gross; returns are not netted. */
   units_basis?: string;
+  previous_period?: SalesPreviousPeriod | null;
   series: SalesTimeseriesPoint[];
 }
 

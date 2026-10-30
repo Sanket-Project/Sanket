@@ -120,7 +120,7 @@ describe("Sales analytics currency (audit F03)", () => {
     api.summary.mockResolvedValue(summary(bucket({}), "INR", ["INR"]));
     api.topProducts.mockResolvedValue({ products: [] });
     renderPage();
-    expect(await screen.findByRole("heading", { name: "Your sales, at a glance" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Sales Analytics" })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Sales performance overview" })).toBeInTheDocument();
     fireEvent.click(await screen.findByRole("radio", { name: "Daily" }));
     expect(api.timeseries).toHaveBeenLastCalledWith("day", 365);
@@ -161,7 +161,7 @@ describe("Sales analytics currency (audit F03)", () => {
     reports.mockRejectedValue(new Error("offline"));
     renderPage();
     expect(await screen.findByRole("button", { name: "Retry reports" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 1, name: "Your sales, at a glance" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Sales Analytics" })).toBeInTheDocument();
   });
 
   it("offers chart grouping as a single-choice control", async () => {
@@ -182,6 +182,147 @@ describe("Sales analytics currency (audit F03)", () => {
     ] });
     renderPage();
     expect(await screen.findByText(/Sales rose 50.0% in Sep 2026 compared with Aug 2026/)).toBeInTheDocument();
+  });
+});
+
+describe("Sales Analytics overview", () => {
+  const previous = { period_start: "2026-05-01", period_end: "2026-08-01", units_sold: 4, transactions: 3,
+    gross_revenue: 2000, currency: "INR", revenue_by_currency: { INR: 2000 } };
+  const trend = (over: Record<string, unknown> = {}) => ({
+    industry: "fashion", granularity: "month", lookback_days: 365, currency: "INR", currencies: ["INR"],
+    current_bucket: "2026-10-01", previous_period: previous, series: [
+      { bucket: "2026-08-01", units_sold: 2, gross_revenue: 1000, transactions: 1 },
+      { bucket: "2026-09-01", units_sold: 3, gross_revenue: 1500, transactions: 2 },
+      { bucket: "2026-10-01", units_sold: 1, gross_revenue: 100, transactions: 1 },
+    ], ...over });
+  const card = (name: string) => screen.findByRole("group", { name });
+
+  beforeEach(() => {
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+    reports.mockResolvedValue({ data: { status: "unavailable", report: null } });
+    api.branches.mockResolvedValue({ branches: [], unassigned_records: 0 });
+    api.topProducts.mockResolvedValue({ industry: "fashion", period: "year", products: [] });
+    api.summary.mockResolvedValue(summary(bucket({ revenue_delta: 0.25 }), "INR", ["INR"]));
+    act(() => useCurrencyStore.setState({ display: "INR", manualRate: null }));
+  });
+
+  it("introduces the page as Sales Analytics", async () => {
+    api.timeseries.mockResolvedValue(trend());
+    renderPage();
+    expect(await screen.findByRole("heading", { level: 1, name: "Sales Analytics" })).toBeInTheDocument();
+    expect(screen.getByText(/Turn your sales data into decisions/)).toBeInTheDocument();
+  });
+
+  it("shows the date range it actually covers beside a range picker", async () => {
+    api.timeseries.mockResolvedValue(trend());
+    renderPage();
+    expect((await screen.findAllByText("1 Aug 2026 – 26 Oct 2026")).length).toBeGreaterThan(0);
+    expect(screen.getByLabelText("Sales date range")).toHaveValue("365");
+  });
+
+  it("compares sales, items and order value with the period before the range", async () => {
+    api.timeseries.mockResolvedValue(trend());
+    renderPage();
+    const sales = await card("Sales (before returns)");
+    expect(sales).toHaveTextContent("₹2,600");
+    expect(sales).toHaveTextContent("Up 30.0% vs previous period");
+    expect(await card("Items sold")).toHaveTextContent("Up 50.0% vs previous period");
+    const order = await card("Average order value");
+    expect(order).toHaveTextContent("₹650");
+    expect(order).toHaveTextContent("Down 2.5% vs previous period");
+  });
+
+  it("compares this month with the same days of last month, not the whole month", async () => {
+    api.timeseries.mockResolvedValue(trend());
+    renderPage();
+    expect(await card("This month")).toHaveTextContent("Up 25.0% vs same days last month");
+  });
+
+  it("says there is nothing to compare with when history does not reach back far enough", async () => {
+    api.timeseries.mockResolvedValue(trend({ previous_period: null }));
+    renderPage();
+    expect(await card("Sales (before returns)")).toHaveTextContent("No earlier sales to compare");
+    expect(screen.getByRole("group", { name: "Items sold" })).not.toHaveTextContent("vs previous period");
+  });
+
+  it("does not compare, or average, amounts across currencies", async () => {
+    api.timeseries.mockResolvedValue(trend({ currency: null, currencies: ["INR", "USD"], series: [
+      { bucket: "2026-09-01", units_sold: 3, gross_revenue: null, transactions: 2, revenue_by_currency: { INR: 1000, USD: 50 } },
+      { bucket: "2026-10-01", units_sold: 3, gross_revenue: null, transactions: 1, revenue_by_currency: { INR: 10 } },
+    ] }));
+    renderPage();
+    const sales = await card("Sales (before returns)");
+    expect(sales).toHaveTextContent("₹1,010 · $50");
+    expect(sales).toHaveTextContent("Mixed currencies can't be compared");
+    expect(await card("Average order value")).toHaveTextContent("Unavailable");
+    expect(screen.getByRole("group", { name: "Items sold" })).toHaveTextContent("Up 50.0% vs previous period");
+  });
+
+  it("leaves average order value unavailable when the API does not count sales records", async () => {
+    api.timeseries.mockResolvedValue(trend({ series: [
+      { bucket: "2026-08-01", units_sold: 2, gross_revenue: 1000 },
+      { bucket: "2026-09-01", units_sold: 3, gross_revenue: 1500 },
+    ] }));
+    renderPage();
+    expect(await card("Average order value")).toHaveTextContent("Unavailable");
+  });
+
+  it("titles the chart by its grouping and expands it into a dialog", async () => {
+    api.timeseries.mockResolvedValue(trend());
+    renderPage();
+    expect(await screen.findByRole("heading", { name: "Sales over time" })).toBeInTheDocument();
+    expect(screen.getByText("Monthly sales trend")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: "Weekly" }));
+    expect(await screen.findByText("Weekly sales trend")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Expand chart" }));
+    const dialog = screen.getByRole("dialog", { name: "Sales over time" });
+    expect(await within(dialog).findByRole("img", { name: /Sales amount by week/ })).toBeInTheDocument();
+  });
+
+  it("shows no forecast controls, because no rupee forecast exists", async () => {
+    api.timeseries.mockResolvedValue(trend());
+    renderPage();
+    await screen.findByRole("heading", { name: "Sales over time" });
+    expect(screen.queryByRole("switch", { name: /forecast/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/forecast range/i)).not.toBeInTheDocument();
+  });
+
+  it("lists the top locations with their share and opens the rest on request", async () => {
+    api.timeseries.mockResolvedValue(trend());
+    const place = (name: string, amount: number) => ({ name, gross_revenue: amount, units_sold: amount / 100, currency: "INR", revenue_by_currency: { INR: amount } });
+    api.branches.mockResolvedValue({ unassigned_records: 0, branches: [
+      place("default", 5000), place("warehouse-a", 3000), place("north", 1000), place("south", 500), place("east", 500),
+    ] });
+    renderPage();
+    const locations = await screen.findByRole("region", { name: "Sales by location" });
+    expect(within(locations).getByText("50%")).toBeInTheDocument();
+    // South and east tie on sales, so the tie breaks alphabetically and south is the fifth row.
+    expect(within(locations).queryByText("south")).not.toBeInTheDocument();
+    fireEvent.click(within(locations).getByRole("button", { name: "View all" }));
+    expect(within(screen.getByRole("dialog", { name: "All locations" })).getByText("south")).toBeInTheDocument();
+  });
+
+  it("offers no View all when every location already fits", async () => {
+    api.timeseries.mockResolvedValue(trend());
+    api.branches.mockResolvedValue({ unassigned_records: 0, branches: [
+      { name: "default", gross_revenue: 5000, units_sold: 50, currency: "INR", revenue_by_currency: { INR: 5000 } },
+    ] });
+    renderPage();
+    const locations = await screen.findByRole("region", { name: "Sales by location" });
+    expect(within(locations).queryByRole("button", { name: "View all" })).not.toBeInTheDocument();
+  });
+
+  it("ranks the best-selling products by number", async () => {
+    api.timeseries.mockResolvedValue(trend());
+    api.topProducts.mockResolvedValue({ industry: "fashion", period: "year", products: [
+      { sku_id: "1", sku_code: "SWF-KRT-005", product_name: "Kurta", units_sold: 119, gross_revenue: 118881, currency: "INR", returns: 0 },
+      { sku_id: "2", sku_code: "SWF-TOP-019", product_name: "Top", units_sold: 117, gross_revenue: 163683, currency: "INR", returns: 0 },
+    ] });
+    renderPage();
+    const table = await screen.findByRole("table", { name: "Best-selling products" });
+    expect(within(table).getByText("1")).toBeInTheDocument();
+    expect(within(table).getByText("2")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Top selling products" })).toBeInTheDocument();
   });
 });
 
