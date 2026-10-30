@@ -464,6 +464,7 @@ export const SettingsPage = () => {
 
       <Tabs<Tab>
         label="Settings sections"
+        activation="automatic"
         value={TABS.some((tab) => tab.id === activeTab) ? activeTab : "profile"}
         onChange={setTab}
         tabs={TABS.map((tab) => ({

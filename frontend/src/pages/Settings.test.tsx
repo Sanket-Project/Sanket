@@ -50,3 +50,11 @@ it("shows a failed industry context with a retry instead of a blank panel", asyn
   renderAt("/workspace/settings?tab=industry");
   expect(await screen.findByRole("button", { name: "Retry industry" })).toBeInTheDocument();
 });
+
+it("keeps selecting a section with the arrow keys", async () => {
+  renderAt("/workspace/settings");
+  screen.getByRole("tab", { name: "Profile" }).focus();
+  await userEvent.keyboard("{ArrowRight}");
+  expect(screen.getByRole("tab", { name: "Workspace" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("tab", { name: "Workspace" })).toHaveFocus();
+});
