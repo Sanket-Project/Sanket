@@ -9,17 +9,17 @@ This closes pass 2 of the Premium Minimal redesign.
 | Check | Result |
 |---|---|
 | `npx tsc --noEmit` | clean |
-| `npx vitest run` | 113 files / 562 tests passed (start of Plan 4: 105 / 509) |
+| `npx vitest run` | 113 files / 563 tests passed (start of Plan 4: 105 / 509) |
 | `npm run lint` | 0 errors, 0 warnings |
-| `npm run build` | passes; main chunk `index-*.js` 856.75 kB (gzip 222.31 kB) vs 856.42 kB at Plan 3 (+0.33 kB) |
+| `npm run build` | passes; main chunk `index-*.js` 856.79 kB vs 856.42 kB at Plan 3 (+0.37 kB) |
 
 ## Playwright
 
-`premium-minimal`, `sales-analytics-design` and `workspace-review-remediation`, run with `E2E_BASE_URL` and `E2E_SKIP_WEBSERVER=1`: **105 passed, 5 failed, 11 skipped.**
+`premium-minimal`, `sales-analytics-design` and `workspace-review-remediation`, run with `E2E_BASE_URL` and `E2E_SKIP_WEBSERVER=1`: **110 passed, 0 failed, 11 skipped.**
 
-All 5 failures are one assertion, `premium-minimal.spec.ts:123`, for the five Onboarding dark-desktop screens: it expects an image named exactly "SANKET". They come from the uncommitted `BrandLogo` rework in the working tree, whose alt text is "Sanket — Supply Chain & Forecasting". At `HEAD`, `OnboardingPage` still uses `LogoMark`, which has that name. The spec needs updating when the rework lands; it was left alone because that work is in flight.
+The first run had 5 failures, all at `premium-minimal.spec.ts:123`, because the `BrandLogo` rework changed the logo's accessible name. That rework is now committed and the assertion uses the new name. Investigating it also showed the dark wordmark was nearly invisible on dark surfaces, so `BrandLogo` now takes a light surface in dark mode; computed background and loaded image were checked in the browser on Pharma, ForgotPassword and OnboardingIndustry.
 
-The run overwrote tracked PNGs in older `docs/audit/*` directories. 86 were restored; the 10 already modified before the run were left as they were.
+The runs overwrote tracked PNGs in older `docs/audit/*` directories. They were restored; the 10 already modified before the runs were left as they were.
 
 ## Harness sweep
 
@@ -66,7 +66,6 @@ No raw hex, `rgba(`, violet/purple/indigo, cyan, glass, `stagger-*`, `tactile-pr
 
 - `<select>`: `Products.tsx`, `SubscriptionGate.tsx`, `CurrencyMenu.tsx`, `DateRangePill.tsx`. `<table>`: `InventorySnapshot.tsx`.
 - `LandingPage.tsx` holds 47 hex or glass matches and has in-flight edits; `LiveConsoleLanding` has none. No landing changes were made.
-- ForgotPassword and ResetPassword use `LogoMark` + "SANKET" because `BrandLogo` is not at `HEAD`. Swap them when that rework lands.
 - Onboarding's Sign out sits in the rail, which is hidden below `lg`, so it is unreachable on phones.
 
 ## Flagged, not changed
