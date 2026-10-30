@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { NavLink } from "react-router-dom";
 import clsx from "clsx";
-import { LogoMark } from "../ui/Logo";
+import { BrandLogo, LogoMark } from "../ui/Logo";
 import { WorkspaceIndustryBadge } from "./WorkspaceIndustryBadge";
 import {
   LayoutDashboard,
@@ -342,18 +342,14 @@ export const Sidebar = () => {
           c ? "px-3 justify-center" : "px-5 gap-3",
         )}
       >
-        <LogoMark
-          size={36}
-          variant="tile"
-          className="shrink-0 rounded-xl shadow-md"
-        />
-        {!c && (
-          <div className="animate-slide-in flex-1 leading-none">
-            <div className="font-display font-semibold text-content tracking-tight text-xl">SANKET</div>
-            <div className="mt-1 text-[11px] text-content-muted">
-              Predictive OS
-            </div>
-          </div>
+        {c ? (
+          <LogoMark
+            size={36}
+            variant="tile"
+            className="shrink-0 rounded-xl shadow-md"
+          />
+        ) : (
+          <BrandLogo height={48} className="animate-slide-in" />
         )}
         {drawerOpen && (
           <button

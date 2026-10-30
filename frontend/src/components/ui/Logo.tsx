@@ -1,5 +1,35 @@
 import clsx from "clsx";
 
+const WORDMARK_SRC = "/sanket-wordmark.png";
+const WORDMARK_ALT = "Sanket — Supply Chain & Forecasting";
+
+interface BrandLogoProps {
+  /** Rendered height of the supplied wordmark asset in pixels. */
+  height?: number;
+  className?: string;
+  /** Add a light surface so the dark wordmark stays legible on dark layouts. */
+  surface?: boolean;
+}
+
+export function BrandLogo({
+  height = 40,
+  className,
+  surface = false,
+}: BrandLogoProps) {
+  return (
+    <img
+      src={WORDMARK_SRC}
+      alt={WORDMARK_ALT}
+      className={clsx(
+        "block w-auto object-contain",
+        surface && "rounded-lg bg-white px-2 py-1",
+        className,
+      )}
+      style={{ height }}
+    />
+  );
+}
+
 /**
  * SANKET brand mark — the "forecast peak".
  *
@@ -103,41 +133,25 @@ interface LogoProps extends LogoMarkProps {
 
 export default function Logo({
   showWordmark = true,
-  wordmark = "SANKET",
-  kicker,
-  wordmarkClassName,
-  kickerClassName,
   className,
   size = 36,
-  ...markProps
+  variant,
+  curveColor,
+  tileColor,
+  title,
 }: LogoProps) {
+  if (showWordmark) {
+    return <BrandLogo height={size} className={className} />;
+  }
+
   return (
-    <div className={clsx("flex items-center gap-2.5", className)}>
-      <LogoMark size={size} {...markProps} />
-      {showWordmark && (
-        <div className="leading-none">
-          <span
-            className={clsx(
-              "font-display font-bold tracking-tight",
-              wordmarkClassName,
-            )}
-            style={{ fontSize: Math.round(size * 0.44) }}
-          >
-            {wordmark}
-          </span>
-          {kicker && (
-            <span
-              className={clsx(
-                "mt-1 block font-semibold uppercase tracking-[0.18em]",
-                kickerClassName ?? "text-content-subtle",
-              )}
-              style={{ fontSize: Math.max(9, Math.round(size * 0.24)) }}
-            >
-              {kicker}
-            </span>
-          )}
-        </div>
-      )}
-    </div>
+    <LogoMark
+      size={size}
+      variant={variant}
+      curveColor={curveColor}
+      tileColor={tileColor}
+      title={title}
+      className={className}
+    />
   );
 }

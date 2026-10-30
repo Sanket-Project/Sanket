@@ -20,7 +20,7 @@ import {
   Menu,
 } from "@/components/ui/icons";
 import { useAuthStore } from "@/stores/auth";
-import { LogoMark } from "@/components/ui/Logo";
+import { BrandLogo } from "@/components/ui/Logo";
 import { getErrorMessage } from "@/utils/errors";
 import { LiveConsoleLanding } from "./landing/LiveConsoleLanding";
 
@@ -79,20 +79,7 @@ const IntroLoader = ({ onDone }: { onDone: () => void }) => {
           animate={{ opacity: 1, scale: 1, y: 0 }}
           transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
         >
-          <LogoMark
-            size={56}
-            variant="bare"
-            curveColor="#E8E5D0"
-            className="mb-1"
-          />
-        </motion.div>
-        <motion.div
-          initial={{ opacity: 0, y: 20, letterSpacing: "0.6em" }}
-          animate={{ opacity: 1, y: 0, letterSpacing: "0.35em" }}
-          transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1], delay: 0.2 }}
-          className="font-display text-5xl sm:text-7xl font-light text-[#E8E5D0]"
-        >
-          SANKET
+          <BrandLogo height={78} surface />
         </motion.div>
         <motion.div
           initial={{ scaleX: 0 }}
@@ -705,8 +692,7 @@ export const LandingPage = () => {
             {/* Brand */}
             <div className="col-span-2 md:col-span-1">
               <div className="flex items-center gap-2.5">
-                <LogoMark size={28} variant="bare" curveColor="#BDD9D7" />
-                <span className="font-mono text-xs tracking-[0.35em] text-white/70 uppercase">SANKET</span>
+                <BrandLogo height={40} surface />
               </div>
               <p className="text-sm text-white/55 leading-relaxed mt-3 max-w-[180px]">
                 Demand forecasting for supply chain teams.

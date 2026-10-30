@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { ArrowLeft } from "@/components/ui/icons";
-import { LogoMark } from "@/components/ui/Logo";
+import { BrandLogo } from "@/components/ui/Logo";
 
 const LAST_UPDATED = "June 1, 2026";
 
@@ -21,7 +21,7 @@ const LegalShell = ({
   <div className="min-h-dvh bg-canvas text-content">
     <nav aria-label="Legal navigation" className="border-b border-line bg-surface">
       <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-6 py-5">
-        <Link to="/" className="flex items-center gap-3 font-heading font-semibold"><LogoMark size={32} />SANKET</Link>
+        <Link to="/" aria-label="Sanket home"><BrandLogo height={38} /></Link>
         <Link to="/" className="inline-flex items-center gap-2 text-sm text-content-muted hover:text-accent"><ArrowLeft size={14} /> Back to home</Link>
       </div>
     </nav>

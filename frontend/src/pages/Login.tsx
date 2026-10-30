@@ -7,7 +7,7 @@ import { GoogleAuthProvider, signInWithPopup, signOut } from "firebase/auth";
 import { useAuthStore } from "@/stores/auth";
 import { firebaseAuth, firebaseEnabled } from "@/lib/firebase";
 import { Button } from "@/components/ui/Button";
-import { LogoMark } from "@/components/ui/Logo";
+import { BrandLogo } from "@/components/ui/Logo";
 import { Input } from "@/components/ui/Input";
 import { getErrorMessage } from "@/utils/errors";
 
@@ -78,13 +78,7 @@ const NarrativePanel = ({ isSignUp, reduceMotion }: { isSignUp: boolean; reduceM
       }}
     />
 
-    <div className="relative flex items-center gap-3">
-      <LogoMark size={40} variant="tile" className="rounded-xl ring-1 ring-white/10" />
-      <div>
-        <div className="font-heading text-lg font-bold tracking-tight text-white">SANKET</div>
-        <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#BDD9D7]/60">Predictive OS</div>
-      </div>
-    </div>
+    <BrandLogo height={48} surface className="relative" />
 
     <div className="relative my-auto max-w-xl py-12">
       <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-white/10 bg-surface/[0.06] px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-[rgb(var(--mint-50))]">

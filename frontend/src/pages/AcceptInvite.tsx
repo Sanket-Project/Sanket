@@ -5,7 +5,7 @@ import { Lock, User } from "@/components/ui/icons";
 import { authApi } from "@/api/auth";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
-import { LogoMark } from "@/components/ui/Logo";
+import { BrandLogo } from "@/components/ui/Logo";
 import { useAuthStore } from "@/stores/auth";
 import { getErrorMessage } from "@/utils/errors";
 
@@ -67,12 +67,7 @@ export const AcceptInvitePage = () => {
   return (
     <main className="grid min-h-screen place-items-center bg-canvas px-6 py-10">
       <div className="w-full max-w-sm">
-        <div className="mb-8 flex items-center gap-2.5">
-          <LogoMark size={36} variant="tile" className="rounded-xl" />
-          <span className="font-heading text-lg font-bold tracking-tight text-content">
-            SANKET
-          </span>
-        </div>
+        <BrandLogo height={48} className="mb-8" />
 
         {!token ? (
           <div className="space-y-2">

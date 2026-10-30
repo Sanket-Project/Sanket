@@ -9,7 +9,7 @@ import {
   ShieldCheck,
   Sparkles,
 } from "@/components/ui/icons";
-import { LogoMark } from "@/components/ui/Logo";
+import { BrandLogo } from "@/components/ui/Logo";
 import { CONNECTORS } from "./connectors";
 import "./live-console.css";
 import { ConnectorGrid } from "./sections/ConnectorGrid";
@@ -548,8 +548,7 @@ export const LiveConsoleLanding = ({ onBook, onSandbox }: LiveConsoleLandingProp
         <div className="lc-shell">
           <div className="lc-footer-top">
             <div className="lc-footer-brand">
-              <LogoMark size={28} variant="bare" curveColor="#03363D" />
-              <span>SANKET</span>
+              <BrandLogo height={42} />
               <p>Demand forecasting and inventory decisions for supply-chain teams.</p>
             </div>
             <nav aria-label="Footer navigation">

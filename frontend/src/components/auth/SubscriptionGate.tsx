@@ -8,7 +8,7 @@ import { billingApi } from "@/api/billing";
 import { useAuthStore } from "@/stores/auth";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
-import { LogoMark } from "@/components/ui/Logo";
+import { BrandLogo } from "@/components/ui/Logo";
 import { getErrorMessage, isServerError } from "@/utils/errors";
 import { openRazorpayCheckout } from "@/utils/razorpay";
 
@@ -277,8 +277,7 @@ ${contactName}`;
 
         {/* Brand + Lock icon header */}
         <div className="flex items-center gap-2.5 mb-3">
-          <LogoMark size={32} variant="tile" className="rounded-xl shadow-md" />
-          <span className="text-lg font-bold tracking-tight text-content font-heading">SANKET</span>
+          <BrandLogo height={42} />
           <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-amber-500/10 text-amber-500 ml-1">
             <Lock size={16} />
           </span>
