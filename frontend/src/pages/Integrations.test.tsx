@@ -1,13 +1,14 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { UploadPanel } from "./Integrations";
+import { IntegrationsPage, UploadPanel } from "./Integrations";
 
-const api = vi.hoisted(() => ({ analyze: vi.fn(), upload: vi.fn(), success: vi.fn() }));
+const api = vi.hoisted(() => ({ analyze: vi.fn(), upload: vi.fn(), success: vi.fn(), catalog: vi.fn(), disconnect: vi.fn() }));
 vi.mock("@/api/integrations", () => ({ integrationsApi: api }));
 vi.mock("react-hot-toast", () => ({ default: { success: api.success, error: vi.fn() } }));
+vi.mock("@/hooks/useWorkspaceIndustry", () => ({ useWorkspaceIndustry: () => "fashion" }));
 
 /**
  * Source-level assertion. Integrations is a 950-line page of provider panels
@@ -55,5 +56,42 @@ describe("integrations", () => {
   it("offers no industry selector", () => {
     expect(source).not.toMatch(/Target industry/i);
     expect(source).not.toMatch(/setIndustry/);
+  });
+});
+
+const tally = { key: "tally_prime", name: "Tally", category: "erp", availability: "live", summary: "Accounts", feeds: ["sales"], auth_fields: [], icon: "plug", accent: "teal", status: "connected", connected: true, supports_sync: false };
+const renderHub = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><IntegrationsPage /></QueryClientProvider>);
+
+describe("integrations hub", () => {
+  it("shows a failed catalogue as a failure, not as zero sources", async () => {
+    api.catalog.mockRejectedValue(new Error("down"));
+    renderHub();
+    expect(await screen.findByRole("button", { name: "Retry catalogue" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Integrations Hub" })).toBeInTheDocument();
+    expect(screen.queryByText(/0 sources/)).not.toBeInTheDocument();
+  });
+
+  it("asks before disconnecting a live source", async () => {
+    api.catalog.mockResolvedValue({ total: 1, live: 1, connected: 1, groups: [{ category: "erp", label: "ERP", connectors: [tally] }] });
+    api.disconnect.mockResolvedValue(undefined);
+    renderHub();
+    await userEvent.click((await screen.findAllByRole("button", { name: /Tally/ }))[0]);
+    await userEvent.click(within(screen.getByRole("dialog", { name: "Tally" })).getByRole("button", { name: "Disconnect" }));
+    expect(api.disconnect).not.toHaveBeenCalled();
+    await userEvent.click(within(await screen.findByRole("dialog", { name: "Disconnect Tally?" })).getByRole("button", { name: "Disconnect" }));
+    await waitFor(() => expect(api.disconnect).toHaveBeenCalledWith("tally_prime"));
+  });
+
+  it("filters by status with radios and offers a clear action", async () => {
+    api.catalog.mockResolvedValue({ total: 1, live: 1, connected: 1, groups: [{ category: "erp", label: "ERP", connectors: [tally] }] });
+    renderHub();
+    await userEvent.click(await screen.findByRole("radio", { name: "Attention" }));
+    expect(screen.getByText("No connectors match these filters")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Clear filters (1)" }));
+    expect(screen.getByRole("radio", { name: "All" })).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("uses no off-palette classes", () => {
+    expect(source).not.toMatch(/violet|cyan-/);
   });
 });

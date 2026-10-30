@@ -27,12 +27,16 @@ import {
   type AppIcon,
 } from "@/components/ui/icons";
 import toast from "react-hot-toast";
-import clsx from "clsx";
 import { Button } from "@/components/ui/Button";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { FilterBar } from "@/components/ui/FilterBar";
 import { Input } from "@/components/ui/Input";
 import { Badge } from "@/components/ui/Badge";
 import { Modal } from "@/components/ui/Modal";
-import { PageLoader } from "@/components/ui/Spinner";
+import { Section } from "@/components/ui/Section";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { Select } from "@/components/ui/Select";
+import { LoadingState, QueryBoundary } from "@/components/ui/StateViews";
 import {
   integrationsApi,
   type Connector,
@@ -141,8 +145,9 @@ function statusBadge(status: string) {
 function ConnectorCard({ c, onOpen }: { c: Connector; onOpen: (c: Connector) => void }) {
   return (
     <button
+      type="button"
       onClick={() => onOpen(c)}
-      className="text-left group rounded-2xl border border-line bg-surface hover:border-accent/40 hover:shadow-md transition-all p-4 flex flex-col gap-3"
+      className="focus-ring text-left group rounded-2xl border border-line bg-surface hover:border-accent/40 transition-colors duration-fast ease-standard p-4 flex flex-col gap-3"
     >
       <div className="flex items-start justify-between gap-2">
         <ConnectorLogo connector={c} />
@@ -181,10 +186,9 @@ export function UploadPanel({ onDone }: { onDone: () => void }) {
   const queryClient = useQueryClient();
   const [kind, setKind] = useState<(typeof UPLOAD_KINDS)[number]["key"]>("sales");
   return <div className="space-y-4">
-    <fieldset className="flex flex-wrap gap-2"><legend className="label">What are you importing?</legend>
-      {UPLOAD_KINDS.map((item) => <button key={item.key} type="button" aria-pressed={kind === item.key}
-        className="rounded-xl border border-line px-3 py-2 text-sm" onClick={() => setKind(item.key)}>{item.label}</button>)}
-    </fieldset>
+    <div><p className="label">What are you importing?</p>
+      <SegmentedControl label="What are you importing?" value={kind} onChange={setKind} options={UPLOAD_KINDS.map((item) => ({ value: item.key, label: item.label }))} />
+    </div>
     {kind === "smart"
       ? <SmartImport onImported={() => void queryClient.invalidateQueries()} />
       : <ImportUploader key={kind} kind={kind} mode="integrations" onImported={() => {
@@ -218,7 +222,7 @@ function CredentialPanel({ connector, onDone }: { connector: Connector; onDone: 
   return (
     <div className="space-y-4">
       {isPlanned && (
-        <div className="rounded-xl bg-cyan-50/60 dark:bg-cyan-500/10 border border-cyan-200 dark:border-cyan-500/30 p-3 text-xs text-cyan-800 dark:text-cyan-300 leading-relaxed">
+        <div className="rounded-xl bg-sky-50/60 dark:bg-sky-500/10 border border-sky-200 dark:border-sky-500/30 p-3 text-xs text-sky-800 dark:text-sky-300 leading-relaxed">
           A managed sync for {connector.name} isn't live yet. Submit your details and we'll provision
           it for your account — your credentials are encrypted at rest.
         </div>
@@ -384,13 +388,17 @@ function ShopifyPanel({ onDone }: { onDone: () => void }) {
       qc.invalidateQueries({ queryKey: ["integration", "shopify"] });
     },
   });
+  const [confirmDisconnect, setConfirmDisconnect] = useState(false);
   const disconnect = useMutation({
     mutationFn: integrationsApi.shopifyDisconnect,
     onSuccess: (s) => {
       qc.setQueryData(["integration", "shopify"], s);
       toast.success("Shopify disconnected");
+      setConfirmDisconnect(false);
       refresh();
     },
+    onError: (e: unknown) =>
+      toast.error(getErrorMessage(e, "Could not disconnect Shopify")),
   });
 
   if (isLoading || !data) return <div className="py-8 flex justify-center"><RefreshCw className="animate-spin text-content-subtle" /></div>;
@@ -409,10 +417,19 @@ function ShopifyPanel({ onDone }: { onDone: () => void }) {
           <Button variant="primary" icon={<RefreshCw size={15} className={isSyncing ? "animate-spin" : ""} />} loading={sync.isPending} disabled={isSyncing} onClick={() => sync.mutate()}>
             {isSyncing ? "Syncing…" : "Sync now"}
           </Button>
-          <Button variant="ghost" icon={<Unlink size={15} />} loading={disconnect.isPending} onClick={() => disconnect.mutate()}>
+          <Button variant="ghost" icon={<Unlink size={15} />} onClick={() => setConfirmDisconnect(true)}>
             Disconnect
           </Button>
         </div>
+        <ConfirmDialog
+          open={confirmDisconnect}
+          title="Disconnect Shopify?"
+          message="Syncing stops. Data already imported stays in this workspace."
+          confirmLabel="Disconnect"
+          loading={disconnect.isPending}
+          onConfirm={() => disconnect.mutate()}
+          onClose={() => setConfirmDisconnect(false)}
+        />
       </div>
     );
   }
@@ -434,7 +451,7 @@ function ShopifyPanel({ onDone }: { onDone: () => void }) {
         <div className="grid grid-cols-3 gap-2">
           {SHOPIFY_SCOPES.map((f) => (
             <label key={f.key} className="flex items-center gap-2 p-2 rounded-lg border border-line cursor-pointer hover:bg-surface-2 text-xs">
-              <input type="checkbox" checked={scope[f.key]} onChange={(e) => setScope((s) => ({ ...s, [f.key]: e.target.checked }))} className="accent-violet-600" />
+              <input type="checkbox" checked={scope[f.key]} onChange={(e) => setScope((s) => ({ ...s, [f.key]: e.target.checked }))} className="accent-[var(--accent)]" />
               {f.label}
             </label>
           ))}
@@ -463,11 +480,13 @@ export const IntegrationsPage = () => {
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("all");
   const [statusFilter, setStatusFilter] = useState<"all" | "connected" | "attention" | "available">("all");
+  const [confirmDisconnect, setConfirmDisconnect] = useState<Connector | null>(null);
 
-  const { data, isLoading } = useQuery({
+  const catalog = useQuery({
     queryKey: ["integration", "catalog"],
     queryFn: integrationsApi.catalog,
   });
+  const { data } = catalog;
 
   const closeAndRefresh = () => {
     qc.invalidateQueries({ queryKey: ["integration", "catalog"] });
@@ -479,8 +498,11 @@ export const IntegrationsPage = () => {
     onSuccess: () => {
       toast.success("Disconnected");
       closeAndRefresh();
+      setConfirmDisconnect(null);
       setSelected(null);
     },
+    onError: (e: unknown) =>
+      toast.error(getErrorMessage(e, "Could not disconnect")),
   });
 
   const sync = useMutation({
@@ -496,11 +518,6 @@ export const IntegrationsPage = () => {
   const isFile = selected?.key === "csv_upload" || selected?.key === "excel_upload";
   const isPush = selected?.key === "rest_api" || selected?.key === "webhooks";
   const isShopify = selected?.key === "shopify";
-
-  const headerStats = useMemo(
-    () => ({ total: data?.total ?? 0, live: data?.live ?? 0, connected: data?.connected ?? 0 }),
-    [data],
-  );
 
   const filteredGroups = useMemo(() => {
     if (!data) return [];
@@ -532,75 +549,67 @@ export const IntegrationsPage = () => {
     [data],
   );
 
-  if (isLoading || !data) return <PageLoader />;
+  const activeFilters = (search ? 1 : 0) + (category !== "all" ? 1 : 0) + (statusFilter !== "all" ? 1 : 0);
+  const clearFilters = () => { setSearch(""); setCategory("all"); setStatusFilter("all"); };
 
   return (
-    <div className="space-y-7 animate-fade-in">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <PageHeader title="Integrations Hub" description={<> Connect any data source — files, e-commerce, ERP, POS, warehouses or streams. Everything
-            normalizes into SANKET's canonical schema before forecasting. </>} />
-        </div>
-        <div className="flex gap-2">
-          <Badge variant="primary">{headerStats.total} sources</Badge>
-          <Badge variant="success" dot>{headerStats.live} live</Badge>
-          {headerStats.connected > 0 && <Badge variant="info" dot>{headerStats.connected} connected</Badge>}
-        </div>
-      </div>
+    <div className="space-y-7">
+      <PageHeader
+        title="Integrations Hub"
+        description="Connect any data source — files, e-commerce, ERP, POS, warehouses or streams. Everything normalizes into SANKET's canonical schema before forecasting."
+        actions={data && <>
+          <Badge variant="primary">{data.total} sources</Badge>
+          <Badge variant="success" dot>{data.live} live</Badge>
+          {data.connected > 0 && <Badge variant="info" dot>{data.connected} connected</Badge>}
+        </>}
+      />
 
-      {attention.length > 0 && (
-        <section>
-          <div className="mb-3 flex items-center justify-between gap-3">
-            <div><h2 className="text-sm font-semibold text-content">Needs attention</h2><p className="mt-0.5 text-xs text-content-muted">Failed syncs and connection requests that are waiting on you.</p></div>
-            <Badge variant={attention.some((connector) => connector.status === "error") ? "danger" : "warning"}>{attention.length}</Badge>
-          </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {attention.map((connector) => <ConnectorCard key={`attention-${connector.key}`} c={connector} onOpen={setSelected} />)}
-          </div>
-        </section>
-      )}
+      <QueryBoundary query={catalog} loading={<LoadingState variant="card" label="Loading integrations" />} errorTitle="Couldn't load integrations" retryLabel="Retry catalogue">
+        {(loaded) => (
+          <div className="space-y-7">
+            {attention.length > 0 && (
+              <Section title="Needs attention" description="Failed syncs and connection requests that are waiting on you." divider={false}
+                actions={<Badge variant={attention.some((connector) => connector.status === "error") ? "danger" : "warning"}>{attention.length}</Badge>}>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                  {attention.map((connector) => <ConnectorCard key={`attention-${connector.key}`} c={connector} onOpen={setSelected} />)}
+                </div>
+              </Section>
+            )}
 
-      {connected.length > 0 && (
-        <section>
-          <div className="mb-3 flex items-center justify-between gap-3">
-            <div><h2 className="text-sm font-semibold text-content">Connected sources</h2><p className="mt-0.5 text-xs text-content-muted">Working connections. Open one to sync, upload or disconnect.</p></div>
-            <Badge variant="success">{connected.length}</Badge>
-          </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {connected.map((connector) => <ConnectorCard key={`connected-${connector.key}`} c={connector} onOpen={setSelected} />)}
-          </div>
-        </section>
-      )}
+            {connected.length > 0 && (
+              <Section title="Connected sources" description="Working connections. Open one to sync, upload or disconnect." divider={attention.length > 0}
+                actions={<Badge variant="success">{connected.length}</Badge>}>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                  {connected.map((connector) => <ConnectorCard key={`connected-${connector.key}`} c={connector} onOpen={setSelected} />)}
+                </div>
+              </Section>
+            )}
 
-      <div className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-3 sm:flex-row sm:items-center">
-        <label className="relative min-w-0 flex-1">
-          <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-content-subtle" />
-          <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search Tally, Shopify, inventory…" aria-label="Search integrations" className="input h-10 w-full pl-9" />
-        </label>
-        <select value={category} onChange={(event) => setCategory(event.target.value)} aria-label="Filter integration category" className="input h-10 min-w-44 sm:w-auto">
-          <option value="all">All categories</option>
-          {data.groups.map((group) => <option key={group.category} value={group.category}>{group.label}</option>)}
-        </select>
-        <div className="flex flex-wrap gap-1 rounded-xl bg-surface-2 p-1" aria-label="Filter integrations by status">
-          {(["all", "available", "connected", "attention"] as const).map((filter) => (
-            <button key={filter} onClick={() => setStatusFilter(filter)} className={clsx("rounded-lg px-3 py-2 text-xs font-semibold capitalize transition", statusFilter === filter ? "bg-surface text-content shadow-sm" : "text-content-muted hover:text-content")}>{filter}</button>
-          ))}
-        </div>
-      </div>
+            <FilterBar label="Filter integrations" activeCount={activeFilters} onClear={clearFilters} filters={<>
+              <div className="w-64"><Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search Tally, Shopify, inventory…" aria-label="Search integrations" icon={<Search size={15} aria-hidden="true" />} /></div>
+              <Select value={category} onChange={(event) => setCategory(event.target.value)} aria-label="Filter integration category" className="w-44">
+                <option value="all">All categories</option>
+                {loaded.groups.map((group) => <option key={group.category} value={group.category}>{group.label}</option>)}
+              </Select>
+              <SegmentedControl label="Filter integrations by status" value={statusFilter} onChange={setStatusFilter}
+                options={[{ value: "all", label: "All" }, { value: "available", label: "Available" }, { value: "connected", label: "Connected" }, { value: "attention", label: "Attention" }]} />
+            </>} />
 
-      {filteredGroups.map((grp) => (
-        <div key={grp.category}>
-          <h2 className="text-xs font-bold uppercase tracking-wider text-content-subtle mb-3">{grp.label}</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
-            {grp.connectors.map((c) => (
-              <ConnectorCard key={c.key} c={c} onOpen={setSelected} />
+            {filteredGroups.map((grp) => (
+              <Section key={grp.category} title={grp.label} divider={false}>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+                  {grp.connectors.map((c) => (
+                    <ConnectorCard key={c.key} c={c} onOpen={setSelected} />
+                  ))}
+                </div>
+              </Section>
             ))}
+            {filteredGroups.length === 0 && (
+              <div className="rounded-2xl border border-dashed border-line-strong bg-surface px-6 py-12 text-center"><Search size={22} aria-hidden="true" className="mx-auto text-content-subtle" /><p className="mt-3 text-sm font-semibold text-content">No connectors match these filters</p></div>
+            )}
           </div>
-        </div>
-      ))}
-      {filteredGroups.length === 0 && (
-        <div className="rounded-2xl border border-dashed border-line-strong bg-surface px-6 py-12 text-center"><Search size={22} className="mx-auto text-content-subtle" /><p className="mt-3 text-sm font-semibold text-content">No connectors match these filters</p><button onClick={() => { setSearch(""); setCategory("all"); setStatusFilter("all"); }} className="mt-2 text-xs font-semibold text-[var(--accent)]">Clear filters</button></div>
-      )}
+        )}
+      </QueryBoundary>
 
       <Modal
         open={selected !== null}
@@ -625,7 +634,7 @@ export const IntegrationsPage = () => {
                   <span className="text-sm font-medium text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1.5">
                     <CheckCircle2 size={15} /> Connected
                   </span>
-                  <Button variant="ghost" size="sm" icon={<Unlink size={13} />} loading={disconnect.isPending} onClick={() => disconnect.mutate(selected.key)}>
+                  <Button variant="ghost" size="sm" icon={<Unlink size={13} />} onClick={() => setConfirmDisconnect(selected)}>
                     Disconnect
                   </Button>
                 </div>
@@ -652,8 +661,8 @@ export const IntegrationsPage = () => {
             )}
 
             {selected.status === "requested" && (
-              <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-cyan-50/60 dark:bg-cyan-500/10 border border-cyan-200 dark:border-cyan-500/30">
-                <span className="text-sm font-medium text-cyan-700 dark:text-cyan-300 inline-flex items-center gap-1.5">
+              <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-sky-50/60 dark:bg-sky-500/10 border border-sky-200 dark:border-sky-500/30">
+                <span className="text-sm font-medium text-sky-700 dark:text-sky-300 inline-flex items-center gap-1.5">
                   <Clock size={15} /> Request submitted
                 </span>
                 <Button variant="ghost" size="sm" icon={<Unlink size={13} />} loading={disconnect.isPending} onClick={() => disconnect.mutate(selected.key)}>
@@ -674,6 +683,16 @@ export const IntegrationsPage = () => {
           </div>
         )}
       </Modal>
+
+      <ConfirmDialog
+        open={confirmDisconnect !== null}
+        title={`Disconnect ${confirmDisconnect?.name ?? ""}?`}
+        message="Syncing stops. Data already imported stays in this workspace."
+        confirmLabel="Disconnect"
+        loading={disconnect.isPending}
+        onConfirm={() => confirmDisconnect && disconnect.mutate(confirmDisconnect.key)}
+        onClose={() => setConfirmDisconnect(null)}
+      />
     </div>
   );
 };
