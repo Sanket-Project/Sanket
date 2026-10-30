@@ -138,3 +138,13 @@ async def test_viewer_cannot_lock(client, signed_in_workspace, app_role_db, db_s
         json=body(pid, colour),
     )
     assert response.status_code == 403, response.text
+
+
+async def test_conflict_names_the_article(client, signed_in_workspace, app_role_db):
+    _, headers, pid, colour = await ready(client, signed_in_workspace, app_role_db)
+    await client.post("/api/v1/buying-sheet/locks", headers=headers, json=body(pid, colour))
+    response = await client.post(
+        "/api/v1/buying-sheet/locks", headers=headers, json=body(pid, colour)
+    )
+    assert response.status_code == 409
+    assert "Synthetic style" in response.json()["detail"]

@@ -83,6 +83,21 @@ def guard_slug(slug: str) -> str:
     return slug
 
 
+def assert_sample(settings: dict | None) -> None:
+    if not (settings or {}).get("sample_data"):
+        raise SystemExit(f"'{SLUG}' exists but is not a sample workspace. Nothing was changed.")
+
+
+def demo_ready(data: dict) -> bool:
+    """Every SKU has a usable forecast and Ruhani Black M shows a real order."""
+    coverage = data.get("coverage") or {}
+    if data.get("state") != "ready" or coverage.get("forecast_skus") != coverage.get("sheet_skus"):
+        return False
+    ruhani = next((s for s in data["winning"] if s["style_code"] == "SKU-1042"), None)
+    black = next((c for c in (ruhani or {}).get("colours", []) if c["colour"] == "Black"), None)
+    return bool(black and black["cells"]["M"]["to_order"])
+
+
 async def _clear(session, tenant_id) -> None:
     # History is append-only for the app role; this is the same tenant-scoped clear
     # the Sales page uses.
@@ -159,6 +174,7 @@ async def _ensure_workspace(db, settings, password: str) -> uuid.UUID:
             tenant_id = tenant.id
         else:
             tenant = await session.get(Tenant, tenant_id)
+            assert_sample(tenant.settings if tenant else None)
         tenant.settings = {
             **(tenant.settings or {}),
             "sample_data": True,
@@ -216,9 +232,11 @@ async def _run_forecast(api: str, password: str) -> None:
             await asyncio.sleep(10)
             sheet = await client.get("/api/v1/buying-sheet?horizon=45", headers=headers)
             data = sheet.json()
-            if sheet.status_code == 200 and data.get("state") == "ready":
+            if sheet.status_code == 200 and demo_ready(data):
                 return
-        raise SystemExit(f"Sheet is not ready: {data.get('reason') or data}")
+        raise SystemExit(
+            f"Sample sheet is not usable: {data.get('reason') or data.get('coverage') or data}"
+        )
 
 
 async def main(slug: str, *, apply: bool, api: str) -> None:

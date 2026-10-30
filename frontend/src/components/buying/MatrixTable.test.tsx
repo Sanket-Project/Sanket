@@ -74,3 +74,17 @@ it('shows units on order under Net so the sum can be checked', () => {
   render(<MatrixTable styles={[withInbound]} horizon={45} mode="plan" selected={new Set()} onToggle={vi.fn()} onLock={vi.fn()} />);
   expect(screen.getAllByText('12 on order')).toHaveLength(1);
 });
+
+it('says Not known for a total with no known value', () => {
+  const blank = { ...totals, unknown_metrics: ['to_order' as const], partial: true, partial_metrics: ['to_order' as const] };
+  render(<MatrixTable styles={[{ ...style, colours: [{ colour: 'Black', totals: blank, cells: { M: cell({ to_order: null, status: 'stock_stale' }) } }] }]}
+    horizon={45} mode="plan" selected={new Set()} onToggle={vi.fn()} onLock={vi.fn()} />);
+  expect(screen.getByText('Not known')).toBeInTheDocument();
+});
+
+it('rounds the forecast up so the rows add up to Net', () => {
+  render(<MatrixTable styles={[{ ...style, colours: [{ colour: 'Black', totals, cells: { M: cell({ forecast: 10.4, in_stock: 0, to_order: 11 }) } }] }]}
+    horizon={45} mode="plan" selected={new Set()} onToggle={vi.fn()} onLock={vi.fn()} />);
+  expect(screen.getAllByText('11').length).toBeGreaterThanOrEqual(2);
+  expect(screen.queryByText('10')).not.toBeInTheDocument();
+});

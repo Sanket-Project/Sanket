@@ -9,7 +9,7 @@ export interface LockTarget { product_id: string; colour: string; label: string 
 
 interface Props { targets: LockTarget[]; horizon: Horizon; onClose: () => void; onLocked: () => void }
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => { const now = new Date(); return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10); };
 
 export function LockDialog({ targets, horizon, onClose, onLocked }: Props) {
   const [expected, setExpected] = useState('');

@@ -6,7 +6,14 @@ from test_buying_sheet_loader import seed as seed_other
 
 from app.models.inventory import InventoryLevel
 from app.models.product import Product, Sku
-from app.scripts.seed_sample_workspace import SLUG, catalogue, guard_slug, seed
+from app.scripts.seed_sample_workspace import (
+    SLUG,
+    assert_sample,
+    catalogue,
+    demo_ready,
+    guard_slug,
+    seed,
+)
 
 NOW = datetime(2026, 11, 1, tzinfo=UTC)
 
@@ -46,3 +53,27 @@ async def test_seed_is_repeatable_and_leaves_other_tenants_alone(app_role_db, ma
         assert black_m == 0
     async with app_role_db.session(str(other)) as session:
         assert await session.scalar(select(func.count()).select_from(Sku)) == 12
+
+
+def test_only_a_sample_tenant_can_be_rebuilt():
+    assert_sample({"sample_data": True})
+    with pytest.raises(SystemExit):
+        assert_sample({})
+
+
+@pytest.mark.parametrize(
+    ("coverage", "net", "ok"),
+    [
+        ({"sheet_skus": 420, "forecast_skus": 420}, 149, True),
+        ({"sheet_skus": 420, "forecast_skus": 0}, 149, False),
+        ({"sheet_skus": 420, "forecast_skus": 420}, None, False),
+        ({"sheet_skus": 420, "forecast_skus": 420}, 0, False),
+    ],
+)
+def test_success_needs_full_coverage_and_a_ruhani_order(coverage, net, ok):
+    style = {
+        "style_code": "SKU-1042",
+        "colours": [{"colour": "Black", "cells": {"M": {"to_order": net}}}],
+    }
+    data = {"state": "ready", "coverage": coverage, "winning": [style]}
+    assert demo_ready(data) is ok

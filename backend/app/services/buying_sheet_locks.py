@@ -44,8 +44,10 @@ async def create_locks(
         for style in (*sheet.winning, *sheet.moderate)
         for colour in style.colours
     }
-    held = {(lock.product_id, lock.colour) for lock in sheet.in_production}
-    clashes = [i.colour for i in items if (str(i.product_id), i.colour) in held]
+    held = {(lock.product_id, lock.colour): lock.name for lock in sheet.in_production}
+    clashes = [
+        f"{held[key]} {i.colour}" for i in items if (key := (str(i.product_id), i.colour)) in held
+    ]
     if clashes:
         raise LockConflictError(f"Already in production: {', '.join(clashes)}")
     rows = []

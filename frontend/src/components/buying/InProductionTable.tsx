@@ -29,12 +29,12 @@ export function InProductionTable({ locks, onReleased }: Props) {
         <th scope="row">{lock.name}</th>
         <td>{lock.colour}</td>
         <td>
-          {Object.keys(lock.quantities).sort(bySize).map(size => `${size} ${lock.quantities[size]}`).join(' · ') || 'None needed'}
+          {Object.keys(lock.quantities).sort(bySize).map(size => `${size} ${lock.quantities[size]}`).join(' · ') || (lock.skipped_sizes.length ? 'Not calculated' : 'None needed')}
           {lock.skipped_sizes.length > 0 && <span className="rp-reason block">{lock.skipped_sizes.join(', ')} not calculated</span>}
         </td>
-        <td className="rp-total">{Object.values(lock.quantities).reduce((sum, units) => sum + units, 0)}</td>
+        <td className="rp-total">{Object.keys(lock.quantities).length || !lock.skipped_sizes.length ? Object.values(lock.quantities).reduce((sum, units) => sum + units, 0) : '—'}</td>
         <td>{new Date(lock.locked_at).toLocaleDateString()}<span className="rp-reason block">{lock.locked_by}</span></td>
-        <td>{new Date(`${lock.expected_on}T00:00:00`).toLocaleDateString()}{lock.overdue && <span className="block"><Badge variant="warning">Overdue</Badge></span>}</td>
+        <td>{new Date(`${lock.expected_on}T00:00:00`).toLocaleDateString()}{lock.overdue && <span className="block"><Badge variant="info">Overdue</Badge></span>}</td>
         <td><div className="flex gap-2">
           <Button size="sm" variant="secondary" disabled={busy} aria-label={`Unlock ${lock.name} ${lock.colour}`} onClick={() => void release(lock, 'unlocked')}>Unlock</Button>
           <Button size="sm" variant="secondary" disabled={busy} aria-label={`Mark ${lock.name} ${lock.colour} received`} onClick={() => setReceiving(lock)}>Mark Received</Button>

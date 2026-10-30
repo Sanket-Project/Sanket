@@ -2,17 +2,19 @@ import { Fragment } from 'react';
 import { Badge } from '@/components/ui/Badge';
 import { Lock } from '@/components/ui/icons';
 import { lockKey, sizeColumns } from './matrixColumns';
-import type { ColourBlock, Horizon, Metric, SizeCell, StyleBlock, Totals } from '@/api/buyingSheet';
+import type { ColourBlock, Horizon, Metric, SizeCell, StyleBlock } from '@/api/buyingSheet';
 
 const reasons: Record<SizeCell['status'], string> = {
   ok: '', no_forecast: 'No forecast', short_forecast: 'Forecast too short', stock_stale: 'Stock out of date',
 };
 const format = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 0 });
+// Forecast rounds up like Net does, so the rows above Net add up to it.
+const shown = (metric: Metric, n: number) => metric === 'forecast' ? Math.ceil(Math.round(n * 1e6) / 1e6) : n;
 
 function stockCell(cell: SizeCell) {
   if (cell.in_stock === null) return <span className="rp-reason">No recorded stock</span>;
-  if (cell.broken === 'red') return <span aria-label={`Broken size, ${format(cell.in_stock)} in stock`} className="rp-broken-red">{format(cell.in_stock)}</span>;
-  if (cell.broken === 'amber') return <span aria-label={`Low stock, ${format(cell.in_stock)} in stock`} className="rp-broken-amber">{format(cell.in_stock)}</span>;
+  if (cell.broken === 'red') return <span role="img" aria-label={`Broken size, ${format(cell.in_stock)} in stock`} className="rp-broken-red">{format(cell.in_stock)}</span>;
+  if (cell.broken === 'amber') return <span role="img" aria-label={`Low stock, ${format(cell.in_stock)} in stock`} className="rp-broken-amber">{format(cell.in_stock)}</span>;
   return format(cell.in_stock);
 }
 
@@ -21,11 +23,16 @@ function value(cell: SizeCell | undefined, metric: Metric) {
   if (metric === 'in_stock') return stockCell(cell);
   const known = cell[metric];
   if (known === null) return <span className="rp-reason">{reasons[cell.status]}</span>;
-  return <>{format(known)}{metric === 'to_order' && !!cell.on_order && <span className="rp-reason block">{format(cell.on_order)} on order</span>}</>;
+  return <>{format(shown(metric, known))}{metric === 'to_order' && !!cell.on_order && <span className="rp-reason block">{format(cell.on_order)} on order</span>}</>;
 }
 
-function total(totals: Totals, metric: Metric) {
-  return <>{format(totals[metric])}{totals.partial_metrics.includes(metric) && <span className="rp-reason ml-1">(partial)</span>}</>;
+function total(colour: ColourBlock, metric: Metric) {
+  const { totals } = colour;
+  if (totals.unknown_metrics?.includes(metric)) return <span className="rp-reason">Not known</span>;
+  const sum = metric === 'forecast'
+    ? Object.values(colour.cells).reduce((all, cell) => all + (cell.forecast === null ? 0 : shown(metric, cell.forecast)), 0)
+    : totals[metric];
+  return <>{format(sum)}{totals.partial_metrics.includes(metric) && <span className="rp-reason ml-1">(partial)</span>}</>;
 }
 
 interface Props {
@@ -41,7 +48,7 @@ export function MatrixTable({ styles, horizon, mode, selected, onToggle, onLock 
   const colourRows = (style: StyleBlock, colour: ColourBlock) => rows.map(([metric, label], index) => {
     const net = metric === 'to_order';
     return <tr key={metric} className={net ? 'rp-net' : undefined}>
-      {index === 0 && <th scope="rowgroup" rowSpan={rows.length} className="rp-colour">
+      {index === 0 && <th scope="row" rowSpan={rows.length} className="rp-colour">
         <div className="flex items-start justify-between gap-2">
           <label className="flex items-center gap-2">
             {mode === 'plan' && <input type="checkbox" aria-label={`Select ${style.name} ${colour.colour}`}
@@ -54,7 +61,7 @@ export function MatrixTable({ styles, horizon, mode, selected, onToggle, onLock 
       </th>}
       <th scope="row" className="rp-measure">{label}</th>
       {sizes.map(size => <td key={size}>{value(colour.cells[size], metric)}</td>)}
-      <td className="rp-total">{total(colour.totals, metric)}</td>
+      <td className="rp-total">{total(colour, metric)}</td>
     </tr>;
   });
   return <div className="rp-scroll" tabIndex={0} role="region" aria-label="Variant replenishment table">
@@ -68,9 +75,9 @@ export function MatrixTable({ styles, horizon, mode, selected, onToggle, onLock 
       </tr></thead>
       {styles.map(style => <tbody key={style.product_id}>
         <tr className="rp-style">
-          <th scope="colgroup" colSpan={sizes.length + 3}>
+          <th scope="rowgroup" colSpan={sizes.length + 3}>
             <div className="rp-style-title">
-              {style.style_code && <><span className="font-mono">{style.style_code}</span><span aria-hidden="true">|</span></>}
+              <span className="font-mono">{style.style_code ?? Object.values(style.colours[0].cells)[0].sku_codes[0]}</span><span aria-hidden="true">|</span>
               <span>{style.name}</span>
               {style.push && <Badge variant="info">Push</Badge>}
               {style.check_first && <Badge variant="warning">Check first</Badge>}
