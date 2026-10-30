@@ -17,6 +17,8 @@ import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { QueryBoundary } from "@/components/ui/StateViews";
+import { Tabs } from "@/components/ui/Tabs";
 import { useAuthStore } from "@/stores/auth";
 import { useIndustryContext } from "@/hooks/useIndustryContext";
 import { industryDisplay } from "@/utils/colors";
@@ -37,7 +39,7 @@ const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
   { id: "notifications", label: "Notifications", icon: <Bell size={15} /> },
 ];
 
-// ── Notification preferences (client-side toggle; no backend required yet) ──
+// ── Notification preferences (stored in this browser; no backend reads them) ──
 type NotifPrefs = {
   forecast_ready: boolean;
   shortage_alert: boolean;
@@ -74,9 +76,9 @@ function savePrefs(prefs: NotifPrefs) {
 
 const Row = ({ label, value, hint }: { label: string; value: React.ReactNode; hint?: string }) => (
   <div className="space-y-1">
-    <dt className="text-[10px] font-bold uppercase tracking-wider text-content-subtle">{label}</dt>
-    <dd className="text-content dark:text-content font-medium">{value}</dd>
-    {hint && <p className="text-[11px] text-content-subtle">{hint}</p>}
+    <dt className="t-label">{label}</dt>
+    <dd className="text-content font-medium">{value}</dd>
+    {hint && <p className="text-xs text-content-subtle">{hint}</p>}
   </div>
 );
 
@@ -108,14 +110,14 @@ const Toggle = ({
       type="button"
       aria-checked={checked}
       onClick={() => onChange(!checked)}
-      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 ${
-        checked ? "bg-accent" : "bg-surface-3 dark:bg-surface-2"
+      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-base ease-standard focus-ring ${
+        checked ? "bg-accent" : "bg-surface-3"
       }`}
     >
       <span className="sr-only">{checked ? "On" : "Off"}</span>
       <span
         aria-hidden="true"
-        className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-surface shadow-lg ring-0 transition-transform duration-200 ${
+        className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-surface shadow-lg ring-0 transition-transform duration-base ease-standard ${
           checked ? "translate-x-5" : "translate-x-0"
         }`}
       />
@@ -167,8 +169,8 @@ const ProfileTab = () => {
               </span>
             </div>
             <div>
-              <p className="font-semibold text-content dark:text-content text-sm">{email ?? "—"}</p>
-              <Badge variant="primary" className="mt-1 text-[10px] uppercase tracking-wider font-bold">
+              <p className="font-semibold text-content text-sm">{email ?? "—"}</p>
+              <Badge variant="primary" className="mt-1">
                 {role ?? "user"}
               </Badge>
             </div>
@@ -208,7 +210,7 @@ const ProfileTab = () => {
           <Row
             label="User ID"
             value={
-              <code className="font-mono text-xs text-content-muted dark:text-content-subtle bg-surface dark:bg-surface-2 px-1.5 py-0.5 rounded border border-line/60 dark:border-line">
+              <code className="font-mono text-xs text-content-muted-subtle bg-surface-2 px-1.5 py-0.5 rounded border border-line">
                 {userId ?? "—"}
               </code>
             }
@@ -216,7 +218,7 @@ const ProfileTab = () => {
           <Row
             label="Tenant ID"
             value={
-              <code className="font-mono text-xs text-content-muted dark:text-content-subtle bg-surface dark:bg-surface-2 px-1.5 py-0.5 rounded border border-line/60 dark:border-line">
+              <code className="font-mono text-xs text-content-muted-subtle bg-surface-2 px-1.5 py-0.5 rounded border border-line">
                 {tenantId ?? "—"}
               </code>
             }
@@ -226,7 +228,7 @@ const ProfileTab = () => {
             value={
               <span className="flex items-center gap-1.5">
                 <ShieldCheck size={13} className="text-accent shrink-0" aria-hidden="true" />
-                <Badge variant="primary" className="text-[10px] uppercase tracking-wider font-bold">
+                <Badge variant="primary">
                   {role ?? "—"}
                 </Badge>
               </span>
@@ -239,7 +241,7 @@ const ProfileTab = () => {
       <Card title="Password & Security">
         <div className="flex items-center justify-between flex-wrap gap-4">
           <div>
-            <p className="text-sm font-semibold text-content dark:text-content">
+            <p className="text-sm font-semibold text-content">
               Password reset
             </p>
             <p className="text-xs text-content-subtle mt-0.5">
@@ -269,7 +271,7 @@ const WorkspaceTab = () => {
           <Row
             label="Tenant ID"
             value={
-              <code className="font-mono text-xs text-content-muted dark:text-content-subtle bg-surface dark:bg-surface-2 px-1.5 py-0.5 rounded border border-line/60 dark:border-line">
+              <code className="font-mono text-xs text-content-muted-subtle bg-surface-2 px-1.5 py-0.5 rounded border border-line">
                 {tenantId ?? "—"}
               </code>
             }
@@ -278,7 +280,7 @@ const WorkspaceTab = () => {
           <Row
             label="Account role"
             value={
-              <Badge variant="primary" className="text-[10px] uppercase tracking-wider font-bold">
+              <Badge variant="primary">
                 {role ?? "—"}
               </Badge>
             }
@@ -287,7 +289,7 @@ const WorkspaceTab = () => {
             label="Default industry"
             value={
               industry ? (
-                <span className="font-bold capitalize text-content dark:text-content">
+                <span className="font-bold capitalize text-content">
                   {industryDisplay[industry] ?? industry}
                 </span>
               ) : (
@@ -301,7 +303,7 @@ const WorkspaceTab = () => {
 
       <Card title="Subscription">
         <div className="flex items-center justify-between flex-wrap gap-4">
-          <p className="text-sm text-content-muted dark:text-content-subtle">
+          <p className="text-sm text-content-muted-subtle">
             Manage your plan, billing email, and payment method.
           </p>
           <Link to="/workspace/billing">
@@ -318,7 +320,7 @@ const WorkspaceTab = () => {
 // ── Industry Tab ─────────────────────────────────────────────────────────────
 
 const IndustryTab = () => {
-  const { data: ctx } = useIndustryContext();
+  const context = useIndustryContext();
 
   // No "Available Industries" list here any more. It showed all five, labelled
   // "enabled for this workspace", which was both untrue and the wrong thing to
@@ -327,7 +329,8 @@ const IndustryTab = () => {
     <div className="space-y-6">
       <FocusProfileCard />
 
-      {ctx && (
+      <QueryBoundary query={context} errorTitle="Couldn't load the workspace industry" retryLabel="Retry industry">
+        {(ctx) => (
         <Card
           title="Workspace Industry"
           description="Set when this workspace was created; every member shares it"
@@ -377,8 +380,8 @@ const IndustryTab = () => {
             </div>
           </dl>
         </Card>
-      )}
-
+        )}
+      </QueryBoundary>
     </div>
   );
 };
@@ -399,7 +402,7 @@ const NotificationsTab = () => {
 
   return (
     <div className="space-y-6">
-      <Card title="Email Notifications">
+      <Card title="Email Notifications" description="Saved in this browser. Nothing here changes what the server sends.">
         <div role="group" aria-label="Email notification preferences">
           <Toggle
             id="notif-forecast"
@@ -433,17 +436,19 @@ const NotificationsTab = () => {
           </p>
         )}
       </Card>
-
-      <Card title="In-App Alerts" description="Configure which alerts appear in the notification panel.">
-        <p className="text-sm text-content-subtle">
-          Coming soon — full alert routing configuration will be available in a future update.
-        </p>
-      </Card>
     </div>
   );
 };
 
 // ── Main Settings Page ───────────────────────────────────────────────────────
+
+const PANELS: Record<Tab, React.ReactNode> = {
+  profile: <ProfileTab />,
+  workspace: <div className="space-y-4"><WorkspaceTab /><AISettings /></div>,
+  industry: <IndustryTab />,
+  network: <NetworkCard />,
+  notifications: <div className="space-y-6"><CommunicationPreferences /><NotificationsTab /></div>,
+};
 
 export const SettingsPage = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -455,59 +460,18 @@ export const SettingsPage = () => {
 
   return (
     <div className="space-y-6 max-w-3xl">
-      <div className="animate-fade-in stagger-1">
-        <PageHeader title="Settings" description={<> Manage your profile, workspace, and notification preferences. </>} />
-      </div>
+      <PageHeader title="Settings" description="Manage your profile, workspace, and notification preferences." />
 
-      {/* Tab bar */}
-      <nav
-        className="flex gap-1 overflow-x-auto p-1 bg-surface-2 rounded-2xl w-full animate-fade-in stagger-2"
-        role="tablist"
-        aria-label="Settings sections"
-      >
-        {TABS.map((tab) => (
-          <button
-            key={tab.id}
-            role="tab"
-            tabIndex={activeTab === tab.id ? 0 : -1}
-            aria-selected={activeTab === tab.id}
-            aria-controls={`settings-panel-${tab.id}`}
-            id={`settings-tab-${tab.id}`}
-            type="button"
-            onClick={() => setTab(tab.id)}
-            onKeyDown={(event) => {
-              const index = TABS.findIndex(item => item.id === tab.id);
-              const next = event.key === "Home" ? 0 : event.key === "End" ? TABS.length - 1 : event.key === "ArrowRight" ? (index + 1) % TABS.length : event.key === "ArrowLeft" ? (index - 1 + TABS.length) % TABS.length : -1;
-              if (next < 0) return;
-              event.preventDefault();
-              setTab(TABS[next].id);
-              document.getElementById(`settings-tab-${TABS[next].id}`)?.focus();
-            }}
-            className={`min-w-24 shrink-0 sm:flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium transition-colors duration-150 whitespace-nowrap ${
-              activeTab === tab.id
-                ? "bg-surface dark:bg-surface shadow-sm text-content dark:text-content"
-                : "text-content-muted dark:text-content-subtle hover:text-content dark:hover:text-content"
-            }`}
-          >
-            <span aria-hidden="true">{tab.icon}</span>
-            <span>{tab.label}</span>
-          </button>
-        ))}
-      </nav>
-
-      {/* Tab panels */}
-      <div
-        id={`settings-panel-${activeTab}`}
-        role="tabpanel"
-        aria-labelledby={`settings-tab-${activeTab}`}
-        className="animate-fade-in"
-      >
-        {activeTab === "profile" && <ProfileTab />}
-        {activeTab === "workspace" && <div className="space-y-4"><WorkspaceTab /><AISettings /></div>}
-        {activeTab === "industry" && <IndustryTab />}
-        {activeTab === "network" && <NetworkCard />}
-        {activeTab === "notifications" && <div className="space-y-6"><CommunicationPreferences /><NotificationsTab /></div>}
-      </div>
+      <Tabs<Tab>
+        label="Settings sections"
+        value={TABS.some((tab) => tab.id === activeTab) ? activeTab : "profile"}
+        onChange={setTab}
+        tabs={TABS.map((tab) => ({
+          value: tab.id,
+          label: <span className="inline-flex items-center gap-1.5"><span aria-hidden="true">{tab.icon}</span>{tab.label}</span>,
+          content: PANELS[tab.id],
+        }))}
+      />
     </div>
   );
 };
