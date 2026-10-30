@@ -102,17 +102,17 @@ it("shows labelled mappings, searches beyond 60 codes and filters unresolved cod
     ...Array.from({ length: 65 }, (_, i) => ({ code: `CODE${i}`, count: 1, suggestion: null })),
   ] }] });
   await planThreeFiles();
-  expect(screen.getByLabelText('Size for code 2X')).toHaveValue('XXL');
-  expect(screen.getByLabelText('Size for code CODE64')).toBeInTheDocument();
+  expect(screen.getByRole('combobox', { name: 'Size for code 2X' })).toHaveValue('XXL');
+  expect(screen.getByRole('combobox', { name: 'Size for code CODE64' })).toBeInTheDocument();
   expect(screen.getAllByText('Rows using it').length).toBe(66);
   await userEvent.type(screen.getByRole('searchbox', { name: 'Search size codes' }), 'CODE64');
-  expect(screen.queryByLabelText('Size for code 2X')).not.toBeInTheDocument();
+  expect(screen.queryByRole('combobox', { name: 'Size for code 2X' })).not.toBeInTheDocument();
   await userEvent.clear(screen.getByRole('searchbox', { name: 'Search size codes' }));
-  await userEvent.click(screen.getByLabelText('Needs review only'));
-  expect(screen.queryByLabelText('Size for code 2X')).not.toBeInTheDocument();
-  await userEvent.selectOptions(screen.getByLabelText('Size for code CODE64'), 'M');
-  expect(screen.queryByLabelText('Size for code CODE64')).not.toBeInTheDocument();
-}, 20_000);
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Needs review only' }));
+  expect(screen.queryByRole('combobox', { name: 'Size for code 2X' })).not.toBeInTheDocument();
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Size for code CODE64' }), 'M');
+  expect(screen.queryByRole('combobox', { name: 'Size for code CODE64' })).not.toBeInTheDocument();
+});
 
 it("lets users clear an automatic mapping and reset it to backend detection", async () => {
   api.planImport.mockResolvedValue({ files: [{ ...stock, size_codes: [
