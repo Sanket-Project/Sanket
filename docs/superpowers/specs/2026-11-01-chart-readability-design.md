@@ -24,7 +24,7 @@ Every chart, in every chart type, reads in the same order:
 1. **Headline:** one plain sentence saying what happened.
 2. **Key numbers:** two to four figures in a row, each with a unit or date.
 3. **Plot:** important values are written on the chart itself.
-4. **Tooltip:** date, value and comparison.
+4. **Tooltip:** date or name and value, plus a comparison where the chart has one.
 5. **Exact values:** the existing tables and lists stay available.
 
 When a figure cannot be calculated honestly it is left out, never estimated.
@@ -45,7 +45,7 @@ When a figure cannot be calculated honestly it is left out, never estimated.
 ## Sales over time (`pages/SalesAnalytics.tsx`)
 
 - **Headline:** the existing `trend` sentence. When there is no comparison, it
-  falls back to the period total and the number of periods.
+  falls back to the period total.
 - **Key numbers:** Total, Average per period, Best period, Latest completed
   period, plus the existing "Current · incomplete" figure when a period is still
   open. Total is the same figure as the KPI card above, so the two always match,
@@ -65,7 +65,7 @@ When a figure cannot be calculated honestly it is left out, never estimated.
 ## Forecast demand (`components/charts/ForecastChart.tsx`)
 
 - **Headline:** "In the week of 26 Oct, we expect about X units", adding how that
-  compares with the recent weekly average when history exists. It names the
+  compares with the average of the last four recorded weeks before the forecast starts. It names the
   first forecast week's date, not "next week", because a stale forecast's first
   week may not be next week.
 - **Key numbers:** Recent weekly average (last four weeks with records, left out
@@ -80,7 +80,9 @@ When a figure cannot be calculated honestly it is left out, never estimated.
 - **Bar view:** remove the band. Forecast bars get thin P10–P90 range lines.
 - **Range explanation:** one plain sentence sits directly under the plot, and
   the fuller `rangeDescription` stays in its disclosure.
-- **`compact`:** shows the headline and plot only. No key numbers.
+- **`compact`:** drops the key numbers and keeps everything else, including the
+  headline, legend and range explanation. The Dashboard snapshot uses it because
+  its own card already headlines expected demand.
 - `chartSummary` stays as the detailed caption.
 
 ## Sales by branch/location (`components/charts/BranchSales.tsx`)
