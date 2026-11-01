@@ -47,9 +47,10 @@ When a figure cannot be calculated honestly it is left out, never estimated.
 - **Headline:** the existing `trend` sentence. When there is no comparison, it
   falls back to the period total and the number of periods.
 - **Key numbers:** Total, Average per period, Best period, Latest completed
-  period. Total is the same figure as the KPI card above, so the two always
-  match, and it includes the current period. Average, Best and Latest use
-  completed periods only.
+  period, plus the existing "Current · incomplete" figure when a period is still
+  open. Total is the same figure as the KPI card above, so the two always match,
+  and it includes the current period. Average, Best and Latest use completed
+  periods only.
 - **Plot:** a dashed reference line labelled with the average, plus labelled
   highest and lowest points.
 - **Bar view:** values are shown on the bars when there are 12 bars or fewer.
@@ -63,11 +64,13 @@ When a figure cannot be calculated honestly it is left out, never estimated.
 
 ## Forecast demand (`components/charts/ForecastChart.tsx`)
 
-- **Headline:** "Next week we expect about X units", adding how that compares
-  with the recent weekly average when history exists.
+- **Headline:** "In the week of 26 Oct, we expect about X units", adding how that
+  compares with the recent weekly average when history exists. It names the
+  first forecast week's date, not "next week", because a stale forecast's first
+  week may not be next week.
 - **Key numbers:** Recent weekly average (last four weeks with records, left out
-  when there is no history), Expected next week, Expected total across the
-  forecast, Likely range for next week.
+  when there is no history), Expected that week, Expected total across the
+  forecast, Likely range for that week.
 - **Range honesty:** the range tile shows the first week's P10–P90 only. Bounds
   are never summed across weeks, and the wording stays "model estimate", not a
   guarantee, as DESIGN.md's chart contract requires.
@@ -83,9 +86,9 @@ When a figure cannot be calculated honestly it is left out, never estimated.
 ## Sales by branch/location (`components/charts/BranchSales.tsx`)
 
 - **Headline:** the existing `takeaway`.
-- **Key numbers:** Top branch or location, its share, Total, Number of branches
-  or locations. Share is left out when `canShare` is false. Total is left out
-  when amounts use more than one currency and the view is not in items.
+- **Key numbers:** Top branch or location with its share as a note, Total, Number
+  of branches or locations. The share note is left out when `canShare` is false.
+  Total uses the measure on screen, which is items when currencies are mixed.
 - **Bar view:** the existing ranked list, with value and share on each row.
 - **Pie and Donut views:** the chart and one legend replace the ranked list, so
   each number appears once. The legend shows name, value and share.
