@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { forecastBoardApi, type BoardCard, type WhyResponse } from "@/api/forecastBoard";
+import { forecastBoardApi, type BoardCard, type BoardSource, type WhyResponse } from "@/api/forecastBoard";
+import { explanationDriverLabel, signedPoints } from "@/components/charts/ForecastChangeExplanation";
 import { ForecastChart } from "@/components/charts/ForecastChart";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
@@ -61,6 +62,13 @@ function Body({ card, data }: { card: BoardCard; data: WhyResponse }) {
     {data.facts.length > 0 && <><Label>What shaped this forecast</Label><ul className="list-disc space-y-0.5 pl-5">{data.facts.map((text) => <li key={text}>{text}</li>)}{data.readiness_reasons.map((text) => <li key={text}>{text}</li>)}</ul></>}
     {data.warehouses.length > 0 && <><Label>By warehouse</Label><Warehouses rows={data.warehouses} /></>}
     {data.flags.length > 0 && <ul className="mt-3 space-y-1 text-xs">{data.flags.map((text) => <li key={text}>{text}</li>)}</ul>}
+    {data.hybrid && <>
+      <Label>Trend signals</Label>
+      <p>{data.hybrid.message}</p>
+      {data.hybrid.drivers.length > 0 && <ul className="mt-1 space-y-0.5">{data.hybrid.drivers.map((driver) => <li key={`${driver.source}-${driver.series_key}`} className="flex justify-between gap-4">
+        <span>{explanationDriverLabel(driver)}</span><span className="tabular-nums text-content">{signedPoints(driver.contribution_pct)}</span>
+      </li>)}</ul>}
+    </>}
     <details className="mt-4 border-t border-line pt-3">
       <summary className="focus-ring cursor-pointer rounded py-1 text-sm font-medium text-content">See the full chart</summary>
       <div className="mt-3"><ForecastChart compact height={220} unitLabel="units / week"
@@ -71,12 +79,12 @@ function Body({ card, data }: { card: BoardCard; data: WhyResponse }) {
   </>;
 }
 
-export function WhyDialog({ card, onClose }: { card: BoardCard | null; onClose: () => void }) {
+export function WhyDialog({ card, onClose, source = "baseline" }: { card: BoardCard | null; onClose: () => void; source?: BoardSource }) {
   const tenant = useAuthStore((state) => state.tenantId);
   const industry = useWorkspaceIndustry();
   const query = useQuery({
-    queryKey: ["forecast-board-why", tenant, industry, card?.sku_id],
-    queryFn: () => forecastBoardApi.why(card!.sku_id),
+    queryKey: ["forecast-board-why", tenant, industry, card?.sku_id, source],
+    queryFn: () => forecastBoardApi.why(card!.sku_id, source),
     enabled: card != null, retry: false,
   });
   return <Modal open={card != null} onClose={onClose} size="lg" title={query.data?.title ?? "Why this advice?"}

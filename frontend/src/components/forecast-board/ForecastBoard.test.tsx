@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
 
-import type { BoardCard, BoardResponse } from "@/api/forecastBoard";
+import type { BoardCard, BoardResponse, BoardSource } from "@/api/forecastBoard";
 
 const api = vi.hoisted(() => ({ get: vi.fn(), cards: vi.fn(), why: vi.fn(), refresh: vi.fn(), xlsx: vi.fn() }));
 vi.mock("@/api/forecastBoard", () => ({ forecastBoardApi: { get: api.get, cards: api.cards, why: api.why } }));
@@ -25,11 +25,11 @@ const response = (over: Partial<BoardResponse> = {}): BoardResponse => ({
   advice: { updated_at: "2026-11-02T00:00:00Z", current: true, blocked_reason: null },
   summary: { order: 14, move: 3, excess: 22, needs_check: 5 },
   groups: { good: { count: 120, cards: [card("A1")] }, mid: { count: 300, cards: [card("B1")] }, low: { count: 180, cards: [card("C1")] }, new: { count: 0, cards: [] } },
-  hidden_no_stock_no_sales: 0, ...over,
+  hybrid: null, hidden_no_stock_no_sales: 0, ...over,
 });
-const renderBoard = (route = "/") => render(
+const renderBoard = (route = "/", source?: BoardSource) => render(
   <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-    <MemoryRouter initialEntries={[route]}><ForecastBoard /></MemoryRouter>
+    <MemoryRouter initialEntries={[route]}><ForecastBoard source={source} /></MemoryRouter>
   </QueryClientProvider>,
 );
 
@@ -176,4 +176,29 @@ it("downloads the list", async () => {
   renderBoard();
   await userEvent.setup().click(await screen.findByRole("button", { name: "Download list" }));
   expect(api.xlsx).toHaveBeenCalledWith("fashion");
+});
+
+it("asks for hybrid lines when given that source", async () => {
+  renderBoard("/", "hybrid");
+  await screen.findByRole("heading", { name: "Good" });
+  expect(api.get).toHaveBeenLastCalledWith(expect.objectContaining({ source: "hybrid" }));
+});
+
+it("stays on the hybrid source on See all, so every SKU is reachable", async () => {
+  api.cards.mockResolvedValue({ group: "good", total: 120, offset: 0, limit: 24, cards: [card("A1")] });
+  renderBoard("/?group=good", "hybrid");
+  await waitFor(() => expect(api.cards).toHaveBeenCalledWith("good", 0, 24, expect.objectContaining({ source: "hybrid" })));
+});
+
+it("opens the pop-up on the same source as the board", async () => {
+  renderBoard("/", "hybrid");
+  await userEvent.setup().click(await screen.findByRole("button", { name: "Why this advice? Product A1" }));
+  await waitFor(() => expect(api.why).toHaveBeenCalledWith("A1", "hybrid"));
+});
+
+it("stays silent when a hybrid run has not happened yet, because the page explains it", async () => {
+  api.get.mockResolvedValue(response({ state: "no_hybrid_run", groups: {} }));
+  const { container } = renderBoard("/", "hybrid");
+  await waitFor(() => expect(api.get).toHaveBeenCalled());
+  await waitFor(() => expect(container).toBeEmptyDOMElement());
 });

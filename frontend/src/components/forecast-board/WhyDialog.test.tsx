@@ -54,7 +54,26 @@ it("shows the answer, the working, what shaped the forecast and each warehouse",
   expect(within(dialog).getByRole("row", { name: /Pune 12 No data Unknown/ })).toBeInTheDocument();
   expect(within(dialog).getByText("Move 30 units to Pune")).toBeInTheDocument();
   expect(within(dialog).getByText(/lead time is assumed/)).toBeInTheDocument();
-  expect(api.why).toHaveBeenCalledWith("s1");
+  expect(api.why).toHaveBeenCalledWith("s1", "baseline");
+});
+
+it("explains the trend change once for the whole run", async () => {
+  api.why.mockResolvedValue({ ...why, hybrid: { shift_pct: 4, message: "Trend signals moved every SKU by the same +4.0%. This has not been proven to improve accuracy.",
+    drivers: [{ source: "google_trends", kind: "search_interest", series_key: "google:kurta", contribution_pct: 0.04, signal_score: 0.5 }] } });
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter><WhyDialog card={card} onClose={() => {}} source="hybrid" /></MemoryRouter>
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByText(/moved every SKU by the same \+4.0%/)).toBeInTheDocument();
+  expect(screen.getByText("Kurta search demand")).toBeInTheDocument();
+  expect(api.why).toHaveBeenCalledWith("s1", "hybrid");
+});
+
+it("shows no trend section on the normal forecast", async () => {
+  renderDialog();
+  await screen.findByText(/You'll run out/);
+  expect(screen.queryByText("Trend signals")).not.toBeInTheDocument();
 });
 
 it("does not load until a card is chosen", () => {

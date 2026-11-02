@@ -39,7 +39,7 @@ function titleCase(value: string): string {
     .trim();
 }
 
-function explanationDriverLabel(driver: ForecastExplanationDriver): string {
+export function explanationDriverLabel(driver: ForecastExplanationDriver): string {
   const key = driver.series_key;
   const lower = key.toLowerCase();
   if (lower === "other:signals") return "Other recent signals";
@@ -85,7 +85,7 @@ function signedPercent(value: number): string {
   return `${percentage > 0 ? "+" : ""}${percentage.toFixed(precision)}%`;
 }
 
-function signedPoints(value: number): string {
+export function signedPoints(value: number): string {
   const points = value * 100;
   const precision = Math.abs(points) < 0.1 && points !== 0 ? 2 : 1;
   return `${points > 0 ? "+" : ""}${points.toFixed(precision)} pp`;

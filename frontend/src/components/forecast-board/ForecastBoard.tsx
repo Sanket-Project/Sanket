@@ -4,7 +4,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import { decisionsApi } from "@/api/decisions";
 import { exportApi } from "@/api/export";
-import { forecastBoardApi, type BoardCard, type BoardFilter, type BoardGroup, type BoardParams, type BoardResponse } from "@/api/forecastBoard";
+import { forecastBoardApi, type BoardCard, type BoardFilter, type BoardGroup, type BoardParams, type BoardResponse, type BoardSource } from "@/api/forecastBoard";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Clock, Download, Minus, Search, TrendingDown, TrendingUp } from "@/components/ui/icons";
@@ -104,7 +104,7 @@ function AdviceBanner({ board, onUpdate, updating, onRefreshForecast }: {
   </div>;
 }
 
-export function ForecastBoard({ onRefreshForecast }: { onRefreshForecast?: () => void } = {}) {
+export function ForecastBoard({ source = "baseline", onRefreshForecast }: { source?: BoardSource; onRefreshForecast?: () => void } = {}) {
   const tenant = useAuthStore((state) => state.tenantId);
   const industry = useWorkspaceIndustry();
   const client = useQueryClient();
@@ -119,7 +119,7 @@ export function ForecastBoard({ onRefreshForecast }: { onRefreshForecast?: () =>
   const [filter, setFilter] = useState<BoardFilter | null>(null);
   const [selected, setSelected] = useState<BoardCard | null>(null);
   const term = useDeferredValue(search.trim());
-  const request: BoardParams = { search: term, needsAction, filter };
+  const request: BoardParams = { source, search: term, needsAction, filter };
   const query = useQuery({
     queryKey: ["forecast-board", "summary", tenant, industry, request],
     queryFn: () => forecastBoardApi.get(request),
@@ -135,7 +135,7 @@ export function ForecastBoard({ onRefreshForecast }: { onRefreshForecast?: () =>
   if (query.isError) return <ErrorState title="SKU board could not be loaded" retryLabel="Retry SKU board" onRetry={() => void query.refetch()} />;
   if (query.isLoading || !query.data) return <LoadingState variant="card" label="Loading SKU board" />;
   const board = query.data;
-  if (board.state === "no_forecast") return null;
+  if (board.state === "no_forecast" || board.state === "no_hybrid_run") return null;
   if (board.state === "no_sales") return <UnavailableState title="No recent sales to rank" reason={board.reason ?? ""}
     action={<Link to="/workspace/integrations" className="focus-ring rounded text-sm font-medium text-accent underline">Go to Integrations</Link>} />;
 
@@ -170,6 +170,6 @@ export function ForecastBoard({ onRefreshForecast }: { onRefreshForecast?: () =>
           return <GroupSection key={key} group={key} count={block.count} cards={block.cards} onWhy={setSelected} />;
         })}
     {board.hidden_no_stock_no_sales > 0 && <p className="text-xs text-content-muted">{skus(board.hidden_no_stock_no_sales)} have no stock and no recent sales, so they aren't shown.</p>}
-    <WhyDialog card={selected} onClose={() => setSelected(null)} />
+    <WhyDialog card={selected} source={source} onClose={() => setSelected(null)} />
   </div>;
 }

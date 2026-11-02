@@ -6,6 +6,13 @@ import type {
   HybridRunStatus,
 } from "@/types/api";
 
+/** The stored run without its series. The board loads SKU lines one page at a time. */
+export type HybridSummary = Omit<HybridForecast, "series">;
+
+export interface LatestHybridRun {
+  run: { run_id: string; horizon_weeks: number; completed_at: string | null; series_count: number; result: HybridSummary } | null;
+}
+
 export const hybridForecastApi = {
   /** Enqueue a hybrid forecast run. Returns immediately with a run_id to poll. */
   create: (body: HybridForecastRequest) =>
@@ -18,6 +25,9 @@ export const hybridForecastApi = {
     apiClient
       .get<HybridRunStatus>(`/forecast/hybrid/runs/${runId}`)
       .then((r) => r.data),
+
+  /** The newest completed run, so a result survives a page reload. */
+  latest: () => apiClient.get<LatestHybridRun>("/forecast/hybrid/runs/latest").then((r) => r.data),
 
   /**
    * Deprecated synchronous variant — blocks ~60s and is subject to client/proxy

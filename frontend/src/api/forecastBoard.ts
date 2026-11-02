@@ -1,8 +1,10 @@
 import { apiClient } from "@/api/client";
+import type { ForecastExplanationDriver } from "@/types/api";
 
 export type BoardGroup = "good" | "mid" | "low" | "new" | "all";
 export type BoardFilter = "order" | "move" | "excess" | "needs_check";
 export type AdviceState = "act" | "check" | "blocked" | "decided" | "none";
+export type BoardSource = "baseline" | "hybrid";
 
 export interface BoardCard {
   sku_id: string;
@@ -22,12 +24,13 @@ export interface BoardCard {
 }
 
 export interface BoardResponse {
-  state: "ready" | "no_forecast" | "no_sales" | "few_skus";
+  state: "ready" | "no_forecast" | "no_hybrid_run" | "no_sales" | "few_skus";
   reason: string | null;
   run: { id: string; completed_at: string | null; horizon_weeks: number; source: string | null } | null;
   advice: { updated_at: string | null; current: boolean; blocked_reason: string | null; forecast_too_old?: boolean };
   summary: Record<BoardFilter, number>;
   groups: Partial<Record<BoardGroup, { count: number; cards: BoardCard[] }>>;
+  hybrid: { run_id: string; shift_pct: number; completed_at: string | null } | null;
   hidden_no_stock_no_sales: number;
 }
 
@@ -50,11 +53,13 @@ export interface WhyResponse {
   flags: string[];
   decision_id: string | null;
   run_id: string;
+  hybrid?: { shift_pct: number; message: string; drivers: ForecastExplanationDriver[] } | null;
 }
 
-export interface BoardParams { search?: string; needsAction?: boolean; filter?: BoardFilter | null }
+export interface BoardParams { source?: BoardSource; search?: string; needsAction?: boolean; filter?: BoardFilter | null }
 
-const query = ({ search, needsAction, filter }: BoardParams) => ({
+const query = ({ source, search, needsAction, filter }: BoardParams) => ({
+  ...(source && source !== "baseline" ? { source } : {}),
   ...(search ? { search } : {}), ...(needsAction ? { needs_action: true } : {}), ...(filter ? { filter } : {}),
 });
 
@@ -63,6 +68,6 @@ export const forecastBoardApi = {
     apiClient.get<BoardResponse>("/forecasts/board", { params: query(params) }).then((r) => r.data),
   cards: (group: BoardGroup, offset: number, limit: number, params: BoardParams = {}) =>
     apiClient.get<BoardCardsResponse>("/forecasts/board/cards", { params: { group, offset, limit, ...query(params) } }).then((r) => r.data),
-  why: (skuId: string) =>
-    apiClient.get<WhyResponse>(`/forecasts/board/skus/${skuId}/why`).then((r) => r.data),
+  why: (skuId: string, source: BoardSource = "baseline") =>
+    apiClient.get<WhyResponse>(`/forecasts/board/skus/${skuId}/why`, { params: source === "baseline" ? {} : { source } }).then((r) => r.data),
 };
