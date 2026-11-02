@@ -29,6 +29,12 @@ const GROUPS: Record<Exclude<BoardGroup, "all">, { title: string; hint: string; 
 };
 const skus = (count: number) => `${fmtNumber(count)} ${count === 1 ? "SKU" : "SKUs"}`;
 
+function rangeText(offset: number, total: number) {
+  if (!total) return "No SKUs match.";
+  if (offset >= total) return `No SKUs on this page (${skus(total)} in all)`;
+  return `${fmtNumber(offset + 1)}–${fmtNumber(Math.min(offset + PAGE, total))} of ${skus(total)}`;
+}
+
 function Legend() {
   return <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-content-muted">
     <span className="inline-flex items-center gap-2"><span aria-hidden="true" className="h-0.5 w-6 bg-[var(--chart-actual)]" />Past sales</span>
@@ -73,7 +79,7 @@ function GroupPage({ group, params, onWhy }: { group: BoardGroup; params: BoardP
       {(data) => <>
         <Grid cards={data.cards} onWhy={onWhy} />
         <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-content-muted">
-          <span>{data.total ? `${fmtNumber(data.offset + 1)}–${fmtNumber(data.offset + PAGE > data.total ? data.total : data.offset + PAGE)} of ${skus(data.total)}` : "No SKUs match."}</span>
+          <span>{rangeText(data.offset, data.total)}</span>
           <div className="flex gap-2">
             <Button variant="secondary" size="sm" disabled={page === 0} onClick={() => go(page - 1)}>Previous page</Button>
             <Button variant="secondary" size="sm" disabled={data.offset + PAGE >= data.total} onClick={() => go(page + 1)}>Next page</Button>
@@ -102,7 +108,12 @@ export function ForecastBoard({ onRefreshForecast }: { onRefreshForecast?: () =>
   const tenant = useAuthStore((state) => state.tenantId);
   const industry = useWorkspaceIndustry();
   const client = useQueryClient();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
+  // A page number belongs to one set of results, so any new search or filter starts again at page 1.
+  const backToFirstPage = () => {
+    if (!params.has("page")) return;
+    setParams((current) => { const out = new URLSearchParams(current); out.delete("page"); return out; }, { replace: true });
+  };
   const [search, setSearch] = useState("");
   const [needsAction, setNeedsAction] = useState(false);
   const [filter, setFilter] = useState<BoardFilter | null>(null);
@@ -132,7 +143,7 @@ export function ForecastBoard({ onRefreshForecast }: { onRefreshForecast?: () =>
   return <div className="space-y-5">
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       {TILES.map(({ key, label }) => <button key={key} type="button" aria-pressed={filter === key} aria-label={`${label} ${board.summary[key]}`}
-        onClick={() => setFilter(filter === key ? null : key)}
+        onClick={() => { setFilter(filter === key ? null : key); backToFirstPage(); }}
         className={`focus-ring rounded-xl border p-3 text-left transition-colors duration-fast ease-standard ${filter === key ? "border-accent bg-accent-soft" : "border-line bg-surface hover:border-line-strong"}`}>
         <span className="block text-xs text-content-muted">{label}</span>
         <span className="mt-0.5 block font-heading text-2xl font-semibold tabular-nums text-content">{fmtNumber(board.summary[key])}</span>
@@ -140,8 +151,8 @@ export function ForecastBoard({ onRefreshForecast }: { onRefreshForecast?: () =>
     </div>
     <AdviceBanner board={board} onUpdate={() => update.mutate()} updating={update.isPending} onRefreshForecast={onRefreshForecast} />
     <div className="flex flex-wrap items-end gap-4">
-      <div className="w-72 max-w-full"><Input type="search" label="Search SKUs" icon={<Search size={15} aria-hidden="true" />} value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Product name or SKU" /></div>
-      <label className="flex min-h-10 items-center gap-2 text-sm text-content"><input type="checkbox" checked={needsAction} onChange={(event) => setNeedsAction(event.target.checked)} />Only SKUs that need action</label>
+      <div className="w-72 max-w-full"><Input type="search" label="Search SKUs" icon={<Search size={15} aria-hidden="true" />} value={search} onChange={(event) => { setSearch(event.target.value); if (event.target.value.trim() !== search.trim()) backToFirstPage(); }} placeholder="Product name or SKU" /></div>
+      <label className="flex min-h-10 items-center gap-2 text-sm text-content"><input type="checkbox" checked={needsAction} onChange={(event) => { setNeedsAction(event.target.checked); backToFirstPage(); }} />Only SKUs that need action</label>
       <Button className="ml-auto" variant="secondary" size="sm" icon={<Download size={14} aria-hidden="true" />} onClick={() => void exportApi.forecastBoardXlsx(industry).catch(() => toast.error("Export failed"))}>Download list</Button>
     </div>
     <Legend />

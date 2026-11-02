@@ -82,6 +82,27 @@ it("opens one group with paging and goes back", async () => {
   expect(await screen.findByRole("heading", { name: "Mid" })).toBeInTheDocument();
 });
 
+it.each([
+  { name: "the search", changed: { search: "kurta" }, change: () => { fireEvent.change(screen.getByRole("searchbox", { name: "Search SKUs" }), { target: { value: "kurta" } }); } },
+  { name: "the needs-action checkbox", changed: { needsAction: true }, change: () => userEvent.setup().click(screen.getByRole("checkbox", { name: "Only SKUs that need action" })) },
+  { name: "a summary tile", changed: { filter: "order" }, change: () => userEvent.setup().click(screen.getByRole("button", { name: "Order now 14" })) },
+])("goes back to the first page when $name changes", async ({ changed, change }) => {
+  api.cards.mockResolvedValue({ group: "good", total: 120, offset: 0, limit: 24, cards: [card("A1")] });
+  renderBoard("/?group=good&page=3");
+  await waitFor(() => expect(api.cards).toHaveBeenCalledWith("good", 48, 24, expect.any(Object)));
+  await change();
+  await waitFor(() => expect(api.cards).toHaveBeenLastCalledWith("good", 0, 24, expect.objectContaining(changed)));
+  expect(api.cards).not.toHaveBeenCalledWith("good", 48, 24, expect.objectContaining(changed));
+  expect(screen.getByRole("link", { name: "Back to all groups" })).toBeInTheDocument();
+});
+
+it("does not show a backwards range when the page is past the end", async () => {
+  api.cards.mockResolvedValue({ group: "good", total: 10, offset: 48, limit: 24, cards: [] });
+  renderBoard("/?group=good&page=3");
+  expect(await screen.findByText("No SKUs on this page (10 SKUs in all)")).toBeInTheDocument();
+  expect(screen.queryByText(/49–10/)).not.toBeInTheDocument();
+});
+
 it("offers to update stale advice and reloads", async () => {
   api.get.mockResolvedValue(response({ advice: { updated_at: null, current: false, blocked_reason: "Advice hasn't been worked out for this forecast yet." } }));
   api.refresh.mockResolvedValue({ generated: 3 });
