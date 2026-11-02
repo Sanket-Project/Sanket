@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ArrowRight, Play, RefreshCw, Sparkles, TrendingDown, TrendingUp } from "@/components/ui/icons";
 import clsx from "clsx";
 import toast from "react-hot-toast";
@@ -11,13 +11,12 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { FilterBar } from "@/components/ui/FilterBar";
 import { MetricTile } from "@/components/ui/MetricTile";
 import { Section } from "@/components/ui/Section";
-import { UnavailableState } from "@/components/ui/StateViews";
-import { ChartFrame, ChartLegend } from "@/components/charts/kit";
+import { ErrorState, LoadingState, UnavailableState } from "@/components/ui/StateViews";
 import { Input } from "@/components/ui/Input";
-import { ScenarioBands } from "@/components/charts/ScenarioBands";
+import { ForecastBoard } from "@/components/forecast-board/ForecastBoard";
 import { TrendPanel } from "@/components/signals/TrendPanel";
 import { useWorkspaceIndustry } from "@/hooks/useWorkspaceIndustry";
-import { fmtCompact } from "@/utils/format";
+import { fmtCompact, fmtDateTime, fmtNumber } from "@/utils/format";
 import { getErrorMessage } from "@/utils/errors";
 import { ForecastExplainer } from "@/components/charts/ForecastExplainer";
 import { ForecastChangeExplanation } from "@/components/charts/ForecastChangeExplanation";
@@ -36,11 +35,18 @@ const STAGE_LABEL: Record<string, string> = {
 export const HybridForecastsPage = () => {
   const industry = useWorkspaceIndustry();
   const [horizon, setHorizon] = useState(12);
-  const [result, setResult] = useState<HybridForecast | null>(null);
   const [runId, setRunId] = useState<string | null>(null);
   const [stage, setStage] = useState<string | null>(null);
   const [staleQueue, setStaleQueue] = useState(false);
   const { subscribe } = useWebSocket();
+  const client = useQueryClient();
+  const saved = useQuery({ queryKey: ["hybrid-latest", industry], queryFn: () => hybridForecastApi.latest(), retry: false });
+  const run = saved.data?.run ?? null;
+  const result = run?.result ?? null;
+  const reload = () => Promise.all([
+    client.invalidateQueries({ queryKey: ["hybrid-latest"] }),
+    client.invalidateQueries({ queryKey: ["forecast-board"] }),
+  ]);
 
   // If a run is still only "queued" after a while, no worker is consuming the
   // job — surface that instead of spinning forever with no explanation.
@@ -59,7 +65,6 @@ export const HybridForecastsPage = () => {
         include_alerts: false,
       }),
     onSuccess: ({ run_id }) => {
-      setResult(null);
       setStage("queued");
       setRunId(run_id);
     },
@@ -108,7 +113,7 @@ export const HybridForecastsPage = () => {
     if (finishedRef.current === s.run_id) return; // de-dupe WS + poll both firing
     finishedRef.current = s.run_id;
     if (s.result) {
-      setResult(s.result);
+      void reload();
       toast.success(
         `Trend scenario generated for ${s.result.series.length} SKUs`,
       );
@@ -128,14 +133,14 @@ export const HybridForecastsPage = () => {
   // Busy whenever we're enqueueing or a run is in flight.
   const busy = start.isPending || (!!runId && finishedRef.current !== runId);
 
-  const accent = "var(--chart-forecast)";
-  const visibleSeries = result?.series.slice(0, 6) ?? [];
-
   return (
     <div className="space-y-6" data-industry={industry}>
       <PageHeader eyebrow={<><Sparkles size={14} aria-hidden="true" /> Trend-fused scenario</>} title="Hybrid Forecasts"
         description="Scenario only: recent signals adjust the historical baseline using hand-set assumptions. These changes have not been validated to improve accuracy and do not generate shortage alerts." />
-      <ForecastExplainer />
+      <details className="rounded-2xl border border-line bg-surface p-4">
+        <summary className="focus-ring cursor-pointer rounded text-sm font-medium text-content">How to read these forecasts</summary>
+        <div className="mt-4"><ForecastExplainer /></div>
+      </details>
 
       <Section title="Trend scenario setup" description="Explore assumed changes to the baseline. Use validated forecasts and current stock for ordering decisions.">
         <FilterBar label="Scenario run controls" filters={<>
@@ -165,32 +170,40 @@ export const HybridForecastsPage = () => {
         </div>
       )}
 
-      {result && !busy && (<>
-        <ForecastChangeExplanation explanation={result.explanation} sampleCount={result.trend.sample_count} dataSource={result.data_source} />
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-4">
-          <TrendPanel score={result.trend} />
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-3 lg:col-span-3">
-            {(["pessimistic", "base", "optimistic"] as const).map((key) => {
-              const s = result.scenarios[key];
-              if (!s) return null;
-              const Icon = key === "pessimistic" ? TrendingDown : key === "optimistic" ? TrendingUp : Sparkles;
-              return <MetricTile key={key} label={s.label} provenance="forecast" icon={<Icon size={16} aria-hidden="true" />}
-                tone={key === "pessimistic" ? "warning" : key === "optimistic" ? "success" : "default"}
-                value={fmtCompact(Math.round(s.horizon_total))} unit="units"
-                hint={<><span className="block">Combined across SKUs · {horizon} weeks</span><span className="mt-2 block italic">“{s.narrative}”</span></>} />;
-            })}
-          </div>
+      {saved.isError && !busy && <ErrorState title="The saved scenario could not be loaded" retryLabel="Retry scenario" onRetry={() => void saved.refetch()} />}
+      {saved.isLoading && <LoadingState variant="card" label="Loading saved scenario" />}
+
+      {run && result && !busy && (<>
+        <div className="rounded-2xl border border-line bg-surface p-4">
+          <p className="flex flex-wrap items-center gap-2 text-sm text-content">
+            <span className="rounded-full bg-surface-2 px-2.5 py-0.5 text-xs font-medium text-content-muted">Unvalidated scenario</span>
+            Trend signals moved every SKU by the same {`${result.explanation.median_shift_pct >= 0 ? "+" : ""}${(result.explanation.median_shift_pct * 100).toFixed(1)}%`}.
+          </p>
+          <p className="mt-1 text-xs text-content-muted">
+            Advice on these cards still comes from your normal forecast. Covers {fmtNumber(run.series_count)} SKUs over {run.horizon_weeks} weeks.{run.completed_at ? ` Run on ${fmtDateTime(run.completed_at)}.` : ""}
+          </p>
         </div>
-        <Section title="Scenario by SKU" description={`First ${visibleSeries.length} of ${result.series.length} SKUs. Bands are scenario ranges; their coverage is unvalidated.`}
-          actions={<ChartLegend items={[{ label: "Scenario demand", color: "var(--chart-forecast)", style: "dashed" }, { label: "Baseline", color: "var(--text-subtle)", style: "dashed" }, { label: "Scenario range", color: "var(--chart-forecast)", style: "band" }]} />}>
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            {visibleSeries.map((s) => (
-              <ChartFrame key={s.sku_id} title={<span className="font-mono">{s.sku_code ?? s.sku_id.slice(0, 12)}</span>} description="Low, median and high scenario" height={220}>
-                <ScenarioBands series={s} accent={accent} height={220} />
-              </ChartFrame>
-            ))}
+        <details className="rounded-2xl border border-line bg-surface p-4">
+          <summary className="focus-ring cursor-pointer rounded text-sm font-medium text-content">How trends changed this forecast</summary>
+          <div className="mt-4 space-y-6">
+            <ForecastChangeExplanation explanation={result.explanation} sampleCount={result.trend.sample_count} dataSource={result.data_source} />
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-4">
+              <TrendPanel score={result.trend} />
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-3 lg:col-span-3">
+                {(["pessimistic", "base", "optimistic"] as const).map((key) => {
+                  const s = result.scenarios[key];
+                  if (!s) return null;
+                  const Icon = key === "pessimistic" ? TrendingDown : key === "optimistic" ? TrendingUp : Sparkles;
+                  return <MetricTile key={key} label={s.label} provenance="forecast" icon={<Icon size={16} aria-hidden="true" />}
+                    tone={key === "pessimistic" ? "warning" : key === "optimistic" ? "success" : "default"}
+                    value={fmtCompact(Math.round(s.horizon_total))} unit="units"
+                    hint={<><span className="block">Combined across SKUs · {result.horizon_weeks} weeks</span><span className="mt-2 block italic">“{s.narrative}”</span></>} />;
+                })}
+              </div>
+            </div>
           </div>
-        </Section>
+        </details>
+        <ForecastBoard source="hybrid" />
         {result.alerts_generated > 0 && (
           <div className="flex flex-col gap-3 rounded-2xl border border-rose-500/30 bg-rose-500/5 p-4 text-sm sm:flex-row sm:items-center sm:justify-between">
             <p className="text-content"><strong className="font-medium">{result.alerts_generated} {result.alerts_generated === 1 ? "alert" : "alerts"} raised.</strong> Planners should check Shortage Alerts.</p>
@@ -199,7 +212,7 @@ export const HybridForecastsPage = () => {
         )}
       </>)}
 
-      {!result && !busy && (
+      {saved.isSuccess && !result && !busy && (
         <UnavailableState title="No hybrid projections yet"
           reason="Explore how assumed signal adjustments change the baseline: P10/P50/P90 bands, signal adjustment and scenario review. These scenarios have not demonstrated improved forecast accuracy." />
       )}
