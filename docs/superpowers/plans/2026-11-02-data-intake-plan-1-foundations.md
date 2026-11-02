@@ -27,6 +27,10 @@
 
 **Files:** none changed by hand.
 
+- [ ] **Step 0: Check nobody else is working in this folder**
+
+Other sessions share this checkout, and "Forecast dashboard redesign" has SKU board plans that are not built yet. Call `mcp__ccd_session_mgmt__list_sessions` and look for any session with `cwd` set to this folder and `isRunning: true`. The snapshot commits everything here and the next step changes the branch, so if one is running, **stop and ask the user**.
+
 - [ ] **Step 1: Check nothing sensitive would be committed**
 
 ```bash
