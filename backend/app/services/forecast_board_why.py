@@ -21,6 +21,7 @@ from app.services.forecast_board import (
     recent_weeks,
     trend_pct,
 )
+from app.services.hybrid_board import HybridRun, latest_hybrid
 from app.services.locations import display_name, normalize_code
 from app.services.sku_advice import Advice, DecisionView, primary, with_cover
 from app.services.sku_explanation import (
@@ -101,8 +102,16 @@ async def _warehouses(session: AsyncSession, tenant_id: uuid.UUID, industry: str
     return rows, item["sku_wide"]["cover_days"], bool(item["lead_time_assumed"])
 
 
+def _hybrid_block(run: HybridRun | None) -> dict[str, Any] | None:
+    if run is None:
+        return None
+    return {"shift_pct": run.shift_pct, "drivers": run.drivers,
+            "message": f"Trend signals moved every SKU by the same {run.shift_pct:+.1f}%. "
+                       "This has not been proven to improve accuracy."}
+
+
 async def why(session: AsyncSession, *, tenant_id: uuid.UUID, industry: str, sku_id: uuid.UUID,
-              now: datetime | None = None) -> dict[str, Any] | None:
+              source: str = "baseline", now: datetime | None = None) -> dict[str, Any] | None:
     now = now or datetime.now(UTC)
     inputs = await load_inputs(session, tenant_id=tenant_id, industry=industry, now=now)
     sid = str(sku_id)
@@ -113,6 +122,7 @@ async def why(session: AsyncSession, *, tenant_id: uuid.UUID, industry: str, sku
     meta = inputs.company.meta[sid]
     decisions = inputs.open_decisions.get(sid, [])
     decision = primary(decisions)
+    hybrid = await latest_hybrid(session, tenant_id, IndustryCode(industry)) if source == "hybrid" else None
     warehouses, cover_days, assumed = await _warehouses(session, tenant_id, industry, sku_id, now)
     advice = with_cover(inputs.advice[sid], cover_days)
     facts, reasons = await _facts(session, run, decision, sku_id, meta, IndustryCode(industry), now, tenant_id)
@@ -132,5 +142,5 @@ async def why(session: AsyncSession, *, tenant_id: uuid.UUID, industry: str, sku
         "speed": speed_sentence(rank.units_per_week, rank.faster_than_pct, rank.no_recent_sales),
         "working": working, "facts": facts, "readiness_reasons": reasons, "warehouses": warehouses,
         "other_actions": others, "flags": flags, "decision_id": advice.decision_id,
-        "run_id": str(run.id),
+        "run_id": str(run.id), "hybrid": _hybrid_block(hybrid),
     }

@@ -20,6 +20,7 @@ from app.models.sales import HistoricalSale
 from app.models.tenant import Tenant
 from app.services.coverage import coverage
 from app.services.decision_builder import latest_completed_run, load_policy
+from app.services.hybrid_board import HybridRun, hybrid_weeks, latest_hybrid
 from app.services.locations import display_name
 from app.services.planning_inputs import is_run_fresh, run_age_days, stock_is_stale
 from app.services.sales_window import first_sales, sku_sales_windows
@@ -271,14 +272,15 @@ def trend_pct(history: list[dict]) -> int | None:
 
 
 async def _cards(session: AsyncSession, inputs: BoardInputs, ids: list[str], *, tenant_id: uuid.UUID, industry: str,
-                 now: datetime) -> dict[str, dict]:
+                 now: datetime, hybrid: HybridRun | None = None) -> dict[str, dict]:
     if not ids:
         return {}
     ind = IndustryCode(industry)
     meta = [inputs.company.meta[sid] for sid in ids]
     uuids = [item.sku_id for item in meta]
     history = await recent_weeks(session, tenant_id, ind, meta, now)
-    forecast = await forecast_weeks(session, tenant_id, inputs.run.id, uuids, now)
+    forecast = (await hybrid_weeks(session, tenant_id, hybrid.id, uuids, now, FORECAST_WEEKS) if hybrid
+                else await forecast_weeks(session, tenant_id, inputs.run.id, uuids, now))
     cover = await coverage(session, tenant_id=tenant_id, industry=industry, now=now, sku_ids=uuids)
     cover_days = {item["sku_id"]: item["sku_wide"]["cover_days"] for item in cover["skus"]}
     cards: dict[str, dict] = {}
@@ -320,22 +322,25 @@ def _empty(state: str, reason: str, inputs: BoardInputs) -> dict[str, Any]:
     return {"state": state, "reason": reason, "run": _run_block(inputs.run) if inputs.run else None,
             "advice": {"updated_at": None, "current": False, "blocked_reason": None, "forecast_too_old": False},
             "summary": {"order": 0, "move": 0, "excess": 0, "needs_check": 0},
-            "groups": {}, "hidden_no_stock_no_sales": inputs.company.ranking.hidden_no_stock_no_sales}
+            "groups": {}, "hybrid": None, "hidden_no_stock_no_sales": inputs.company.ranking.hidden_no_stock_no_sales}
 
 
-async def board(session: AsyncSession, *, tenant_id: uuid.UUID, industry: str, search: str = "", needs: bool = False,
-                filter_: str | None = None, now: datetime | None = None) -> dict[str, Any]:
+async def board(session: AsyncSession, *, tenant_id: uuid.UUID, industry: str, source: str = "baseline", search: str = "",
+                needs: bool = False, filter_: str | None = None, now: datetime | None = None) -> dict[str, Any]:
     now = now or datetime.now(UTC)
     inputs = await load_inputs(session, tenant_id=tenant_id, industry=industry, now=now)
     if inputs.run is None:
         return _empty("no_forecast", "Run a forecast to see how each SKU is doing.", inputs)
+    hybrid = await latest_hybrid(session, tenant_id, IndustryCode(industry)) if source == "hybrid" else None
+    if source == "hybrid" and hybrid is None:
+        return _empty("no_hybrid_run", "Run a scenario to see trend signals on your SKUs.", inputs)
     ranking = inputs.company.ranking
     if not any(item.units_90 > 0 for item in inputs.company.meta.values()):
         return _empty("no_sales", "Import sales from the last 90 days to rank your SKUs.", inputs)
     groups = ("all",) if ranking.too_few else GROUPS
     ordered = {group: ordered_ids(inputs, group, search.strip(), needs, filter_) for group in groups}
     shown = [sid for ids in ordered.values() for sid in ids[:CARDS_PER_GROUP]]
-    cards = await _cards(session, inputs, shown, tenant_id=tenant_id, industry=industry, now=now)
+    cards = await _cards(session, inputs, shown, tenant_id=tenant_id, industry=industry, now=now, hybrid=hybrid)
     summary = {"order": 0, "move": 0, "excess": 0, "needs_check": 0}
     for advice in inputs.advice.values():
         bucket = summary_bucket(advice)
@@ -346,18 +351,25 @@ async def board(session: AsyncSession, *, tenant_id: uuid.UUID, industry: str, s
         "advice": _advice_status(inputs, now), "summary": summary,
         "groups": {group: {"count": len(ids), "cards": [cards[sid] for sid in ids[:CARDS_PER_GROUP]]}
                    for group, ids in ordered.items()},
+        "hybrid": None if hybrid is None else {
+            "run_id": str(hybrid.id), "shift_pct": hybrid.shift_pct,
+            "completed_at": hybrid.completed_at.isoformat() if hybrid.completed_at else None},
         "hidden_no_stock_no_sales": ranking.hidden_no_stock_no_sales,
     }
 
 
-async def board_cards(session: AsyncSession, *, tenant_id: uuid.UUID, industry: str, group: str, search: str = "",
-                      needs: bool = False, filter_: str | None = None, offset: int = 0, limit: int = 24,
+async def board_cards(session: AsyncSession, *, tenant_id: uuid.UUID, industry: str, group: str, source: str = "baseline",
+                      search: str = "", needs: bool = False, filter_: str | None = None, offset: int = 0, limit: int = 24,
                       now: datetime | None = None) -> dict[str, Any]:
     now = now or datetime.now(UTC)
     inputs = await load_inputs(session, tenant_id=tenant_id, industry=industry, now=now)
+    empty = {"group": group, "total": 0, "offset": offset, "limit": limit, "cards": []}
     if inputs.run is None:
-        return {"group": group, "total": 0, "offset": offset, "limit": limit, "cards": []}
+        return empty
+    hybrid = await latest_hybrid(session, tenant_id, IndustryCode(industry)) if source == "hybrid" else None
+    if source == "hybrid" and hybrid is None:
+        return empty  # Never the normal forecast standing in for a scenario that hasn't run.
     ids = ordered_ids(inputs, group, search.strip(), needs, filter_)
     page = ids[offset:offset + limit]
-    cards = await _cards(session, inputs, page, tenant_id=tenant_id, industry=industry, now=now)
+    cards = await _cards(session, inputs, page, tenant_id=tenant_id, industry=industry, now=now, hybrid=hybrid)
     return {"group": group, "total": len(ids), "offset": offset, "limit": limit, "cards": [cards[sid] for sid in page]}
