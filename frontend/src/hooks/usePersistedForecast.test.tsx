@@ -195,3 +195,30 @@ it("upgrades a deferred automatic request when the user explicitly forces refres
   await waitFor(() => expect(api.refresh).toHaveBeenCalledTimes(3));
   expect(api.refresh).toHaveBeenLastCalledWith({ horizon: 12, force: true, force_zero_shot: true });
 });
+
+it("refreshes the SKU board once a refresh job completes, not before", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  const boardKey = ["forecast-board", "summary", null, "fashion", {}];
+  client.setQueryData(boardKey, { state: "ready" });
+  const own = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  api.latest.mockResolvedValue({ forecast: saved, refresh: { ...queued, status: "running" }, stale: true });
+  const { result } = renderHook(() => usePersistedForecast({ horizon: 12 }), { wrapper: own });
+  await waitFor(() => expect(result.current.refreshing).toBe(true));
+  expect(client.getQueryState(boardKey)?.isInvalidated).toBe(false);
+
+  api.latest.mockResolvedValue({ forecast: { ...saved, run_id: "new-run" }, refresh: { ...queued, status: "completed" }, stale: false });
+  await act(async () => { await result.current.refetch(); });
+  await waitFor(() => expect(result.current.data?.run_id).toBe("new-run"));
+  expect(client.getQueryState(boardKey)?.isInvalidated).toBe(true);
+});
+
+it("leaves the SKU board alone when a refresh was never seen running", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  const boardKey = ["forecast-board", "summary", null, "fashion", {}];
+  client.setQueryData(boardKey, { state: "ready" });
+  const own = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  api.latest.mockResolvedValue({ forecast: saved, refresh: { ...queued, status: "completed" }, stale: false });
+  const { result } = renderHook(() => usePersistedForecast({ horizon: 12 }), { wrapper: own });
+  await waitFor(() => expect(result.current.data?.run_id).toBe("saved"));
+  expect(client.getQueryState(boardKey)?.isInvalidated).toBe(false);
+});

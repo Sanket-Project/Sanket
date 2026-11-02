@@ -83,6 +83,20 @@ export function usePersistedForecast({ horizon, view = "skus", offset = 0, limit
     mutate(false);
   }, [saved, query.dataUpdatedAt, tenant, industry, horizon, mutate, refresh.isPending, refresh.isError, foreignRefresh, waitingForOtherIndustry]);
 
+  // The SKU board lives under its own query key, so a finished refresh does not reach it by itself.
+  // Only a job seen running and then completed counts: that is when the forecast and its advice changed.
+  const watchedJob = useRef<string | undefined>();
+  const jobId = saved?.refresh?.id;
+  const jobStatus = saved?.refresh?.status;
+  useEffect(() => {
+    if (foreignRefresh) return;
+    if (active(jobStatus)) watchedJob.current = jobId;
+    else if (jobStatus === "completed" && jobId && watchedJob.current === jobId) {
+      watchedJob.current = undefined;
+      void client.invalidateQueries({ queryKey: ["forecast-board"] });
+    } else if (jobStatus === "failed") watchedJob.current = undefined;
+  }, [client, foreignRefresh, jobId, jobStatus]);
+
   return {
     ...query,
     data: saved?.forecast ?? null,

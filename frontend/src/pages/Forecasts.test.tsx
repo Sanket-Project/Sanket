@@ -35,7 +35,10 @@ vi.mock("@/api/skus", () => ({ skusApi: { list: api.skus } }));
 vi.mock("@/api/locations", () => ({ locationsApi: { forecast: api.locationForecast } }));
 vi.mock("@/api/export", () => ({ exportApi: { forecastXlsx: vi.fn(), signalsCsv: vi.fn() } }));
 vi.mock("@/hooks/useWorkspaceIndustry", () => ({ useWorkspaceIndustry: () => "fashion" }));
-vi.mock("@/components/forecast-board/ForecastBoard", () => ({ ForecastBoard: () => <div>Forecast board</div> }));
+vi.mock("@/components/forecast-board/ForecastBoard", () => ({
+  ForecastBoard: ({ onRefreshForecast }: { onRefreshForecast?: () => void }) =>
+    <div>Forecast board<button type="button" onClick={onRefreshForecast}>Refresh from the board</button></div>,
+}));
 
 import { ForecastsPage } from "@/pages/Forecasts";
 
@@ -180,6 +183,17 @@ it("shows persisted age and actual horizon while a different horizon refreshes",
   expect(await screen.findByText(/Queue unavailable/)).toBeInTheDocument();
   expect(screen.getByText("Forecast board")).toBeInTheDocument();
   expect(api.generate).not.toHaveBeenCalled();
+});
+
+it("lets the board refresh the forecast from this page", async () => {
+  setForecast(response(2));
+  api.refresh.mockReset();
+  api.refresh.mockResolvedValue({ refresh: { id: "job", status: "pending", industry: "fashion", horizon_weeks: 12 }, stale: true });
+  renderPage();
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "Refresh from the board" }));
+  expect(api.refresh).toHaveBeenCalledTimes(1);
+  expect(api.refresh).toHaveBeenCalledWith({ horizon: 12, force: true, force_zero_shot: true });
 });
 
 it("shows the board instead of the old SKU grid", async () => {
