@@ -196,6 +196,20 @@ it("opens the pop-up on the same source as the board", async () => {
   await waitFor(() => expect(api.why).toHaveBeenCalledWith("A1", "hybrid"));
 });
 
+it("explains a hybrid run with no normal forecast, because advice comes from that forecast", async () => {
+  api.get.mockResolvedValue(response({ state: "no_forecast", reason: "Run a forecast to see how each SKU is doing.", groups: {} }));
+  renderBoard("/", "hybrid");
+  expect(await screen.findByText("Run a forecast to see how each SKU is doing.")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Go to Forecasts" })).toHaveAttribute("href", "/workspace/forecasts");
+});
+
+it("leaves a missing forecast to the Forecasts page, which has its own empty state", async () => {
+  api.get.mockResolvedValue(response({ state: "no_forecast", reason: "Run a forecast to see how each SKU is doing.", groups: {} }));
+  const { container } = renderBoard();
+  await waitFor(() => expect(api.get).toHaveBeenCalled());
+  await waitFor(() => expect(container).toBeEmptyDOMElement());
+});
+
 it("stays silent when a hybrid run has not happened yet, because the page explains it", async () => {
   api.get.mockResolvedValue(response({ state: "no_hybrid_run", groups: {} }));
   const { container } = renderBoard("/", "hybrid");

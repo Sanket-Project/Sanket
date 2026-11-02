@@ -135,6 +135,8 @@ export function ForecastBoard({ source = "baseline", onRefreshForecast }: { sour
   if (query.isError) return <ErrorState title="SKU board could not be loaded" retryLabel="Retry SKU board" onRetry={() => void query.refetch()} />;
   if (query.isLoading || !query.data) return <LoadingState variant="card" label="Loading SKU board" />;
   const board = query.data;
+  if (board.state === "no_forecast" && source === "hybrid") return <UnavailableState title="No normal forecast yet" reason={board.reason ?? ""}
+    action={<Link to="/workspace/forecasts" className="focus-ring rounded text-sm font-medium text-accent underline">Go to Forecasts</Link>} />;
   if (board.state === "no_forecast" || board.state === "no_hybrid_run") return null;
   if (board.state === "no_sales") return <UnavailableState title="No recent sales to rank" reason={board.reason ?? ""}
     action={<Link to="/workspace/integrations" className="focus-ring rounded text-sm font-medium text-accent underline">Go to Integrations</Link>} />;
