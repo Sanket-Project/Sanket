@@ -54,6 +54,13 @@ def test_no_sales_and_no_stock_is_left_off_and_counted():
     assert ranking.hidden_no_stock_no_sales == 1
 
 
+def test_unrecorded_stock_is_not_treated_as_zero():
+    ranking = rank_skus([sold("unrecorded", 0, stock=None)], NOW)
+    assert ranking.ranks["unrecorded"].group == "low"
+    assert ranking.ranks["unrecorded"].no_recent_sales is True
+    assert ranking.hidden_no_stock_no_sales == 0
+
+
 def test_too_few_ranked_skus_is_flagged():
     assert rank_skus([sold(f"s{i}", 10 + i) for i in range(4)], NOW).too_few is True
     assert rank_skus([sold(f"s{i}", 10 + i) for i in range(5)], NOW).too_few is False

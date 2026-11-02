@@ -48,7 +48,7 @@ class SkuMeta:
     product_name: str
     description: str | None
     variant: str | None
-    available_units: float
+    available_units: float | None
     units_90: float
     first_sale: datetime | None
 
@@ -104,7 +104,7 @@ async def company_ranking(session: AsyncSession, *, tenant_id: uuid.UUID, indust
         window = windows.get(row.id)
         level = stock.get(row.id)
         units = float(window.units_90) if window else 0.0
-        available = float(level.available or 0) if level else 0.0
+        available = float(level.available or 0) if level else None
         sales.append(SkuSales(str(row.id), units, firsts.get(row.id), available, row.created_at))
         meta[str(row.id)] = SkuMeta(row.id, row.sku_code, row.name, row.description, _variant(row.attributes),
                                     available, units, firsts.get(row.id))
@@ -177,6 +177,8 @@ async def load_inputs(session: AsyncSession, *, tenant_id: uuid.UUID, industry: 
         ).distinct()
     )).scalars().all())
     current, decided = await _decisions(session, tenant_id, ind, run.id, now)
+    if not is_run_fresh(run, now):
+        current = {}  # Advice waits for a fresh forecast, and the pop-up must say the same.
     block = _page_block(run, now)
     advice: dict[str, Advice] = {}
     for sid, rank in company.ranking.ranks.items():
@@ -328,7 +330,7 @@ async def board(session: AsyncSession, *, tenant_id: uuid.UUID, industry: str, s
     if inputs.run is None:
         return _empty("no_forecast", "Run a forecast to see how each SKU is doing.", inputs)
     ranking = inputs.company.ranking
-    if ranking.ranked_count == 0:
+    if not any(item.units_90 > 0 for item in inputs.company.meta.values()):
         return _empty("no_sales", "Import sales from the last 90 days to rank your SKUs.", inputs)
     groups = ("all",) if ranking.too_few else GROUPS
     ordered = {group: ordered_ids(inputs, group, search.strip(), needs, filter_) for group in groups}

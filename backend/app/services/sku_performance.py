@@ -19,7 +19,7 @@ class SkuSales:
     sku_id: str
     units_90: float
     first_sale: datetime | None
-    available_units: float
+    available_units: float | None  # None: no stock record, which is not the same as none left
     created_at: datetime | None
 
 
@@ -66,7 +66,7 @@ def rank_skus(rows: Iterable[SkuSales], now: datetime) -> Ranking:
             ranks[row.sku_id] = SkuRank("new", sales_speed(row.units_90, row.first_sale, now))
         elif row.units_90 > 0:
             sold.append((sales_speed(row.units_90, row.first_sale, now), row))
-        elif row.available_units > 0:
+        elif row.available_units is None or row.available_units > 0:
             ranks[row.sku_id] = SkuRank("low", 0.0, no_recent_sales=True)
         else:
             hidden += 1

@@ -77,6 +77,11 @@ def test_dead_stock_gets_the_card_only_advice():
     assert advice.decision_id is None
 
 
+def test_dead_stock_with_no_stock_record_does_not_claim_zero_units():
+    advice = run(rank=DEAD, available=None)
+    assert advice.note == "Stock isn't recorded, none sold in 90 days"
+
+
 def test_decided_reports_what_the_user_did():
     done = DecisionView(id="d5", kind="purchase_order", urgency="high", confidence=80, units=10, inputs={},
                         economics={}, status="accepted", decided_at=datetime(2026, 11, 2, tzinfo=UTC))

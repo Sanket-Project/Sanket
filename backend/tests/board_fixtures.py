@@ -16,7 +16,7 @@ SPEEDS = (100, 90, 80, 70, 60, 50, 40, 30, 20, 10)
 
 
 async def seed_board(session, tenant, *, now: datetime, speeds=SPEEDS, locations=("Delhi", "Pune"),
-                     forecast=True, stock=True, refreshed=True):
+                     forecast=True, stock=True, refreshed=True, weeks=12):
     product = uuid.uuid4()
     session.add(Product(id=product, tenant_id=tenant, industry="fashion", name="Synthetic kurta", category="Kurtas"))
     await session.flush()
@@ -28,7 +28,7 @@ async def seed_board(session, tenant, *, now: datetime, speeds=SPEEDS, locations
     # Aligned to complete weeks, so every test sees one sale a week on any day it runs.
     this_week = current_week_start(now)
     for sku, speed in zip(ids, speeds, strict=True):
-        for week in range(12):
+        for week in range(weeks):
             sold_at = week_start_instant(this_week - timedelta(weeks=week + 1)) + timedelta(days=2)
             session.add(HistoricalSale(tenant_id=tenant, industry="fashion", sku_id=sku,
                                        sale_time=sold_at, units_sold=speed,

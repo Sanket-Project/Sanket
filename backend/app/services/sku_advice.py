@@ -79,7 +79,7 @@ def primary(decisions: list[DecisionView]) -> DecisionView | None:
 
 
 def advise(*, rank: SkuRank, decisions: list[DecisionView], decided: DecisionView | None,
-           blocked_reason: str | None, available_units: float, min_confidence: int) -> Advice:
+           blocked_reason: str | None, available_units: float | None, min_confidence: int) -> Advice:
     top = primary(decisions)
     if top is not None:
         count = sum(d.kind in ACTION_KINDS for d in decisions)
@@ -87,7 +87,8 @@ def advise(*, rank: SkuRank, decisions: list[DecisionView], decided: DecisionVie
     if blocked_reason:
         return Advice("blocked", "Can't advise yet", blocked_reason)
     if rank.no_recent_sales:
-        return Advice("act", "Clear or stop stocking", f"{available_units:,.0f} units left, none sold in 90 days",
+        left = "Stock isn't recorded" if available_units is None else f"{available_units:,.0f} units left"
+        return Advice("act", "Clear or stop stocking", f"{left}, none sold in 90 days",
                       kind="no_sales", urgency="low")
     if decided is not None and decided.decided_at is not None:
         verb = "accepted" if decided.status == "accepted" else "dismissed"
