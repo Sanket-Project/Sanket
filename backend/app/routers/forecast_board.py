@@ -1,9 +1,10 @@
 """SKU board: Good / Mid / Low cards for the active industry."""
 from __future__ import annotations
 
+import uuid
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 
 from app.config import get_settings
 from app.core.cache import get_response_cache
@@ -11,6 +12,7 @@ from app.models.enums import IndustryCode
 from app.routers.industry_router import ActiveIndustry, TenantId
 from app.services.decision_builder import latest_completed_run
 from app.services.forecast_board import board, board_cards
+from app.services.forecast_board_why import why
 
 router = APIRouter(prefix="/forecasts/board", tags=["forecast"])
 
@@ -67,3 +69,12 @@ async def get_cards(
                 "offset": offset, "limit": limit},
         ttl_s=get_settings().api_cache_ttl_s, producer=produce,
     )
+
+
+@router.get("/skus/{sku_id}/why")
+async def get_why(sku_id: uuid.UUID, request: Request, ctx: ActiveIndustry, tenant_id: TenantId) -> dict[str, Any]:
+    async with request.app.state.db.session(str(tenant_id)) as session:
+        data = await why(session, tenant_id=tenant_id, industry=ctx.code, sku_id=sku_id)
+    if data is None:
+        raise HTTPException(status_code=404, detail="SKU not found on the board")
+    return data

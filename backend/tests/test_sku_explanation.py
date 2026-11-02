@@ -1,0 +1,52 @@
+from app.services.sku_advice import Advice, DecisionView
+from app.services.sku_explanation import lead_sentence, order_working, other_action, speed_sentence
+
+INPUTS = {"protection_days": 42, "demand_p50_over_window": 180.4, "safety_stock_units": 39.7,
+          "on_hand_units": 70.0, "reserved_units": 10.0, "inbound_units": 20.0, "moq": 1}
+
+
+def test_working_adds_up_exactly_to_the_order():
+    rows = order_working(INPUTS, 140)
+    assert [row["label"] for row in rows[:4]] == [
+        "Expected sales in the next 42 days", "Extra buffer in case sales run high",
+        "Stock you already have", "Stock already on the way"]
+    assert sum(row["units"] for row in rows[:-1]) == rows[-1]["units"] == 140
+    assert rows[-1] == {"label": "Order now", "units": 140, "total": True}
+
+
+def test_minimum_order_rounding_gets_its_own_row():
+    rows = order_working({**INPUTS, "moq": 50}, 150)
+    assert rows[-2] == {"label": "Rounded up to the minimum order of 50", "units": 10}
+    assert sum(row["units"] for row in rows[:-1]) == 150
+
+
+def test_small_rounding_differences_still_add_up():
+    rows = order_working({**INPUTS, "demand_p50_over_window": 180.5, "safety_stock_units": 39.5}, 141)
+    assert sum(row["units"] for row in rows[:-1]) == 141
+
+
+def test_lead_says_why_ordering_now_matters():
+    decision = DecisionView(id="d", kind="purchase_order", urgency="high", confidence=80, units=140,
+                            inputs={"days_of_cover": 9.1, "lead_time_days": 14})
+    advice = Advice("act", "Order 140 units this week", kind="purchase_order")
+    assert lead_sentence(advice, decision).startswith("You'll run out in about 9 days")
+
+
+def test_lead_for_each_other_state():
+    assert "nothing to do" in lead_sentence(Advice("none", "No action needed"), None)
+    assert lead_sentence(Advice("blocked", "Can't advise yet", "Stock is old."), None) == "Stock is old."
+    assert "sold in 90 days" in lead_sentence(Advice("act", "Clear", kind="no_sales"), None)
+
+
+def test_speed_sentence():
+    assert speed_sentence(28.1, 85, False) == "Sells about 28 a week, faster than 85% of your SKUs."
+    assert speed_sentence(0, None, True) == "Hasn't sold in the last 90 days."
+    assert speed_sentence(3.2, None, False) == "Sells about 3 a week."
+
+
+def test_also_suggested_names_a_safety_buffer_change_and_describes_the_rest():
+    buffer = DecisionView(id="s", kind="safety_stock_update", urgency="low", confidence=80, units=40)
+    assert other_action(buffer, 60) == "Set the safety buffer to 40 units"
+    move = DecisionView(id="m", kind="transfer", urgency="normal", confidence=80, units=12,
+                        destination="Pune", source="Delhi")
+    assert other_action(move, 60) == "Move 12 units to Pune"
