@@ -36,6 +36,7 @@ async def test_why_says_so_when_nothing_is_needed(client, signed_in_workspace, a
     data = (await client.get(f"/api/v1/forecasts/board/skus/{ids[1]}/why", headers=headers)).json()
     assert data["title"] == "Why no action is needed"
     assert data["working"] == []
+    assert any(fact.startswith("Forecast data score is ") for fact in data["facts"])  # Recomputed: no decision.
 
 
 async def test_why_lists_a_safety_buffer_change_as_also_suggested(client, signed_in_workspace, app_role_db):
@@ -82,3 +83,43 @@ async def test_why_is_404_for_another_tenants_sku(client, signed_in_workspace, a
         sku = await session.scalar(select(Sku.id).where(Sku.tenant_id == tenant).limit(1))
     assert (await client.get(f"/api/v1/forecasts/board/skus/{sku}/why", headers=other)).status_code == 404
     assert (await client.get(f"/api/v1/forecasts/board/skus/{uuid.uuid4()}/why", headers=other)).status_code == 404
+
+
+def _score_facts(data: dict) -> list[str]:
+    return [fact for fact in data["facts"] if fact.startswith("Forecast data score is")]
+
+
+async def test_why_shows_the_score_the_decision_used(client, signed_in_workspace, app_role_db):
+    tenant, headers = await signed_in_workspace()
+    now = datetime.now(UTC)
+    async with app_role_db.session(str(tenant)) as session:
+        ids, run = await seed_board(session, tenant, now=now)
+        session.add(order(tenant, ids[0], run, confidence=80))
+    data = (await client.get(f"/api/v1/forecasts/board/skus/{ids[0]}/why", headers=headers)).json()
+    assert _score_facts(data) == ["Forecast data score is 80 out of 100"]
+
+
+async def test_why_agrees_with_the_cards_check_note(client, signed_in_workspace, app_role_db):
+    tenant, headers = await signed_in_workspace()
+    now = datetime.now(UTC)
+    async with app_role_db.session(str(tenant)) as session:
+        ids, run = await seed_board(session, tenant, now=now)
+        session.add(order(tenant, ids[0], run, confidence=55))
+    cards = (await client.get("/api/v1/forecasts/board/cards?group=good", headers=headers)).json()["cards"]
+    card = next(item for item in cards if item["sku_id"] == str(ids[0]))
+    assert "Forecast data score is 55 out of 100" in card["advice"]["note"]
+    data = (await client.get(f"/api/v1/forecasts/board/skus/{ids[0]}/why", headers=headers)).json()
+    assert data["title"] == "Why check before ordering?"
+    assert _score_facts(data) == ["Forecast data score is 55 out of 100"]
+
+
+async def test_why_readiness_reasons_are_plain_words(client, signed_in_workspace, app_role_db):
+    tenant, headers = await signed_in_workspace()
+    now = datetime.now(UTC)
+    async with app_role_db.session(str(tenant)) as session:
+        ids, _ = await seed_board(session, tenant, now=now)
+    data = (await client.get(f"/api/v1/forecasts/board/skus/{ids[1]}/why", headers=headers)).json()
+    assert data["readiness_reasons"]  # 12 weeks of history from a zero-shot forecast always loses points.
+    text = " ".join(data["readiness_reasons"]).lower()
+    for word in ("p10", "p90", "median", "ensemble", "backtest", "zero-shot", "interval", "z-score"):
+        assert word not in text

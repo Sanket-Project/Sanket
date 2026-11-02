@@ -3,10 +3,28 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.services.forecast_confidence import ConfidenceScore
 from app.services.sku_advice import Advice, DecisionView, describe
 
 BUYING_SHEET_NOTE = ("The Buying Sheet can show a different number. It plans for the days you pick "
                      "and doesn't add a safety buffer.")
+
+# One plain sentence for each deduction code in forecast_confidence.score_confidence. The engine's own
+# wording is never shown, so a code with no sentence here is dropped rather than leaked.
+READINESS_SENTENCES = {
+    "insufficient_history": "There isn't enough sales history yet for a reliable forecast",
+    "short_history": "There isn't much sales history yet, so seasonal patterns aren't well known",
+    "highly_intermittent": "Most weeks have no sales at all, so demand is hard to predict",
+    "intermittent": "Several weeks have no sales, so demand is harder to predict",
+    "stale_data": "No sales have been recorded for a long time, so the sales data may be out of date",
+    "aging_data": "The most recent sale was a while ago, so the forecast may be out of date",
+    "wide_interval": "Sales for this SKU swing a lot, so the forecast is less certain",
+    "moderate_interval": "Sales for this SKU swing quite a bit, so the forecast is a little less certain",
+    "volatile_demand": "Weekly sales have been very uneven, so the forecast is harder to trust",
+    "poor_backtest": "The last time the forecast was checked against real sales, it was well off",
+    "fair_backtest": "The last time the forecast was checked against real sales, it was a bit off",
+    "zero_shot": "The forecast hasn't learned from your own sales patterns yet",
+}
 
 
 def order_working(inputs: dict, units: int) -> list[dict]:
@@ -69,3 +87,8 @@ def other_action(decision: DecisionView, min_confidence: int) -> str:
     if decision.kind == "safety_stock_update":
         return f"Set the safety buffer to {decision.units:,} units"
     return describe(decision, min_confidence).text
+
+
+def plain_readiness(score: ConfidenceScore) -> list[str]:
+    """Why the forecast data lost points, in plain words. Only deductions with a sentence appear."""
+    return [READINESS_SENTENCES[item["code"]] for item in score.deductions if item.get("code") in READINESS_SENTENCES]

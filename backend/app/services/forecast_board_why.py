@@ -28,6 +28,7 @@ from app.services.sku_explanation import (
     lead_sentence,
     order_working,
     other_action,
+    plain_readiness,
     speed_sentence,
 )
 
@@ -48,8 +49,14 @@ def _title(advice: Advice, decision: DecisionView | None) -> str:
     return _TITLES[advice.kind or "purchase_order"].format(units=decision.units if decision else 0)
 
 
-async def _facts(session: AsyncSession, run: ForecastRun, sku_id: uuid.UUID, meta: SkuMeta,
-                 ind: IndustryCode, now: datetime, tenant_id: uuid.UUID) -> tuple[list[str], list[str]]:
+async def _facts(session: AsyncSession, run: ForecastRun, decision: DecisionView | None, sku_id: uuid.UUID,
+                 meta: SkuMeta, ind: IndustryCode, now: datetime,
+                 tenant_id: uuid.UUID) -> tuple[list[str], list[str]]:
+    """The facts and the plain reasons the forecast data lost points.
+
+    The score shown is the one the decision was made with, the same figure the card's check note prints.
+    It is only recomputed when there is no decision, so the pop-up cannot contradict the card.
+    """
     history = (await recent_weeks(session, tenant_id, ind, [meta], now)).get(sku_id, [])
     forecast = (await forecast_weeks(session, tenant_id, run.id, [sku_id], now)).get(sku_id, [])
     facts: list[str] = []
@@ -60,14 +67,19 @@ async def _facts(session: AsyncSession, run: ForecastRun, sku_id: uuid.UUID, met
         recent = sum(point["units"] for point in history[-4:]) / len(history[-4:])
         expected = sum(point["p50"] for point in forecast[:4]) / len(forecast[:4])
         facts.append(f"You've sold about {recent:.0f} a week recently, and we expect about {expected:.0f}")
-    if not forecast:
-        return facts, []
-    weekly = await weekly_history(session, tenant_id, ind, [sku_id])
-    band = DemandBand(p10=[p["p10"] for p in forecast], p50=[p["p50"] for p in forecast],
-                      p90=[p["p90"] for p in forecast])
-    score, _ = confidence_for(band, weekly.get(sku_id), run)
-    facts.append(f"Forecast data score is {score.score} out of 100")
-    return facts, list(score.reasons)
+    shown = decision.confidence if decision is not None else None
+    reasons: list[str] = []
+    if forecast:
+        weekly = await weekly_history(session, tenant_id, ind, [sku_id])
+        band = DemandBand(p10=[p["p10"] for p in forecast], p50=[p["p50"] for p in forecast],
+                          p90=[p["p90"] for p in forecast])
+        score, _ = confidence_for(band, weekly.get(sku_id), run)
+        reasons = plain_readiness(score)
+        if shown is None:
+            shown = score.score
+    if shown is not None:
+        facts.append(f"Forecast data score is {shown} out of 100")
+    return facts, reasons
 
 
 async def _warehouses(session: AsyncSession, tenant_id: uuid.UUID, industry: str, sku_id: uuid.UUID,
@@ -103,7 +115,7 @@ async def why(session: AsyncSession, *, tenant_id: uuid.UUID, industry: str, sku
     decision = primary(decisions)
     warehouses, cover_days, assumed = await _warehouses(session, tenant_id, industry, sku_id, now)
     advice = with_cover(inputs.advice[sid], cover_days)
-    facts, reasons = await _facts(session, run, sku_id, meta, IndustryCode(industry), now, tenant_id)
+    facts, reasons = await _facts(session, run, decision, sku_id, meta, IndustryCode(industry), now, tenant_id)
     flags: list[str] = []
     if meta.available_units is not None and meta.available_units <= 0:
         flags.append("This SKU is out of stock, so recent sales may be lower than real demand.")
