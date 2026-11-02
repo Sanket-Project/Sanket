@@ -1,5 +1,5 @@
 import { PageHeader } from "@/components/ui/PageHeader";
-import { useState, useMemo, useEffect, useRef } from "react";
+import { useState, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import {
@@ -15,37 +15,29 @@ import {
   Clock,
   AlertCircle,
   ChevronDown,
-  ChevronUp,
   RefreshCw,
 } from "@/components/ui/icons";
 import toast from "react-hot-toast";
-import clsx from "clsx";
-import { format, parseISO } from "date-fns";
 import { exportApi } from "@/api/export";
-import { forecastsApi } from "@/api/forecasts";
-import { locationsApi } from "@/api/locations";
 import { Button } from "@/components/ui/Button";
-import { ForecastChart } from "@/components/charts/ForecastChart";
-import { ChartLegend } from "@/components/charts/kit";
+import { ForecastBoard } from "@/components/forecast-board/ForecastBoard";
 import { ForecastConfidencePanel } from "@/components/charts/ForecastConfidencePanel";
 import { useWorkspaceIndustry } from "@/hooks/useWorkspaceIndustry";
 import { getErrorMessage } from "@/utils/errors";
 import { usePersistedForecast } from "@/hooks/usePersistedForecast";
 import { ForecastRunStatus } from "@/components/charts/ForecastRunStatus";
-import { SKUS_PER_PAGE, describeSource, omissionReason, skuChange } from "@/utils/forecastPresentation";
+import { describeSource, omissionReason } from "@/utils/forecastPresentation";
 import { industryDisplay } from "@/utils/colors";
 import { fmtCompact } from "@/utils/format";
-import type { ForecastRow, IndustryCode } from "@/types/api";
+import type { IndustryCode } from "@/types/api";
 import { periodProjectionApi } from "@/api/periodProjection";
 import { AverageSalesProjection } from "@/components/charts/AverageSalesProjection";
 import { PageLoader } from "@/components/ui/Spinner";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
-import { Select } from "@/components/ui/Select";
-import { Input } from "@/components/ui/Input";
-import { Table, type Column } from "@/components/ui/Table";
+import { Table } from "@/components/ui/Table";
 import { Drawer } from "@/components/ui/Drawer";
 import { Section } from "@/components/ui/Section";
-import { ErrorState, LoadingState, QueryBoundary, UnavailableState } from "@/components/ui/StateViews";
+import { ErrorState, UnavailableState } from "@/components/ui/StateViews";
 import { MetricTile } from "@/components/ui/MetricTile";
 import { useAuthStore } from "@/stores/auth";
 
@@ -129,110 +121,8 @@ function QuantileGuide() {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Forecast shape summary (ordering also requires inventory and lead times).
-// ─────────────────────────────────────────────────────────────────────────────
-function getForecastSummary(rows: ForecastRow[]) {
-  const p50s = rows.map((r) => r.p50);
-  const p90s = rows.map((r) => r.p90);
-  const p10s = rows.map((r) => r.p10);
-  const avgP50 = p50s.reduce((a, b) => a + b, 0) / (p50s.length || 1);
-  const trend = p50s[p50s.length - 1] - p50s[0];
-  const trendPct = (trend / (p50s[0] || 1)) * 100;
-  const uncertaintyRatio = (Math.max(...p90s) - Math.min(...p10s)) / (avgP50 || 1);
-
-  const rising  = trendPct > 5;
-  const falling = trendPct < -5;
-  const wideband = uncertaintyRatio > 0.45;
-
-  if (rising && wideband) {
-    return {
-      badge: "Projected demand rising · wide range",
-      dotCls: "bg-amber-400",
-      message: "The median forecast rises across this window, with a wide forecast range. Review stock coverage and lead times in Decisions before choosing an order.",
-    };
-  }
-  if (rising) {
-    return {
-      badge: "Projected demand rising",
-      dotCls: "bg-emerald-500",
-      message: "The median forecast rises across this window. Review stock coverage and lead times in Decisions before choosing an order.",
-    };
-  }
-  if (falling) {
-    return {
-      badge: "Projected demand falling",
-      dotCls: "bg-rose-500",
-      message: "The median forecast falls across this window. Ordering needs also depend on stock coverage and lead times; review Decisions.",
-    };
-  }
-  return {
-    badge: "Projected median broadly flat",
-    dotCls: "bg-surface-3",
-    message: "The median forecast changes little across this window. This does not establish whether stock is sufficient; review coverage and lead times in Decisions.",
-  };
-}
-
-/** Single SKU forecast card: the shared forecast chart plus a plain-language summary. */
-
-function SkuForecastChart({ skuId, skuCode, skuLabel, rows }: { skuId: string; skuCode?: string; skuLabel: string; rows: ForecastRow[] }) {
-  const [expanded, setExpanded] = useState(false);
-  const p50 = rows.map((r) => r.p50);
-  const change = skuChange(rows);
-  const rec = getForecastSummary(rows);
-  return (
-    <article aria-label={skuLabel} className="min-w-0 rounded-2xl border border-line bg-surface shadow-sm">
-      <header className="flex items-start justify-between gap-3 border-b border-line p-4">
-        <div className="min-w-0">
-          <p className="flex flex-wrap items-center gap-2"><span className="rounded border border-line bg-surface-2 px-1.5 py-px font-mono text-[11px] text-content-muted">{skuCode || skuId}</span><span className="t-card truncate">{skuLabel}</span></p>
-          <p className="mt-1.5 text-xs text-content-muted">{rows.length} weeks · Peak expected <strong className="font-medium text-content">{fmtCompact(Math.max(...p50))}</strong> · Lowest <strong className="font-medium text-content">{fmtCompact(Math.min(...p50))}</strong></p>
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <span className="text-xs font-medium tabular-nums text-content-muted" title="Change in expected demand, first to last forecast week">{change == null ? "Change —" : `${change > 0 ? "+" : ""}${change.toFixed(1)}%`}</span>
-          <button type="button" onClick={() => setExpanded(!expanded)} aria-expanded={expanded} aria-label={`${expanded ? "Collapse" : "Expand"} chart for ${skuLabel}`}
-            className="focus-ring grid h-8 w-8 place-items-center rounded-lg text-content-subtle transition-colors duration-fast ease-standard hover:bg-surface-2 hover:text-content">
-            {expanded ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
-          </button>
-        </div>
-      </header>
-      <div className="p-4"><ForecastChart rows={rows} compact height={expanded ? 300 : 200} unitLabel="units / week" /></div>
-      <footer className="flex items-start gap-3 border-t border-line px-4 py-3">
-        <span aria-hidden="true" className={clsx("mt-1.5 h-2 w-2 shrink-0 rounded-full", rec.dotCls)} />
-        <div className="min-w-0"><p className="text-xs font-medium text-content">{rec.badge}</p><p className="mt-0.5 text-xs leading-relaxed text-content-muted">{rec.message}</p></div>
-      </footer>
-    </article>
-  );
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
 // Main page
 // ─────────────────────────────────────────────────────────────────────────────
-function LocationForecastView({ skuId, runId }: { skuId: string; runId: string | undefined }) {
-  const [location, setLocation] = useState("");
-  const query = useQuery({ queryKey: ["location-forecast", skuId, runId], queryFn: () => locationsApi.forecast(skuId, runId) });
-  return <QueryBoundary query={query} loading={<LoadingState variant="table" rows={3} label="Loading location forecast" />} errorTitle="Location forecast could not be loaded.">
-    {(data) => {
-      const weeks = Math.max(0, ...data.locations.map((l) => l.p50.length));
-      const dates = data.locations[0]?.forecast_dates ?? [];
-      type Loc = (typeof data.locations)[number];
-      const columns: Column<Loc>[] = [
-        { key: "name", header: "Location", rowHeader: true, render: (l) => l.name },
-        ...Array.from({ length: weeks }, (_, i): Column<Loc> => ({
-          key: `w${i}`, header: dates[i] ? format(parseISO(dates[i]), "d MMM yyyy") : `Week ${i + 1}`, align: "right",
-          render: (l) => <span title={`P10 ${l.p10[i]} – P90 ${l.p90[i]}`}><span aria-label={`${l.p50[i].toLocaleString()} expected units; uncertainty range ${l.p10[i].toLocaleString()} to ${l.p90[i].toLocaleString()} units`}>{l.p50[i].toLocaleString()} units</span><span className="sr-only">, range {l.p10[i].toLocaleString()} to {l.p90[i].toLocaleString()} units</span></span>,
-        })),
-      ];
-      return <div className="space-y-3">
-        {data.locations.length > 0 && <Select size="sm" className="w-56" aria-label="Forecast location" value={location} onChange={(e) => setLocation(e.target.value)}
-          options={[{ value: "", label: "All locations" }, ...data.locations.map((l) => ({ value: l.code, label: l.name }))]} />}
-        {data.degraded && <p className="text-sm text-amber-700 dark:text-amber-300" role="status">Location split incomplete: {data.unassigned_share == null ? "Unknown" : Math.round(data.unassigned_share * 100)}% of sales have no location</p>}
-        {!data.locations.length ? <p className="t-body">{data.reason}</p>
-          : <Table caption="Expected units per location and forecast week. Exact values include the uncertainty range." density="compact" rowKey={(l) => l.location_id}
-              columns={columns} data={data.locations.filter((l) => !location || l.code === location)} />}
-      </div>;
-    }}
-  </QueryBoundary>;
-}
-
 export const ForecastsPage = () => {
   const industry = useWorkspaceIndustry();
   const tenant = useAuthStore(s => s.tenantId);
@@ -267,70 +157,16 @@ const ChronosForecastPage = () => {
   const defaultHorizon = presets.find((p) => p.recommended)?.weeks ?? presets[1].weeks;
 
   const [horizon, setHorizon] = useState(defaultHorizon);
-  const [page, setPage] = useState(0);
-  const [search, setSearch] = useState("");
-  const [locationSku, setLocationSku] = useState("");
-  const [locationSearch, setLocationSearch] = useState("");
-  const [pageRun, setPageRun] = useState<string | undefined>();
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const run = usePersistedForecast({ horizon, offset: page * SKUS_PER_PAGE, search, runId: page ? pageRun : undefined });
-  const locationCatalog = useQuery({
-    queryKey: ["forecast-location-skus", industry, locationSearch],
-    queryFn: () => forecastsApi.latest({ view: "skus", limit: 100, search: locationSearch }),
-    retry: false,
-  });
+  const run = usePersistedForecast({ horizon });
   const result = run.data;
   const currentResult = result;
   const source = describeSource(result?.source);
   const runError = run.isError ? getErrorMessage(run.error, "Saved forecast could not be loaded.") : null;
   const omitted = result?.omitted ?? [];
   const skuLookup = useMemo(() => new Map(Object.entries(result?.sku_labels ?? {})), [result?.sku_labels]);
-  const locationSkuLookup = useMemo(() => new Map(Object.entries(locationCatalog.data?.forecast?.sku_labels ?? {})), [locationCatalog.data?.forecast?.sku_labels]);
   const totalSkus = result?.total_skus ?? 0;
   const actualHorizon = result?.horizon_weeks;
-  const completedRun = run.refreshStatus?.status === "completed" ? run.refreshStatus.base_run_id : null;
-  const refreshId = run.refreshStatus?.id;
-  const refreshState = run.refreshStatus?.status;
-  const observedActiveRefresh = useRef<string | undefined>();
-  useEffect(() => {
-    if (refreshState === "pending" || refreshState === "running") {
-      observedActiveRefresh.current = refreshId;
-    } else if (refreshState === "completed") {
-      const justCompleted = refreshId === observedActiveRefresh.current;
-      observedActiveRefresh.current = undefined;
-      if (justCompleted && page > 0 && completedRun && pageRun && completedRun !== pageRun) {
-        setPage(0);
-        setPageRun(undefined);
-        setLocationSku("");
-      }
-    } else if (refreshState === "failed") {
-      observedActiveRefresh.current = undefined;
-    }
-  }, [page, pageRun, completedRun, refreshId, refreshState]);
-
-  // Group rows by sku_id
-  const grouped = useMemo(() => {
-    if (!currentResult) return [];
-    const map = new Map<string, ForecastRow[]>();
-    currentResult.rows.forEach((r) => {
-      const list = map.get(r.sku_id) ?? [];
-      list.push(r);
-      map.set(r.sku_id, list);
-    });
-    // Every SKU in the response, in a stable order; the page shows them in pages.
-    return Array.from(map.entries()).sort(([a], [b]) => {
-      const ca = skuLookup.get(a)?.code ?? a;
-      const cb = skuLookup.get(b)?.code ?? b;
-      return ca.localeCompare(cb, undefined, { numeric: true });
-    });
-  }, [currentResult, skuLookup]);
-  const pageCount = Math.max(1, Math.ceil(totalSkus / SKUS_PER_PAGE));
-  const pageStart = page * SKUS_PER_PAGE;
-  const visible = grouped;
-
-  const handleHorizonChange = (w: number) => {
-    setHorizon(w);
-  };
 
   return (
     <div className="space-y-4 animate-fade-in" data-industry={industry}>
@@ -381,7 +217,7 @@ const ChronosForecastPage = () => {
         <div className="mt-5 space-y-5 border-t border-line pt-4">
           <div>
             <p className="t-label mb-2">Forecast horizon</p>
-            <SegmentedControl label="Forecast horizon" value={String(horizon)} onChange={(v) => handleHorizonChange(Number(v))}
+            <SegmentedControl label="Forecast horizon" value={String(horizon)} onChange={(v) => setHorizon(Number(v))}
               options={presets.map(({ label, weeks, recommended }) => ({ value: String(weeks), label: recommended ? `${label} · recommended` : label }))} />
             <p className="mt-2 text-xs text-content-subtle">{INDUSTRY_HORIZON_HINT[industry]}</p>
           </div>
@@ -393,7 +229,7 @@ const ChronosForecastPage = () => {
             <Button
               icon={run.refreshing ? <RefreshCw size={14} className="animate-spin" aria-hidden="true" /> : <Play size={14} aria-hidden="true" />}
               loading={run.refreshing}
-              onClick={() => { setPage(0); setPageRun(undefined); run.requestRefresh(); }}
+              onClick={() => run.requestRefresh()}
             >
               {run.refreshing ? "Refreshing…" : "Refresh forecast"}
             </Button>
@@ -420,51 +256,7 @@ const ChronosForecastPage = () => {
             <MetricTile label="Model" provenance="recorded" icon={<BarChart2 size={16} aria-hidden="true" />} value={source.short} hint={source.isModel ? "As reported by the forecast service" : "Not a model forecast"} />
           </div>
 
-
-          {/* Per-SKU Charts */}
-          <Section title="By location" divider={false}>
-            <div className="flex flex-wrap items-end gap-3">
-              <div className="w-72 max-w-full"><Input type="search" label="Find a SKU" aria-label="Location forecast SKU search" value={locationSearch} onChange={(e) => setLocationSearch(e.target.value)} placeholder="Search product or SKU" /></div>
-              <Select size="sm" className="w-72 max-w-full" aria-label="Location forecast SKU" value={locationSku} onChange={(e) => setLocationSku(e.target.value)}
-                options={[{ value: "", label: "Choose SKU" }, ...Array.from(locationSkuLookup.entries()).map(([id, label]) => ({ value: id, label: `${label.code} · ${label.name}` }))]} />
-            </div>
-            {locationSku && <div className="mt-4"><LocationForecastView skuId={locationSku} runId={result?.run_id} /></div>}
-          </Section>
-          <div>
-            <h2 className="t-section mb-3">Expected demand by SKU</h2>
-            <div className="mb-3 max-w-md"><Input type="search" label="Search forecasts" aria-label="Search forecasts" value={search} onChange={(e) => { setSearch(e.target.value); setPage(0); setPageRun(undefined); }} placeholder="Product name or SKU" /></div>
-            <div className="mb-3 flex items-center justify-between text-xs text-content-muted">
-              <span>
-                Showing {grouped.length ? pageStart + 1 : 0}–{Math.min(pageStart + SKUS_PER_PAGE, totalSkus)} of {totalSkus} SKUs
-              </span>
-              {pageCount > 1 && (
-                <span className="flex items-center gap-2">
-                  <Button variant="secondary" size="sm" aria-label="Previous page" disabled={page === 0}
-                    onClick={() => setPage((p) => Math.max(0, p - 1))}>Previous</Button>
-                  <span>Page {page + 1} of {pageCount}</span>
-                  <Button variant="secondary" size="sm" aria-label="Next page" disabled={page >= pageCount - 1}
-                    onClick={() => { setPageRun(result?.run_id); setPage((p) => Math.min(pageCount - 1, p + 1)); }}>Next</Button>
-                </span>
-              )}
-            </div>
-            <div className="mb-4"><ChartLegend items={[{ label: "Expected demand", color: "var(--chart-forecast)", style: "dashed" }, { label: "80% model interval (coverage not validated)", color: "var(--chart-forecast)", style: "band" }]} /></div>
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-              {visible.map(([skuId, rows]) => {
-                const skuInfo = skuLookup.get(skuId);
-                const codeToShow = skuInfo?.code || skuId;
-                const labelToShow = skuInfo?.name || codeToShow;
-                return (
-                  <SkuForecastChart
-                    key={skuId}
-                    skuId={skuId}
-                    skuCode={codeToShow !== skuId ? codeToShow : undefined}
-                    skuLabel={labelToShow}
-                    rows={rows}
-                  />
-                );
-              })}
-            </div>
-          </div>
+          <ForecastBoard onRefreshForecast={() => run.requestRefresh()} />
 
           {omitted.length > 0 && <Section title={`${omitted.length} SKU${omitted.length === 1 ? "" : "s"} not forecast`}>
             <Table caption="SKUs not forecast" density="compact" rowKey={(o) => o.sku_id} data={omitted}

@@ -18,7 +18,7 @@ export function LocationForecastView({ skuId, runId }: { skuId: string; runId: s
         { key: "name", header: "Location", rowHeader: true, render: (l) => l.name },
         ...Array.from({ length: weeks }, (_, i): Column<Loc> => ({
           key: `w${i}`, header: dates[i] ? format(parseISO(dates[i]), "d MMM yyyy") : `Week ${i + 1}`, align: "right",
-          render: (l) => <span title={`P10 ${l.p10[i]} – P90 ${l.p90[i]}`}><span aria-label={`${l.p50[i].toLocaleString()} expected units; uncertainty range ${l.p10[i].toLocaleString()} to ${l.p90[i].toLocaleString()} units`}>{l.p50[i].toLocaleString()} units</span><span className="sr-only">, range {l.p10[i].toLocaleString()} to {l.p90[i].toLocaleString()} units</span></span>,
+          render: (l) => <span title={`Likely range ${l.p10[i].toLocaleString()} to ${l.p90[i].toLocaleString()} units`}><span aria-label={`${l.p50[i].toLocaleString()} expected units; uncertainty range ${l.p10[i].toLocaleString()} to ${l.p90[i].toLocaleString()} units`}>{l.p50[i].toLocaleString()} units</span><span className="sr-only">, range {l.p10[i].toLocaleString()} to {l.p90[i].toLocaleString()} units</span></span>,
         })),
       ];
       return <div className="space-y-3">
