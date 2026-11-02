@@ -18,19 +18,32 @@ about what to change or what else to upload. Other gaps found while reading the 
 - AI is off unless a workspace enables `ai_enabled` and `ai_import_plan`, and pharma
   defaults to sharing `disabled`. A feature that depends on AI would miss most customers.
 
-Three correctness problems must be fixed before every upload goes through this
-path. All three come from reading the code; stage 1 reproduces each in a failing
-test first.
+Four problems must be fixed before every upload goes through this path. Stage 1
+and 2 each start from a failing test.
 
-1. **Silent date order.** `confirm_plan` never calls `resolve_dates`, so `_to_datetime`
-   picks by format order: `03/04/2026` is day-first, but `03/04/2026 10:30` is
-   month-first, because `%d/%m/%Y` precedes `%m/%d/%Y` and `%m/%d/%Y %H:%M` precedes
-   `%d/%m/%Y %H:%M`.
-2. **New SKU dead end.** `confirm_plan` calls `import_rows` without `allow_new_skus`,
-   so a stock or sales file with unknown codes and no `products` destination raises
-   "new SKU(s) require explicit creation review", and Smart Import has no such review.
+1. **Date dead end.** `import_rows` calls `resolve_dates(..., None)`, which refuses any
+   file with `03/04/2026`-style dates, even when another row such as `25/04/2026` proves
+   the order. Smart Import has no way to choose an order, so the user is stuck.
+   Confirmed by running `resolve_dates`. An earlier draft of this spec called this a
+   silent misread; that was wrong for the sales path, because this guard exists.
+2. **New SKU dead end.** `confirm_plan` calls `import_rows` and `_get_or_create_sku`
+   without allowing new SKUs, so a stock or sales file with unknown codes and no
+   `products` destination is refused, and Smart Import has no review for it.
 3. **Weak price aliases.** `amount`, `rate`, `cost`, `costprice` and `unitcost` all
    alias to `price`, so a row total or a cost can be stored as a selling price.
+   Confirmed by running `rules_mapping`.
+4. **Personal details are stored.** `_source_columns` keeps every unmapped column on
+   the row, so a customer phone number in an upload is saved in `source_columns`.
+   Confirmed by running `map_product_row` and `map_inventory_row`.
+
+Two more gaps decide what "one door" can replace:
+
+- Smart Import cannot store `unit_cost`, `lead_time_days`, `moq`, `safety_stock` or
+  `reorder_point`, although `skus` has these columns, the SKU template carries them and
+  the readiness check asks for cost and lead time. Today a `Cost Price` column is dropped.
+- The Products and SKUs template path writes through `productsApi` and `skusApi`,
+  including product-level fields (`subcategory`, `status`, `external_id`) that Smart
+  Import does not write, and the Products modal holds the Single Product entry form.
 
 ## Goals
 
@@ -44,9 +57,9 @@ test first.
 7. Work with AI off; do better with AI on.
 
 Non-goals: chat with the agent; LLM-driven control flow; a server-side holding area
-for unconfirmed rows; PDF, scans or photos; cross-file joins; new catalogue fields
-(pharma batch and expiry, electronics serial numbers), which show as
-`not_stored_yet` until they exist; changing what the AI may see.
+for unconfirmed rows; PDF, scans or photos; cross-file joins; pharma batch and expiry
+or electronics serial numbers, which show as `not_stored_yet` until they exist;
+changing what the AI may see; removing the template import path.
 
 ## Decisions taken
 
@@ -95,8 +108,7 @@ Pure functions over a table plus the workspace's known SKU codes and locations.
 | Mostly unique, code-shaped values | `sku` (medium) |
 | Valid GTIN check digit | `gtin` |
 | Values parse as dates | `timestamp` |
-| Few repeating text values matching known locations | `warehouse` |
-| Few repeating text values | `brand` / `category` / `channel` candidates |
+| Values matching known locations | `warehouse` |
 | Recognised size or colour words | `size` / `color` |
 | Phone, email, PAN, Aadhaar, GSTIN patterns | excluded as personal details |
 
@@ -128,8 +140,17 @@ A preselected guess is display only. It stays out of `decision.mapping` until th
 confirms it, so the server can never write an unanswered guess. Because each question
 offers skip, an open question costs one click.
 
-`amount`, `rate`, `cost`, `costprice` and `unitcost` become **weak** aliases in the
+`amount`, `rate`, `cost`, `costprice` and `unitcost` stop meaning selling price in the
 planner only. The shared map used by other imports is unchanged in this project.
+`amount` and `rate` become questions unless a maths check settles them. The cost names
+map to `unit_cost` instead.
+
+### Catalogue fields
+
+The `products` destination gains `unit_cost`, `lead_time_days`, `moq`, `safety_stock` and
+`reorder_point`, written to the existing `skus` columns. Blank means "not in this file"
+and keeps the stored value, matching how `unit_price` behaves. All five follow the
+number-column rule.
 
 ## The report
 
@@ -140,27 +161,32 @@ or free text, so text inside a customer's file cannot shape what the agent says.
 ```
 report: {
   status: ready | needs_answers | blocked | unusable,
-  used:      [{column_id, label, field, source, confidence}],
+  used:      [{column_id, label, field, source}],
   left_out:  [{column_id, label, reason, related_column_id?, fix?}],
-  questions: [{id, kind, column_id?, samples, options: [{code, patch}], preselected}],
-  new_items: {count, sample}
+  questions: [{id, kind, column_id?, samples, options: [{code, field?, patch?}], preselected}],
+  notes:     [code]
 }
 ```
 
 - `source`: `saved | alias | contents | maths | ai | user`
 - `reason`: `not_needed | personal_details | duplicate_of | mostly_blank |
   unreadable_values | unclear | not_stored_yet`
-- `fix`: `{kind: action, patch}` for a one-click fix, or `{kind: instruction, code}`
-  for something the customer must change at source
+- `fix`: `{kind: action, code, field?, patch}` for a one-click fix, or
+  `{kind: instruction, code}` for something the customer must change at source
 - question `kind`: `column_meaning | date_order | new_items | period`
 
 `samples` holds up to 3 cell values from the file, shown only to the signed-in user.
-`personal_details` columns never carry samples. Their values are not stored, and they
-are removed from `rows` before any AI call, including `redacted_samples`.
+`personal_details` columns never carry samples. Unless the user maps one on purpose,
+they are removed from the rows before import, so `source_columns` does not keep them,
+and they are removed from both `columns` and `rows` before any AI call, including
+`redacted_samples`.
 
 An answer is a `patch` to the existing plan decision, so there is no new server state.
-`_decision` gains `date_order` and `allow_new_skus`, and `/import/plan/preview`
-re-evaluates after each answer. Skipping removes the column from the mapping.
+`_decision` gains `date_order`, `allow_new_skus` (`true` adds new items, `false` leaves
+those rows out, `null` is unanswered), `skipped` (question ids), `remember`, `identity`
+and `exclude_rows`. `/import/plan/preview` re-evaluates after each answer. AI suggestions
+travel in the signed plan token, so preview gives the same questions without a new AI
+call.
 
 **Limits.** At most 5 questions per file, ordered: fields a destination requires,
 then number columns, then the rest. Anything beyond the limit stays left out as
@@ -186,21 +212,23 @@ after that, such as any item identifier. `ready` means Import is available.
 
 ## One door
 
-`AddDataDialog` hosts the agent and replaces `ImportModal` in Inventory, Products and
-SKUs, and `ImportUploader` in onboarding and Integrations.
+`AddDataDialog` hosts the agent. The import buttons on Inventory, Products and SKUs open
+it, and it replaces `ImportUploader` in onboarding and Integrations.
 
-- It takes an optional `expected` hint from the opening page. A hint ranks candidates;
-  it never rejects a file. If stock data arrives on the sales page, the card says so
-  and imports it as stock.
-- The template link stays. A filled template is a perfect file, raises no questions and
-  needs no separate path. Files with the `retail_v2.0.` prefix keep their strict
-  `v2Preview` / `v2Confirm` path, including returns.
+- It takes an optional `expected` value from the opening page, used only in the browser:
+  matching cards come first, and if stock data arrives on the sales page, the card says
+  so and imports it as stock. It never rejects a file.
+- **`ImportModal` stays.** The "Prefer a template?" link on those three pages opens it
+  unchanged, because it writes product-level fields the agent does not, and it holds the
+  Single Product form. The template path is not removed.
+- Files with the `retail_v2.0.` prefix keep their strict `v2Preview` / `v2Confirm` path,
+  including returns.
 
-**Parity needed before old uploaders are removed from the UI:** saved formats and
-"remember this format" (via `import_mapping_profiles`, extending its `kind` CHECK with
-a migration), row review (`review_rows`, `exclude_rows`), sales identity
-(transaction / period), currency, manual header-row override, multi-table workbooks.
-The old endpoints stay for API compatibility.
+**Parity needed before `ImportUploader` is removed:** saved formats and "remember this
+format" (via `import_mapping_profiles`, extending its `kind` CHECK with a migration),
+row exclusion (`exclude_rows`), sales identity (transaction / period), currency, manual
+header-row override, multi-table workbooks, `retail_v2`. The old endpoints stay for API
+compatibility.
 
 ## Next steps panel
 
@@ -244,8 +272,8 @@ only. The AI payload still passes through `project_input`.
 Each stage ships and is tested separately.
 
 1. **Foundations** — date order, new item confirmation, XLS, encodings.
-2. **Understanding** — `column_profiler`, longer aliases, weak aliases, kept
-   confidence, number-column rule.
+2. **Understanding** — `column_profiler`, longer aliases, catalogue fields, price
+   aliases, kept confidence, number-column rule, personal details stripped.
 3. **Report card** — `import_report`, card UI, questions, fixes, remembered answers.
 4. **One door** — parity items, `AddDataDialog`, callers switched, template link.
 5. **Next steps and AI offer.**
@@ -254,17 +282,17 @@ Each stage ships and is tested separately.
 
 Test-first at every stage.
 
-- **pytest:** one failing test for each of the three correctness problems; profiler
-  signals; maths checks; number-column rule; report building; the 5-question limit;
+- **pytest:** one failing test for each of the four problems; profiler signals; maths checks; number-column rule; report building; the 5-question limit;
   `_decision` patches; XLS, HTML-disguised XLS and encoding fixtures; AI off and on;
   personal details never reach `project_input`; RLS for saved plan formats.
 - **Sample set:** made-up messy files shaped like real exports, committed under
   `backend/tests/fixtures/`, each with its expected mapping.
 - **Real exports:** checked locally, never committed. Sai Balaji must still reconcile
   to 38,419 stock units and 28,923 net period units.
-- **Vitest:** report card, question stepper, patches sent, dialog from every caller.
-- **Playwright and Browser pane:** one door from each import button, AI on and off,
-  each file type.
+- **Vitest:** report card, question stepper, patches sent, dialog, expiry retry.
+- **Browser pane:** one door from each import button, AI on and off, each file type.
+  This stands in for a Playwright spec, because the end-to-end stack needs a seeded
+  subscription and adds little over these checks for this flow.
 
 **Pass mark:** across the sample set, zero number columns mapped wrongly, and an
 average of 2 questions or fewer per file.
@@ -272,5 +300,7 @@ average of 2 questions or fewer per file.
 ## Build baseline
 
 The working tree holds uncommitted import work this design depends on, including
-untracked `file_limits.py`, which `import_layout.py` now imports. A branch cut from
-HEAD would not have it, so that baseline has to be settled before stage 1.
+untracked `file_limits.py`, which `import_layout.py` now imports, and the
+`resolve_dates` guard inside `import_rows`. Decision: snapshot that work on
+`design/premium-minimal-pass-2` after a secrets and client-data check, then build on a
+new branch cut from the snapshot. Nothing is pushed or merged.
