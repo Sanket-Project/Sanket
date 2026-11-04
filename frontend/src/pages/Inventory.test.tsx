@@ -281,3 +281,21 @@ it("uses the workspace's word for a location", async () => {
   expect(await screen.findByText("1 warehouse needs stock")).toBeInTheDocument();
   expect(screen.getByRole("columnheader", { name: "Warehouse attention" })).toBeInTheDocument();
 });
+
+it("lists each warehouse once in the location filter, whatever its spellings", async () => {
+  api.overview.mockResolvedValue({ ...payload(), locations: ["Hyderabad", " hyderabad ", "Warangal"] });
+  api.warehouses.mockResolvedValue({ warehouses: [{ ...place("Hyderabad", 4), raw_names: ["Hyderabad", " hyderabad "] }, place("Warangal", 40)] });
+  renderPage();
+  await screen.findByRole("region", { name: "Stock by warehouse" });
+  const options = within(screen.getByRole("combobox", { name: "Location" })).getAllByRole("option").map((option) => option.textContent);
+  expect(options).toEqual(["All locations", "Hyderabad", "Warangal"]);
+});
+
+it("shows the pressed warehouse in the location filter", async () => {
+  api.overview.mockResolvedValue({ ...payload(), locations: [" hyderabad ", "Hyderabad", "Warangal"] });
+  api.warehouses.mockResolvedValue({ warehouses: [{ ...place("Hyderabad", 4), raw_names: ["Hyderabad", " hyderabad "] }, place("Warangal", 40)] });
+  renderPage();
+  const cards = await screen.findByRole("region", { name: "Stock by warehouse" });
+  fireEvent.click(within(cards).getByRole("button", { name: /Hyderabad/ }));
+  await waitFor(() => expect(screen.getByRole("combobox", { name: "Location" })).toHaveDisplayValue("Hyderabad"));
+});

@@ -150,7 +150,11 @@ const InventoryWorkspace = () => {
   });
   const places = warehouses.data?.warehouses ?? [];
   const word = words(data?.location_noun ?? "store");
-  const nameOf = (raw: string) => places.find((place) => place.raw_names.includes(raw))?.name ?? raw;
+  const placeOf = (raw: string) => places.find((place) => place.raw_names.includes(raw));
+  const nameOf = (raw: string) => placeOf(raw)?.name ?? raw;
+  // The filter matches every spelling, so one option per warehouse, valued as its card is, is enough.
+  const locationOptions = [...new Set((data?.locations ?? []).map((raw) => placeOf(raw)?.raw_names[0] ?? raw))]
+    .map((raw) => ({ value: raw, label: nameOf(raw) }));
   const coverage = useMemo(() => new Map((data?.coverage.skus ?? []).map((s) => [s.sku_id, s])), [data?.coverage.skus]);
   const rows = useMemo(() => (data?.skus ?? []).map((sku) => {
     const levels = data?.levels.filter((level) => level.sku_id === sku.sku_id) ?? [];
@@ -254,7 +258,7 @@ const InventoryWorkspace = () => {
           <FilterBar label="Stock filters" activeCount={activeFilters} onClear={clearFilters}
             filters={<>
               <div className="w-64"><Input type="search" label="Search stock" icon={<Search size={15} aria-hidden="true" />} value={search} onChange={(e) => { setSearch(e.target.value); setOffset(0); }} placeholder={`Product, SKU or ${word.one}`} /></div>
-              <div className="w-48"><Select label="Location" value={location} onChange={(e) => { setLocation(e.target.value); setOffset(0); }} options={[{ value: "", label: "All locations" }, ...(data?.locations ?? []).map((raw) => ({ value: raw, label: nameOf(raw) }))]} /></div>
+              <div className="w-48"><Select label="Location" value={location} onChange={(e) => { setLocation(e.target.value); setOffset(0); }} options={[{ value: "", label: "All locations" }, ...locationOptions]} /></div>
               <SegmentedControl label="Attention" value={attention} onChange={(v) => { setAttention(v); setOffset(0); }}
                 options={[{ value: "all", label: "All" }, { value: "needs", label: "Needs stock" }, { value: "excess", label: "Overstock" }, { value: "unknown", label: "Missing data" }]} />
             </>}
