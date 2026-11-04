@@ -27,10 +27,12 @@ from app.models.billing import Subscription, SubscriptionStatus
 from app.models.enums import IndustryCode, UserRole
 from app.models.forecast import ForecastRun
 from app.models.inventory import InventoryLevel
+from app.models.location import Location
 from app.models.product import Product, Sku
 from app.models.production_lock import ProductionLock
 from app.models.sales import HistoricalSale
 from app.models.tenant import Tenant, User
+from app.services.locations import sync_locations
 from app.services.workspace import create_tenant
 
 SLUG = "sample-ethnicwear"
@@ -41,6 +43,8 @@ WEEKS = 20
 PLAN_ID = "growth_monthly"
 FORECAST_WAIT_S = 1500
 TIER_UNITS = {"winning": 34, "moderate": 11, "slow": 4}
+# Fictional warehouses, with the share of sales and stock each one holds.
+WAREHOUSES = (("Delhi Warehouse", 0.5), ("Mumbai Warehouse", 0.3), ("Bengaluru Warehouse", 0.2))
 RUHANI_STOCK = {"Black": {"S": 14, "M": 0, "L": 9, "XL": 6, "XXL": 3}}
 FABRICS = ("Muslin", "Chanderi", "Cotton", "Rayon", "Georgette", "Linen")
 WORK = ("Thread Embroidery", "Block Print", "Gota Patti", "Mirror Work", "Chikankari", "Bandhani")
@@ -98,11 +102,17 @@ def demo_ready(data: dict) -> bool:
     return bool(black and black["cells"]["M"]["to_order"])
 
 
+def split_stock(stock: int) -> list[int]:
+    """Whole units per warehouse. The first takes the rounding, so the total never changes."""
+    rest = [int(stock * share) for _, share in WAREHOUSES[1:]]
+    return [stock - sum(rest), *rest]
+
+
 async def _clear(session, tenant_id) -> None:
     # History is append-only for the app role; this is the same tenant-scoped clear
     # the Sales page uses.
     await session.scalar(text("SELECT sanket_clear_sales(CAST('fashion' AS industry_code))"))
-    for model in (ProductionLock, ForecastRun, InventoryLevel, Sku, Product):
+    for model in (Location, ProductionLock, ForecastRun, InventoryLevel, Sku, Product):
         await session.execute(delete(model).where(model.tenant_id == tenant_id))
 
 
@@ -110,6 +120,9 @@ async def seed(session, tenant_id: uuid.UUID, now: datetime) -> None:
     """Replace this workspace's catalogue, sales and stock with the fictional set."""
     await _clear(session, tenant_id)
     rng = random.Random(1042)  # noqa: S311 -- repeatable sample figures, not security.
+    # Separate from ``rng``, so the catalogue's stock and sales figures stay as they were.
+    placement = random.Random(7)  # noqa: S311 -- repeatable sample figures, not security.
+    names, shares = zip(*WAREHOUSES, strict=True)
     industry = IndustryCode.fashion
     for position, article in enumerate(catalogue()):
         product = Product(
@@ -141,6 +154,7 @@ async def seed(session, tenant_id: uuid.UUID, now: datetime) -> None:
                             industry=industry,
                             sku_id=sku.id,
                             sale_time=now - timedelta(weeks=week, days=1),
+                            location=placement.choices(names, weights=shares)[0],
                             units_sold=max(1, round(weekly * rng.uniform(0.75, 1.25))),
                         )
                     )
@@ -148,20 +162,23 @@ async def seed(session, tenant_id: uuid.UUID, now: datetime) -> None:
                 if stock is None:
                     cover = 0 if rng.random() < 0.06 else rng.uniform(1.5, 7)
                     stock = round(weekly * cover)
-                session.add(
-                    InventoryLevel(
-                        tenant_id=tenant_id,
-                        industry=industry,
-                        sku_id=sku.id,
-                        location="Main Warehouse",
-                        on_hand_units=Decimal(stock),
-                        reserved_units=Decimal(0),
-                        inbound_units=Decimal(rng.choice((0, 0, 0, 0, 12))),
-                        as_of=now,
-                        source="sample",
+                inbound = rng.choice((0, 0, 0, 0, 12))
+                for index, (place, units) in enumerate(zip(names, split_stock(stock), strict=True)):
+                    session.add(
+                        InventoryLevel(
+                            tenant_id=tenant_id,
+                            industry=industry,
+                            sku_id=sku.id,
+                            location=place,
+                            on_hand_units=Decimal(units),
+                            reserved_units=Decimal(0),
+                            inbound_units=Decimal(inbound if index == 0 else 0),
+                            as_of=now,
+                            source="sample",
+                        )
                     )
-                )
     await session.flush()
+    await sync_locations(session, tenant_id)
 
 
 async def _ensure_workspace(db, settings, password: str) -> uuid.UUID:

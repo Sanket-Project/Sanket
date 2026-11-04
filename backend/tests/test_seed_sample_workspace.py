@@ -5,14 +5,18 @@ from sqlalchemy import func, select
 from test_buying_sheet_loader import seed as seed_other
 
 from app.models.inventory import InventoryLevel
+from app.models.location import Location
 from app.models.product import Product, Sku
+from app.models.sales import HistoricalSale
 from app.scripts.seed_sample_workspace import (
     SLUG,
+    WAREHOUSES,
     assert_sample,
     catalogue,
     demo_ready,
     guard_slug,
     seed,
+    split_stock,
 )
 
 NOW = datetime(2026, 11, 1, tzinfo=UTC)
@@ -77,3 +81,29 @@ def test_success_needs_full_coverage_and_a_ruhani_order(coverage, net, ok):
     }
     data = {"state": "ready", "coverage": coverage, "winning": [style]}
     assert demo_ready(data) is ok
+
+
+@pytest.mark.parametrize("stock", [0, 1, 2, 9, 14, 100])
+def test_split_stock_adds_back_up(stock):
+    parts = split_stock(stock)
+    assert len(parts) == len(WAREHOUSES)
+    assert sum(parts) == stock
+    assert min(parts) >= 0
+
+
+async def test_seed_spreads_stock_and_sales_across_warehouses(app_role_db, make_tenant):
+    tenant = await make_tenant()
+    async with app_role_db.session(str(tenant)) as session:
+        await seed(session, tenant, NOW)
+        places = set((await session.execute(select(InventoryLevel.location))).scalars().all())
+        sold_at = set((await session.execute(select(HistoricalSale.location).distinct())).scalars().all())
+        ruhani_s = (await session.execute(
+            select(func.sum(InventoryLevel.on_hand_units)).join(Sku, Sku.id == InventoryLevel.sku_id)
+            .where(Sku.sku_code == "SKU-1042-BLACK-S")
+        )).scalar_one()
+        registered = set((await session.execute(select(Location.name))).scalars().all())
+    names = {name for name, _ in WAREHOUSES}
+    assert places == names
+    assert sold_at == names
+    assert ruhani_s == 14  # The demo's fixed stock figure stays the same in total.
+    assert registered == names
