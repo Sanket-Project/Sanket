@@ -46,14 +46,16 @@ async def stock_overview(
 @router.get("/warehouses")
 async def stock_by_warehouse(request: Request, ctx: ActiveIndustry, tenant_id: TenantId) -> dict[str, Any]:
     """Totals and attention counts for every warehouse."""
-    from app.services.warehouse_summary import warehouse_summary
+    from app.services.warehouse_summary import stock_version, warehouse_summary
 
     async def produce() -> dict[str, Any]:
         async with request.app.state.db.session(str(tenant_id)) as session:
             return await warehouse_summary(session, tenant_id=tenant_id, industry=ctx.code)
 
+    async with request.app.state.db.session(str(tenant_id)) as session:
+        version = await stock_version(session, tenant_id=tenant_id, industry=ctx.code)
     return await get_response_cache(request).get_or_set(
-        tenant_id=tenant_id, name="inventory:warehouses", params={"industry": ctx.code},
+        tenant_id=tenant_id, name="inventory:warehouses", params={"industry": ctx.code, "version": version},
         ttl_s=get_settings().api_cache_ttl_s, producer=produce,
     )
 

@@ -4,7 +4,7 @@ from board_fixtures import seed_board
 from sqlalchemy import select
 
 from app.models.inventory import InventoryLevel
-from app.services.warehouse_summary import warehouse_summary
+from app.services.warehouse_summary import stock_version, warehouse_summary
 
 
 async def test_each_warehouse_gets_totals_and_attention_counts(app_role_db, make_tenant):
@@ -64,3 +64,19 @@ async def test_route_is_tenant_scoped(client, signed_in_workspace, app_role_db):
     assert response.status_code == 200, response.text
     assert len(response.json()["warehouses"]) == 2
     assert (await client.get("/api/v1/inventory/warehouses", headers=other)).json() == {"warehouses": []}
+
+
+async def test_version_changes_when_stock_changes(app_role_db, make_tenant):
+    tenant = await make_tenant()
+    now = datetime.now(UTC)
+    async with app_role_db.session(str(tenant)) as session:
+        ids, _ = await seed_board(session, tenant, now=now, speeds=(5,), locations=("Delhi",))
+        before = await stock_version(session, tenant_id=tenant, industry="fashion")
+        level = await session.scalar(select(InventoryLevel).where(InventoryLevel.sku_id == ids[0]))
+        level.on_hand_units = level.on_hand_units + 1
+        await session.flush()
+        after_edit = await stock_version(session, tenant_id=tenant, industry="fashion")
+        await session.delete(level)
+        await session.flush()
+        after_delete = await stock_version(session, tenant_id=tenant, industry="fashion")
+    assert len({before, after_edit, after_delete}) == 3

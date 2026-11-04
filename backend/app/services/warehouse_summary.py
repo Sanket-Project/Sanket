@@ -11,7 +11,20 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.enums import IndustryCode
 from app.models.inventory import InventoryLevel
 from app.services.coverage import coverage
+from app.services.decision_builder import latest_completed_run
 from app.services.locations import display_name, load_locations, normalize_code
+
+
+async def stock_version(session: AsyncSession, *, tenant_id: uuid.UUID, industry: str) -> str:
+    """Changes whenever stock or the forecast behind coverage changes, so cached totals never lag a write."""
+    ind = IndustryCode(industry)
+    stock = (await session.execute(
+        select(func.count(), func.sum(InventoryLevel.on_hand_units), func.sum(InventoryLevel.reserved_units),
+               func.sum(InventoryLevel.inbound_units), func.max(InventoryLevel.as_of), func.max(InventoryLevel.updated_at))
+        .where(InventoryLevel.tenant_id == tenant_id, InventoryLevel.industry == ind)
+    )).one()
+    run = await latest_completed_run(session, tenant_id, ind)
+    return ":".join(str(part) for part in (*stock, run.id if run else "none"))
 
 
 async def warehouse_summary(session: AsyncSession, *, tenant_id: uuid.UUID, industry: str,
