@@ -12,6 +12,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
+from app.config import get_settings
+from app.core.cache import get_response_cache
 from app.core.money import totals_by_currency
 from app.core.rbac import require_admin
 from app.models.enums import IndustryCode
@@ -39,6 +41,21 @@ async def stock_overview(
         return await inventory_overview(session, tenant_id=tenant_id, industry=ctx.code,
                                         offset=offset, limit=limit, search=search, location=location,
                                         attention=attention, sort=sort)
+
+
+@router.get("/warehouses")
+async def stock_by_warehouse(request: Request, ctx: ActiveIndustry, tenant_id: TenantId) -> dict[str, Any]:
+    """Totals and attention counts for every warehouse."""
+    from app.services.warehouse_summary import warehouse_summary
+
+    async def produce() -> dict[str, Any]:
+        async with request.app.state.db.session(str(tenant_id)) as session:
+            return await warehouse_summary(session, tenant_id=tenant_id, industry=ctx.code)
+
+    return await get_response_cache(request).get_or_set(
+        tenant_id=tenant_id, name="inventory:warehouses", params={"industry": ctx.code},
+        ttl_s=get_settings().api_cache_ttl_s, producer=produce,
+    )
 
 
 # ── Current stock: ingest + read ────────────────────────────────────────────
