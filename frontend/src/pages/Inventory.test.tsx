@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
 
-const api = vi.hoisted(() => ({ overview: vi.fn(), upsert: vi.fn(), skuList: vi.fn(), parseFile: vi.fn(), validateRows: vi.fn() }));
+const api = vi.hoisted(() => ({ overview: vi.fn(), warehouses: vi.fn(), upsert: vi.fn(), skuList: vi.fn(), parseFile: vi.fn(), validateRows: vi.fn() }));
 vi.mock("@/api/inventory", () => ({
   inventoryApi: api, validateInventoryRows: api.validateRows, downloadInventoryTemplate: vi.fn(),
 }));
@@ -39,7 +39,8 @@ const renderPage = (client = new QueryClient({ defaultOptions: { queries: { retr
     <MemoryRouter><InventoryPage /></MemoryRouter>
   </QueryClientProvider>,
 );
-beforeEach(() => { useAuthStore.setState({ tenantId: "tenant-a" }); api.overview.mockReset(); api.overview.mockResolvedValue(payload()); });
+beforeEach(() => { useAuthStore.setState({ tenantId: "tenant-a" }); api.overview.mockReset(); api.overview.mockResolvedValue(payload());
+  api.warehouses.mockReset(); api.warehouses.mockResolvedValue({ warehouses: [] }); });
 
 it("shows one SKU row with store attention, not duplicated SKU rows", async () => {
   renderPage();
@@ -232,4 +233,51 @@ it("offers a retry when stock cannot be loaded instead of an empty position", as
   const alert = await screen.findByRole("alert");
   expect(within(alert).getByText("Stock could not be loaded")).toBeInTheDocument();
   expect(within(alert).getByRole("button", { name: "Retry stock" })).toBeInTheDocument();
+});
+
+const place = (name: string, units: number) => ({ code: name.toLowerCase(), name, raw_names: [name], kind: "unconfirmed", available_units: units,
+  inbound_units: 0, sku_count: 1, needs_stock: 1, overstocked: 0, unknown: 0, as_of: "2026-10-26T00:00:00Z" });
+
+it("shows a column per warehouse without expanding a row", async () => {
+  api.warehouses.mockResolvedValue({ warehouses: [place("Warangal", 40), place("Hyderabad", 4)] });
+  renderPage();
+  expect(await screen.findByRole("region", { name: "Stock by warehouse" })).toBeInTheDocument();
+  const table = await screen.findByRole("table", { name: "Stock by SKU" });
+  expect(within(table).getByRole("columnheader", { name: "Warangal" })).toBeInTheDocument();
+  expect(within(table).getByRole("columnheader", { name: "Hyderabad" })).toBeInTheDocument();
+  expect(within(table).getByRole("columnheader", { name: "Total" })).toBeInTheDocument();
+  expect(within(table).getByText("3 days, low")).toBeInTheDocument();
+  expect(within(table).getByText("Cover unknown")).toBeInTheDocument();
+  expect(within(table).getByText("44")).toBeInTheDocument();
+});
+
+it("filters when a warehouse card is pressed", async () => {
+  api.warehouses.mockResolvedValue({ warehouses: [place("Warangal", 40), place("Hyderabad", 4)] });
+  renderPage();
+  const cards = await screen.findByRole("region", { name: "Stock by warehouse" });
+  fireEvent.click(within(cards).getByRole("button", { name: /Hyderabad/ }));
+  await waitFor(() => expect(api.overview).toHaveBeenLastCalledWith(expect.objectContaining({ location: "Hyderabad", offset: 0 })));
+});
+
+it("keeps today's table below two warehouses", async () => {
+  api.warehouses.mockResolvedValue({ warehouses: [place("Hyderabad", 4)] });
+  renderPage();
+  await screen.findByText("Linen shirt");
+  await waitFor(() => expect(api.warehouses).toHaveBeenCalled());
+  expect(screen.queryByRole("region", { name: "Stock by warehouse" })).not.toBeInTheDocument();
+  expect(screen.getByRole("columnheader", { name: "Arriving" })).toBeInTheDocument();
+});
+
+it("keeps stock usable when the warehouse summary fails", async () => {
+  api.warehouses.mockRejectedValue(new Error("offline"));
+  renderPage();
+  expect(await screen.findByText("Linen shirt")).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "Retry warehouses" })).toBeInTheDocument();
+});
+
+it("uses the workspace's word for a location", async () => {
+  api.overview.mockResolvedValue({ ...payload(), location_noun: "warehouse" });
+  renderPage();
+  expect(await screen.findByText("1 warehouse needs stock")).toBeInTheDocument();
+  expect(screen.getByRole("columnheader", { name: "Warehouse attention" })).toBeInTheDocument();
 });
