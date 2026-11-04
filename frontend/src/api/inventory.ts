@@ -31,6 +31,7 @@ export interface InventoryOverview {
   total_positions: number;
   totals: { available_units: number; inbound_units: number };
   locations: string[];
+  location_noun: "warehouse" | "store" | "location";
   skus: Array<{ sku_id: string; sku_code: string; product_name: string }>;
   levels: InventoryLevel[];
   coverage: CoverageResponse;
@@ -114,9 +115,27 @@ export interface CoverageResponse {
   skus: SkuCoverage[];
 }
 
+export interface WarehouseRow {
+  code: string;
+  name: string;
+  /** Every spelling of this warehouse in the stock data. */
+  raw_names: string[];
+  kind: string;
+  available_units: number;
+  inbound_units: number;
+  sku_count: number;
+  needs_stock: number;
+  overstocked: number;
+  unknown: number;
+  as_of: string | null;
+}
+
 export const inventoryApi = {
   overview: (params: { offset: number; limit: number; search: string; location: string; attention?: InventoryAttention; sort?: InventorySort }): Promise<InventoryOverview> =>
     apiClient.get("/inventory/overview", { params }).then((r) => r.data),
+  /** Totals for every warehouse. Slower than the overview, so it loads on its own. */
+  warehouses: (): Promise<{ warehouses: WarehouseRow[] }> =>
+    apiClient.get("/inventory/warehouses").then((r) => r.data),
   /** Days of cover per SKU (pooled) and per location, from demand and lead time. */
   coverage: (): Promise<CoverageResponse> =>
     apiClient.get("/inventory/coverage").then((r) => r.data),
