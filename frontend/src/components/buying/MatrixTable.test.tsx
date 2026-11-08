@@ -88,3 +88,27 @@ it('rounds the forecast up so the rows add up to Net', () => {
   expect(screen.getAllByText('11').length).toBeGreaterThanOrEqual(2);
   expect(screen.queryByText('10')).not.toBeInTheDocument();
 });
+
+it('heads each article with its units to make and sold-out sizes', () => {
+  setup();
+  const header = screen.getByRole('rowheader', { name: /^SKU-1042/ });
+  expect(header).toHaveTextContent('Make 88 units');
+  expect(within(header).getByText('1 sold out')).toHaveClass('rp-broken-red');
+});
+
+it('does not head an article with units it cannot work out, or in slow mode', () => {
+  const blank = { ...totals, unknown_metrics: ['to_order' as const], partial: true, partial_metrics: ['to_order' as const] };
+  const { unmount } = render(<MatrixTable styles={[{ ...style, totals: blank }]} horizon={45} mode="plan" selected={new Set()} onToggle={vi.fn()} onLock={vi.fn()} />);
+  expect(screen.getByRole('rowheader', { name: /^SKU-1042/ })).not.toHaveTextContent('Make');
+  unmount();
+  setup({ mode: 'slow' });
+  const header = screen.getByRole('rowheader', { name: /^SKU-1042/ });
+  expect(header).not.toHaveTextContent('Make');
+  expect(header).not.toHaveTextContent('sold out');
+});
+
+it('marks a partly known article total as partial', () => {
+  const partial = { ...totals, partial: true, partial_metrics: ['to_order' as const] };
+  render(<MatrixTable styles={[{ ...style, totals: partial }]} horizon={45} mode="plan" selected={new Set()} onToggle={vi.fn()} onLock={vi.fn()} />);
+  expect(screen.getByRole('rowheader', { name: /^SKU-1042/ })).toHaveTextContent('Make 88 units (partial)');
+});

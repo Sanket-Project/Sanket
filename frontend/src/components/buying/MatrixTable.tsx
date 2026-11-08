@@ -35,6 +35,17 @@ function total(colour: ColourBlock, metric: Metric) {
   return <>{format(sum)}{totals.partial_metrics.includes(metric) && <span className="rp-reason ml-1">(partial)</span>}</>;
 }
 
+/** What an article needs, so the biggest buys stand out without reading every Net row. */
+function ArticleNeed({ style }: { style: StyleBlock }) {
+  const { totals } = style;
+  const soldOut = style.colours.reduce((count, colour) => count + Object.values(colour.cells).filter(cell => cell.broken === 'red').length, 0);
+  const known = !totals.unknown_metrics?.includes('to_order');
+  return <>
+    {known && <span className="ml-1 font-normal text-[var(--rp-muted)]">Make <strong className="font-semibold tabular-nums text-[var(--rp-text)]">{format(totals.to_order)}</strong> units{totals.partial_metrics.includes('to_order') ? ' (partial)' : ''}</span>}
+    {soldOut > 0 && <span className="rp-broken-red">{soldOut} sold out</span>}
+  </>;
+}
+
 interface Props {
   styles: StyleBlock[]; horizon: Horizon; mode: 'plan' | 'slow'; selected: Set<string>;
   onToggle: (key: string) => void; onLock: (style: StyleBlock, colour: string) => void;
@@ -81,6 +92,7 @@ export function MatrixTable({ styles, horizon, mode, selected, onToggle, onLock 
               <span>{style.name}</span>
               {style.push && <Badge variant="info">Push</Badge>}
               {style.check_first && <Badge variant="warning">Check first</Badge>}
+              {mode === 'plan' && <ArticleNeed style={style} />}
             </div>
           </th>
         </tr>
