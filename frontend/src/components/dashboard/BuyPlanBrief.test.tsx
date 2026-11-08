@@ -40,6 +40,20 @@ it('says stock covers the plan when nothing needs making', async () => {
   expect(await screen.findByText('Stock and orders cover the next 45 days.')).toBeInTheDocument();
 });
 
+it('says how many sizes are left out of the plan', async () => {
+  vi.mocked(buyingSheetApi.get).mockResolvedValue({ ...sheet, summary: { ...summary, unknown_sizes: 3 } });
+  mount();
+  expect(await screen.findByText('3 sizes could not be worked out')).toBeInTheDocument();
+});
+
+it('does not say stock covers sizes it could not work out', async () => {
+  vi.mocked(buyingSheetApi.get).mockResolvedValue({ ...sheet, summary: { ...summary, units_to_make: 0, articles_to_make: 0, sold_out_sizes: 0, unknown_sizes: 1 } });
+  mount();
+  expect(await screen.findByText('Nothing to make for the sizes worked out')).toBeInTheDocument();
+  expect(screen.getByText('1 size could not be worked out')).toBeInTheDocument();
+  expect(screen.queryByText(/cover the next 45 days/)).not.toBeInTheDocument();
+});
+
 it('does not call an unknown plan covered', async () => {
   vi.mocked(buyingSheetApi.get).mockResolvedValue({ ...sheet, summary: { ...summary, units_to_make: 0, demand: 0, unknown_sizes: 9 } });
   mount();

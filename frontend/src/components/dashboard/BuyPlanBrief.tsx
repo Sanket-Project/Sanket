@@ -1,22 +1,9 @@
-import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { buyingSheetApi } from '@/api/buyingSheet';
 import { ArrowRight } from '@/components/ui/icons';
-import { useWorkspaceIndustry } from '@/hooks/useWorkspaceIndustry';
+import { BUY_PLAN_HORIZON as HORIZON, useBuyPlan } from '@/hooks/useBuyPlan';
 
-const HORIZON = 45;
 const n = (value: number) => value.toLocaleString();
 const count = (value: number, one: string) => `${n(value)} ${value === 1 ? one : `${one}s`}`;
-
-/** The Buying sheet's own query, so the dashboard and the sheet always show the same plan. */
-export function useBuyPlan() {
-  const industry = useWorkspaceIndustry();
-  return useQuery({
-    queryKey: ['buying-sheet', industry, HORIZON],
-    queryFn: () => buyingSheetApi.get(HORIZON),
-    retry: false,
-  });
-}
 
 function Body() {
   const plan = useBuyPlan();
@@ -31,6 +18,8 @@ function Body() {
     {reason && <p className="text-xs text-content-muted">{reason}</p>}
   </>;
   if (!summary) return <p className="text-sm text-content-muted">See what to make by article, colour and size.</p>;
+  const leftOut = summary.unknown_sizes > 0
+    && <p className="text-xs text-content-muted">{count(summary.unknown_sizes, 'size')} could not be worked out</p>;
   if (summary.units_to_make > 0) return <>
     <p className="text-lg font-semibold tabular-nums text-content">
       {n(summary.units_to_make)} units to make{' '}
@@ -38,9 +27,12 @@ function Body() {
     </p>
     {summary.sold_out_sizes > 0 && <p className="text-xs font-medium text-rose-700 dark:text-rose-300">
       {count(summary.sold_out_sizes, 'size')} sold out and still selling</p>}
+    {leftOut}
   </>;
   // Nothing known is not the same as nothing needed.
   if (summary.demand === 0 && summary.unknown_sizes > 0) return <p className="text-base font-semibold text-content">Units to make could not be worked out</p>;
+  // Unknown sizes might still need units, so "covered" is only claimed when every size is known.
+  if (summary.unknown_sizes > 0) return <><p className="text-base font-semibold text-content">Nothing to make for the sizes worked out</p>{leftOut}</>;
   return <p className="text-base font-semibold text-content">Stock and orders cover the next {HORIZON} days.</p>;
 }
 

@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { PlanSummaryPanel } from './PlanSummary';
-import type { PlanSummary } from '@/api/buyingSheet';
+import type { Horizon, PlanSummary } from '@/api/buyingSheet';
+import { useCurrencyStore } from '@/stores/currency';
 
 const base: PlanSummary = {
   units_to_make: 8837, demand: 23963, from_stock: 14094, from_on_order: 1032, surplus: 0,
@@ -9,10 +10,11 @@ const base: PlanSummary = {
   cost: null, cost_currency: null, sizes_missing_cost: 12, cost_reason: 'missing_cost',
 };
 
-function setup(over: Partial<PlanSummary> = {}) {
+function setup(over: Partial<PlanSummary> = {}, view: { horizon?: Horizon; planHorizon?: Horizon; loading?: boolean } = {}) {
   const onHorizon = vi.fn();
   const onShowSoldOut = vi.fn();
-  render(<PlanSummaryPanel summary={{ ...base, ...over }} horizon={45} onHorizon={onHorizon} onShowSoldOut={onShowSoldOut} />);
+  render(<PlanSummaryPanel summary={{ ...base, ...over }} horizon={view.horizon ?? 45} planHorizon={view.planHorizon ?? 45}
+    loading={view.loading ?? false} onHorizon={onHorizon} onShowSoldOut={onShowSoldOut} />);
   return { onHorizon, onShowSoldOut };
 }
 
@@ -33,14 +35,14 @@ it('counts sold-out and low sizes in words and filters to the sold-out sizes', (
   expect(screen.getByText('Sold out, still selling').closest('div')).toHaveTextContent('25 sizes');
   expect(screen.getByText('Running low').closest('div')).toHaveTextContent('2 sizes');
   expect(screen.getByText('Running low').closest('div')).toHaveTextContent('Under 7 days of stock left');
-  fireEvent.click(screen.getByRole('button', { name: 'Show the 25 sold-out sizes' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Show broken sizes in the table' }));
   expect(onShowSoldOut).toHaveBeenCalledOnce();
 });
 
 it('says no size is sold out without offering an empty filter', () => {
   setup({ sold_out_sizes: 0 });
   expect(screen.getByText('Sold out, still selling').closest('div')).toHaveTextContent('None');
-  expect(screen.queryByRole('button', { name: /sold-out sizes/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /broken sizes/ })).not.toBeInTheDocument();
 });
 
 it('never shows a cost it cannot work out', () => {
@@ -71,18 +73,38 @@ it('says when nothing needs making', () => {
   expect(screen.getByText('Estimated cost').closest('div')).toHaveTextContent('Nothing to buy');
 });
 
-it('does not claim nothing to make when every size is unknown', () => {
+it('does not claim nothing to make, buy or flag when every size is unknown', () => {
   setup({ units_to_make: 0, demand: 0, from_stock: 0, from_on_order: 0, articles_to_make: 0, colours_to_make: 0,
-    unknown_sizes: 9, cost: 0, cost_reason: null, sizes_missing_cost: 0 });
+    sold_out_sizes: 0, low_sizes: 0, unknown_sizes: 9, cost: null, cost_reason: 'unknown_units', sizes_missing_cost: 0 });
   expect(screen.getByText('Units to make could not be worked out')).toBeInTheDocument();
   expect(screen.queryByText(/Nothing to make/)).not.toBeInTheDocument();
   expect(screen.queryByRole('list', { name: 'Where expected demand is covered from' })).not.toBeInTheDocument();
+  for (const term of ['Sold out, still selling', 'Running low', 'Estimated cost']) {
+    const fact = screen.getByText(term).closest('div')!;
+    expect(fact).toHaveTextContent('Not known');
+    expect(fact).not.toHaveTextContent(/None|Nothing to buy/);
+  }
+});
+
+it('labels the plan with the horizon of the numbers on screen while a new one loads', () => {
+  setup({}, { horizon: 30, planHorizon: 45, loading: true });
+  const panel = screen.getByRole('region', { name: 'Your plan for the next 45 days' });
+  expect(panel).toHaveAttribute('aria-busy', 'true');
+  expect(panel).toHaveTextContent('over the next 45 days');
+  expect(screen.getByRole('radio', { name: '30 Days' })).toBeChecked();
+});
+
+it('says when a cost was converted at the manual rate', () => {
+  useCurrencyStore.setState({ display: 'INR', manualRate: { usdToInr: 84, setAt: '2026-11-01' } });
+  setup({ cost: 1000, cost_currency: 'USD', cost_reason: null, sizes_missing_cost: 0 });
+  expect(screen.getByText('Estimated cost').closest('div')).toHaveTextContent(/Converted at your manual rate: 1 USD = 84 INR/);
+  useCurrencyStore.setState({ display: 'source', manualRate: null });
 });
 
 it('explains sizes left out and stock that cannot cover other sizes', () => {
   setup({ unknown_sizes: 3, surplus: 1200 });
-  expect(screen.getByText(/3 sizes could not be worked out and are not in these totals/)).toBeInTheDocument();
-  expect(screen.getByText(/1,200 units in stock or on order are more than their own sizes need/)).toBeInTheDocument();
+  expect(screen.getByText('3 sizes could not be worked out. They are not in these totals or the export.')).toBeInTheDocument();
+  expect(screen.getByText(/1,200 extra units sit in sizes that already have enough\. One size can't stand in for another, so they don't lower the units to make\./)).toBeInTheDocument();
 });
 
 it('changes the plan horizon from inside the panel', () => {

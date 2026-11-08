@@ -65,9 +65,15 @@ function Fact({ icon, term, value, note, children }: { icon: ReactNode; term: st
   </div>;
 }
 
+/** No size could be worked out, so every total on the panel would be a guess. */
+const allUnknown = (summary: PlanSummary) => summary.units_to_make === 0 && summary.demand === 0 && summary.unknown_sizes > 0;
+
 function CostFact({ summary }: { summary: PlanSummary }) {
-  const { formatPrice } = useFormattedCurrency();
+  const { formatPrice, conversionNote } = useFormattedCurrency();
   const icon = <ShoppingCart size={14} aria-hidden="true" />;
+  if (summary.cost_reason === 'unknown_units' || allUnknown(summary)) {
+    return <Fact icon={icon} term="Estimated cost" value="Not known" note="No size could be worked out" />;
+  }
   if (summary.cost_reason === 'missing_cost') {
     return <Fact icon={icon} term="Estimated cost" value={<span className="text-sm">Add unit costs to see the cost</span>}
       note={`${count(summary.sizes_missing_cost, 'size')} ${summary.sizes_missing_cost === 1 ? 'has' : 'have'} no unit cost`} />;
@@ -76,39 +82,52 @@ function CostFact({ summary }: { summary: PlanSummary }) {
     return <Fact icon={icon} term="Estimated cost" value={<span className="text-sm">Costs use more than one currency</span>}
       note="Give these SKUs one currency to see a total" />;
   }
-  if (summary.units_to_make === 0 || summary.cost === null) return <Fact icon={icon} term="Estimated cost" value="Nothing to buy" />;
+  if (summary.cost === null) return <Fact icon={icon} term="Estimated cost" value="Not known" />;
+  if (summary.units_to_make === 0) return <Fact icon={icon} term="Estimated cost" value="Nothing to buy" />;
+  const converted = conversionNote(summary.cost_currency);
   return <Fact icon={icon} term="Estimated cost" value={formatPrice(summary.cost, summary.cost_currency, { compact: true })}
-    note="At unit cost, for the units to make" />;
+    note={<>At unit cost, for the units to make{converted && <span className="block">{converted}</span>}</>} />;
 }
 
-interface Props { summary: PlanSummary; horizon: Horizon; onHorizon: (horizon: Horizon) => void; onShowSoldOut: () => void }
+interface Props {
+  summary: PlanSummary;
+  /** The horizon selected in the toggle. */
+  horizon: Horizon;
+  /** The horizon the numbers were worked out for; it lags `horizon` while a new sheet loads. */
+  planHorizon: Horizon;
+  loading: boolean;
+  onHorizon: (horizon: Horizon) => void;
+  onShowSoldOut: () => void;
+}
 
 /** The buy plan in one glance: how much to make, where demand is already covered, and what needs care. */
-export function PlanSummaryPanel({ summary, horizon, onHorizon, onShowSoldOut }: Props) {
+export function PlanSummaryPanel({ summary, horizon, planHorizon, loading, onHorizon, onShowSoldOut }: Props) {
   const soldOut = summary.sold_out_sizes;
-  return <section aria-labelledby="plan-summary-title" className="rounded-xl border border-[var(--rp-line)] bg-[var(--rp-bg)] p-5">
+  const unknown = allUnknown(summary);
+  return <section aria-labelledby="plan-summary-title" aria-busy={loading}
+    className={`rounded-xl border border-[var(--rp-line)] bg-[var(--rp-bg)] p-5 transition-opacity duration-fast ${loading ? 'opacity-60' : ''}`}>
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <h2 id="plan-summary-title" className="t-card">Your plan for the next {horizon} days</h2>
+      <h2 id="plan-summary-title" className="t-card">Your plan for the next {planHorizon} days</h2>
       <HorizonToggle value={horizon} onChange={onHorizon} />
     </div>
     <div className="mt-4 grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(15rem,1fr)]">
       <div className="min-w-0 space-y-5">
-        <Headline summary={summary} horizon={horizon} />
-        <DemandBar summary={summary} horizon={horizon} />
+        <Headline summary={summary} horizon={planHorizon} />
+        <DemandBar summary={summary} horizon={planHorizon} />
         {(summary.unknown_sizes > 0 && summary.demand > 0) || summary.surplus > 0 ? <div className="space-y-1 text-xs text-[var(--rp-muted)]">
-          {summary.unknown_sizes > 0 && summary.demand > 0 && <p>{count(summary.unknown_sizes, 'size')} could not be worked out and {summary.unknown_sizes === 1 ? 'is' : 'are'} not in these totals.</p>}
-          {summary.surplus > 0 && <p>{n(summary.surplus)} units in stock or on order are more than their own sizes need, so they do not lower what other sizes need.</p>}
+          {summary.unknown_sizes > 0 && summary.demand > 0 && <p>{count(summary.unknown_sizes, 'size')} could not be worked out. {summary.unknown_sizes === 1 ? 'It is' : 'They are'} not in these totals or the export.</p>}
+          {summary.surplus > 0 && <p>{n(summary.surplus)} extra units sit in sizes that already have enough. One size can't stand in for another, so they don't lower the units to make.</p>}
         </div> : null}
       </div>
       <dl className="grid content-start gap-3 sm:grid-cols-3 lg:grid-cols-1">
         <Fact icon={<AlertOctagon size={14} aria-hidden="true" className="text-[var(--rp-red)]" />} term="Sold out, still selling"
-          value={soldOut ? count(soldOut, 'size') : 'None'}>
-          {soldOut > 0 && <button type="button" onClick={onShowSoldOut}
+          value={unknown ? 'Not known' : soldOut ? count(soldOut, 'size') : 'None'}>
+          {!unknown && soldOut > 0 && <button type="button" onClick={onShowSoldOut}
             className="focus-ring rounded text-xs font-medium text-[var(--rp-text)] underline underline-offset-2">
-            Show the {n(soldOut)} sold-out {soldOut === 1 ? 'size' : 'sizes'}</button>}
+            Show broken sizes in the table</button>}
         </Fact>
         <Fact icon={<AlertTriangle size={14} aria-hidden="true" className="text-[var(--rp-amber)]" />} term="Running low"
-          value={summary.low_sizes ? count(summary.low_sizes, 'size') : 'None'} note="Under 7 days of stock left" />
+          value={unknown ? 'Not known' : summary.low_sizes ? count(summary.low_sizes, 'size') : 'None'} note="Under 7 days of stock left" />
         <CostFact summary={summary} />
       </dl>
     </div>

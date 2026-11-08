@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import { BuyFirst, soldOutSizes } from './BuyFirst';
+import { BuyFirst } from './BuyFirst';
+import { soldOutSizes } from './soldOut';
 import type { SizeCell, StyleBlock } from '@/api/buyingSheet';
 
 const totals = { sold: 0, forecast: 0, in_stock: 0, to_order: 0, partial: false, partial_metrics: [] };
@@ -47,8 +48,9 @@ it('shows six and hands the rest to the table filter', () => {
   const cells = Object.fromEntries(['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL'].map((size, i) => [size, cell({ sold: 10 + i })]));
   render(<BuyFirst items={soldOutSizes([style('Kurti', 'K', cells)], [])} onShow={vi.fn()} onShowAll={onShowAll} />);
   expect(screen.getAllByRole('button', { name: /^Show Kurti/ })).toHaveLength(6);
+  expect(screen.getByRole('region', { name: 'Buy first' })).toHaveTextContent('most-sold first · 6 of 7');
   expect(screen.queryByRole('button', { name: 'Show Kurti, Black, XS in the table' })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Show all 7 in the table' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Show broken sizes in the table' }));
   expect(onShowAll).toHaveBeenCalledOnce();
 });
 
