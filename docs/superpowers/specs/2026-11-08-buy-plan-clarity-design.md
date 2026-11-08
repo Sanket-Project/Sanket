@@ -73,7 +73,7 @@ the buy plan.
 | `cost` | Σ Net × unit cost, or `null` (see below) |
 | `cost_currency` | ISO code when `cost` is known |
 | `sizes_missing_cost` | Cells with Net above 0 whose unit cost is unknown |
-| `cost_reason` | `null`, `missing_cost` or `mixed_currency` |
+| `cost_reason` | `null`, `missing_cost`, `mixed_currency`, or `unknown_units` (no size could be worked out, so even "nothing to buy" would be a guess) |
 
 For each known cell, `from_stock + from_on_order + Net` equals the cell's
 displayed demand whenever stock and on-order are whole numbers. That makes the
@@ -109,19 +109,30 @@ Top to bottom:
      is above 0, a muted note says that many units in stock are more than
      those sizes need, which is why their stock cannot cover other sizes.
    - **Side facts** (stacked on wide screens, a row on narrow ones):
-     - Sold out and still selling: 25 sizes. A button filters the table to
-       those sizes.
+     - Sold out and still selling: 25 sizes. "Show broken sizes in the table"
+       turns on the client's existing "Broken sizes only" filter. It is named
+       for that filter, which also matches amber sizes and whole articles.
+       The label promises no more than the filter does.
      - Running low (under 7 days of stock): 2 sizes.
      - Estimated cost: ₹4.2L, or "Add unit costs to see the cost" with
        "12 sizes have no unit cost", or "Costs use more than one currency".
-   - When `unknown_sizes` > 0: "N sizes could not be worked out and are not in
-     these totals" (replaces the old coverage paragraph for this case).
+   - When `unknown_sizes` > 0: "N sizes could not be worked out. They are not in
+     these totals or the export." This replaces the old paragraph, which now
+     shows only when there is no summary or nothing is known.
+   - When no size is known, all three facts say "Not known", never "None" or
+     "Nothing to buy".
+   - The title and text use the horizon the numbers were worked out for. While a
+     new horizon loads, the panel dims and is `aria-busy`. A converted cost
+     carries the app's conversion note.
 3. **Buy first** (`components/buying/BuyFirst.tsx`): up to 6 sold-out sizes,
    most-sold first, each "Article · Colour · Size — sold 57 in the last 30
-   days, none in stock → **make 154**". Choosing one shows that article in the
-   table (search set to its code, and its tab selected). "Show all 25 in the
-   table" turns on the Broken-sizes filter. The section is hidden when nothing
-   is sold out. A size whose Net is unknown says why ("Forecast too short")
+   days, none in stock → **make 154**". Choosing one selects its tab, clears
+   the filters, and shows only that article, matched by product id rather
+   than by a code search that could also match look-alike codes. A status line
+   then reads "Showing X only" with **Show all articles**, and focus moves to
+   the table. With more than six sold-out sizes, the subtitle reads "6 of 25"
+   and "Show broken sizes in the table" applies the filter. The section is
+   hidden when nothing is sold out. A size whose Net is unknown says why ("Forecast too short")
    instead of a number.
 4. **How to read the table**: a one-line legend above the tabs. "Net to
    Produce = Forecast − Current stock − On order, worked out for each size and
@@ -147,6 +158,9 @@ instant.
   across 42 articles**, "25 sizes sold out and still selling", and an
   **Open buying sheet** link.
 - Ready with nothing to make: "Stock and orders cover the next 45 days."
+  If some sizes are unknown, it says "Nothing to make for the sizes worked out"
+  plus "N sizes could not be worked out". The count also shows under a positive
+  plan.
 - Not ready: the sheet's own reason with an **Open buying sheet** link.
 - Request failed: "Buy plan unavailable". Never zero.
 
@@ -154,9 +168,10 @@ instant.
 built from stock, sales, the forecast and open decisions, so **Refresh brief**,
 imports and accepted decisions must refresh it with the other planning screens.
 
-When there is no open decision but the buy plan has units to make, the card's
-subtitle no longer says "Add sales history and stock to prepare your next
-order". It says "Your buy plan is ready. Decisions appear after Recompute."
+When there is no open decision but the buy plan is ready, including one with
+nothing to make, the card's subtitle no longer says "Add sales history and
+stock to prepare your next order". It says "Your buy plan is below. Decisions
+appear after Recompute."
 
 ## 6. Error and empty states
 
