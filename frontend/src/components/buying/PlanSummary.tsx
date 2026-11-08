@@ -1,0 +1,116 @@
+import type { ReactNode } from 'react';
+import type { Horizon, PlanSummary } from '@/api/buyingSheet';
+import { AlertOctagon, AlertTriangle, ShoppingCart } from '@/components/ui/icons';
+import { useFormattedCurrency } from '@/hooks/useFormattedCurrency';
+import { HorizonToggle } from './HorizonToggle';
+
+const n = (value: number) => value.toLocaleString();
+const count = (value: number, one: string, many = `${one}s`) => `${n(value)} ${value === 1 ? one : many}`;
+
+/** Expected demand, split into where it is covered from. Segments add up to the demand for every known size. */
+const PARTS = [
+  { key: 'from_stock', label: 'Covered by stock', swatch: 'bg-slate-300 dark:bg-slate-500' },
+  { key: 'from_on_order', label: 'Already on order', swatch: 'bg-emerald-200 dark:bg-emerald-800' },
+  { key: 'units_to_make', label: 'To make', swatch: 'bg-[var(--rp-accent)]' },
+] as const;
+
+function Headline({ summary, horizon }: { summary: PlanSummary; horizon: Horizon }) {
+  if (summary.units_to_make > 0) {
+    return <div>
+      <p className="flex flex-wrap items-baseline gap-x-2">
+        <span className="font-heading text-[2.5rem] font-semibold leading-none tracking-tight tabular-nums text-[var(--rp-text)]">{n(summary.units_to_make)}</span>{' '}
+        <span className="text-lg font-medium text-[var(--rp-text)]">units to make</span>
+      </p>
+      <p className="mt-1.5 text-sm text-[var(--rp-muted)]">across {count(summary.colours_to_make, 'colour')} in {count(summary.articles_to_make, 'article')}</p>
+    </div>;
+  }
+  // Nothing known is not the same as nothing needed.
+  if (summary.demand === 0 && summary.unknown_sizes > 0) {
+    return <div>
+      <p className="t-section">Units to make could not be worked out</p>
+      <p className="mt-1 text-sm text-[var(--rp-muted)]">Every size needs a forecast and up-to-date stock first.</p>
+    </div>;
+  }
+  return <div>
+    <p className="t-section">Nothing to make for the next {horizon} days</p>
+    <p className="mt-1 text-sm text-[var(--rp-muted)]">{summary.demand > 0 ? 'Stock and orders already cover expected demand.' : 'No demand is expected for these articles.'}</p>
+  </div>;
+}
+
+function DemandBar({ summary, horizon }: { summary: PlanSummary; horizon: Horizon }) {
+  const total = PARTS.reduce((sum, part) => sum + summary[part.key], 0);
+  if (!total) return null;
+  return <div className="space-y-2.5">
+    <p className="text-sm text-[var(--rp-text)]">Expected demand: <strong className="font-semibold tabular-nums">{n(summary.demand)} units</strong> over the next {horizon} days</p>
+    <div aria-hidden="true" className="flex h-3 w-full gap-0.5 overflow-hidden rounded-full bg-[var(--rp-band)]">
+      {PARTS.map(part => summary[part.key] > 0 && <span key={part.key} className={`${part.swatch} h-full min-w-[3px]`}
+        style={{ flex: `${summary[part.key]} 1 0%` }} />)}
+    </div>
+    <ul aria-label="Where expected demand is covered from" className="flex flex-wrap gap-x-5 gap-y-1.5 text-xs text-[var(--rp-muted)]">
+      {PARTS.map(part => <li key={part.key} className="inline-flex items-center gap-1.5">
+        <span aria-hidden="true" className={`h-2.5 w-2.5 rounded-sm ${part.swatch}`} />
+        {part.label}{' '}
+        <strong className="font-semibold tabular-nums text-[var(--rp-text)]">{n(summary[part.key])}</strong>
+      </li>)}
+    </ul>
+  </div>;
+}
+
+function Fact({ icon, term, value, note, children }: { icon: ReactNode; term: string; value: ReactNode; note?: ReactNode; children?: ReactNode }) {
+  return <div className="min-w-0 rounded-lg border border-[var(--rp-line)] bg-[var(--rp-band)] px-3.5 py-3">
+    <dt className="flex items-center gap-1.5 text-xs font-medium text-[var(--rp-muted)]">{icon}{term}</dt>
+    <dd className="mt-1 text-base font-semibold tabular-nums text-[var(--rp-text)]">{value}</dd>
+    {note && <dd className="mt-0.5 text-xs text-[var(--rp-muted)]">{note}</dd>}
+    {children && <dd className="mt-1.5">{children}</dd>}
+  </div>;
+}
+
+function CostFact({ summary }: { summary: PlanSummary }) {
+  const { formatPrice } = useFormattedCurrency();
+  const icon = <ShoppingCart size={14} aria-hidden="true" />;
+  if (summary.cost_reason === 'missing_cost') {
+    return <Fact icon={icon} term="Estimated cost" value={<span className="text-sm">Add unit costs to see the cost</span>}
+      note={`${count(summary.sizes_missing_cost, 'size')} ${summary.sizes_missing_cost === 1 ? 'has' : 'have'} no unit cost`} />;
+  }
+  if (summary.cost_reason === 'mixed_currency') {
+    return <Fact icon={icon} term="Estimated cost" value={<span className="text-sm">Costs use more than one currency</span>}
+      note="Give these SKUs one currency to see a total" />;
+  }
+  if (summary.units_to_make === 0 || summary.cost === null) return <Fact icon={icon} term="Estimated cost" value="Nothing to buy" />;
+  return <Fact icon={icon} term="Estimated cost" value={formatPrice(summary.cost, summary.cost_currency, { compact: true })}
+    note="At unit cost, for the units to make" />;
+}
+
+interface Props { summary: PlanSummary; horizon: Horizon; onHorizon: (horizon: Horizon) => void; onShowSoldOut: () => void }
+
+/** The buy plan in one glance: how much to make, where demand is already covered, and what needs care. */
+export function PlanSummaryPanel({ summary, horizon, onHorizon, onShowSoldOut }: Props) {
+  const soldOut = summary.sold_out_sizes;
+  return <section aria-labelledby="plan-summary-title" className="rounded-xl border border-[var(--rp-line)] bg-[var(--rp-bg)] p-5">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <h2 id="plan-summary-title" className="t-card">Your plan for the next {horizon} days</h2>
+      <HorizonToggle value={horizon} onChange={onHorizon} />
+    </div>
+    <div className="mt-4 grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(15rem,1fr)]">
+      <div className="min-w-0 space-y-5">
+        <Headline summary={summary} horizon={horizon} />
+        <DemandBar summary={summary} horizon={horizon} />
+        {(summary.unknown_sizes > 0 && summary.demand > 0) || summary.surplus > 0 ? <div className="space-y-1 text-xs text-[var(--rp-muted)]">
+          {summary.unknown_sizes > 0 && summary.demand > 0 && <p>{count(summary.unknown_sizes, 'size')} could not be worked out and {summary.unknown_sizes === 1 ? 'is' : 'are'} not in these totals.</p>}
+          {summary.surplus > 0 && <p>{n(summary.surplus)} units in stock or on order are more than their own sizes need, so they do not lower what other sizes need.</p>}
+        </div> : null}
+      </div>
+      <dl className="grid content-start gap-3 sm:grid-cols-3 lg:grid-cols-1">
+        <Fact icon={<AlertOctagon size={14} aria-hidden="true" className="text-[var(--rp-red)]" />} term="Sold out, still selling"
+          value={soldOut ? count(soldOut, 'size') : 'None'}>
+          {soldOut > 0 && <button type="button" onClick={onShowSoldOut}
+            className="focus-ring rounded text-xs font-medium text-[var(--rp-text)] underline underline-offset-2">
+            Show the {n(soldOut)} sold-out {soldOut === 1 ? 'size' : 'sizes'}</button>}
+        </Fact>
+        <Fact icon={<AlertTriangle size={14} aria-hidden="true" className="text-[var(--rp-amber)]" />} term="Running low"
+          value={summary.low_sizes ? count(summary.low_sizes, 'size') : 'None'} note="Under 7 days of stock left" />
+        <CostFact summary={summary} />
+      </dl>
+    </div>
+  </section>;
+}
