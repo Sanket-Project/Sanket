@@ -14,6 +14,7 @@ from app.core.exceptions import (
     SanketBaseError,
     SKULimitExceededError,
 )
+from app.core.ids import parse_id_or_404
 from app.core.rbac import require_admin
 from app.models.product import Product, Sku
 from app.models.tenant import Tenant
@@ -439,7 +440,7 @@ async def delete_sku(
     from app.models.pharma import PharmaBatch
 
     db = request.app.state.db
-    sid = uuid.UUID(sku_id)
+    sid = parse_id_or_404(sku_id, "Sku")
 
     async with db.session(str(tenant_id)) as session:
         sku = await session.scalar(select(Sku).where(Sku.id == sid, Sku.tenant_id == tenant_id))
@@ -485,7 +486,7 @@ async def delete_sku(
 @router.get("/{sku_id}", response_model=SkuOut)
 async def get_sku(sku_id: str, request: Request, ctx: ActiveIndustry, tenant_id: TenantId) -> Any:
     db = request.app.state.db
-    sid = uuid.UUID(sku_id)
+    sid = parse_id_or_404(sku_id, "Sku")
 
     async with db.session(str(tenant_id)) as session:
         sku = await session.scalar(select(Sku).where(Sku.id == sid, Sku.tenant_id == tenant_id))
@@ -504,7 +505,7 @@ async def update_sku(
     user_id: UserId,
 ) -> Any:
     db = request.app.state.db
-    sid = uuid.UUID(sku_id)
+    sid = parse_id_or_404(sku_id, "Sku")
 
     async with db.session(str(tenant_id)) as session:
         sku = await session.scalar(select(Sku).where(Sku.id == sid, Sku.tenant_id == tenant_id))

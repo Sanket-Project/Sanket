@@ -8,6 +8,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from sqlalchemy import case, func, or_, select
 
 from app.core.exceptions import ConflictError, NotFoundError
+from app.core.ids import parse_id_or_404
 from app.core.rbac import require_admin
 from app.models.product import Product, Sku
 from app.routers.industry_router import ActiveIndustry, TenantId, UserId
@@ -350,7 +351,7 @@ async def get_product(
     product_id: str, request: Request, ctx: ActiveIndustry, tenant_id: TenantId
 ) -> Any:
     db = request.app.state.db
-    pid = uuid.UUID(product_id)
+    pid = parse_id_or_404(product_id, "Product")
 
     async with db.session(str(tenant_id)) as session:
         product = await session.scalar(
@@ -383,7 +384,7 @@ async def delete_product(
     from app.models.pharma import PharmaBatch
 
     db = request.app.state.db
-    pid = uuid.UUID(product_id)
+    pid = parse_id_or_404(product_id, "Product")
 
     async with db.session(str(tenant_id)) as session:
         product = await session.scalar(
@@ -440,7 +441,7 @@ async def update_product(
     user_id: UserId,
 ) -> Any:
     db = request.app.state.db
-    pid = uuid.UUID(product_id)
+    pid = parse_id_or_404(product_id, "Product")
 
     async with db.session(str(tenant_id)) as session:
         product = await session.scalar(
