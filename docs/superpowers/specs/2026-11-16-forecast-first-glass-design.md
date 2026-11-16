@@ -270,8 +270,9 @@ into `src/stores/theme.ts` (zustand; same `sanket.theme` key), so quick actions 
 - The input: `role="combobox"`, `aria-expanded="true"`, `aria-controls` pointing at the
   listbox, `aria-activedescendant` on the active option, `aria-autocomplete="list"`.
 - The list: `role="listbox"`. Each section is `role="group"` with `aria-label`; items are `role="option"` with `aria-selected`.
-- ArrowDown/ArrowUp move the active option and wrap; Home/End jump. Enter activates.
-  Mouse hover sets the active option.
+- ArrowDown/ArrowUp move the active option and wrap. Home/End keep moving the text
+  caret, as the ARIA editable-combobox pattern expects. Enter activates. Mouse hover
+  sets the active option.
 - A polite live region announces the result count after each search
   ("5 results", "Search unavailable").
 
@@ -428,9 +429,14 @@ unchanged content, glass via the kit.
 1. **The answer.** `ForecastHero` with `variant="scenario"`:
    - source pill "Hybrid trend-adjusted"
    - an amber badge **"Scenario · not validated"**
-   - eyebrow "{h} weeks · generated {time} · {series.length} SKUs"
-   - headline from the aggregated `series` p50, using the same aggregation over `ds`/`p10`/`p50`/`p90`
-   - lede: "Trends move the baseline by {median_shift_pct}%" with sign
+   - eyebrow "{h} weeks · run {time} · {series_count} SKUs"
+   - headline: "About **{base.horizon_total} units** in the next {h} weeks if recent
+     trends hold". The latest-run endpoint returns a summary without per-SKU
+     `series` (`HybridSummary`), so the total comes from `scenarios.base.horizon_total`
+     and the hero has **no chart**.
+   - lede: "Trends move the baseline by {median_shift_pct}%" with sign, then
+     "Low scenario {pessimistic.horizon_total} · high scenario {optimistic.horizon_total}"
+   - a second notice line: "Advice on the product cards still comes from your normal forecast."
    - a notice line, always visible and never folded: "Scenario only: recent signals
      adjust the baseline using hand-set assumptions. Not validated to improve accuracy;
      no shortage alerts are raised."
@@ -466,12 +472,16 @@ interface ForecastHeroProps {
   facts: { label: string; value: ReactNode; note?: ReactNode }[]; // value null → "—" + note
   primaryAction?: ReactNode; secondaryAction?: ReactNode;
   status?: ReactNode; notice?: ReactNode;
-  headingLevel?: 2 | 3;
+  headingLevel?: 2 | 3;               // default 3
 }
 ```
 
 - Layout on `lg+`: two columns (`1fr` | `220px` facts and actions); stacked below that.
-- The headline is an `h2` (dashboard) or `h3` (inside a numbered section).
+- The hero sits inside a numbered section whose `h2` names it ("What we predict",
+  "The answer"), so the headline is an `h3` on both pages.
+- Headline wording by variant: `forecast` → "About N units will sell in the next W
+  weeks"; `scenario` → "About N units in the next W weeks if recent trends hold".
+- `chart` is optional; the Hybrid hero has none (§7.3).
 - Units are tabular-figured and `--accent` coloured.
 - The whole hero is one glass card with 20px padding and a 20px radius (the dashboard
   hero radius in `DESIGN.md`).
