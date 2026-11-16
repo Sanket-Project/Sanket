@@ -92,6 +92,12 @@ function QuickActionsDialog({ onClose }: { onClose: () => void }) {
   const flat = sections.flatMap((section) => section.items);
   const current = flat.length ? Math.min(active, flat.length - 1) : -1;
   const optionId = (item: QuickItem) => `${listId}-${item.id.replace(/[^\w-]/g, "_")}`;
+  const activeId = current >= 0 ? optionId(flat[current]) : undefined;
+  // aria-activedescendant does not scroll the list, so keep the highlighted option in view for sighted keyboard users.
+  useEffect(() => {
+    if (!activeId) return;
+    document.getElementById(activeId)?.scrollIntoView?.({ block: "nearest" });
+  }, [activeId]);
   const choose = (item: QuickItem) => { onClose(); item.run(); };
 
   const status = searching
@@ -112,7 +118,7 @@ function QuickActionsDialog({ onClose }: { onClose: () => void }) {
           <Search size={18} aria-hidden="true" className="shrink-0 text-content-subtle" />
           <input
             role="combobox" aria-expanded="true" aria-controls={listId} aria-autocomplete="list"
-            aria-activedescendant={current >= 0 ? optionId(flat[current]) : undefined}
+            aria-activedescendant={activeId}
             aria-label="Search pages, SKUs, products or actions" placeholder="Search pages, SKUs, products or actions…"
             value={query}
             onChange={(event) => { setQuery(event.target.value); setActive(0); }}

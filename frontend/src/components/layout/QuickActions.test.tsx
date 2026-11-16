@@ -173,3 +173,18 @@ it("says when the forecast download fails", async () => {
   fireEvent.click(screen.getByRole("option", { name: /Download forecast/ }));
   await waitFor(() => expect(api.toastError).toHaveBeenCalledWith("The forecast could not be downloaded. Open Forecasts to check the saved forecast."));
 });
+
+it("scrolls the active option into view as the arrow keys move it", () => {
+  const scrolled: Element[] = [];
+  const original = Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView = function (this: Element) { scrolled.push(this); } as typeof Element.prototype.scrollIntoView;
+  try {
+    mount();
+    open();
+    fireEvent.keyDown(input(), { key: "ArrowUp" });
+    expect(scrolled.at(-1)).toBe(activeOption());
+    expect(activeOption()).toHaveTextContent("Profile");
+  } finally {
+    Element.prototype.scrollIntoView = original;
+  }
+});
