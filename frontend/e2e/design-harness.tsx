@@ -38,6 +38,7 @@ const screens: Record<string, [string, string]> = {
   Login: ["Login", "LoginPage"], ForgotPassword: ["ForgotPassword", "ForgotPasswordPage"], ResetPassword: ["ResetPassword", "ResetPasswordPage"],
   AcceptInvite: ["AcceptInvite", "AcceptInvitePage"], Terms: ["Legal", "TermsPage"], Privacy: ["Legal", "PrivacyPolicyPage"], NotFound: ["NotFound", "NotFoundPage"],
   HybridForecasts: ["HybridForecasts", "HybridForecastsPage"],
+  ForecastsArea: ["ForecastsArea", "ForecastsArea"],
   Landing: ["LandingPage", "LandingPage"],
   OnboardingIndustry: ["onboarding/OnboardingPage", "OnboardingPage"], OnboardingData: ["onboarding/OnboardingPage", "OnboardingPage"],
   OnboardingCalendar: ["onboarding/OnboardingPage", "OnboardingPage"], OnboardingTeam: ["onboarding/OnboardingPage", "OnboardingPage"], OnboardingBaseline: ["onboarding/OnboardingPage", "OnboardingPage"],

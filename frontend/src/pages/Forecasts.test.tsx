@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -24,7 +24,8 @@ const api = vi.hoisted(() => ({
   average: vi.fn(),
 }));
 vi.mock("@/api/periodProjection", () => ({ periodProjectionApi: { get: api.average } }));
-beforeEach(() => { api.average.mockResolvedValue({ status: "unavailable" }); });
+// Folded sections remember being opened (sanket.disclosure.*), so each test starts from a clean browser.
+beforeEach(() => { localStorage.clear(); api.average.mockResolvedValue({ status: "unavailable" }); });
 
 vi.mock("@/api/forecasts", () => ({
   forecastsApi: { generate: api.generate, latest: api.latest, refresh: api.refresh },
@@ -34,6 +35,7 @@ vi.mock("@/api/decisions", () => ({ decisionsApi: { list: api.decisions } }));
 vi.mock("@/api/skus", () => ({ skusApi: { list: api.skus } }));
 vi.mock("@/api/locations", () => ({ locationsApi: { forecast: api.locationForecast } }));
 vi.mock("@/api/export", () => ({ exportApi: { forecastXlsx: vi.fn(), signalsCsv: vi.fn() } }));
+vi.mock("@/api/salesAnalytics", () => ({ salesAnalyticsApi: { timeseries: vi.fn().mockResolvedValue({ granularity: "week", current_bucket: null, series: [] }) } }));
 vi.mock("@/hooks/useWorkspaceIndustry", () => ({ useWorkspaceIndustry: () => "fashion" }));
 vi.mock("@/components/forecast-board/ForecastBoard", () => ({
   ForecastBoard: ({ onRefreshForecast }: { onRefreshForecast?: () => void }) =>
@@ -41,6 +43,7 @@ vi.mock("@/components/forecast-board/ForecastBoard", () => ({
 }));
 
 import { ForecastsPage } from "@/pages/Forecasts";
+import { ForecastsArea } from "@/pages/ForecastsArea";
 
 const response = (n: number, extra: Partial<PersistedForecast> = {}): PersistedForecast => ({
   run_id: "run-1",
@@ -101,6 +104,13 @@ const renderPage = () =>
     </QueryClientProvider>,
   );
 
+const openFold = (title: string) => {
+  const details = screen.getByText(title).closest("details") as HTMLDetailsElement;
+  details.open = true;
+  fireEvent(details, new Event("toggle"));
+  return details;
+};
+
 const axiosError = (status: number, detail: string) =>
   Object.assign(new Error(detail), { isAxiosError: true, response: { status, data: { detail } } });
 
@@ -130,26 +140,24 @@ describe("Forecasts page (audit F04, F08)", () => {
 
     expect(await screen.findByText("Forecast board")).toBeInTheDocument();
     expect(screen.getAllByText(/Chronos zero-shot/).length).toBeGreaterThan(0);
-    expect(screen.getByText(/no external signals applied/i)).toBeInTheDocument();
+    expect(screen.getByText(/no external signals are applied/i)).toBeInTheDocument();
     // WCAG 1.4.1: the inline link must not be distinguished by colour alone.
-    expect(screen.getByRole("link", { name: "Hybrid forecasts" })).toHaveClass("underline");
+    expect(screen.getByRole("link", { name: "Hybrid tab" })).toHaveClass("underline");
     expect(screen.getByText(/has not been shown to beat simple baselines on every SKU/)).toBeInTheDocument();
     const text = document.body.textContent ?? "";
     expect(text).not.toMatch(/\bTFT\b|DeepAR|Prophet|Live ensemble|12% above|sell-through projected/);
     expect(text).not.toMatch(/Buy now|No purchase needed|Maintain current levels|no urgent action needed|stockout risk is elevated|Place purchase orders/i);
   });
-
   it("lists SKUs that were not forecast and why", async () => {
     setForecast(
       response(2, { omitted: [{ sku_id: "sku-7", reason: "no_sales_history", observations: 0 }] }),
     );
     renderPage();
 
-    expect(await screen.findByText(/1 SKU not forecast/i)).toBeInTheDocument();
+    expect(await screen.findByText("SKUs not forecast (1)")).toBeInTheDocument();
     expect(screen.getByText("KURTI-7")).toBeInTheDocument();
     expect(screen.getByText(/never sold/i)).toBeInTheDocument();
   });
-
   it("explains a refusal from the service instead of showing a blank page", async () => {
     api.latest.mockRejectedValue(axiosError(422, "Cannot zero-shot forecast: no SKU has the 8 weekly observations"));
     renderPage();
@@ -176,15 +184,14 @@ it("shows persisted age and actual horizon while a different horizon refreshes",
   api.refresh.mockRejectedValue(axiosError(503, "Queue unavailable"));
   renderPage();
   expect(await screen.findByText(/Generated 2 hours ago/)).toBeInTheDocument();
-  expect(screen.getByText(/Saved forecast: 2 weeks/)).toBeInTheDocument();
+  expect(screen.getByText(/^2 weeks · saved /)).toBeInTheDocument();
   const user = userEvent.setup();
-  await user.click(screen.getByText("Forecast settings"));
+  openFold("Forecast settings");
   await user.click(screen.getByRole("button", { name: /Refresh forecast/i }));
   expect(await screen.findByText(/Queue unavailable/)).toBeInTheDocument();
   expect(screen.getByText("Forecast board")).toBeInTheDocument();
   expect(api.generate).not.toHaveBeenCalled();
 });
-
 it("lets the board refresh the forecast from this page", async () => {
   setForecast(response(2));
   api.refresh.mockReset();
@@ -226,41 +233,59 @@ it("offers the forecast method as a single choice", async () => {
   expect(within(group).getByRole("radio", { name: "Average-sales projection" })).toHaveAttribute("aria-checked", "true");
 });
 
-it("shows unrecorded coverage as unavailable, not as a value, and labels provenance", async () => {
+it("shows unrecorded coverage as unavailable, not as a value", async () => {
   setForecast(response(2, { omitted_count: null as unknown as number }));
   renderPage();
-  expect(await screen.findByText("Coverage was not recorded for this run")).toBeInTheDocument();
+  const answer = await screen.findByRole("region", { name: "The answer" });
+  expect(await within(answer).findByText(/2 SKUs forecast, coverage not recorded/)).toBeInTheDocument();
   expect(screen.queryByText("Unknown")).not.toBeInTheDocument();
-  expect(screen.getAllByText("Recorded").length).toBeGreaterThanOrEqual(4);
+  expect(within(answer).queryByText(/\b0 not\b/)).not.toBeInTheDocument();
 });
-
-it("opens run details in a drawer with the model detail and uncertainty guide", async () => {
+it("explains the model, the history used and the range in a folded section", async () => {
   setForecast(response(1));
   renderPage();
-  await userEvent.setup().click(await screen.findByRole("button", { name: "Run details" }));
-  const drawer = screen.getByRole("dialog", { name: "Run details" });
-  expect(within(drawer).getByText(/History used: complete weeks before 2026-10-26/)).toBeInTheDocument();
-  expect(within(drawer).getByText("P50 — Expected")).toBeInTheDocument();
+  await screen.findByText("Forecast board");
+  const fold = openFold("How to read the range");
+  expect(fold.open).toBe(true);
+  expect(within(fold).getByText(/History used: complete weeks before 2026-10-26/)).toBeInTheDocument();
+  expect(within(fold).getByText("P50 — Expected")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Run details" })).not.toBeInTheDocument();
 });
-
 it("chooses the horizon from a single-choice control that marks the recommendation", async () => {
   setForecast(response(1));
   renderPage();
-  await userEvent.setup().click(await screen.findByText("Forecast settings"));
-  const group = screen.getByRole("radiogroup", { name: "Forecast horizon" });
+  await screen.findByText("Forecast board");
+  const settings = openFold("Forecast settings");
+  const group = within(settings).getByRole("radiogroup", { name: "Forecast horizon" });
   expect(within(group).getByRole("radio", { name: "12w · recommended" })).toHaveAttribute("aria-checked", "true");
 });
-
-it("lists omitted SKUs in a table", async () => {
+it("lists omitted SKUs in a table inside their folded section", async () => {
   setForecast(response(1, { omitted: [{ sku_id: "sku-7", reason: "no_sales_history", observations: 0 }] }));
   renderPage();
-  expect(await screen.findByRole("table", { name: "SKUs not forecast" })).toBeInTheDocument();
+  const table = await screen.findByRole("table", { name: "SKUs not forecast" });
+  expect(table.closest("details")).not.toBeNull();
 });
-
 it("keeps the page heading when forecast methods cannot be loaded", async () => {
   api.average.mockRejectedValue(new Error("offline"));
-  renderPage();
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={["/workspace/forecasts"]}><ForecastsArea tab="standard" /></MemoryRouter>
+    </QueryClientProvider>,
+  );
   expect(await screen.findByRole("button", { name: "Retry methods" })).toBeInTheDocument();
-  expect(screen.getByRole("heading", { level: 1, name: "Demand Forecasts" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { level: 1, name: "Forecasts" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Open Chronos model" })).toBeInTheDocument();
+});
+
+it("answers first: a headline forecast, then each product, then folded settings", async () => {
+  setForecast(response(2));
+  renderPage();
+  const answer = await screen.findByRole("region", { name: "The answer" });
+  expect(await within(answer).findByRole("heading", { level: 3 })).toHaveTextContent(/^About .* units will sell in the next \d+ weeks?$/);
+  expect(screen.getByRole("region", { name: "Product by product" })).toBeInTheDocument();
+  const settings = screen.getByRole("region", { name: "Settings and fine print" });
+  for (const title of ["Forecast settings", "How to read the range"]) {
+    expect((within(settings).getByText(title).closest("details") as HTMLDetailsElement).open).toBe(false);
+  }
+  expect(within(answer).getByRole("button", { name: "Plan my next order" })).toBeInTheDocument();
 });
