@@ -29,11 +29,9 @@ const QUANTILES = [
  * share one surface on purpose: a low or high quantile is neither good nor bad.
  */
 export const ForecastExplainer = () => (
-  <section aria-labelledby="forecast-explainer-title" className="space-y-3">
-    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-      <h2 id="forecast-explainer-title" className="t-card">How to Read These Forecasts</h2>
-      <p className="text-xs text-content-subtle">Each SKU gets three numbers, not one</p>
-    </div>
+  // The folded "How to read these forecasts" section that holds this guide is its title.
+  <div className="space-y-3">
+    <p className="text-sm font-medium text-content">Each SKU gets three numbers, not one</p>
 
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
       {QUANTILES.map((q) => (
@@ -58,5 +56,5 @@ export const ForecastExplainer = () => (
         A <em>narrow gap</em> means predictable demand — you can run leaner.
       </span>
     </p>
-  </section>
+  </div>
 );

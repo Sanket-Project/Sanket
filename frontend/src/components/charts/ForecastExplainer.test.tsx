@@ -13,3 +13,9 @@ it("does not colour a quantile as good or bad", () => {
   const source = readFileSync("src/components/charts/ForecastExplainer.tsx", "utf8");
   expect(source).not.toMatch(/rose-|emerald-|glass/);
 });
+
+it("leads with its point and leaves the title to the section it sits in", () => {
+  render(<ForecastExplainer />);
+  expect(screen.queryByRole("heading")).not.toBeInTheDocument();
+  expect(screen.getByText("Each SKU gets three numbers, not one")).toBeInTheDocument();
+});
