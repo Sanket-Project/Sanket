@@ -63,3 +63,11 @@ describe("frosted glass keeps text readable", () => {
     expect(wash).not.toMatch(/animation|transition/);
   });
 });
+
+it("documents the glass system and the forecast-first composition in DESIGN.md", () => {
+  const doc = readFileSync("DESIGN.md", "utf8");
+  for (const phrase of ["Subtle frost", "surface-glass", "Quick actions", "What we predict", "Standard forecast", "WinButton", "Disclosure"]) {
+    expect(doc, phrase).toContain(phrase);
+  }
+  expect(doc).not.toContain("8/4 split");
+});
