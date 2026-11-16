@@ -2,10 +2,12 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
 
-const api = vi.hoisted(() => ({ search: vi.fn(), logout: vi.fn() }));
+const api = vi.hoisted(() => ({ search: vi.fn(), logout: vi.fn(), forecastXlsx: vi.fn(), toastError: vi.fn() }));
 vi.mock("@/api/products", () => ({ catalogApi: { search: api.search } }));
 vi.mock("@/stores/auth", () => ({ useAuthStore: () => ({ logout: api.logout }) }));
 vi.mock("@/hooks/useWorkspaceIndustry", () => ({ useWorkspaceIndustry: () => "fashion" }));
+vi.mock("@/api/export", () => ({ exportApi: { forecastXlsx: api.forecastXlsx } }));
+vi.mock("react-hot-toast", () => ({ default: { error: api.toastError, success: vi.fn() } }));
 
 import { QuickActions } from "./QuickActions";
 import { useQuickActions } from "@/stores/quickActions";
@@ -30,6 +32,8 @@ const activeOption = () => document.getElementById(input().getAttribute("aria-ac
 beforeEach(() => {
   api.search.mockReset();
   api.logout.mockReset();
+  api.forecastXlsx.mockReset();
+  api.toastError.mockReset();
   useQuickActions.setState({ open: false });
   useTheme.setState({ dark: false });
 });
@@ -138,4 +142,34 @@ it("runs each action", () => {
   run(/Sign out/);
   expect(screen.getByTestId("where")).toHaveTextContent("/login");
   expect(api.logout).toHaveBeenCalledTimes(1);
+});
+
+it("ranks an item named by the query above one that only lists it as a keyword", () => {
+  api.search.mockResolvedValue({ skus: [], products: [] });
+  mount();
+  open();
+  fireEvent.change(input(), { target: { value: "excel" } });
+  const actions = within(screen.getByRole("group", { name: "Actions" })).getAllByRole("option").map((o) => o.textContent);
+  expect(actions[0]).toMatch(/Download forecast \(Excel\)/);
+  expect(actions[1]).toMatch(/Upload sales data/);
+});
+
+it("downloads the saved forecast as Excel without leaving the page", async () => {
+  api.search.mockResolvedValue({ skus: [], products: [] });
+  api.forecastXlsx.mockResolvedValue(undefined);
+  mount();
+  open();
+  fireEvent.change(input(), { target: { value: "excel" } });
+  fireEvent.keyDown(input(), { key: "Enter" });
+  await waitFor(() => expect(api.forecastXlsx).toHaveBeenCalledWith("fashion"));
+  expect(screen.getByTestId("where")).toHaveTextContent(/^\/workspace$/);
+  expect(api.toastError).not.toHaveBeenCalled();
+});
+
+it("says when the forecast download fails", async () => {
+  api.forecastXlsx.mockRejectedValue(new Error("404"));
+  mount();
+  open();
+  fireEvent.click(screen.getByRole("option", { name: /Download forecast/ }));
+  await waitFor(() => expect(api.toastError).toHaveBeenCalledWith("The forecast could not be downloaded. Open Forecasts to check the saved forecast."));
 });

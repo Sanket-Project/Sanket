@@ -2,6 +2,8 @@ import clsx from "clsx";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
+import toast from "react-hot-toast";
+import { exportApi } from "@/api/export";
 import { allDestinations } from "@/config/navigation";
 import { useCatalogSearch } from "@/hooks/useCatalogSearch";
 import { useWorkspaceIndustry } from "@/hooks/useWorkspaceIndustry";
@@ -11,7 +13,7 @@ import { useQuickActions } from "@/stores/quickActions";
 import { useSidebarStore } from "@/stores/sidebar";
 import { useTheme } from "@/stores/theme";
 import {
-  Boxes, ChevronLeft, ChevronRight, LogOut, Moon, Package, Play, RefreshCw, Search, Sun, Upload, type AppIcon,
+  Boxes, ChevronLeft, ChevronRight, Download, LogOut, Moon, Package, Play, RefreshCw, Search, Sun, Upload, type AppIcon,
 } from "@/components/ui/icons";
 
 interface QuickItem { id: string; label: string; hint?: string; meta?: string; icon: AppIcon; keywords?: string[]; run: () => void }
@@ -62,12 +64,20 @@ function QuickActionsDialog({ onClose }: { onClose: () => void }) {
     { id: "action:run-hybrid", label: "Run hybrid forecast", hint: "Adjust the forecast with the latest market trends (a scenario)", icon: Play, keywords: ["scenario", "trends"], run: go("/workspace/forecasts/hybrid", { autoRun: true }) },
     { id: "action:refresh-brief", label: "Refresh dashboard brief", hint: "Reload decisions, stock and the forecast", icon: RefreshCw, keywords: ["reload"], run: go("/workspace", { refreshBrief: true }) },
     { id: "action:upload-sales", label: "Upload sales data", hint: "CSV or Excel", icon: Upload, keywords: ["import", "csv", "excel", "file"], run: go("/workspace/integrations", { openConnector: "csv_upload" }) },
+    { id: "action:export-forecast", label: "Download forecast (Excel)", hint: "The saved forecast as a spreadsheet", icon: Download, keywords: ["export", "excel", "xlsx", "spreadsheet"],
+      run: () => { void exportApi.forecastXlsx(industry).catch(() => toast.error("The forecast could not be downloaded. Open Forecasts to check the saved forecast.")); } },
     { id: "action:theme", label: dark ? "Switch to light mode" : "Switch to dark mode", icon: dark ? Sun : Moon, keywords: ["theme", "appearance"], run: () => useTheme.getState().toggle() },
     { id: "action:rail", label: collapsed ? "Expand navigation" : "Collapse navigation", icon: collapsed ? ChevronRight : ChevronLeft, keywords: ["sidebar"], run: () => useSidebarStore.getState().toggle() },
     { id: "action:sign-out", label: "Sign out", icon: LogOut, keywords: ["log out", "logout"], run: () => { navigate("/login", { replace: true }); void logout(); } },
   ];
   const pages: QuickItem[] = allDestinations(industry).map((d) => ({ id: `page:${d.id}`, label: d.label, meta: d.groupLabel, icon: d.icon, keywords: d.keywords, run: go(d.to) }));
-  const matches = (item: QuickItem) => !q || item.label.toLowerCase().includes(q) || (item.keywords ?? []).some((k) => k.toLowerCase().includes(q));
+  const named = (item: QuickItem) => item.label.toLowerCase().includes(q);
+  const matches = (item: QuickItem) => !q || named(item) || (item.keywords ?? []).some((k) => k.toLowerCase().includes(q));
+  // An item whose own name contains the query outranks one that only lists it as a keyword.
+  const ranked = (items: QuickItem[]) => {
+    const hits = items.filter(matches);
+    return q ? [...hits.filter(named), ...hits.filter((item) => !named(item))] : hits;
+  };
   const skuItems: QuickItem[] = (search.result?.skus ?? []).map((s) => ({
     id: `sku:${s.id}`, label: s.sku_code, hint: s.is_active ? s.product_name : `${s.product_name} · inactive`, meta: "SKU", icon: Package, run: go(`/workspace/skus/${s.id}`),
   }));
@@ -76,8 +86,8 @@ function QuickActionsDialog({ onClose }: { onClose: () => void }) {
   }));
   const sections: QuickSection[] = (searching
     ? [{ id: "skus", label: "SKUs", items: skuItems }, { id: "products", label: "Products", items: productItems },
-       { id: "pages", label: "Go to", items: pages.filter(matches) }, { id: "actions", label: "Actions", items: actions.filter(matches) }]
-    : [{ id: "actions", label: "Actions", items: actions.filter(matches) }, { id: "pages", label: "Go to", items: pages.filter(matches) }]
+       { id: "pages", label: "Go to", items: ranked(pages) }, { id: "actions", label: "Actions", items: ranked(actions) }]
+    : [{ id: "actions", label: "Actions", items: ranked(actions) }, { id: "pages", label: "Go to", items: ranked(pages) }]
   ).filter((section) => section.items.length > 0);
   const flat = sections.flatMap((section) => section.items);
   const current = flat.length ? Math.min(active, flat.length - 1) : -1;
