@@ -26,6 +26,8 @@ describe("forecast aggregation", () => {
     expect(describeChange(0.004, 12, false).direction).toBe("flat");
     expect(describeChange(null, 12, false).text).toBe("Not enough recorded history to compare.");
     expect(describeChange(0.3, 12, true).text).toBe("Recorded history unavailable to compare.");
+    // History that is still loading is not "not enough history".
+    expect(describeChange(null, 12, false, true)).toEqual({ direction: null, text: "Loading recorded history…" });
   });
 
   it("names the source honestly", () => {

@@ -31,10 +31,11 @@ export function weekStartLabel(date: string): string {
 
 export interface ChangeDescription { direction: "up" | "down" | "flat" | null; text: string }
 
-/** Expected demand against the same number of recorded weeks just before it. */
-export function describeChange(change: number | null, weeks: number, historyFailed: boolean): ChangeDescription {
+/** Expected demand against the same number of recorded weeks just before it. Loading and failed history are never "not enough". */
+export function describeChange(change: number | null, weeks: number, historyFailed: boolean, historyPending = false): ChangeDescription {
   const span = `the last ${weeks} recorded week${weeks === 1 ? "" : "s"}`;
   if (historyFailed) return { direction: null, text: "Recorded history unavailable to compare." };
+  if (historyPending) return { direction: null, text: "Loading recorded history…" };
   if (change == null) return { direction: null, text: "Not enough recorded history to compare." };
   if (Math.abs(change) < 0.01) return { direction: "flat", text: `About the same as ${span}.` };
   const pct = Math.round(Math.abs(change) * 100);

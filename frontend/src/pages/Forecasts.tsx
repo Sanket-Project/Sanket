@@ -14,6 +14,7 @@ import { aggregateForecast, busiestWeek, describeChange, sourceLabel, weekStartL
 import { forecastOutlook, weeklyHistory } from "@/components/dashboard/dashboardData";
 import { ChangeLede } from "@/components/forecast/ChangeLede";
 import { ForecastHero, type HeroState } from "@/components/forecast/ForecastHero";
+import { confidenceFact } from "@/components/forecast/heroFacts";
 import { useWorkspaceIndustry } from "@/hooks/useWorkspaceIndustry";
 import { getErrorMessage } from "@/utils/errors";
 import { usePersistedForecast } from "@/hooks/usePersistedForecast";
@@ -157,7 +158,6 @@ const ChronosForecastPage = () => {
   const outlook = forecastOutlook(rows, historyRows);
   const peak = busiestWeek(rows);
   const confidenceSkus = confidence.data?.skus ?? [];
-  const confident = confidenceSkus.filter((s) => s.band === "high" || s.band === "moderate").length;
   const heroState: HeroState = rows.length ? "ready" : runError || run.refreshError ? "failed" : run.isPending ? "loading"
     : run.generating || run.waitingForOtherIndustry ? "generating" : "empty";
   const coverageText = result?.omitted_count == null ? "coverage not recorded" : `${fmtCompact(result.omitted_count)} not`;
@@ -181,12 +181,11 @@ const ChronosForecastPage = () => {
           stateReason={runError ?? run.refreshError ?? (heroState === "empty" ? "Import sufficient sales history, then use Refresh forecast to generate a real forecast." : undefined)}
           units={outlook.expected}
           weeks={rows.length}
-          lede={<ChangeLede change={describeChange(outlook.change, rows.length, history.isError)} peak={peak} />}
+          lede={<ChangeLede change={describeChange(outlook.change, rows.length, history.isError, history.isPending)} peak={peak} />}
           chart={<ForecastChart rows={rows} history={historyRows} height={260} unitLabel="units / week" compact rangeDescription={RANGE_NOTE} />}
           facts={[
             { label: "Busiest week", value: peak ? `${fmtNumber(Math.round(peak.units))} units` : null, note: peak ? `w/c ${weekStartLabel(peak.date)}` : undefined },
-            { label: "How sure we are", value: !confidence.isError && confidenceSkus.length ? `${fmtNumber(confident)} of ${fmtNumber(confidenceSkus.length)} SKUs` : null,
-              note: confidence.isError ? "Confidence could not be loaded" : confidenceSkus.length ? "have a confident forecast" : "No confidence scores yet" },
+            confidenceFact({ isPending: confidence.isPending, isError: confidence.isError, skus: confidenceSkus }),
             { label: "Horizon", value: actualHorizon ? `${actualHorizon} weeks` : null,
               note: actualHorizon === recommendedWeeks ? `recommended for ${displayName}` : `${recommendedWeeks} weeks recommended for ${displayName}` },
           ]}
