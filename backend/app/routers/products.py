@@ -4,14 +4,22 @@ import uuid
 from typing import Annotated, Any
 
 import structlog
-from fastapi import APIRouter, Request
-from sqlalchemy import func, select
+from fastapi import APIRouter, HTTPException, Query, Request
+from sqlalchemy import case, func, or_, select
 
 from app.core.exceptions import ConflictError, NotFoundError
 from app.core.rbac import require_admin
 from app.models.product import Product, Sku
 from app.routers.industry_router import ActiveIndustry, TenantId, UserId
-from app.schemas.product import ProductBulkDelete, ProductCreate, ProductOut, ProductUpdate
+from app.schemas.product import (
+    CatalogSearchOut,
+    CatalogSearchProduct,
+    CatalogSearchSku,
+    ProductBulkDelete,
+    ProductCreate,
+    ProductOut,
+    ProductUpdate,
+)
 from app.services import audit
 
 log = structlog.get_logger(__name__)
@@ -194,6 +202,102 @@ async def list_products(
             .offset(offset)
         )
         return list(rows.scalars().all())
+
+
+def _like_escape(term: str) -> str:
+    """Treat %, _ and \\ in a search term as literal characters."""
+    return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+# Declared before GET /{product_id}, which would otherwise swallow "/search".
+@router.get("/search", response_model=CatalogSearchOut)
+async def search_catalog(
+    request: Request,
+    ctx: ActiveIndustry,
+    tenant_id: TenantId,
+    q: Annotated[str, Query(min_length=2, max_length=64)],
+    limit: Annotated[int, Query(ge=1, le=20)] = 5,
+) -> CatalogSearchOut:
+    """Quick actions search (spec §10): SKUs by code, external id or product name; products by name or external id.
+
+    Exact matches first, then prefix matches, then the rest alphabetically.
+    """
+    from app.models.enums import IndustryCode
+
+    term = q.strip()
+    if len(term) < 2:
+        raise HTTPException(status_code=422, detail="Search needs at least 2 characters")
+    contains = f"%{_like_escape(term)}%"
+    lowered = term.lower()
+    starts = f"{_like_escape(lowered)}%"
+    industry = IndustryCode(ctx.code)
+    db = request.app.state.db
+
+    async with db.session(str(tenant_id)) as session:
+        code = func.lower(Sku.sku_code)
+        sku_rows = (
+            await session.execute(
+                select(Sku.id, Sku.sku_code, Sku.product_id, Product.name, Sku.is_active)
+                .join(Product, Product.id == Sku.product_id)
+                .where(
+                    Sku.tenant_id == tenant_id,
+                    Sku.industry == industry,
+                    or_(
+                        Sku.sku_code.ilike(contains, escape="\\"),
+                        Sku.external_id.ilike(contains, escape="\\"),
+                        Product.name.ilike(contains, escape="\\"),
+                    ),
+                )
+                .order_by(
+                    case((code == lowered, 0), (code.like(starts, escape="\\"), 1), else_=2),
+                    Sku.sku_code,
+                    Sku.id,
+                )
+                .limit(limit)
+            )
+        ).all()
+
+        name = func.lower(Product.name)
+        sku_count = (
+            select(func.count(Sku.id))
+            .where(Sku.product_id == Product.id)
+            .correlate(Product)
+            .scalar_subquery()
+        )
+        product_rows = (
+            await session.execute(
+                select(Product.id, Product.name, Product.external_id, Product.category, sku_count)
+                .where(
+                    Product.tenant_id == tenant_id,
+                    Product.industry == industry,
+                    or_(
+                        Product.name.ilike(contains, escape="\\"),
+                        Product.external_id.ilike(contains, escape="\\"),
+                    ),
+                )
+                .order_by(
+                    case((name == lowered, 0), (name.like(starts, escape="\\"), 1), else_=2),
+                    Product.name,
+                    Product.id,
+                )
+                .limit(limit)
+            )
+        ).all()
+
+    return CatalogSearchOut(
+        skus=[
+            CatalogSearchSku(
+                id=r[0], sku_code=r[1], product_id=r[2], product_name=r[3], is_active=r[4]
+            )
+            for r in sku_rows
+        ],
+        products=[
+            CatalogSearchProduct(
+                id=r[0], name=r[1], external_id=r[2], category=r[3], sku_count=r[4]
+            )
+            for r in product_rows
+        ],
+    )
 
 
 @router.post("", response_model=ProductOut, status_code=201)
