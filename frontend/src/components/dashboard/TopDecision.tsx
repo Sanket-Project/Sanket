@@ -25,6 +25,7 @@ export function TopDecision({ decision, totals, failed, pending, image, formatMo
   const reasons = decision?.reasons ?? [];
   const description = decision ? "Based on recorded stock, demand and lead-time inputs."
     : failed ? "Order decisions could not be loaded. Use Refresh brief to retry."
+    : pending ? "Loading decisions…"
     : buyPlanReady ? "See the buy plan for what to make. Decisions appear after Recompute."
     : "Add sales history and stock to prepare your next order.";
   const ordersDue = failed ? "Unavailable" : pending ? "Loading…"
@@ -54,7 +55,8 @@ export function TopDecision({ decision, totals, failed, pending, image, formatMo
         </>
       ) : (
         <>
-          <p className="text-xs text-content-subtle">No order recommendation is shown because Sanket has not produced an auditable action for this industry.</p>
+          {/* Only a successful, empty answer means no action was produced; loading and failed say so above. */}
+          {!failed && !pending && <p className="text-xs text-content-subtle">No order recommendation is shown because Sanket has not produced an auditable action for this industry.</p>}
           <dl className="mt-2 grid gap-2">
             {([["Demand history", readiness.history], ["Forecast signal", readiness.forecast], ["Order action", readiness.orders]] as const).map(([label, value]) => (
               <div key={label} className="flex items-center justify-between rounded-xl border border-line px-3 py-2">
