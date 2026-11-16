@@ -51,7 +51,7 @@ function Chat({ language, variant }: { language: SummaryLanguage; variant: Varia
     <p className="font-medium">{question}</p>
     {answer.state === "success" ? <><p className="text-xs text-content-subtle">AI-generated</p>{answer.blocks.map((block, i) => <div key={i}><p>{block.text}</p><div className="flex flex-wrap gap-3">{block.sources.filter((source) => allowedSources.has(source.href) || /^\/skus\/[0-9a-f-]{36}$/.test(source.href)).map((source) => <a key={source.fact_id} className="text-xs text-accent underline underline-offset-4" href={source.href === "/dashboard" ? "/workspace" : `/workspace${source.href}`}>Source: {source.href.slice(1)}</a>)}</div></div>)}</> : <p>{answer.state === "no_data" ? answer.message || "I don't have data for that in this workspace." : unavailableMessage(answer)}</p>}
   </article>);
-  if (variant === "card") return <section aria-label="AI Assistant" className="flex min-w-0 flex-col rounded-2xl border border-line bg-surface p-5 text-sm shadow-sm">
+  if (variant === "card") return <section aria-label="AI Assistant" className="flex min-w-0 flex-col rounded-2xl surface-glass p-5 text-sm">
     <h2 className="font-heading text-base font-semibold text-content">AI Assistant</h2>
     {history.length ? <div role="log" aria-live="polite" aria-label="Data answers" className="mt-3 max-h-64 space-y-3 overflow-y-auto">{exchanges}</div> : <div className="grid place-items-center gap-3 py-6 text-center">
       <span aria-hidden="true" className="h-16 w-16 rounded-full shadow-[0_10px_30px_-8px_var(--accent)]" style={{ background: "radial-gradient(circle at 32% 28%, var(--accent-soft), var(--accent) 62%, var(--chart-actual))" }} />
@@ -66,7 +66,7 @@ function Chat({ language, variant }: { language: SummaryLanguage; variant: Varia
       <button type="submit" aria-label="Send question" disabled={pending || text.trim().length < 3} className="focus-ring grid h-9 w-9 shrink-0 place-items-center rounded-full bg-accent text-white transition-opacity duration-fast ease-standard disabled:opacity-40"><ArrowUp size={16} aria-hidden="true" /></button>
     </form>
   </section>;
-  return <details className="mb-4 rounded-2xl border border-line bg-surface p-4 text-sm" onToggle={(event) => { if (!event.currentTarget.open) cancel(); }}>
+  return <details className="mb-4 rounded-2xl surface-glass p-4 text-sm" onToggle={(event) => { if (!event.currentTarget.open) cancel(); }}>
     <summary className="cursor-pointer font-semibold text-content focus-visible:outline-accent">Sanket AI</summary>
     <div className="mt-3 space-y-3">
       <p className="text-content-subtle">Read-only answers from sales, inventory, catalogue, trends and saved forecasts. Questions stay in this session. Each answer includes its source.</p>

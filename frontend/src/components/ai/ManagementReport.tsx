@@ -46,7 +46,7 @@ function ReportForm({ windowDays }: { windowDays: number }) {
     catch { if (!signal.aborted) setStatus("Report preview unavailable. Try again when the source is available."); }
     finally { if (!signal.aborted) setPending(false); }
   };
-  return <section className="space-y-3 rounded-2xl border border-line bg-surface p-4">
+  return <section className="space-y-3 rounded-2xl surface-glass p-4">
     <div className="flex flex-wrap items-center gap-2"><Button variant="secondary" size="sm" onClick={() => void download()}>Download ROI PDF</Button>
       {canSend && <Button variant="ghost" size="sm" loading={pending && !preview} onClick={() => void review()}>Review report email</Button>}</div>
     <p className="text-xs text-content-subtle">A factual snapshot for the selected {windowDays}-day period. Modeled opportunities, approval estimates, and observed results stay separate.</p>

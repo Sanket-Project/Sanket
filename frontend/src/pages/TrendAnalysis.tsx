@@ -36,7 +36,7 @@ function SalesChart({ series }: { series: CompanyTrends["sales"]["series"] }) {
   const width = 640, height = 150, padding = 12;
   const start = Date.parse(series[0]?.date ?? ""), end = Date.parse(series.at(-1)?.date ?? "");
   const points = series.map((point) => `${padding + (Date.parse(point.date) - start) * (width - padding * 2) / Math.max(1, end - start)},${height - padding - point.units / max * (height - padding * 2)}`).join(" ");
-  return <figure className="mt-6 rounded-2xl border border-line bg-surface p-4 shadow-sm">
+  return <figure className="mt-6 rounded-2xl surface p-4">
     <figcaption className="mb-3 flex items-center justify-between gap-2 text-xs text-content-muted"><span>Uploaded sales · units by date</span><span>Peak {count(max)}</span></figcaption>
     <svg role="img" aria-label={`Sales history: ${series.length} dates, from ${dateLabel(series[0]?.date ?? null)} to ${dateLabel(series.at(-1)?.date ?? null)}`} viewBox={`0 0 ${width} ${height}`} className="h-36 w-full text-accent" preserveAspectRatio="none">
       <line x1={padding} y1={height - padding} x2={width - padding} y2={height - padding} stroke="currentColor" opacity="0.15" />
@@ -144,7 +144,7 @@ function CompanyTrendWorkspace({ industry, tenantId }: { industry: IndustryCode;
       { value: "company", label: <span className="inline-flex items-center gap-2"><BarChart2 size={15} aria-hidden="true" />Company trends</span> },
       { value: "regional", label: <span className="inline-flex items-center gap-2"><MapPin size={15} aria-hidden="true" />Regional insights</span> },
     ]} />
-    <div role="group" aria-label="Trend filters" className="relative z-10 grid grid-cols-1 gap-4 rounded-2xl border border-line bg-surface p-4 shadow-sm sm:grid-cols-2 xl:grid-cols-3">
+    <div role="group" aria-label="Trend filters" className="relative z-10 grid grid-cols-1 gap-4 rounded-2xl surface-glass p-4 sm:grid-cols-2 xl:grid-cols-3">
       <SearchableSelect label="Product" value={productId} selectedLabel={productLabel} options={productOptions} loading={products.isFetching} onSearch={setProductSearch} onChange={(value) => { setProductId(value); setProductLabel(productOptions.find((option) => option.value === value)?.label ?? "All products"); setSkuId(""); setSkuLabel("All SKUs"); }} />
       <SearchableSelect label="SKU" value={skuId} selectedLabel={skuLabel} options={skuOptions} loading={skus.isFetching} onSearch={setSkuSearch} onChange={(value) => { setSkuId(value); setSkuLabel(skuOptions.find((option) => option.value === value)?.label ?? "All SKUs"); }} />
       <SearchableSelect label="Period" value={days} options={[{ value: "28", label: "28-day window" }, { value: "56", label: "56-day window" }, { value: "84", label: "84-day window" }]} onChange={setDays} />
@@ -155,9 +155,9 @@ function CompanyTrendWorkspace({ industry, tenantId }: { industry: IndustryCode;
       {(products.isError || skus.isError) && <p role="status" className="text-sm text-amber-700 dark:text-amber-300 sm:col-span-2 xl:col-span-3">Catalogue options could not be loaded. Try Refresh.</p>}
     </div>
     {company.isLoading ? <LoadingState variant="card" label="Loading company trends" />
-      : company.isError ? <div className="rounded-2xl border border-line bg-surface"><ErrorState title="Company trends could not be loaded" message="Your catalogue and sales evidence are currently unavailable." onRetry={() => void company.refetch()} /></div>
+      : company.isError ? <div className="rounded-2xl surface-glass"><ErrorState title="Company trends could not be loaded" message="Your catalogue and sales evidence are currently unavailable." onRetry={() => void company.refetch()} /></div>
       : company.data && (company.data.catalogue.sku_count === 0
-        ? <div className="rounded-2xl border border-line bg-surface"><EmptyState icon={<Upload size={22} aria-hidden="true" />} title="Start with your company catalogue" description="Add your products and SKUs, then upload sales to see trends for your business."
+        ? <div className="rounded-2xl surface-glass"><EmptyState icon={<Upload size={22} aria-hidden="true" />} title="Start with your company catalogue" description="Add your products and SKUs, then upload sales to see trends for your business."
             action={<Link to="/workspace/products" className="btn-primary focus-ring inline-flex items-center gap-2">Add products and SKUs <ArrowRight size={16} aria-hidden="true" /></Link>} /></div>
         : <>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-content-muted"><span>{count(company.data.catalogue.product_count)} products · {count(company.data.catalogue.sku_count)} SKUs in your catalogue</span>{tab === "regional" && <span className="inline-flex items-center gap-1"><MapPin size={13} aria-hidden="true" />{district ? `${district}, ${state}` : state || "All regions"}</span>}</div>

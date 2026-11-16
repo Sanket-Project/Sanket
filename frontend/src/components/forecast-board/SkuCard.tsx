@@ -18,7 +18,7 @@ export function SkuCard({ card, onWhy }: { card: BoardCard; onWhy: (card: BoardC
   const title = cardTitle(card);
   const { advice } = card;
   return (
-    <article aria-label={title} className="flex min-w-0 flex-col gap-1.5 rounded-2xl border border-line bg-surface p-4 shadow-sm">
+    <article aria-label={title} className="flex min-w-0 flex-col gap-1.5 rounded-2xl surface-glass p-4">
       <h3 className="t-card break-words">{title}</h3>
       <p className="flex items-baseline justify-between gap-2 text-xs text-content-muted">
         <span className="min-w-0 truncate font-mono">{card.sku_code}</span>

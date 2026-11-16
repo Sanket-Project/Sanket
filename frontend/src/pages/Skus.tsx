@@ -273,7 +273,7 @@ export const SkusPage = () => {
           </>} />
   );
   if (isPending) return <div className="space-y-6">{header}<LoadingState variant="table" label="Loading SKU catalogue" /></div>;
-  if (isError) return <div className="space-y-6">{header}<div className="rounded-2xl border border-line bg-surface"><ErrorState title="The SKU catalogue could not be loaded." message="This is not an empty catalogue." retryLabel="Retry SKUs" onRetry={() => void refetch()} /></div></div>;
+  if (isError) return <div className="space-y-6">{header}<div className="rounded-2xl surface-glass"><ErrorState title="The SKU catalogue could not be loaded." message="This is not an empty catalogue." retryLabel="Retry SKUs" onRetry={() => void refetch()} /></div></div>;
 
   return (
     <div className="space-y-6" data-industry={industry}>
@@ -312,9 +312,9 @@ export const SkusPage = () => {
       )}
 
       {skus.length === 0 ? (
-        <div className="rounded-2xl border border-line bg-surface"><EmptyState icon={<Package size={22} aria-hidden="true" />} title="Your SKU Catalogue is Empty" description="Import SKUs via CSV to get started." /></div>
+        <div className="rounded-2xl surface-glass"><EmptyState icon={<Package size={22} aria-hidden="true" />} title="Your SKU Catalogue is Empty" description="Import SKUs via CSV to get started." /></div>
       ) : filtered.length === 0 ? (
-        <div className="rounded-2xl border border-line bg-surface"><EmptyState icon={<Package size={22} aria-hidden="true" />} title="No SKUs match your search" description="Try adjusting your filter or search term." /></div>
+        <div className="rounded-2xl surface-glass"><EmptyState icon={<Package size={22} aria-hidden="true" />} title="No SKUs match your search" description="Try adjusting your filter or search term." /></div>
       ) : viewMode === "grid" ? (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {filtered.map((s) => <SkuCard key={s.id} sku={s} fields={fields} images={images} isSelected={selectedIds.has(s.id)} onToggleSelect={() => toggleSelect(s.id)} onOpen={() => navigate(`/workspace/skus/${s.id}`)} />)}

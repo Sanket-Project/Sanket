@@ -32,7 +32,7 @@ function SettingsForm({ data }: { data: AISettingsValue }) {
   const save = useMutation({ mutationFn: () => aiApi.saveSettings({ enabled: draft.enabled, sharing: draft.sharing,
     tasks: draft.tasks, aggregate_context: draft.aggregate_context, product_names: draft.product_names }),
     onSuccess: () => { void client.invalidateQueries({ queryKey: ["ai-settings"] }); } });
-  return <section className="space-y-4 rounded-2xl border border-line bg-surface p-5">
+  return <section className="space-y-4 rounded-2xl surface-glass p-5">
     <h2 className="font-heading text-lg text-content">AI assistance</h2>
     <p className="text-sm text-content-subtle">DeepSeek receives only the data categories you enable. AI suggestions require review before changing data or sending a message.</p>
     <fieldset className="space-y-3" disabled={!data.can_manage || save.isPending}>

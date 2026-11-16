@@ -296,7 +296,7 @@ export const ProductsPage = () => {
           </>} />
   );
   if (isPending) return <div className="space-y-6">{header}<LoadingState variant="table" label="Loading product catalogue" /></div>;
-  if (isError) return <div className="space-y-6">{header}<div className="rounded-2xl border border-line bg-surface"><ErrorState title="The product catalogue could not be loaded." retryLabel="Retry catalogue" onRetry={() => void refetch()} /></div></div>;
+  if (isError) return <div className="space-y-6">{header}<div className="rounded-2xl surface-glass"><ErrorState title="The product catalogue could not be loaded." retryLabel="Retry catalogue" onRetry={() => void refetch()} /></div></div>;
   return (
     <div className="space-y-6" data-industry={industry}>
       <ProductCleanup skus={liveSkus || []} />
@@ -334,9 +334,9 @@ export const ProductsPage = () => {
       )}
 
       {products.length === 0 ? (
-        <div className="rounded-2xl border border-line bg-surface"><EmptyState icon={<Package size={22} aria-hidden="true" />} title="Your Product Catalogue is Empty" description='Import a product catalog via CSV or click "New Product" to get started.' /></div>
+        <div className="rounded-2xl surface-glass"><EmptyState icon={<Package size={22} aria-hidden="true" />} title="Your Product Catalogue is Empty" description='Import a product catalog via CSV or click "New Product" to get started.' /></div>
       ) : filtered.length === 0 ? (
-        <div className="rounded-2xl border border-line bg-surface"><EmptyState icon={<Package size={22} aria-hidden="true" />} title="No products match your search" description="Try adjusting your filter or search term." /></div>
+        <div className="rounded-2xl surface-glass"><EmptyState icon={<Package size={22} aria-hidden="true" />} title="No products match your search" description="Try adjusting your filter or search term." /></div>
       ) : viewMode === "grid" ? (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {visible.map((p) => <ProductCard key={p.id} product={p} images={images} skuCount={skuCount(p.id)} isSelected={selectedIds.has(p.id)} onToggleSelect={() => toggleSelect(p.id)} onOpen={() => navigate(`/workspace/products/${p.id}`)} />)}

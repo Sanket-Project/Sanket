@@ -22,7 +22,7 @@ function PreferencesForm({ data }: { data: CommunicationStatus }) {
     void client.invalidateQueries({ queryKey: ["communication-preferences"] });
     void client.invalidateQueries({ queryKey: ["ai-summary"] });
   } });
-  return <section className="space-y-4 rounded-2xl border border-line bg-surface p-5">
+  return <section className="space-y-4 rounded-2xl surface-glass p-5">
     <h2 className="font-heading text-lg text-content">Language and weekly email</h2>
     <p className="text-sm text-content-subtle">Your preferences follow your account. Weekly summaries use your account email and the current workspace’s approved engine facts.</p>
     <Select label="Summary language" value={draft.language} onChange={(e) => setDraft({ ...draft, language: e.target.value as SummaryLanguage })}>

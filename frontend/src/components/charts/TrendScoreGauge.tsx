@@ -60,7 +60,7 @@ export function TrendScoreGauge({ score, loading, industry }: { score: TrendScor
   const DirIcon = v.tone === "up" ? TrendingUp : v.tone === "down" ? TrendingDown : Minus;
 
   return (
-    <div className="rounded-2xl border border-line bg-surface p-5 relative overflow-hidden">
+    <div className="rounded-2xl surface-glass p-5 relative overflow-hidden">
 
       <div className="flex items-center gap-2 mb-5">
         <span className={cfg.accent}>{cfg.icon}</span>

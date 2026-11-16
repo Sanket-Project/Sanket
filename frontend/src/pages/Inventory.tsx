@@ -236,8 +236,8 @@ const InventoryWorkspace = () => {
         {!isTrulyEmpty && <Button icon={<Upload size={14} aria-hidden="true" />} onClick={() => setImportOpen(true)}>Import stock</Button>}
         <Button variant="danger" icon={<Trash2 size={14} aria-hidden="true" />} disabled={!data?.total_positions || isFetching} onClick={() => setConfirmDeleteAll(true)}>Clear stock</Button>
       </>} />
-    {isError ? <div className="rounded-2xl border border-line bg-surface shadow-sm"><ErrorState title="Stock could not be loaded" message="An empty position has not been confirmed." retryLabel="Retry stock" onRetry={() => void refresh()} /></div>
-      : isTrulyEmpty ? <section className="rounded-2xl border border-line bg-surface p-6 shadow-sm sm:p-8">
+    {isError ? <div className="rounded-2xl surface-glass"><ErrorState title="Stock could not be loaded" message="An empty position has not been confirmed." retryLabel="Retry stock" onRetry={() => void refresh()} /></div>
+      : isTrulyEmpty ? <section className="rounded-2xl surface-glass p-6 sm:p-8">
         <Warehouse size={30} aria-hidden="true" className="text-accent" />
         <h2 className="t-section mt-4">Build your stock picture</h2>
         <p className="t-body mt-2 max-w-xl">Start with your catalogue, add sales history, then upload the quantities at each warehouse. Your own data will appear here.</p>
@@ -247,7 +247,7 @@ const InventoryWorkspace = () => {
           <li className="rounded-xl border border-line p-4"><p className="text-xs text-content-muted">03 · Stock</p><button type="button" onClick={() => setImportOpen(true)} className="focus-ring mt-2 flex items-center gap-2 rounded font-medium text-accent"><Upload size={15} aria-hidden="true" />Import stock</button><p className="mt-1 text-sm text-content-muted">Upload on-hand, reserved and arriving quantities.</p></li>
         </ol>
       </section> : <>
-        {warehouses.isError && <div className="rounded-2xl border border-line bg-surface shadow-sm"><ErrorState title="Warehouse totals could not be loaded" retryLabel="Retry warehouses" onRetry={() => void warehouses.refetch()} /></div>}
+        {warehouses.isError && <div className="rounded-2xl surface-glass"><ErrorState title="Warehouse totals could not be loaded" retryLabel="Retry warehouses" onRetry={() => void warehouses.refetch()} /></div>}
         {places.length >= 2 && <WarehouseCards rows={places} selected={location} onSelect={(next) => { setLocation(next); setOffset(0); }} />}
         <section className="grid gap-4 sm:grid-cols-3" aria-label="Stock totals for current search and location">
           <MetricTile label="Stock in scope" provenance="recorded" value={data ? fmt(data.total_skus) : null} unit="SKUs" hint={data ? `Across ${fmt(data.total_positions)} stock positions` : undefined} />

@@ -169,7 +169,7 @@ export const DecisionsPage = () => {
       />
 
       {isError && (
-        <div className="rounded-2xl border border-line bg-surface">
+        <div className="rounded-2xl surface-glass">
           <ErrorState title="Decisions could not be loaded" message="This is not an empty queue." retryLabel="Retry decisions" onRetry={() => void refetch()} />
         </div>
       )}

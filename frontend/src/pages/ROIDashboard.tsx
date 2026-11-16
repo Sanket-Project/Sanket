@@ -60,7 +60,7 @@ export const ROIDashboardPage = () => {
     return (
       <div className="space-y-6">
         {header}
-        <div className="rounded-2xl border border-line bg-surface">
+        <div className="rounded-2xl surface-glass">
           <ErrorState title="The ROI ledger could not be loaded" retryLabel="Retry ledger" onRetry={() => void refetch()} />
         </div>
       </div>
@@ -95,7 +95,7 @@ export const ROIDashboardPage = () => {
         }))
       : [];
     return (
-      <div key={line.key} className="overflow-hidden rounded-2xl border border-line bg-surface shadow-sm">
+      <div key={line.key} className="overflow-hidden rounded-2xl surface-glass">
         <button
           type="button"
           onClick={() => hasDetails && setOpen(expanded ? null : line.key)}
@@ -136,7 +136,7 @@ export const ROIDashboardPage = () => {
       {header}
       <ManagementReport windowDays={windowDays} />
       {nothingYet ? (
-        <div className="rounded-2xl border border-line bg-surface">
+        <div className="rounded-2xl surface-glass">
           <EmptyState
             icon={<Award size={22} aria-hidden="true" />}
             title="The ledger starts when there are recommendations to act on"

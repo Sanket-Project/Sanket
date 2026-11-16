@@ -70,7 +70,7 @@ export const FinancialImpactPage = () => {
       )}
 
       {impactQuery.isError ? (
-        <div className="rounded-2xl border border-line bg-surface">
+        <div className="rounded-2xl surface-glass">
           <ErrorState title="Revenue at risk could not be loaded" message="This is not zero exposure." retryLabel="Retry exposure" onRetry={() => void impactQuery.refetch()} />
         </div>
       ) : (
@@ -82,7 +82,7 @@ export const FinancialImpactPage = () => {
       )}
 
       {costsQuery.isError ? (
-        <div className="rounded-2xl border border-line bg-surface">
+        <div className="rounded-2xl surface-glass">
           <ErrorState title="Inventory costs could not be loaded" retryLabel="Retry costs" onRetry={() => void costsQuery.refetch()} />
         </div>
       ) : costs && (

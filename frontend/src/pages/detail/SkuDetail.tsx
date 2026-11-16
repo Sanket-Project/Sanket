@@ -131,7 +131,7 @@ export const SkuDetailPage = () => {
   );
   if (isLoading) return <div className="space-y-6">{fallbackHeader}<LoadingState variant="card" label="Loading SKU" /></div>;
   if (isError || !sku) {
-    return <div className="space-y-6">{fallbackHeader}<div className="rounded-2xl border border-line bg-surface"><ErrorState title="This SKU could not be loaded" retryLabel="Retry SKU" onRetry={() => void refetch()} /></div></div>;
+    return <div className="space-y-6">{fallbackHeader}<div className="rounded-2xl surface-glass"><ErrorState title="This SKU could not be loaded" retryLabel="Retry SKU" onRetry={() => void refetch()} /></div></div>;
   }
 
   const imgUrl = getProductImage(
@@ -179,7 +179,7 @@ export const SkuDetailPage = () => {
         }
       />
 
-      <header className="flex flex-col gap-6 rounded-2xl border border-line bg-surface p-6 shadow-sm md:flex-row md:items-start">
+      <header className="flex flex-col gap-6 rounded-2xl surface-glass p-6 md:flex-row md:items-start">
         <div className="group relative h-36 w-36 shrink-0 overflow-hidden rounded-2xl border border-line bg-surface-2">
           <img src={imgUrl} alt={sku.sku_code} className="h-full w-full object-cover" />
           <label className="absolute inset-0 flex cursor-pointer flex-col items-center justify-center bg-black/60 p-2 text-center text-white opacity-0 transition-opacity duration-fast ease-standard focus-within:opacity-100 group-hover:opacity-100">

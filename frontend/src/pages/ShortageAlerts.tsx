@@ -144,7 +144,7 @@ export const ShortageAlertsPage = () => {
       <div className="space-y-3">
         {alerts.isPending && <LoadingState variant="card" label="Loading stock risks" />}
         {alerts.isError && (
-          <div className="rounded-2xl border border-line bg-surface">
+          <div className="rounded-2xl surface-glass">
             <ErrorState title="Stock risks could not be loaded" message="This is not an all-clear." retryLabel="Retry alerts" onRetry={() => void alerts.refetch()} />
           </div>
         )}
@@ -152,7 +152,7 @@ export const ShortageAlertsPage = () => {
           <DecisionRiskRow key={decision.id} decision={decision} />
         ))}
         {alerts.data && alerts.data.length === 0 && !decisionFallbackActive && !decisions.isPending && (
-          <div className="rounded-2xl border border-line bg-surface">
+          <div className="rounded-2xl surface-glass">
             <EmptyState
               icon={<CheckCircle2 size={22} aria-hidden="true" />}
               title="No stock risks need action"
@@ -233,7 +233,7 @@ const AlertRow = ({ alert, onAck, onResolve }: RowProps) => {
   const meta = SEVERITY_META[alert.severity];
   const Icon = meta.icon;
   return (
-    <article className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-5 shadow-sm sm:flex-row sm:items-start sm:justify-between">
+    <article className="flex flex-col gap-4 rounded-2xl surface-glass p-5 sm:flex-row sm:items-start sm:justify-between">
       <div className="flex min-w-0 flex-1 items-start gap-4">
         <div className={clsx("grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-surface-2", meta.color)}><Icon size={18} aria-hidden="true" /></div>
         <div className="min-w-0 flex-1">

@@ -29,7 +29,7 @@ const QUANTILES = [
  * share one surface on purpose: a low or high quantile is neither good nor bad.
  */
 export const ForecastExplainer = () => (
-  <section aria-labelledby="forecast-explainer-title" className="space-y-3 rounded-2xl border border-line bg-surface p-5 shadow-sm">
+  <section aria-labelledby="forecast-explainer-title" className="space-y-3">
     <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
       <h2 id="forecast-explainer-title" className="t-card">How to Read These Forecasts</h2>
       <p className="text-xs text-content-subtle">Each SKU gets three numbers, not one</p>

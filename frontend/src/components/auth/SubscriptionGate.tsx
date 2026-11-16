@@ -273,7 +273,7 @@ ${contactName}`;
           scrollbar-width: none !important;
         }
       `}</style>
-      <div className="w-full max-w-5xl rounded-2xl border border-line bg-surface shadow-2xl p-5 md:p-6 flex flex-col items-center justify-center text-center animate-fade-in my-auto">
+      <div className="w-full max-w-5xl rounded-2xl surface-glass-strong p-5 md:p-6 flex flex-col items-center justify-center text-center animate-fade-in my-auto">
 
         {/* Brand + Lock icon header */}
         <div className="flex items-center gap-2.5 mb-3">
@@ -522,7 +522,7 @@ ${contactName}`;
       {/* Confirmation Modal */}
       {selectedPlan && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-surface/70 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-2xl border border-line bg-surface p-6 shadow-xl animate-scale-in text-left">
+          <div className="w-full max-w-md rounded-2xl surface-glass-strong p-6 animate-scale-in text-left">
             <h2 className="text-lg font-bold text-content font-heading">
               Confirm Subscription Setup
             </h2>
@@ -562,7 +562,7 @@ ${contactName}`;
       {/* Enterprise Contact Modal */}
       {showEnterpriseModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-surface/70 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-2xl border border-line bg-surface p-6 shadow-xl animate-scale-in text-left">
+          <div className="w-full max-w-md rounded-2xl surface-glass-strong p-6 animate-scale-in text-left">
             <h2 className="text-lg font-bold text-content font-heading flex items-center gap-2">
               <Shield className="text-emerald-500" size={20} />
               Contact Enterprise Sales

@@ -22,7 +22,7 @@ function Cleanup({ skus }: { skus: { id: string; sku_code: string }[] }) {
     setChanges([]); preview.reset(); suggest.reset(); void client.invalidateQueries();
   } });
   function edit(next: CleanupChange[]) { setChanges(next); preview.reset(); }
-  return <details className="rounded-2xl border border-line bg-surface p-4 text-sm">
+  return <details className="rounded-2xl surface-glass p-4 text-sm">
     <summary className="cursor-pointer font-medium">Review product cleanup</summary>
     <p className="my-3 text-content-subtle">Select up to 40 SKUs. Suggestions never merge SKUs or change prices. Category edits apply to the parent product and its variants.</p>
     <div className="grid max-h-48 gap-2 overflow-auto sm:grid-cols-3">{skus.map((sku) => <label key={sku.id} className="flex items-center gap-2"><input type="checkbox" checked={selected.includes(sku.id)} disabled={!selected.includes(sku.id) && selected.length >= 40} onChange={(e) => { setSelected((old) => e.target.checked ? [...old, sku.id] : old.filter((id) => id !== sku.id)); suggest.reset(); preview.reset(); setChanges([]); }} />{sku.sku_code}</label>)}</div>
