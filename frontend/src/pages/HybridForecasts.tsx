@@ -7,12 +7,14 @@ import toast from "react-hot-toast";
 import { hybridForecastApi } from "@/api/hybridForecast";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { Button } from "@/components/ui/Button";
-import { PageHeader } from "@/components/ui/PageHeader";
+import { Disclosure } from "@/components/ui/Disclosure";
 import { FilterBar } from "@/components/ui/FilterBar";
 import { MetricTile } from "@/components/ui/MetricTile";
-import { Section } from "@/components/ui/Section";
-import { ErrorState, LoadingState, UnavailableState } from "@/components/ui/StateViews";
+import { StepSection } from "@/components/ui/StepSection";
+import { ErrorState } from "@/components/ui/StateViews";
 import { Input } from "@/components/ui/Input";
+import { ForecastHero, type HeroState } from "@/components/forecast/ForecastHero";
+import { useRouteIntent } from "@/hooks/useRouteIntent";
 import { ForecastBoard } from "@/components/forecast-board/ForecastBoard";
 import { TrendPanel } from "@/components/signals/TrendPanel";
 import { useWorkspaceIndustry } from "@/hooks/useWorkspaceIndustry";
@@ -72,6 +74,8 @@ export const HybridForecastsPage = () => {
       toast.error(getErrorMessage(e, "Could not start forecast"));
     },
   });
+  // Quick actions → "Run hybrid forecast": the same as pressing Run scenario, once.
+  useRouteIntent("autoRun", () => start.mutate());
 
   // Fallback: poll the run status until it reaches a terminal state. This covers
   // the case where the WebSocket is disconnected. refetchInterval stops once
@@ -133,89 +137,113 @@ export const HybridForecastsPage = () => {
   // Busy whenever we're enqueueing or a run is in flight.
   const busy = start.isPending || (!!runId && finishedRef.current !== runId);
 
+  const scenarios = result?.scenarios;
+  const base = scenarios?.base;
+  const signed = (fraction: number) => `${fraction >= 0 ? "+" : ""}${(fraction * 100).toFixed(1)}%`;
+  const heroState: HeroState = result && base ? "ready" : saved.isLoading ? "loading" : saved.isError ? "failed" : busy ? "generating" : "empty";
+  const showResult = Boolean(run && result && !busy);
+
   return (
-    <div className="space-y-6" data-industry={industry}>
-      <PageHeader eyebrow={<><Sparkles size={14} aria-hidden="true" /> Trend-fused scenario</>} title="Hybrid Forecasts"
-        description="Scenario only: recent signals adjust the historical baseline using hand-set assumptions. These changes have not been validated to improve accuracy and do not generate shortage alerts." />
-      <details className="rounded-2xl border border-line bg-surface p-4">
-        <summary className="focus-ring cursor-pointer rounded text-sm font-medium text-content">How to read these forecasts</summary>
-        <div className="mt-4"><ForecastExplainer /></div>
-      </details>
+    <div className="space-y-5" data-industry={industry}>
+      <StepSection step={1} title="The answer">
+        <ForecastHero
+          variant="scenario"
+          sourceLabel="Hybrid trend-adjusted"
+          badge={<span className="rounded-full bg-amber-500/15 px-2 py-0.5 font-semibold text-amber-800 dark:text-amber-200">Scenario · not validated</span>}
+          meta={run ? `${run.horizon_weeks} weeks · ${run.completed_at ? `run on ${fmtDateTime(run.completed_at)}` : "run time not recorded"} · ${fmtNumber(run.series_count)} SKUs` : undefined}
+          state={heroState}
+          stateTitle={heroState === "failed" ? "The saved scenario could not be loaded" : heroState === "loading" ? "Loading the saved scenario…" : heroState === "generating" ? "Running the scenario…" : "No hybrid projections yet"}
+          stateReason={heroState === "empty"
+            ? "Explore how assumed signal adjustments change the baseline: P10/P50/P90 bands, signal adjustment and scenario review. These scenarios have not demonstrated improved forecast accuracy."
+            : undefined}
+          units={base?.horizon_total}
+          weeks={run?.horizon_weeks}
+          lede={result && scenarios && <p>
+            Trends move the baseline by {signed(result.explanation.median_shift_pct)}.
+            {scenarios.pessimistic && scenarios.optimistic && <> Low scenario {fmtNumber(Math.round(scenarios.pessimistic.horizon_total))} · high scenario {fmtNumber(Math.round(scenarios.optimistic.horizon_total))}.</>}
+          </p>}
+          notice={<>
+            <span className="block">Scenario only: recent signals adjust the baseline using hand-set assumptions. Not validated to improve accuracy; no shortage alerts are raised.</span>
+            <span className="mt-1 block">Advice on the product cards still comes from your normal forecast.</span>
+          </>}
+          facts={[
+            { label: "Trend shift", value: result ? signed(result.explanation.median_shift_pct) : null, note: "applied equally to every SKU" },
+            { label: "Range change", value: result ? signed(result.explanation.band_change_pct) : null, note: "how much wider the likely range is" },
+            { label: "Horizon", value: run ? `${run.horizon_weeks} weeks` : null },
+          ]}
+          primaryAction={<Button icon={<Play size={14} aria-hidden="true" />} loading={busy} onClick={() => start.mutate()} className="w-full justify-center">Run scenario</Button>}
+          status={<>
+            {busy && (
+              <div role="status" aria-live="polite" className="rounded-xl border border-line p-4">
+                <div className="flex items-center gap-3"><RefreshCw size={16} aria-hidden="true" className="animate-spin text-accent" /><p className="t-card">{STAGE_LABEL[stage ?? "queued"] ?? "Preparing scenario…"}</p></div>
+                <ol className="mt-4 grid grid-cols-6 gap-1" aria-hidden="true">
+                  {Object.keys(STAGE_LABEL).map((k, i) => <li key={k} className={clsx("h-1.5 rounded-full", i <= Object.keys(STAGE_LABEL).indexOf(stage ?? "queued") ? "bg-[var(--accent)]" : "bg-surface-3")} />)}
+                </ol>
+                <p className="t-body mt-3">Running in the background — this can take up to a minute. You can keep working; results appear here automatically.</p>
+                {staleQueue && (
+                  <div className="mt-4 flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2.5">
+                    <AlertTriangle size={14} aria-hidden="true" className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-300" />
+                    <p className="text-xs leading-relaxed text-amber-800 dark:text-amber-200">Still queued after 40s — the background forecast worker may not be running. Start it alongside the API:{" "}
+                      <code className="rounded bg-surface-2 px-1 font-mono">python -m arq app.workers.forecast_worker.WorkerSettings</code></p>
+                  </div>
+                )}
+              </div>
+            )}
+            {saved.isError && !busy && <ErrorState title="The saved scenario could not be loaded" retryLabel="Retry scenario" onRetry={() => void saved.refetch()} />}
+          </>}
+        />
+      </StepSection>
 
-      <Section title="Trend scenario setup" description="Explore assumed changes to the baseline. Use validated forecasts and current stock for ordering decisions.">
-        <FilterBar label="Scenario run controls" filters={<>
-          <div className="w-44"><Input type="number" min={1} max={52} label="Forecast horizon (weeks)" value={horizon} onChange={(e) => setHorizon(Number(e.target.value))} /></div>
-          <div className="w-44"><Input label="Industry scope" value={industry} readOnly className="capitalize" /></div>
-          <label className="flex h-10 cursor-not-allowed items-center gap-2 text-sm text-content-muted">
-            <input type="checkbox" checked={false} disabled title="Operational alerts are disabled for unvalidated scenarios" className="h-4 w-4 rounded border-line-strong accent-[var(--accent)]" />
-            Generate shortage alerts
-          </label>
-        </>} actions={<Button icon={<Play size={14} aria-hidden="true" />} loading={busy} onClick={() => start.mutate()}>Run scenario</Button>} />
-      </Section>
-
-      {busy && (
-        <div role="status" aria-live="polite" className="rounded-2xl border border-line bg-surface p-6 shadow-sm">
-          <div className="flex items-center gap-3"><RefreshCw size={16} aria-hidden="true" className="animate-spin text-accent" /><p className="t-card">{STAGE_LABEL[stage ?? "queued"] ?? "Preparing scenario…"}</p></div>
-          <ol className="mt-4 grid grid-cols-6 gap-1" aria-hidden="true">
-            {Object.keys(STAGE_LABEL).map((k, i) => <li key={k} className={clsx("h-1.5 rounded-full", i <= Object.keys(STAGE_LABEL).indexOf(stage ?? "queued") ? "bg-[var(--accent)]" : "bg-surface-3")} />)}
-          </ol>
-          <p className="t-body mt-3">Running in the background — this can take up to a minute. You can keep working; results appear here automatically.</p>
-          {staleQueue && (
-            <div className="mt-4 flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2.5">
-              <AlertTriangle size={14} aria-hidden="true" className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-300" />
-              <p className="text-xs leading-relaxed text-amber-800 dark:text-amber-200">Still queued after 40s — the background forecast worker may not be running. Start it alongside the API:{" "}
-                <code className="rounded bg-surface-2 px-1 font-mono">python -m arq app.workers.forecast_worker.WorkerSettings</code></p>
-            </div>
-          )}
-        </div>
-      )}
-
-      {saved.isError && !busy && <ErrorState title="The saved scenario could not be loaded" retryLabel="Retry scenario" onRetry={() => void saved.refetch()} />}
-      {saved.isLoading && <LoadingState variant="card" label="Loading saved scenario" />}
-
-      {run && result && !busy && (<>
-        <div className="rounded-2xl border border-line bg-surface p-4">
-          <p className="flex flex-wrap items-center gap-2 text-sm text-content">
-            <span className="rounded-full bg-surface-2 px-2.5 py-0.5 text-xs font-medium text-content-muted">Unvalidated scenario</span>
-            Trend signals moved every SKU by the same {`${result.explanation.median_shift_pct >= 0 ? "+" : ""}${(result.explanation.median_shift_pct * 100).toFixed(1)}%`}.
-          </p>
-          <p className="mt-1 text-xs text-content-muted">
-            Advice on these cards still comes from your normal forecast. Covers {fmtNumber(run.series_count)} SKUs over {run.horizon_weeks} weeks.{run.completed_at ? ` Run on ${fmtDateTime(run.completed_at)}.` : ""}
-          </p>
-        </div>
-        <details className="rounded-2xl border border-line bg-surface p-4">
-          <summary className="focus-ring cursor-pointer rounded text-sm font-medium text-content">How trends changed this forecast</summary>
-          <div className="mt-4 space-y-6">
-            <ForecastChangeExplanation explanation={result.explanation} sampleCount={result.trend.sample_count} dataSource={result.data_source} />
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-4">
-              <TrendPanel score={result.trend} />
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-3 lg:col-span-3">
-                {(["pessimistic", "base", "optimistic"] as const).map((key) => {
-                  const s = result.scenarios[key];
-                  if (!s) return null;
-                  const Icon = key === "pessimistic" ? TrendingDown : key === "optimistic" ? TrendingUp : Sparkles;
-                  return <MetricTile key={key} label={s.label} provenance="forecast" icon={<Icon size={16} aria-hidden="true" />}
-                    tone={key === "pessimistic" ? "warning" : key === "optimistic" ? "success" : "default"}
-                    value={fmtCompact(Math.round(s.horizon_total))} unit="units"
-                    hint={<><span className="block">Combined across SKUs · {result.horizon_weeks} weeks</span><span className="mt-2 block italic">“{s.narrative}”</span></>} />;
-                })}
+      {showResult && run && result && (
+        <>
+          <StepSection step={2} title="What the trends changed and why">
+            <div className="space-y-6 rounded-2xl p-5 surface-glass">
+              <ForecastChangeExplanation explanation={result.explanation} sampleCount={result.trend.sample_count} dataSource={result.data_source} />
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-4">
+                <TrendPanel score={result.trend} />
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-3 lg:col-span-3">
+                  {(["pessimistic", "base", "optimistic"] as const).map((key) => {
+                    const s = result.scenarios[key];
+                    if (!s) return null;
+                    const Icon = key === "pessimistic" ? TrendingDown : key === "optimistic" ? TrendingUp : Sparkles;
+                    return <MetricTile key={key} label={s.label} provenance="forecast" icon={<Icon size={16} aria-hidden="true" />}
+                      tone={key === "pessimistic" ? "warning" : key === "optimistic" ? "success" : "default"}
+                      value={fmtCompact(Math.round(s.horizon_total))} unit="units"
+                      hint={<><span className="block">Combined across SKUs · {result.horizon_weeks} weeks</span><span className="mt-2 block italic">“{s.narrative}”</span></>} />;
+                  })}
+                </div>
               </div>
             </div>
-          </div>
-        </details>
-        <ForecastBoard source="hybrid" />
-        {result.alerts_generated > 0 && (
-          <div className="flex flex-col gap-3 rounded-2xl border border-rose-500/30 bg-rose-500/5 p-4 text-sm sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-content"><strong className="font-medium">{result.alerts_generated} {result.alerts_generated === 1 ? "alert" : "alerts"} raised.</strong> Planners should check Shortage Alerts.</p>
-            <Link to="/workspace/alerts" className="focus-ring inline-flex items-center gap-1.5 rounded text-sm font-medium text-accent">Open shortage alerts<ArrowRight size={14} aria-hidden="true" /></Link>
-          </div>
-        )}
-      </>)}
-
-      {saved.isSuccess && !result && !busy && (
-        <UnavailableState title="No hybrid projections yet"
-          reason="Explore how assumed signal adjustments change the baseline: P10/P50/P90 bands, signal adjustment and scenario review. These scenarios have not demonstrated improved forecast accuracy." />
+          </StepSection>
+          <StepSection step={3} title="Product by product">
+            <ForecastBoard source="hybrid" />
+            {result.alerts_generated > 0 && (
+              <div className="flex flex-col gap-3 rounded-2xl border border-rose-500/30 bg-rose-500/5 p-4 text-sm sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-content"><strong className="font-medium">{result.alerts_generated} {result.alerts_generated === 1 ? "alert" : "alerts"} raised.</strong> Planners should check Shortage Alerts.</p>
+                <Link to="/workspace/alerts" className="focus-ring inline-flex items-center gap-1.5 rounded text-sm font-medium text-accent">Open shortage alerts<ArrowRight size={14} aria-hidden="true" /></Link>
+              </div>
+            )}
+          </StepSection>
+        </>
       )}
+
+      <StepSection step={showResult ? 4 : 2} title="Settings and fine print">
+        <div className="space-y-2">
+          <Disclosure title="Scenario setup" summary={`${horizon} weeks · ${industry}`} persistKey="hybrid.setup">
+            <FilterBar label="Scenario run controls" filters={<>
+              <div className="w-44"><Input type="number" min={1} max={52} label="Forecast horizon (weeks)" value={horizon} onChange={(e) => setHorizon(Number(e.target.value))} /></div>
+              <div className="w-44"><Input label="Industry scope" value={industry} readOnly className="capitalize" /></div>
+              <label className="flex h-10 cursor-not-allowed items-center gap-2 text-sm text-content-muted">
+                <input type="checkbox" checked={false} disabled title="Operational alerts are disabled for unvalidated scenarios" className="h-4 w-4 rounded border-line-strong accent-[var(--accent)]" />
+                Generate shortage alerts
+              </label>
+            </>} />
+          </Disclosure>
+          <Disclosure title="How to read these forecasts" summary="What P10, P50 and P90 mean" persistKey="hybrid.read">
+            <ForecastExplainer />
+          </Disclosure>
+        </div>
+      </StepSection>
     </div>
   );
 };

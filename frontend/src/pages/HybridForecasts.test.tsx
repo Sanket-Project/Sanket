@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
@@ -43,8 +43,8 @@ it("loads the saved run on open, so a result survives a reload", async () => {
   api.latest.mockResolvedValue(savedRun);
   renderPage();
   expect(await screen.findByText("Board for hybrid")).toBeInTheDocument();
-  expect(screen.getByText(/Trend signals moved every SKU by the same \+4.0%/)).toBeInTheDocument();
-  expect(screen.getByText("Unvalidated scenario")).toBeInTheDocument();
+  expect(screen.getByText(/Trends move the baseline by \+4.0%/)).toBeInTheDocument();
+  expect(screen.getByText("Scenario · not validated")).toBeInTheDocument();
   expect(screen.getByText(/40 SKUs/)).toBeInTheDocument();
   expect(screen.queryByText("No hybrid projections yet")).not.toBeInTheDocument();
 });
@@ -52,14 +52,35 @@ it("loads the saved run on open, so a result survives a reload", async () => {
 it("says when a saved run was made, because it can be old", async () => {
   api.latest.mockResolvedValue(savedRun);
   renderPage();
-  expect(await screen.findByText(/Run on Nov 2, 2026/)).toBeInTheDocument();
+  expect(await screen.findByText(/run on Nov 2, 2026/)).toBeInTheDocument();
 });
 
-it("keeps the detail in a collapsed section", async () => {
+it("explains what the trends changed in the open, and folds the reading guide", async () => {
   api.latest.mockResolvedValue(savedRun);
   renderPage();
-  const details = (await screen.findByText("How trends changed this forecast")).closest("details") as HTMLDetailsElement;
-  expect(details.open).toBe(false);
+  expect(await screen.findByRole("region", { name: "What the trends changed and why" })).toBeInTheDocument();
+  const guide = screen.getByText("How to read these forecasts").closest("details") as HTMLDetailsElement;
+  expect(guide.open).toBe(false);
+});
+
+it("answers first with the scenario total, and keeps the scenario warning visible", async () => {
+  api.latest.mockResolvedValue(savedRun);
+  renderPage();
+  const answer = await screen.findByRole("region", { name: "The answer" });
+  expect(await within(answer).findByRole("heading", { level: 3 })).toHaveTextContent(/^About .* units in the next \d+ weeks? if recent trends hold$/);
+  expect(within(answer).getByText("Scenario · not validated")).toBeInTheDocument();
+  expect(within(answer).getByText(/Not validated to improve accuracy; no shortage alerts are raised\./)).toBeVisible();
+  expect(screen.getByRole("region", { name: "What the trends changed and why" })).toBeInTheDocument();
+});
+
+it("starts a run when quick actions asks for one", async () => {
+  api.create.mockResolvedValue({ run_id: "h3", status: "pending" });
+  api.get.mockResolvedValue({ run_id: "h3", status: "pending", result: null, error: null });
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <MemoryRouter initialEntries={[{ pathname: "/workspace/forecasts/hybrid", state: { autoRun: true } }]}><HybridForecastsPage /></MemoryRouter>
+  </QueryClientProvider>);
+  await waitFor(() => expect(api.create).toHaveBeenCalledTimes(1));
+  expect(api.create).toHaveBeenCalledWith({ horizon_weeks: 12, include_alerts: false });
 });
 
 it("shows the new result as soon as a run finishes", async () => {
