@@ -1,0 +1,20 @@
+{
+  "sample-ethnicwear": {
+    "first": "2026-06-15",
+    "last": "2026-10-26",
+    "note": "tenant export, industry=fashion",
+    "rows": 9600,
+    "series": 480,
+    "sha256": "f6e2619cdc49f05bbdf7698b1b2fae20bf9c0686ef5b21dcc57286f2980cecbd",
+    "weeks": 20
+  },
+  "swecha-demo": {
+    "first": "2024-10-28",
+    "last": "2026-10-26",
+    "note": "tenant export, fashion; real vs generated unconfirmed",
+    "rows": 3780,
+    "series": 36,
+    "sha256": "39a560cc653d55333fdcbdbd975b245bdb86c808cba81872748408bb984a8347",
+    "weeks": 105
+  }
+}
