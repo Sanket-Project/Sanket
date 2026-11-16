@@ -10,11 +10,11 @@ import { Button } from "@/components/ui/Button";
 import { ForecastBoard } from "@/components/forecast-board/ForecastBoard";
 import { ForecastConfidencePanel } from "@/components/charts/ForecastConfidencePanel";
 import { ForecastChart } from "@/components/charts/ForecastChart";
-import { aggregateForecast, busiestWeek, describeChange, sourceLabel, weekStartLabel } from "@/components/charts/forecastAggregate";
+import { aggregateForecast, busiestWeek, describeChange, weekStartLabel, weeksText } from "@/components/charts/forecastAggregate";
 import { forecastOutlook, weeklyHistory } from "@/components/dashboard/dashboardData";
 import { ChangeLede } from "@/components/forecast/ChangeLede";
 import { ForecastHero, type HeroState } from "@/components/forecast/ForecastHero";
-import { confidenceFact } from "@/components/forecast/heroFacts";
+import { confidenceFact, runSourceLabel } from "@/components/forecast/heroFacts";
 import { useWorkspaceIndustry } from "@/hooks/useWorkspaceIndustry";
 import { getErrorMessage } from "@/utils/errors";
 import { usePersistedForecast } from "@/hooks/usePersistedForecast";
@@ -173,8 +173,8 @@ const ChronosForecastPage = () => {
 
       <StepSection step={1} title="The answer">
         <ForecastHero
-          sourceLabel={sourceLabel(result?.source)}
-          meta={result ? `${actualHorizon} weeks · saved ${fmtRelative(result.completed_at)} · ${fmtCompact(result.total_skus)} SKUs forecast, ${coverageText}` : undefined}
+          sourceLabel={runSourceLabel(result, { isPending: run.isPending, isError: run.isError })}
+          meta={result ? `${weeksText(actualHorizon ?? 0)} · saved ${fmtRelative(result.completed_at)} · ${fmtCompact(result.total_skus)} SKUs forecast, ${coverageText}` : undefined}
           state={heroState}
           stateTitle={runError ? "The saved forecast could not be loaded" : run.refreshError ? "The forecast could not be generated"
             : heroState === "generating" ? "Your forecast is being made" : heroState === "loading" ? "Reading the saved forecast…" : "No forecast to display"}
@@ -186,7 +186,7 @@ const ChronosForecastPage = () => {
           facts={[
             { label: "Busiest week", value: peak ? `${fmtNumber(Math.round(peak.units))} units` : null, note: peak ? `w/c ${weekStartLabel(peak.date)}` : undefined },
             confidenceFact({ isPending: confidence.isPending, isError: confidence.isError, skus: confidenceSkus }),
-            { label: "Horizon", value: actualHorizon ? `${actualHorizon} weeks` : null,
+            { label: "Horizon", value: actualHorizon ? weeksText(actualHorizon) : null,
               note: actualHorizon === recommendedWeeks ? `recommended for ${displayName}` : `${recommendedWeeks} weeks recommended for ${displayName}` },
           ]}
           primaryAction={<WinButton winLabel="You're ahead of demand" className="w-full" onClick={() => navigate("/workspace/buying-sheet")}>Plan my next order</WinButton>}
@@ -206,7 +206,7 @@ const ChronosForecastPage = () => {
 
       <StepSection step={result ? 3 : 2} title="Settings and fine print">
         <div className="space-y-2">
-          <Disclosure title="Forecast settings" summary={`${horizon} weeks · ${result ? source.short : "Chronos zero-shot (pretrained model)"}`} persistKey="forecasts.settings">
+          <Disclosure title="Forecast settings" summary={`${weeksText(horizon)} · ${result ? source.short : "Chronos zero-shot (pretrained model)"}`} persistKey="forecasts.settings">
             <div className="space-y-5">
               <div>
                 <p className="t-label mb-2">Forecast horizon</p>

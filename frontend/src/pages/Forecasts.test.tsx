@@ -289,3 +289,9 @@ it("answers first: a headline forecast, then each product, then folded settings"
   }
   expect(within(answer).getByRole("button", { name: "Plan my next order" })).toBeInTheDocument();
 });
+it("says 1 week, not 1 weeks, for a one-week run", async () => {
+  setForecast(response(1, { horizon_weeks: 1 }));
+  renderPage();
+  expect(await screen.findByText(/^1 week · saved /)).toBeInTheDocument();
+  expect(screen.queryByText(/\b1 weeks\b/)).not.toBeInTheDocument();
+});

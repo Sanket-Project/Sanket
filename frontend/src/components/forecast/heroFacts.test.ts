@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { confidenceFact } from "./heroFacts";
+import { confidenceFact, runSourceLabel } from "./heroFacts";
 
 const sku = (band: string) => ({ band });
 
@@ -22,5 +22,18 @@ describe("the How sure we are fact", () => {
   it("says there are no scores only when the request succeeded with none", () => {
     expect(confidenceFact({ isPending: false, isError: false, skus: [] }))
       .toEqual({ label: "How sure we are", value: null, note: "No confidence scores yet" });
+  });
+});
+
+describe("the source pill", () => {
+  it("names the saved run's own source", () => {
+    expect(runSourceLabel({ source: "chronos_zero_shot" }, { isPending: false, isError: false })).toBe("Chronos zero-shot");
+    expect(runSourceLabel({}, { isPending: false, isError: false })).toBe("Source not recorded");
+  });
+
+  it("does not say a source was not recorded when there is no run to read", () => {
+    expect(runSourceLabel(null, { isPending: false, isError: true })).toBe("Source unavailable");
+    expect(runSourceLabel(null, { isPending: true, isError: false })).toBe("Checking…");
+    expect(runSourceLabel(null, { isPending: false, isError: false })).toBe("No saved forecast");
   });
 });

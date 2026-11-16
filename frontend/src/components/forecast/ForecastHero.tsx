@@ -69,7 +69,8 @@ export function ForecastHero({
               <div key={fact.label} className="rounded-xl border border-line bg-surface/50 px-3 py-2.5">
                 <dt className="text-xs text-content-subtle">{fact.label}</dt>
                 <dd className="mt-0.5 font-heading text-base font-semibold tabular-nums text-content">{ready && fact.value != null ? fact.value : "—"}</dd>
-                {fact.note && <dd className="text-xs text-content-muted">{fact.note}</dd>}
+                {/* Outside the ready state the headline says why; a note about a value that is not shown would read as nonsense. */}
+                {ready && fact.note && <dd className="text-xs text-content-muted">{fact.note}</dd>}
               </div>
             ))}
           </dl>

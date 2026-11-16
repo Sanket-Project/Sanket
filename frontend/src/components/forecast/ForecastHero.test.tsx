@@ -32,3 +32,10 @@ it("announces a failure with its reason", () => {
   expect(screen.getByRole("heading", { level: 3, name: "The saved forecast could not be loaded" })).toBeInTheDocument();
   expect(screen.getByRole("alert")).toHaveTextContent("Open Forecasts to retry.");
 });
+
+it("shows only a dash for each fact outside the ready state, not a note that describes a missing value", () => {
+  render(<ForecastHero sourceLabel="Source unavailable" state="failed" stateTitle="The saved forecast could not be loaded"
+    facts={[{ label: "How sure we are", value: "2 of 6 SKUs", note: "have a confident forecast" }]} />);
+  expect(screen.getByText("—")).toBeInTheDocument();
+  expect(screen.queryByText("have a confident forecast")).not.toBeInTheDocument();
+});

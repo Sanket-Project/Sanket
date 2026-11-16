@@ -101,3 +101,10 @@ it("reports a failed load instead of claiming no run exists", async () => {
   // Said once, in the headline; the retry sits under it without repeating the message.
   expect(screen.getAllByText("The saved scenario could not be loaded")).toHaveLength(1);
 });
+
+it("says 1 week, not 1 weeks, for a one-week scenario", async () => {
+  api.latest.mockResolvedValue({ run: { ...savedRun.run, horizon_weeks: 1 } });
+  renderPage();
+  expect(await screen.findByText(/^1 week · run on /)).toBeInTheDocument();
+  expect(screen.queryByText(/\b1 weeks\b/)).not.toBeInTheDocument();
+});

@@ -13,6 +13,7 @@ import { MetricTile } from "@/components/ui/MetricTile";
 import { StepSection } from "@/components/ui/StepSection";
 import { Input } from "@/components/ui/Input";
 import { ForecastHero, type HeroState } from "@/components/forecast/ForecastHero";
+import { weeksText } from "@/components/charts/forecastAggregate";
 import { useRouteIntent } from "@/hooks/useRouteIntent";
 import { ForecastBoard } from "@/components/forecast-board/ForecastBoard";
 import { TrendPanel } from "@/components/signals/TrendPanel";
@@ -149,7 +150,7 @@ export const HybridForecastsPage = () => {
           variant="scenario"
           sourceLabel="Hybrid trend-adjusted"
           badge={<span className="rounded-full bg-amber-500/15 px-2 py-0.5 font-semibold text-amber-800 dark:text-amber-200">Scenario · not validated</span>}
-          meta={run ? `${run.horizon_weeks} weeks · ${run.completed_at ? `run on ${fmtDateTime(run.completed_at)}` : "run time not recorded"} · ${fmtNumber(run.series_count)} SKUs` : undefined}
+          meta={run ? `${weeksText(run.horizon_weeks)} · ${run.completed_at ? `run on ${fmtDateTime(run.completed_at)}` : "run time not recorded"} · ${fmtNumber(run.series_count)} SKUs` : undefined}
           state={heroState}
           stateTitle={heroState === "failed" ? "The saved scenario could not be loaded" : heroState === "loading" ? "Loading the saved scenario…" : heroState === "generating" ? "Running the scenario…" : "No hybrid projections yet"}
           stateReason={heroState === "empty"
@@ -168,7 +169,7 @@ export const HybridForecastsPage = () => {
           facts={[
             { label: "Trend shift", value: result ? signed(result.explanation.median_shift_pct) : null, note: "applied equally to every SKU" },
             { label: "Range change", value: result ? signed(result.explanation.band_change_pct) : null, note: "how much wider the likely range is" },
-            { label: "Horizon", value: run ? `${run.horizon_weeks} weeks` : null },
+            { label: "Horizon", value: run ? weeksText(run.horizon_weeks) : null },
           ]}
           primaryAction={<Button icon={<Play size={14} aria-hidden="true" />} loading={busy} onClick={() => start.mutate()} className="w-full justify-center">Run scenario</Button>}
           status={<>
@@ -209,7 +210,7 @@ export const HybridForecastsPage = () => {
                     return <MetricTile key={key} label={s.label} provenance="forecast" icon={<Icon size={16} aria-hidden="true" />}
                       tone={key === "pessimistic" ? "warning" : key === "optimistic" ? "success" : "default"}
                       value={fmtCompact(Math.round(s.horizon_total))} unit="units"
-                      hint={<><span className="block">Combined across SKUs · {result.horizon_weeks} weeks</span><span className="mt-2 block italic">“{s.narrative}”</span></>} />;
+                      hint={<><span className="block">Combined across SKUs · {weeksText(result.horizon_weeks)}</span><span className="mt-2 block italic">“{s.narrative}”</span></>} />;
                   })}
                 </div>
               </div>
@@ -229,7 +230,7 @@ export const HybridForecastsPage = () => {
 
       <StepSection step={showResult ? 4 : 2} title="Settings and fine print">
         <div className="space-y-2">
-          <Disclosure title="Scenario setup" summary={`${horizon} weeks · ${industry}`} persistKey="hybrid.setup">
+          <Disclosure title="Scenario setup" summary={`${weeksText(horizon)} · ${industry}`} persistKey="hybrid.setup">
             <FilterBar label="Scenario run controls" filters={<>
               <div className="w-44"><Input type="number" min={1} max={52} label="Forecast horizon (weeks)" value={horizon} onChange={(e) => setHorizon(Number(e.target.value))} /></div>
               <div className="w-44"><Input label="Industry scope" value={industry} readOnly className="capitalize" /></div>

@@ -1,4 +1,5 @@
 import type { HeroFact } from "./ForecastHero";
+import { sourceLabel } from "@/components/charts/forecastAggregate";
 import { fmtNumber } from "@/utils/format";
 
 /**
@@ -16,4 +17,15 @@ export function confidenceFact({ isPending, isError, skus }: {
   if (!skus.length) return { label, value: null, note: "No confidence scores yet" };
   const confident = skus.filter((s) => s.band === "high" || s.band === "moderate").length;
   return { label, value: `${fmtNumber(confident)} of ${fmtNumber(skus.length)} SKUs`, note: "have a confident forecast" };
+}
+
+/**
+ * The source pill. With a saved run it names that run's own source (never assumed);
+ * without one it says why there is nothing to name, rather than "not recorded".
+ */
+export function runSourceLabel(run: { source?: string | null } | null | undefined, { isPending, isError }: { isPending: boolean; isError: boolean }): string {
+  if (run) return sourceLabel(run.source);
+  if (isError) return "Source unavailable";
+  if (isPending) return "Checking…";
+  return "No saved forecast";
 }

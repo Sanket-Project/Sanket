@@ -29,6 +29,9 @@ export function weekStartLabel(date: string): string {
     .format(new Date(`${date.slice(0, 10)}T00:00:00Z`));
 }
 
+/** "1 week", "12 weeks". */
+export const weeksText = (n: number) => `${n} week${n === 1 ? "" : "s"}`;
+
 export interface ChangeDescription { direction: "up" | "down" | "flat" | null; text: string }
 
 /** Expected demand against the same number of recorded weeks just before it. Loading and failed history are never "not enough". */
