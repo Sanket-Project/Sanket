@@ -49,7 +49,7 @@ export const Modal = ({
         aria-labelledby={titleId.current}
         tabIndex={-1}
         className={clsx(
-          "min-w-0 w-full rounded-[16px] p-5 sm:p-6 animate-slide-up shadow-lg border border-line bg-surface outline-none",
+          "min-w-0 w-full rounded-[16px] p-5 sm:p-6 animate-slide-up surface-glass-strong outline-none",
           sz,
         )}
         onClick={(e) => e.stopPropagation()}

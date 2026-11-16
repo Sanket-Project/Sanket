@@ -64,7 +64,7 @@ export const MetricTile = ({ label, value, unit, provenance, hint, tone = "defau
       </div>
     </>
   );
-  const cls = clsx("group block min-w-0 rounded-2xl border border-line bg-surface p-4 text-left shadow-sm", interactive && "focus-ring transition-colors duration-fast ease-standard hover:border-line-strong", className);
+  const cls = clsx("group block min-w-0 rounded-2xl surface-glass p-4 text-left", interactive && "focus-ring transition-colors duration-fast ease-standard hover:border-line-strong", className);
   if (href) return <Link to={href} className={cls}>{body}</Link>;
   if (onClick) return <button type="button" onClick={onClick} className={clsx(cls, "w-full")}>{body}</button>;
   return <div className={cls}>{body}</div>;
