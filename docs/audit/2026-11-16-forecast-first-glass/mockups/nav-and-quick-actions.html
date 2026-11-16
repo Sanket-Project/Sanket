@@ -1,0 +1,147 @@
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=DM+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+  .st { --text:#15171C; --muted:#545A68; --sub:#7A8090; --line:rgba(21,23,28,.08); --accent:#2F54EB; --soft:#E6EBFD; --pane:rgba(255,255,255,.7);
+        font-family:'DM Sans',system-ui,sans-serif; color:var(--text); font-size:12.5px; position:relative; overflow:hidden; border-radius:14px; border:1px solid #d1d1d6; background:#EEF1F6; }
+  .st .bg { position:absolute; inset:0; opacity:.45; pointer-events:none;
+    background: radial-gradient(38% 46% at 18% 12%, #6F8BFF 0%, transparent 70%), radial-gradient(34% 40% at 88% 18%, #5ED6C3 0%, transparent 70%),
+                radial-gradient(40% 50% at 70% 92%, #9C8CFF 0%, transparent 72%), radial-gradient(30% 40% at 30% 85%, #7FD0FF 0%, transparent 70%); }
+  .st .glass { background:var(--pane); backdrop-filter:blur(18px) saturate(170%); -webkit-backdrop-filter:blur(18px) saturate(170%); border:1px solid rgba(255,255,255,.65);
+    box-shadow:0 1px 0 rgba(255,255,255,.7) inset, 0 8px 28px -14px rgba(30,40,80,.28); }
+  .st svg { width:15px; height:15px; flex:none; }
+  .navwrap { display:grid; grid-template-columns:220px 1fr 64px; gap:22px; padding:18px; height:640px; }
+  .nav { position:relative; border-radius:16px; padding:12px 10px; display:flex; flex-direction:column; gap:2px; }
+  .logo { display:flex; align-items:center; gap:8px; font-weight:700; font-size:14px; padding:2px 6px 8px; }
+  .logo i { width:24px; height:24px; border-radius:7px; background:linear-gradient(135deg,#2F54EB,#5ED6C3); display:block; }
+  .grp { font-size:10.5px; font-weight:600; color:var(--sub); padding:12px 8px 4px; }
+  .it { display:flex; align-items:center; gap:9px; padding:7px 8px; border-radius:9px; color:var(--muted); font-weight:500; }
+  .it.on { background:rgba(47,84,235,.12); color:var(--accent); font-weight:600; }
+  .it.parent-on { color:var(--text); font-weight:600; }
+  .it .chev { margin-left:auto; color:var(--sub); font-size:10px; }
+  .it .b { margin-left:auto; background:#E5484D; color:#fff; border-radius:99px; font-size:9.5px; padding:1px 6px; font-weight:700; }
+  .it .b + .chev { margin-left:6px; }
+  .kids { margin:1px 0 4px 16px; padding-left:10px; border-left:1px solid rgba(21,23,28,.12); display:flex; flex-direction:column; gap:1px; }
+  .kids .it { padding:5px 8px; font-size:12px; }
+  .sp { flex:1; }
+  .notes { display:flex; flex-direction:column; gap:10px; padding-top:6px; font-family:system-ui; }
+  .notes h3 { font-size:15px; }
+  .notes table { border-collapse:collapse; font-size:12.5px; width:100%; }
+  .notes td { padding:5px 8px; border-bottom:1px solid #e5e5e7; vertical-align:top; }
+  .notes td:first-child { font-weight:600; white-space:nowrap; }
+  .notes .from { color:#86868b; }
+  .rail { border-radius:16px; padding:12px 0; display:flex; flex-direction:column; align-items:center; gap:6px; position:relative; }
+  .rail .ri { width:36px; height:36px; border-radius:10px; display:grid; place-items:center; color:var(--muted); }
+  .rail .ri.on { background:rgba(47,84,235,.12); color:var(--accent); }
+  .fly { position:absolute; right:56px; top:150px; width:170px; border-radius:12px; padding:8px; }
+  .fly p { font-size:10.5px; font-weight:600; color:var(--sub); padding:2px 6px 4px; }
+  /* quick actions */
+  .qa { height:560px; padding:0; }
+  .qa .dim { position:absolute; inset:0; background:rgba(20,24,40,.18); }
+  .qa .fake { position:absolute; inset:16px; display:grid; grid-template-columns:180px 1fr; gap:10px; filter:blur(1.5px); opacity:.9; }
+  .qa .fake div { border-radius:16px; background:rgba(255,255,255,.55); }
+  .modal { position:absolute; left:50%; top:46px; transform:translateX(-50%); width:560px; border-radius:18px; overflow:hidden; background:rgba(255,255,255,.78);
+    box-shadow:0 1px 0 rgba(255,255,255,.8) inset, 0 30px 70px -20px rgba(20,30,70,.45); }
+  .modal .in { display:flex; align-items:center; gap:10px; padding:14px 16px; border-bottom:1px solid var(--line); font-size:14.5px; }
+  .modal .in .ph { color:var(--sub); }
+  .modal .in .q { color:var(--text); }
+  .modal .in .caret { width:1.5px; height:18px; background:var(--accent); margin-left:-8px; }
+  .modal .in kbd, .modal .ft kbd { font:500 10px 'DM Mono',monospace; border:1px solid var(--line); background:#fff; border-radius:5px; padding:1px 5px; color:var(--muted); }
+  .modal .in kbd { margin-left:auto; }
+  .modal .body { padding:6px 8px 8px; max-height:390px; overflow:hidden; }
+  .modal .h { font-size:10.5px; font-weight:600; color:var(--sub); padding:10px 10px 4px; }
+  .row { display:flex; align-items:center; gap:10px; padding:8px 10px; border-radius:10px; color:var(--text); }
+  .row .ic { width:28px; height:28px; border-radius:8px; display:grid; place-items:center; background:rgba(21,23,28,.05); color:var(--muted); }
+  .row.sel { background:rgba(47,84,235,.1); }
+  .row.sel .ic { background:var(--accent); color:#fff; }
+  .row small { color:var(--sub); font-size:11px; }
+  .row .r { margin-left:auto; color:var(--sub); font-size:11px; }
+  .row code { font:500 11px 'DM Mono',monospace; color:var(--muted); background:rgba(21,23,28,.05); padding:1px 5px; border-radius:4px; }
+  .modal .ft { display:flex; gap:14px; padding:9px 16px; border-top:1px solid var(--line); color:var(--sub); font-size:11px; background:rgba(255,255,255,.5); }
+  mark { background:rgba(47,84,235,.16); color:inherit; border-radius:3px; padding:0 1px; }
+  .twins { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  .cap { font-size:13px; color:var(--text-secondary); margin:6px 2px 0; }
+</style>
+
+<h2>Does the folded nav and the quick actions modal look right?</h2>
+<p class="subtitle">Subtle frost, as you picked. Example data only. Tell me what to change, or say it looks right.</p>
+
+<h3 style="margin:18px 0 8px">1 · Left nav: 16 links folded into 8</h3>
+<div class="st"><div class="bg"></div>
+  <div class="navwrap" style="position:relative">
+    <div class="nav glass">
+      <div class="logo"><i></i>Sanket</div>
+      <div class="grp">Forecasting</div>
+      <div class="it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>Dashboard</div>
+      <div class="it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-7"/></svg>Forecasts</div>
+      <div class="it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18M16 10a4 4 0 0 1-8 0"/></svg>Buying sheet</div>
+      <div class="it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>Decisions<span class="b">3</span></div>
+      <div class="grp">Stock</div>
+      <div class="it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg>Catalog<span class="chev">▸</span></div>
+      <div class="it parent-on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 21V8l9-5 9 5v13"/><path d="M7 21v-8h10v8M7 17h10"/></svg>Inventory<span class="b">2</span><span class="chev">▾</span></div>
+      <div class="kids"><div class="it on">Stock levels</div><div class="it">Shortage alerts</div></div>
+      <div class="grp">Insights</div>
+      <div class="it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Analytics<span class="chev">▸</span></div>
+      <div class="sp"></div>
+      <div class="it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4"/></svg>Data &amp; connections<span class="chev">▸</span></div>
+      <div class="it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8.5"/></svg>Settings</div>
+      <div class="it" style="color:var(--sub)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m15 18-6-6 6-6"/></svg>Collapse</div>
+    </div>
+    <div class="notes">
+      <h3>What folds into what</h3>
+      <table>
+        <tr><td>Forecasts</td><td>Forecasts + Hybrid Forecasts <span class="from">→ one page with Standard | Hybrid tabs</span></td></tr>
+        <tr><td>Catalog ▸</td><td>Products, SKUs</td></tr>
+        <tr><td>Inventory ▸</td><td>Stock levels, Shortage alerts <span class="from">(alert count shows on the parent)</span></td></tr>
+        <tr><td>Analytics ▸</td><td>Sales, Market trends, ROI</td></tr>
+        <tr><td>Data &amp; connections ▸</td><td>Data quality, Integrations, WhatsApp digest</td></tr>
+        <tr><td>GxP batches</td><td>Pharma workspaces only, under a "Compliance" label</td></tr>
+      </table>
+      <p style="font-size:12.5px;color:#545A68;line-height:1.55">A ▸ group opens like an accordion and stays open while you are on one of its pages (here: Inventory → Stock levels). Forecasting comes first because it is what customers buy. Every page keeps its address, so links and bookmarks still work.</p>
+      <p style="font-size:12.5px;color:#545A68;line-height:1.55"><b>Collapsed rail (right):</b> icons only; hovering a group shows its pages in a small frosted pop-out.</p>
+    </div>
+    <div class="rail glass">
+      <div class="logo" style="padding:0 0 6px"><i></i></div>
+      <div class="ri"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg></div>
+      <div class="ri"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-7"/></svg></div>
+      <div class="ri"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/></svg></div>
+      <div class="ri on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 21V8l9-5 9 5v13"/><path d="M7 21v-8h10v8M7 17h10"/></svg></div>
+      <div class="ri"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></div>
+      <div class="fly glass"><p>Inventory</p><div class="it on" style="padding:5px 8px">Stock levels</div><div class="it" style="padding:5px 8px">Shortage alerts</div></div>
+    </div>
+  </div>
+</div>
+
+<h3 style="margin:26px 0 4px">2 · Quick actions (Ctrl K on Windows, ⌘K on Mac, or click the search box)</h3>
+<p class="cap">Left: just opened. Right: after typing "kurt". Arrow keys move, Enter opens, Esc closes.</p>
+<div class="twins" style="margin-top:8px">
+  <div class="st qa"><div class="bg"></div><div class="fake"><div></div><div></div></div><div class="dim"></div>
+    <div class="modal glass" style="width:92%">
+      <div class="in"><svg viewBox="0 0 24 24" fill="none" stroke="#7A8090" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="ph">Search pages, SKUs, products or actions…</span><kbd>Esc</kbd></div>
+      <div class="body">
+        <div class="h">Actions</div>
+        <div class="row sel"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m5 3 14 9-14 9z"/></svg></span><div>Run hybrid forecast<br><small>Re-forecast every SKU with the latest sales</small></div></div>
+        <div class="row"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5"/></svg></span>Refresh dashboard brief</div>
+        <div class="row"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 15V3M7 8l5-5 5 5M5 21h14"/></svg></span>Upload sales data</div>
+        <div class="row"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/></svg></span>Switch to dark mode</div>
+        <div class="h">Go to</div>
+        <div class="row"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-7"/></svg></span>Forecasts<span class="r">Forecasting</span></div>
+        <div class="row"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/></svg></span>Buying sheet<span class="r">Forecasting</span></div>
+      </div>
+      <div class="ft"><span><kbd>↑</kbd> <kbd>↓</kbd> move</span><span><kbd>↵</kbd> open</span><span><kbd>Esc</kbd> close</span><span style="margin-left:auto">Sign out is in here too</span></div>
+    </div>
+  </div>
+  <div class="st qa"><div class="bg"></div><div class="fake"><div></div><div></div></div><div class="dim"></div>
+    <div class="modal glass" style="width:92%">
+      <div class="in"><svg viewBox="0 0 24 24" fill="none" stroke="#7A8090" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="q">kurt</span><span class="caret"></span><kbd>Esc</kbd></div>
+      <div class="body">
+        <div class="h">SKUs</div>
+        <div class="row sel"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/></svg></span><div><mark>Kurt</mark>a Indigo · M <code>KUR-104-M</code><br><small>6 days of stock left</small></div><span class="r">SKU</span></div>
+        <div class="row"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/></svg></span><div><mark>Kurt</mark>a Indigo · L <code>KUR-104-L</code></div><span class="r">SKU</span></div>
+        <div class="row"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/></svg></span><div><mark>Kurt</mark>i Rose Block-print · S <code>KTI-221-S</code></div><span class="r">SKU</span></div>
+        <div class="h">Products</div>
+        <div class="row"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 7h-4V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2H4v14h16z"/></svg></span><div><mark>Kurt</mark>a Indigo <code>PRD-104</code><br><small>4 sizes</small></div><span class="r">Product</span></div>
+        <div class="row"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 7h-4V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2H4v14h16z"/></svg></span><div><mark>Kurt</mark>i Rose Block-print <code>PRD-221</code></div><span class="r">Product</span></div>
+      </div>
+      <div class="ft"><span><kbd>↑</kbd> <kbd>↓</kbd> move</span><span><kbd>↵</kbd> open</span><span style="margin-left:auto">Searches code and name</span></div>
+    </div>
+  </div>
+</div>

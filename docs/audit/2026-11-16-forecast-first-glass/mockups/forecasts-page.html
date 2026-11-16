@@ -1,0 +1,139 @@
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=DM+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+  .fp { --text:#15171C; --muted:#545A68; --sub:#7A8090; --line:rgba(21,23,28,.08); --accent:#2F54EB; --soft:#E6EBFD; --pane:rgba(255,255,255,.7);
+    font-family:'DM Sans',system-ui,sans-serif; color:var(--text); font-size:12.5px; position:relative; overflow:hidden; border-radius:14px; border:1px solid #d1d1d6; background:#EEF1F6; padding:16px 18px 18px; }
+  .fp .bg { position:absolute; inset:0; opacity:.45; pointer-events:none;
+    background: radial-gradient(38% 30% at 14% 6%, #6F8BFF 0%, transparent 70%), radial-gradient(34% 26% at 90% 10%, #5ED6C3 0%, transparent 70%),
+                radial-gradient(40% 30% at 70% 70%, #9C8CFF 0%, transparent 72%), radial-gradient(30% 30% at 20% 60%, #7FD0FF 0%, transparent 70%); }
+  .fp > * { position:relative; }
+  .glass { background:var(--pane); backdrop-filter:blur(18px) saturate(170%); -webkit-backdrop-filter:blur(18px) saturate(170%); border:1px solid rgba(255,255,255,.65);
+    box-shadow:0 1px 0 rgba(255,255,255,.7) inset, 0 8px 28px -14px rgba(30,40,80,.28); border-radius:16px; }
+  .fp svg.i { width:14px; height:14px; flex:none; }
+  .ph { display:flex; align-items:flex-end; gap:14px; margin-bottom:12px; }
+  .ph .eb { font-size:11px; color:var(--muted); font-weight:500; }
+  .ph h1 { font-size:24px; font-weight:600; letter-spacing:-.01em; margin-top:2px; }
+  .ph .acts { margin-left:auto; display:flex; gap:8px; }
+  .btn2 { height:32px; border-radius:10px; padding:0 12px; border:1px solid var(--line); background:rgba(255,255,255,.65); font:600 12px 'DM Sans'; color:var(--text); display:inline-flex; align-items:center; gap:6px; }
+  .tabs { display:inline-flex; gap:2px; padding:3px; border-radius:12px; margin-bottom:12px; }
+  .tab { padding:6px 14px; border-radius:9px; font-weight:600; color:var(--muted); display:flex; align-items:center; gap:6px; }
+  .tab.on { background:#fff; color:var(--text); box-shadow:0 1px 3px rgba(20,24,40,.12); }
+  .tab .tg { font-size:10px; font-weight:600; background:#FFF3DB; color:#8A5A00; border-radius:99px; padding:1px 6px; }
+  .hero { display:grid; grid-template-columns:1fr 220px; gap:16px; padding:16px 18px; }
+  .eyebrow { display:flex; align-items:center; gap:6px; font-size:11px; color:var(--muted); font-weight:500; flex-wrap:wrap; }
+  .pill { background:var(--soft); color:var(--accent); padding:2px 7px; border-radius:99px; font-weight:600; }
+  .hero h2 { font-size:20px; line-height:1.25; margin:6px 0 2px; font-weight:600; }
+  .hero h2 b { color:var(--accent); }
+  .lede { color:var(--muted); }
+  .up { color:#13824F; font-weight:600; }
+  svg.chart { width:100%; height:130px; margin-top:8px; display:block; }
+  .legend { display:flex; gap:14px; font-size:10.5px; color:var(--muted); margin-top:4px; }
+  .facts { display:flex; flex-direction:column; gap:8px; }
+  .fact { border-radius:12px; padding:8px 11px; background:rgba(255,255,255,.5); border:1px solid var(--line); }
+  .fact p { color:var(--sub); font-size:10.5px; } .fact strong { display:block; font-size:14.5px; font-weight:600; } .fact small { color:var(--muted); font-size:10.5px; }
+  .cta { position:relative; overflow:hidden; height:34px; border:0; border-radius:10px; font:600 12px 'DM Sans'; color:#fff; cursor:pointer; width:100%;
+    background:linear-gradient(180deg,#3D61F2,#2747D6); box-shadow:0 6px 16px -6px rgba(47,84,235,.6), inset 0 1px 0 rgba(255,255,255,.25); transition:transform .18s, background .25s, box-shadow .18s; }
+  .cta .t { display:block; transition:transform .28s cubic-bezier(.2,.8,.2,1), opacity .2s; }
+  .cta .t2 { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; transform:translateY(110%); opacity:0; transition:transform .28s cubic-bezier(.2,.8,.2,1), opacity .2s; }
+  .cta:hover { transform:translateY(-1px); background:linear-gradient(180deg,#1FA971,#12865A); box-shadow:0 10px 22px -8px rgba(19,134,90,.65); }
+  .cta:hover .t { transform:translateY(-110%); opacity:0; } .cta:hover .t2 { transform:none; opacity:1; }
+  .sec { font-size:11px; font-weight:600; color:var(--sub); margin:14px 2px 6px; display:flex; gap:6px; align-items:center; }
+  .sec em { font-style:normal; background:var(--accent); color:#fff; width:16px; height:16px; border-radius:99px; display:grid; place-items:center; font-size:9.5px; }
+  .strip { display:flex; gap:8px; padding:10px 12px; align-items:center; }
+  .strip .chip { padding:5px 10px; border-radius:99px; font-weight:600; font-size:11.5px; display:flex; gap:6px; align-items:center; }
+  .board { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-top:8px; }
+  .grp { padding:12px; }
+  .grp h3 { font-size:13px; display:flex; align-items:center; gap:6px; }
+  .grp h3 small { color:var(--sub); font-weight:500; font-size:11px; }
+  .sku { border-radius:11px; padding:8px 10px; background:rgba(255,255,255,.6); border:1px solid var(--line); margin-top:8px; display:grid; grid-template-columns:1fr 56px; gap:2px 8px; }
+  .sku b { font-size:12px; } .sku code { font:500 10.5px 'DM Mono',monospace; color:var(--sub); }
+  .sku .adv { grid-column:1 / -1; font-size:11px; color:var(--muted); }
+  .sku svg { grid-row:1 / 3; grid-column:2; width:56px; height:26px; }
+  .acc { padding:10px 14px; display:flex; align-items:center; gap:8px; font-weight:600; margin-top:8px; border-radius:12px; }
+  .acc .ch { color:var(--sub); } .acc .tag { margin-left:auto; font-weight:500; color:var(--muted); font-size:11px; }
+  .warn { background:#FFF3DB; color:#8A5A00; border-radius:99px; padding:1px 7px; font-size:10.5px; font-weight:600; }
+  .note2 { font-family:system-ui; font-size:13px; line-height:1.55; color:var(--text-secondary); margin-top:10px; }
+  .hyb { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-top:16px; font-family:system-ui; font-size:13px; }
+  .hyb ul { margin-left:18px; line-height:1.6; }
+</style>
+
+<h2>Does the merged Forecasts page look right?</h2>
+<p class="subtitle">One Forecasts page with two tabs. It follows the same order as the dashboard: the answer first, then each product, with settings and fine print folded away. Example data only.</p>
+
+<div class="fp" style="margin-top:14px"><div class="bg"></div>
+  <div class="ph">
+    <div><div class="eb">Apparel &amp; Fashion</div><h1>Forecasts</h1></div>
+    <div class="acts"><span class="btn2">⤓ Excel</span><span class="btn2">⤓ Signals CSV</span></div>
+  </div>
+  <div class="tabs glass"><span class="tab on">Standard forecast</span><span class="tab">Hybrid <span class="tg">Scenario</span></span></div>
+
+  <div class="sec"><em>1</em>The answer</div>
+  <section class="glass hero">
+    <div style="min-width:0">
+      <div class="eyebrow"><span class="pill">Chronos ML model</span> 12 weeks · saved today, 09:02 · 180 SKUs forecast, 3 not</div>
+      <h2>About <b>14,200 units</b> will sell in the next 12 weeks</h2>
+      <p class="lede"><span class="up">▲ 8% more</span> than the last 12 weeks. Busiest week: 22 Dec.</p>
+      <svg class="chart" viewBox="0 0 600 130" preserveAspectRatio="none">
+        <g stroke="rgba(21,23,28,.07)"><line x1="0" x2="600" y1="25" y2="25"/><line x1="0" x2="600" y1="60" y2="60"/><line x1="0" x2="600" y1="95" y2="95"/></g>
+        <path d="M300 80 L340 70 L380 60 L420 50 L460 34 L500 26 L540 40 L580 52 L600 56 L600 96 L580 90 L540 80 L500 68 L460 74 L420 84 L380 92 L340 98 L300 90 Z" fill="#2F54EB" fill-opacity=".14"/>
+        <path d="M0 96 L40 90 L80 98 L120 84 L160 88 L200 76 L240 82 L280 78 L300 85" fill="none" stroke="#15171C" stroke-width="2.2"/>
+        <path d="M300 85 L340 84 L380 76 L420 67 L460 54 L500 47 L540 60 L580 71 L600 75" fill="none" stroke="#2F54EB" stroke-width="2.4" stroke-dasharray="6 4"/>
+        <line x1="300" x2="300" y1="8" y2="124" stroke="#2F54EB" stroke-opacity=".5" stroke-dasharray="2 3"/>
+      </svg>
+      <div class="legend"><span>━ Recorded sales</span><span style="color:#2F54EB">┅ Expected</span><span style="color:#2F54EB;opacity:.7">▇ Likely range</span><span style="margin-left:auto">Dotted line = today</span></div>
+    </div>
+    <div class="facts">
+      <div class="fact"><p>Busiest week</p><strong>1,640 units</strong><small>w/c 22 Dec</small></div>
+      <div class="fact"><p>How sure we are</p><strong>142 of 180 SKUs</strong><small>have a confident forecast</small></div>
+      <div class="fact"><p>Horizon</p><strong>12 weeks</strong><small>recommended for apparel</small></div>
+      <button class="cta"><span class="t">Plan my next order →</span><span class="t2">✓ You're ahead of demand</span></button>
+    </div>
+  </section>
+
+  <div class="sec"><em>2</em>Product by product</div>
+  <div class="glass strip">
+    <span style="font-weight:600">What needs doing:</span>
+    <span class="chip" style="background:#FDE8E8;color:#B42318">Order now · 7</span>
+    <span class="chip" style="background:#E6EBFD;color:#2F54EB">Move between warehouses · 4</span>
+    <span class="chip" style="background:#FFF3DB;color:#8A5A00">Too much stock · 12</span>
+    <span class="chip" style="background:rgba(21,23,28,.06);color:#545A68">Needs checking · 2</span>
+    <span style="margin-left:auto;color:var(--sub);font-size:11px">Search SKUs ⌕</span>
+  </div>
+  <div class="board">
+    <div class="glass grp"><h3><span style="color:#13824F">▲</span> Good <small>fastest sellers · 36</small></h3>
+      <div class="sku"><b>Kurta Indigo · M</b><svg viewBox="0 0 56 26"><path d="M0 20 L12 16 L24 18 L32 12 L44 8 L56 5" fill="none" stroke="#2F54EB" stroke-width="1.6"/></svg><code>KUR-104-M</code><span class="adv">Order 240 now · 6 days of stock left</span></div>
+      <div class="sku"><b>Anarkali Teal · S</b><svg viewBox="0 0 56 26"><path d="M0 18 L14 15 L28 16 L42 10 L56 9" fill="none" stroke="#2F54EB" stroke-width="1.6"/></svg><code>ANK-310-S</code><span class="adv">Enough stock for 5 weeks</span></div>
+    </div>
+    <div class="glass grp"><h3><span style="color:#8A5A00">–</span> Mid <small>steady sellers · 90</small></h3>
+      <div class="sku"><b>Palazzo Ivory · L</b><svg viewBox="0 0 56 26"><path d="M0 14 L14 13 L28 15 L42 13 L56 14" fill="none" stroke="#2F54EB" stroke-width="1.6"/></svg><code>PLZ-118-L</code><span class="adv">Order 60 within 2 weeks</span></div>
+      <div class="sku"><b>Dupatta Rose · Free</b><svg viewBox="0 0 56 26"><path d="M0 12 L14 14 L28 12 L42 15 L56 13" fill="none" stroke="#2F54EB" stroke-width="1.6"/></svg><code>DUP-077-F</code><span class="adv">Enough stock for 9 weeks</span></div>
+    </div>
+    <div class="glass grp"><h3><span style="color:#B42318">▼</span> Low <small>slowest sellers · 54</small></h3>
+      <div class="sku"><b>Sherwani Gold · XL</b><svg viewBox="0 0 56 26"><path d="M0 8 L14 11 L28 14 L42 18 L56 21" fill="none" stroke="#2F54EB" stroke-width="1.6"/></svg><code>SHW-502-XL</code><span class="adv">Overstocked · hold orders</span></div>
+      <div class="sku"><b>Nehru Jacket · S</b><svg viewBox="0 0 56 26"><path d="M0 12 L14 14 L28 13 L42 17 L56 18" fill="none" stroke="#2F54EB" stroke-width="1.6"/></svg><code>NJK-090-S</code><span class="adv">Enough stock for 14 weeks</span></div>
+    </div>
+  </div>
+
+  <div class="sec"><em>3</em>Settings and fine print</div>
+  <div class="glass acc"><span class="ch">▸</span>Forecast settings <span class="tag">12 weeks · Chronos ML · Refresh forecast</span></div>
+  <div class="glass acc"><span class="ch">▸</span>How sure is each SKU? <span class="tag">confidence by SKU</span></div>
+  <div class="glass acc"><span class="ch">▸</span>SKUs not forecast <span class="warn">3</span><span class="tag">and why</span></div>
+  <div class="glass acc"><span class="ch">▸</span>How to read the range <span class="tag">model, history used, what the shading means</span></div>
+</div>
+
+<div class="hyb">
+  <div><b>Hybrid tab (same layout)</b>
+    <ul>
+      <li>The headline card shows the trend-adjusted <i>scenario</i>, with a "Scenario: not validated" badge. Its button is <b>Run scenario</b>.</li>
+      <li>Under it: <b>What the trends changed and why</b> (today's explanation and trend panel).</li>
+      <li>Then the same Good / Mid / Low board, from the hybrid run.</li>
+      <li>Folded away: scenario setup (horizon) and "How to read these forecasts".</li>
+    </ul>
+  </div>
+  <div><b>Kept honest</b>
+    <ul>
+      <li>The coloured label always names the real source from the saved run (Chronos ML, Hybrid trend-adjusted, or average-sales projection). It is never assumed.</li>
+      <li>The note "validate against your own sales before relying on it" stays, folded into "How to read the range".</li>
+      <li>Both addresses still work: <code>/forecasts</code> opens Standard and <code>/forecasts/hybrid</code> opens Hybrid.</li>
+    </ul>
+  </div>
+</div>
