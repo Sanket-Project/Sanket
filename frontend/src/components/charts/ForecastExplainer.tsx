@@ -25,7 +25,7 @@ const QUANTILES = [
 ];
 
 /**
- * ForecastExplainer — always-visible inline quantile guide. The three cards
+ * ForecastExplainer — the quantile guide shown inside the Hybrid tab's folded "How to read these forecasts". The three cards
  * share one surface on purpose: a low or high quantile is neither good nor bad.
  */
 export const ForecastExplainer = () => (
