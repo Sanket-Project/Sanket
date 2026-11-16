@@ -188,3 +188,24 @@ it("scrolls the active option into view as the arrow keys move it", () => {
     Element.prototype.scrollIntoView = original;
   }
 });
+
+it("keeps the option you moved to highlighted when search results arrive above it", async () => {
+  let deliver: (value: unknown) => void = () => {};
+  api.search.mockReturnValue(new Promise((resolve) => { deliver = resolve; }));
+  mount();
+  open();
+  fireEvent.change(input(), { target: { value: "sales" } });
+  fireEvent.keyDown(input(), { key: "ArrowDown" });
+  const chosen = activeOption()?.textContent;
+  expect(chosen).toBeTruthy();
+  await waitFor(() => expect(api.search).toHaveBeenCalled());
+  await act(async () => { deliver({ skus: [{ id: "s9", sku_code: "SALES-1", product_id: "p9", product_name: "Sales kit", is_active: true }], products: [] }); });
+  expect(await screen.findByRole("group", { name: "SKUs" })).toBeInTheDocument();
+  expect(activeOption()?.textContent).toBe(chosen);
+});
+
+it("opens with Ctrl K on keyboard layouts where K types another letter", () => {
+  mount();
+  fireEvent.keyDown(window, { key: "л", code: "KeyK", ctrlKey: true });
+  expect(dialog()).toBeInTheDocument();
+});

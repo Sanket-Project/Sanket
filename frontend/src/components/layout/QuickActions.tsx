@@ -33,7 +33,9 @@ export function QuickActions() {
   const setOpen = useQuickActions((s) => s.setOpen);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "k") {
+      // event.code covers keyboard layouts where the K key types another letter.
+      const isK = event.key.toLowerCase() === "k" || event.code === "KeyK";
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && isK) {
         event.preventDefault();
         useQuickActions.getState().toggle();
       }
@@ -53,7 +55,8 @@ function QuickActionsDialog({ onClose }: { onClose: () => void }) {
   const dark = useTheme((s) => s.dark);
   const collapsed = useSidebarStore((s) => s.collapsed);
   const [query, setQuery] = useState("");
-  const [active, setActive] = useState(0);
+  // The highlighted option is remembered by id, so results arriving above it never move it under the person.
+  const [activeKey, setActiveKey] = useState<string | null>(null);
   const search = useCatalogSearch(query);
   const listId = useId();
   const q = query.trim().toLowerCase();
@@ -90,7 +93,8 @@ function QuickActionsDialog({ onClose }: { onClose: () => void }) {
     : [{ id: "actions", label: "Actions", items: ranked(actions) }, { id: "pages", label: "Go to", items: ranked(pages) }]
   ).filter((section) => section.items.length > 0);
   const flat = sections.flatMap((section) => section.items);
-  const current = flat.length ? Math.min(active, flat.length - 1) : -1;
+  const keyed = activeKey ? flat.findIndex((item) => item.id === activeKey) : -1;
+  const current = flat.length ? (keyed >= 0 ? keyed : 0) : -1;
   const optionId = (item: QuickItem) => `${listId}-${item.id.replace(/[^\w-]/g, "_")}`;
   const activeId = current >= 0 ? optionId(flat[current]) : undefined;
   // aria-activedescendant does not scroll the list, so keep the highlighted option in view for sighted keyboard users.
@@ -121,10 +125,10 @@ function QuickActionsDialog({ onClose }: { onClose: () => void }) {
             aria-activedescendant={activeId}
             aria-label="Search pages, SKUs, products or actions" placeholder="Search pages, SKUs, products or actions…"
             value={query}
-            onChange={(event) => { setQuery(event.target.value); setActive(0); }}
+            onChange={(event) => { setQuery(event.target.value); setActiveKey(null); }}
             onKeyDown={(event) => {
-              if (event.key === "ArrowDown") { event.preventDefault(); if (flat.length) setActive((current + 1) % flat.length); }
-              else if (event.key === "ArrowUp") { event.preventDefault(); if (flat.length) setActive((current - 1 + flat.length) % flat.length); }
+              if (event.key === "ArrowDown") { event.preventDefault(); if (flat.length) setActiveKey(flat[(current + 1) % flat.length].id); }
+              else if (event.key === "ArrowUp") { event.preventDefault(); if (flat.length) setActiveKey(flat[(current - 1 + flat.length) % flat.length].id); }
               else if (event.key === "Enter") { event.preventDefault(); if (current >= 0) choose(flat[current]); }
             }}
             className="h-14 min-w-0 flex-1 bg-transparent text-[15px] text-content outline-none placeholder:text-content-subtle"
@@ -141,7 +145,7 @@ function QuickActionsDialog({ onClose }: { onClose: () => void }) {
                 const Icon = item.icon;
                 return (
                   <div key={item.id} id={optionId(item)} role="option" aria-selected={selected}
-                    onMouseMove={() => { if (!selected) setActive(index); }}
+                    onMouseMove={() => { if (!selected) setActiveKey(item.id); }}
                     onClick={() => choose(item)}
                     className={clsx("flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-content", selected && "bg-accent-soft")}>
                     <span className={clsx("grid h-8 w-8 shrink-0 place-items-center rounded-lg", selected ? "bg-accent text-accent-fg" : "bg-surface-3 text-content-muted")}>
