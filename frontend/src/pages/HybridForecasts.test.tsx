@@ -98,4 +98,6 @@ it("reports a failed load instead of claiming no run exists", async () => {
   renderPage();
   expect(await screen.findByRole("button", { name: "Retry scenario" })).toBeInTheDocument();
   expect(screen.queryByText("No hybrid projections yet")).not.toBeInTheDocument();
+  // Said once, in the headline; the retry sits under it without repeating the message.
+  expect(screen.getAllByText("The saved scenario could not be loaded")).toHaveLength(1);
 });

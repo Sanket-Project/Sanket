@@ -11,7 +11,6 @@ import { Disclosure } from "@/components/ui/Disclosure";
 import { FilterBar } from "@/components/ui/FilterBar";
 import { MetricTile } from "@/components/ui/MetricTile";
 import { StepSection } from "@/components/ui/StepSection";
-import { ErrorState } from "@/components/ui/StateViews";
 import { Input } from "@/components/ui/Input";
 import { ForecastHero, type HeroState } from "@/components/forecast/ForecastHero";
 import { useRouteIntent } from "@/hooks/useRouteIntent";
@@ -189,7 +188,8 @@ export const HybridForecastsPage = () => {
                 )}
               </div>
             )}
-            {saved.isError && !busy && <ErrorState title="The saved scenario could not be loaded" retryLabel="Retry scenario" onRetry={() => void saved.refetch()} />}
+            {/* The headline already says the scenario could not be loaded; this only offers the retry. */}
+            {saved.isError && !busy && <Button variant="secondary" size="sm" icon={<RefreshCw size={14} aria-hidden="true" />} onClick={() => void saved.refetch()}>Retry scenario</Button>}
           </>}
         />
       </StepSection>
