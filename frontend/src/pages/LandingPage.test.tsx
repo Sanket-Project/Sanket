@@ -65,6 +65,15 @@ describe("landing page", () => {
     }
   });
 
+  it("quotes no forecast accuracy figure nobody measured", () => {
+    // Audit 2026-11-16: the console mock showed "Forecast accuracy 89.9%" while
+    // the engine section promises accuracy is measured, not asserted.
+    expect(`${page}
+${sectionSources}`).not.toMatch(/accura\w*["',:\s]+value:\s*"\d+(\.\d+)?%"/i);
+    expect(`${page}
+${sectionSources}`).not.toMatch(/\d+(\.\d+)?%\s+(forecast\s+)?accura/i);
+  });
+
   it("carries no hidden landing variants", () => {
     expect(page).not.toMatch(/VITE_LEGACY_LANDING/);
     expect(page).not.toMatch(/VITE_LANDING_CONCEPT/);

@@ -129,7 +129,7 @@ const SYSTEMS = [
 
 const NETWORK = [
   { label: "Days of cover", value: "4.0", tone: "warn" },
-  { label: "Forecast accuracy", value: "89.9%", tone: "ok" },
+  { label: "Locations", value: "6", tone: "flat" },
   { label: "SKUs tracked", value: "1,240", tone: "flat" },
   { label: "Open decisions", value: "3", tone: "flat" },
 ];
