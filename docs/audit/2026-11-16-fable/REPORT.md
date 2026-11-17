@@ -10,9 +10,9 @@ Nothing was pushed or deployed. Detailed files in this folder:
 
 **The number customers see can now be more accurate, with a range that means
 what it says.** The forecast was Chronos t5-small zero-shot; nothing else ever
-served. The serving code is now set up for **Chronos-2** (in the working tree,
-not yet committed or restarted; see "Commits"), chosen on validation backtests
-and confirmed once on held-out test weeks:
+served. Serving now uses **Chronos-2** (committed in `cd1e377`; it goes live
+when the ML service restarts), chosen on validation backtests and confirmed
+once on held-out test weeks:
 
 | Held-out test data, 13 weeks ahead | Before | After |
 |---|---|---|
@@ -37,8 +37,8 @@ route by default.
 point-in-time signal history exists to prove they help, so the hybrid stays a
 labelled scenario); conformal band calibration helped only on long histories and
 was not shipped; trained zoo models still never serve (no promotion path, B8).
-The serving change is **not committed**: it sits in files that already held
-your earlier uncommitted ML work (see "Commits" below).
+The serving switch and your earlier pending ML fixes are committed as two
+separate commits, each tested on its own (see "Commits").
 
 ## Security findings (Phase 1)
 
@@ -78,7 +78,7 @@ download you have not approved yet).
 
 | Model | Status | Evidence |
 |---|---|---|
-| Chronos-2 zero-shot | **Serves customers** after this audit (uncommitted, see below) | `accuracy_report.md` |
+| Chronos-2 zero-shot | **Serves customers** from `cd1e377`, once the ML service restarts | `accuracy_report.md` |
 | Chronos t5-small zero-shot | Served before this audit; still selectable by `ML_CHRONOS_REPO` | baseline scorecard |
 | Chronos-Bolt small | Works through serving and harness; not chosen | accuracy report |
 | ETS | Works offline; never serves | zoo run, WAPE 23.4 |
@@ -137,10 +137,8 @@ this number", once signals are real features.
 
 ## Prioritised remaining work
 
-1. **Decide how to commit the serving change** (Chronos-2) together with your
-   earlier uncommitted ML fixes it is interleaved with. Until it is committed and
-   the ML service restarted, customers still get t5-small. The dev stack running
-   since 14:38 still has t5-small loaded.
+1. **Restart the ML service** so Chronos-2 is loaded. The dev stack running since
+   14:38 still has t5-small in memory; until it restarts, forecasts are t5-small.
 2. **Get one real customer export** (Shopify or CSV with 52+ weeks) and rerun the
    harness on it. Every fashion number here is on data that looks generated.
 3. **S1 role matrix**: decide analyst import rights and viewer alert acknowledgement,
@@ -180,17 +178,13 @@ staged deletion and other uncommitted work stayed out:
 | `7c07147` | Phase 1: viewer read-only guard (S1), ML port on loopback (S4), security file |
 | `0eef8d3` | Phase 2: Shopify and WooCommerce demand cleaning (B1, B2, B9), bugs file |
 | `279e696` | Phase 4: landing accuracy claim removed (U1), UX file |
-| Phase 3 commit (below) | harness: Chronos-Bolt/Chronos-2 adapters, `cal:` experiment, worked example; Phase 3 results; accuracy report; this report |
+| `5ffc604` | Phase 3: harness adapters for Chronos-Bolt/Chronos-2, `cal:` experiment, worked example; Phase 3 results; accuracy report; this report |
+| `b3c0546` | Your pending ML fixes from the 16 Nov audits (zero-filled weeks, Monday calendar, pinned revisions, signed artifacts, readiness checks, agro/hardware planners, dependency pins). Its tree alone passes the ML suite: 183 tests |
+| `cd1e377` | Phase 3: serve Chronos-2 with direct quantiles and cross-learning, plus deploy settings. Its tree alone passes the ML suite: 191 tests |
 
-**Not committed: the serving change itself.** Switching production to
-Chronos-2 touches `backend/ml/sanket_ml/config.py`, `inference/zero_shot.py`,
-`tests/test_zero_shot_batching.py` and `backend/ml/Dockerfile`, and each of
-those already held your earlier uncommitted ML work (pinned revisions, the
-zero-filled-weeks change, the Monday calendar fix). My lines sit inside that
-work (the new revision pins are inside your `pinned_chronos_revision`
-validator), so they cannot be committed without it. They are in the working
-tree with the deploy settings that go with them (`docker-compose.yml` model
-lines, `backend/scripts/dev_stack.py`, the k8s staging overlay) and the new
-test `backend/ml/tests/test_zero_shot_quantile_models.py`. Your local
-`backend/ml/.env` (git-ignored) now also names Chronos-2. Commit them together
-with your pending ML fixes when you review those.
+`b3c0546` and `cd1e377` came from files where your earlier uncommitted ML
+work and the Chronos-2 lines were interleaved. The first commit holds your work
+with those lines taken out; the second adds them back. Both trees were
+extracted with `git archive` and tested on their own. `backend/ml/lightning_logs/`
+(training output) is the only ML path left uncommitted. Your local
+`backend/ml/.env` (git-ignored) also names Chronos-2.
