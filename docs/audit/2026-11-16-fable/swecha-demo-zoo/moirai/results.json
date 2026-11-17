@@ -1,0 +1,206 @@
+{
+  "models": {
+    "seasonal_naive": {
+      "status": "ok",
+      "note": "same week last year",
+      "seconds": 0.1,
+      "full": {
+        "wape": 25.22565956876925,
+        "bias_pct": -4.708718360787465,
+        "mase": 1.2814454974164202,
+        "pinball_p10": null,
+        "pinball_p50": 5.030982905982906,
+        "pinball_p90": null,
+        "coverage_p10_p90": null,
+        "width_pct": null,
+        "points": 936,
+        "series": 36,
+        "mase_series_excluded": 0
+      },
+      "shared": {
+        "wape": 25.22565956876925,
+        "bias_pct": -4.708718360787465,
+        "mase": 1.2814454974164202,
+        "pinball_p10": null,
+        "pinball_p50": 5.030982905982906,
+        "pinball_p90": null,
+        "coverage_p10_p90": null,
+        "width_pct": null,
+        "points": 936,
+        "series": 36,
+        "mase_series_excluded": 0
+      },
+      "fva_vs_seasonal_naive": 0.0,
+      "by_horizon": {
+        "1": {
+          "wape": 23.64192807957154,
+          "bias_pct": -5.508798775822494,
+          "mase": 1.1208521950347075,
+          "pinball_p10": null,
+          "pinball_p50": 4.291666666666667,
+          "pinball_p90": null,
+          "coverage_p10_p90": null,
+          "width_pct": null,
+          "points": 72,
+          "series": 36,
+          "mase_series_excluded": 0
+        },
+        "2-4": {
+          "wape": 26.287787182587667,
+          "bias_pct": -4.812575574365175,
+          "mase": 1.2639538574770226,
+          "pinball_p10": null,
+          "pinball_p50": 5.032407407407407,
+          "pinball_p90": null,
+          "coverage_p10_p90": null,
+          "width_pct": null,
+          "points": 216,
+          "series": 36,
+          "mase_series_excluded": 0
+        },
+        "5-8": {
+          "wape": 24.73706712270201,
+          "bias_pct": -4.232578024796921,
+          "mase": 1.2826125954342347,
+          "pinball_p10": null,
+          "pinball_p50": 5.022569444444445,
+          "pinball_p90": null,
+          "coverage_p10_p90": null,
+          "width_pct": null,
+          "points": 288,
+          "series": 36,
+          "mase_series_excluded": 0
+        },
+        "9-13": {
+          "wape": 25.29818378964489,
+          "bias_pct": -4.8861480075901325,
+          "mase": 1.3231254634421492,
+          "pinball_p10": null,
+          "pinball_p50": 5.184722222222222,
+          "pinball_p90": null,
+          "coverage_p10_p90": null,
+          "width_pct": null,
+          "points": 360,
+          "series": 36,
+          "mase_series_excluded": 0
+        }
+      },
+      "by_segment": {
+        "velocity": {
+          "fast": {
+            "wape": 22.057840985014796,
+            "bias_pct": -13.066717571823997,
+            "mase": 1.4357379935763257,
+            "pinball_p10": null,
+            "pinball_p50": 7.407051282051282,
+            "pinball_p90": null,
+            "coverage_p10_p90": null,
+            "width_pct": null,
+            "points": 312,
+            "series": 13,
+            "mase_series_excluded": 0
+          },
+          "medium": {
+            "wape": 26.56366344005957,
+            "bias_pct": 1.2844378257632167,
+            "mase": 1.2128909016318978,
+            "pinball_p10": null,
+            "pinball_p50": 4.573717948717949,
+            "pinball_p90": null,
+            "coverage_p10_p90": null,
+            "width_pct": null,
+            "points": 312,
+            "series": 14,
+            "mase_series_excluded": 0
+          },
+          "slow": {
+            "wape": 34.45094908639347,
+            "bias_pct": 14.937023239311692,
+            "mase": 1.1128848873243444,
+            "pinball_p10": null,
+            "pinball_p50": 3.1121794871794872,
+            "pinball_p90": null,
+            "coverage_p10_p90": null,
+            "width_pct": null,
+            "points": 312,
+            "series": 13,
+            "mase_series_excluded": 0
+          }
+        },
+        "sb_class": {
+          "smooth": {
+            "wape": 25.22565956876925,
+            "bias_pct": -4.708718360787465,
+            "mase": 1.2814454974164202,
+            "pinball_p10": null,
+            "pinball_p50": 5.030982905982906,
+            "pinball_p90": null,
+            "coverage_p10_p90": null,
+            "width_pct": null,
+            "points": 936,
+            "series": 36,
+            "mase_series_excluded": 0
+          }
+        },
+        "history": {
+          "26-104w": {
+            "wape": 25.22565956876925,
+            "bias_pct": -4.708718360787465,
+            "mase": 1.2814454974164202,
+            "pinball_p10": null,
+            "pinball_p50": 5.030982905982906,
+            "pinball_p90": null,
+            "coverage_p10_p90": null,
+            "width_pct": null,
+            "points": 936,
+            "series": 36,
+            "mase_series_excluded": 0
+          }
+        }
+      },
+      "omitted": {}
+    },
+    "zoo:moirai": {
+      "status": "failed",
+      "error": "RuntimeError: Moirai requires `pip install uni2ts`. See SalesforceAIResearch/uni2ts."
+    }
+  },
+  "shared_points": 936,
+  "origins": [
+    "2026-02-09",
+    "2026-03-09"
+  ],
+  "horizon": 13,
+  "provenance": {
+    "dataset": "swecha-demo",
+    "protocol": "short",
+    "split": "validation",
+    "dataset_lock": {
+      "first": "2024-10-28",
+      "last": "2026-10-26",
+      "note": "tenant export, fashion; real vs generated unconfirmed",
+      "rows": 3780,
+      "series": 36,
+      "sha256": "39a560cc653d55333fdcbdbd975b245bdb86c808cba81872748408bb984a8347",
+      "weeks": 105
+    },
+    "git_sha": "e7863986d9ea46a3a785da7a39c8552ac0ecf624",
+    "git_dirty": true,
+    "command": "python -X utf8 -m benchmarks.harness.run --dataset swecha-demo --split validation --max-validation-origins 2 --models seasonal_naive,zoo:moirai --out ../../docs/audit/2026-11-16-fable/swecha-demo-zoo/moirai",
+    "python": "3.12.10",
+    "versions": {
+      "numpy": "2.4.6",
+      "pandas": "2.3.3",
+      "torch": "2.12.1",
+      "chronos-forecasting": "2.3.0",
+      "statsforecast": "2.0.1",
+      "neuralforecast": "3.1.9",
+      "lightgbm": "4.6.0"
+    },
+    "chronos_repo": null,
+    "chronos_revision": null,
+    "seed": null,
+    "num_samples": null,
+    "timestamp": "2026-11-17T10:05:23+00:00"
+  }
+}
