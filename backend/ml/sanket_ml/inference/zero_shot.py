@@ -10,9 +10,12 @@ an opt-in alternative for callers that want decoder-only behavior.
 
 from __future__ import annotations
 
+import hashlib
+import threading
 import uuid
 from dataclasses import dataclass, field
 from datetime import date, timedelta
+from importlib.metadata import PackageNotFoundError, version
 from typing import Literal
 
 import numpy as np
@@ -36,6 +39,9 @@ log = structlog.get_logger(__name__)
 
 _CHRONOS_PIPELINE = None
 _TIMESFM_PIPELINE = None
+_CHRONOS_CACHE_KEY = None
+_CHRONOS_LOAD_LOCK = threading.Lock()
+_CHRONOS_SAMPLING_LOCK = threading.Lock()
 
 
 def _resolve_device(settings: MLSettings) -> str:
@@ -55,9 +61,7 @@ def get_chronos_pipeline(settings: MLSettings | None = None):
     Subsequent calls return the cached instance — the actual download/decode
     only happens once per process.
     """
-    global _CHRONOS_PIPELINE
-    if _CHRONOS_PIPELINE is not None:
-        return _CHRONOS_PIPELINE
+    global _CHRONOS_PIPELINE, _CHRONOS_CACHE_KEY
     settings = settings or get_ml_settings()
     try:
         from chronos import ChronosPipeline  # type: ignore
@@ -69,14 +73,18 @@ def get_chronos_pipeline(settings: MLSettings | None = None):
 
     device = _resolve_device(settings)
     dtype = torch.bfloat16 if device == "cuda" else torch.float32
-    log.info("chronos.pipeline.loading", repo=settings.chronos_repo, device=device)
-    _CHRONOS_PIPELINE = ChronosPipeline.from_pretrained(
-        settings.chronos_repo,
-        device_map=device,
-        torch_dtype=dtype,
-    )
-    log.info("chronos.pipeline.ready", repo=settings.chronos_repo, device=device)
-    return _CHRONOS_PIPELINE
+    key = (settings.chronos_repo, settings.chronos_revision, device, str(settings.hf_cache_dir))
+    with _CHRONOS_LOAD_LOCK:
+        if _CHRONOS_PIPELINE is not None and _CHRONOS_CACHE_KEY == key:
+            return _CHRONOS_PIPELINE
+        log.info("chronos.pipeline.loading", repo=settings.chronos_repo, device=device)
+        _CHRONOS_PIPELINE = ChronosPipeline.from_pretrained(
+            settings.chronos_repo, device_map=device, torch_dtype=dtype,
+            revision=settings.chronos_revision, cache_dir=str(settings.hf_cache_dir),
+        )
+        _CHRONOS_CACHE_KEY = key
+        log.info("chronos.pipeline.ready", repo=settings.chronos_repo, device=device)
+        return _CHRONOS_PIPELINE
 
 
 def get_timesfm_pipeline(settings: MLSettings | None = None):
@@ -126,6 +134,7 @@ class ZeroShotResult:
     #: Active SKUs with no forecast: {sku_id, reason, observations}.
     omitted: list[dict] = field(default_factory=list)
     calendar: str = CALENDAR
+    lineage: dict = field(default_factory=dict)
 
 
 # Frequency string → industry-default season length tokens for foundation models.
@@ -176,6 +185,7 @@ class ZeroShotForecaster:
             raise ValueError(f"history_end must be a Monday (week start); got {history_end}")
 
         omitted: list[dict] = []
+        zero_filled_weeks = 0
         # ── 1. Resolve context (request override > DB) ────────────────────
         if series_context:
             context_source = "request"
@@ -224,6 +234,16 @@ class ZeroShotForecaster:
             )
             last_week = panel.last_week if panel.last_week is not None else panel_df["ds"].max()
             omitted = _omissions(panel, min_obs, set(context_arrays))
+            # A week with no sales rows is zero demand: the loader fills it only
+            # inside weeks the feed demonstrably covers. Record how many of the
+            # weeks the model saw were filled this way.
+            if "observed" in panel_df:
+                weeks = self.settings.zero_shot_default_context_weeks
+                seen = panel_df[panel_df["unique_id"].astype(str).isin(context_arrays)]
+                zero_filled_weeks = int(sum(
+                    int((g.sort_values("ds")["observed"].tail(weeks) == 0).sum())
+                    for _, g in seen.groupby("unique_id")
+                ))
 
         used_obs = int(sum(len(v) for v in context_arrays.values()))
 
@@ -285,6 +305,17 @@ class ZeroShotForecaster:
             horizon=horizon,
             used_observations=used_obs,
         )
+        versions = {}
+        for package in ("torch", "transformers", "chronos-forecasting", "numpy"):
+            try:
+                versions[package] = version(package)
+            except PackageNotFoundError:
+                versions[package] = None
+        digest = hashlib.sha256()
+        for uid, values in sorted(context_arrays.items()):
+            digest.update(uid.encode())
+            digest.update(b"\0")
+            digest.update(np.asarray(values, dtype="<f4").tobytes())
         return ZeroShotResult(
             forecast=fc,
             source_model=source,
@@ -294,6 +325,14 @@ class ZeroShotForecaster:
             history_end=(last_week + pd.Timedelta(weeks=1)).date() if freq == "W" else None,
             first_forecast_week=pd.Timestamp(future_dates[0]).date() if horizon else None,
             omitted=omitted,
+            lineage={
+                "repo": self.settings.chronos_repo,
+                "weights_revision": self.settings.chronos_revision,
+                "seed": self.settings.random_seed, "num_samples": num_samples,
+                "library_versions": versions, "input_digest": digest.hexdigest(),
+                "zero_filled_weeks": zero_filled_weeks,
+                "interval_nominal_level": .8, "interval_validation": "unvalidated",
+            },
         )
 
     # ── per-model adapters ────────────────────────────────────────────────
@@ -303,6 +342,14 @@ class ZeroShotForecaster:
         horizon: int,
         num_samples: int,
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        # PyTorch sampling uses process RNG state. Serialize the sampled section
+        # and restore state so concurrent requests cannot change each other's
+        # forecast and unrelated RNG users do not inherit our request seed.
+        with _CHRONOS_SAMPLING_LOCK, torch.random.fork_rng(devices=list(range(torch.cuda.device_count()))):
+            torch.manual_seed(self.settings.random_seed)
+            return self._sample_chronos(context_arrays, horizon, num_samples)
+
+    def _sample_chronos(self, context_arrays, horizon, num_samples):
         pipeline = get_chronos_pipeline(self.settings)
         ctx_tensors = [torch.tensor(v, dtype=torch.float32) for v in context_arrays.values()]
         by_series = max(1, int(self.settings.zero_shot_batch_size))
@@ -377,6 +424,11 @@ def _omissions(panel: TimeSeriesPanel, min_obs: int, forecast_ids: set[str]) -> 
 
 
 def _no_eligible_message(panel: TimeSeriesPanel, min_obs: int) -> str:
+    if not panel.active_sku_ids and not panel.observation_counts:
+        return (
+            "Cannot forecast: this workspace has no active SKUs and no sales history for "
+            "this industry. Import products and sales first."
+        )
     unsold = sum(1 for s in panel.active_sku_ids if not panel.observation_counts.get(s))
     short = sum(1 for n in panel.observation_counts.values() if 0 < n < min_obs)
     return (

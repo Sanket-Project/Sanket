@@ -9,7 +9,7 @@ import structlog
 from sqlalchemy import create_engine, text
 
 from sanket_ml.config import MLSettings, get_ml_settings
-from sanket_ml.data.calendar import period_start
+from sanket_ml.data.calendar import anchored_freq, period_start
 
 log = structlog.get_logger(__name__)
 
@@ -245,17 +245,7 @@ class HistoricalSalesLoader:
             return pd.read_sql(q, conn, params={"tenant_id": str(tenant_id), "industry": industry})
 
 
-def _anchored_freq(freq: str, anchor_ts: pd.Timestamp) -> str:
-    """Anchor a weekly frequency to the weekday of the data.
-
-    Postgres `date_trunc('week', ...)` buckets to Monday, but pandas 'W'
-    anchors to Sunday ('W-SUN'). Reindexing with the wrong anchor matches no
-    dates and silently zeroes every real observation. For weekly data we
-    therefore anchor to the actual weekday present in the panel.
-    """
-    if freq == "W":
-        return f"W-{anchor_ts.strftime('%a').upper()}"  # e.g. W-MON
-    return freq
+_anchored_freq = anchored_freq
 
 
 def _reindex_panel(df: pd.DataFrame, freq: str, end: pd.Timestamp | None = None) -> pd.DataFrame:

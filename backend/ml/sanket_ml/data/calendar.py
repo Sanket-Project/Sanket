@@ -14,6 +14,8 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
 
+import pandas as pd
+
 CALENDAR = "W-MON-UTC"
 
 
@@ -37,3 +39,16 @@ def period_start(freq: str, now: datetime | None = None) -> date:
     if freq == "M":
         return today.replace(day=1)
     return today
+
+
+def anchored_freq(freq: str, anchor) -> str:
+    """Anchor a weekly frequency to the weekday of the data it will continue.
+
+    Postgres ``date_trunc('week', ...)`` buckets to Monday, but the pandas
+    ``"W"`` alias means ``W-SUN``. Dates generated with the wrong anchor match
+    no real bucket, so a forecast can be neither scored nor blended. Weekly
+    work is therefore anchored to the weekday actually present in the history.
+    """
+    if freq == "W":
+        return f"W-{pd.Timestamp(anchor).strftime('%a').upper()}"  # e.g. W-MON
+    return freq

@@ -133,8 +133,6 @@ def join_signals(
     out["ds"] = pd.to_datetime(out["ds"])
     signals = signals.copy()
     signals["ds"] = pd.to_datetime(signals["ds"])
-    np.log(2) / decay_halflife_days
-
     pivot_pieces: list[pd.DataFrame] = []
     for stype, g in signals.groupby("signal_type"):
         g2 = g.sort_values("ds")

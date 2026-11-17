@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from typing import Any
 
-import numpy as np
 import pandas as pd
 import structlog
 from neuralforecast import NeuralForecast
@@ -10,7 +9,9 @@ from neuralforecast.losses.pytorch import DistributionLoss
 from neuralforecast.models import DeepAR
 
 from sanket_ml.config import get_ml_settings
+from sanket_ml.data.calendar import anchored_freq
 from sanket_ml.models.base import BaseForecaster, ForecastQuantiles
+from sanket_ml.models.deep.quantiles import interval_quantiles
 from sanket_ml.registry import ModelSpec, register
 
 log = structlog.get_logger(__name__)
@@ -70,7 +71,7 @@ class DeepARForecaster(BaseForecaster):
     def fit(self, train: pd.DataFrame, static_features: pd.DataFrame | None = None) -> DeepARForecaster:
         df = train[["unique_id", "ds", "y"]].copy()
         df["ds"] = pd.to_datetime(df["ds"])
-        self._nf = NeuralForecast(models=[self._model], freq=self._freq)
+        self._nf = NeuralForecast(models=[self._model], freq=anchored_freq(self._freq, df["ds"].min()))
         self._nf.fit(df=df, static_df=static_features)
         self._fitted = True
         return self
@@ -84,16 +85,15 @@ class DeepARForecaster(BaseForecaster):
         self._require_fitted()
         assert self._nf is not None
         fc = self._nf.predict(futr_df=future_exog)
-        # DeepAR with level=[80] returns DeepAR, DeepAR-lo-80, DeepAR-hi-80
-        p50 = np.clip(fc["DeepAR"].to_numpy().astype("float32"), 0.0, None)
-        p10 = np.clip(fc.get("DeepAR-lo-80", fc["DeepAR"]).to_numpy().astype("float32"), 0.0, None)
-        p90 = np.maximum(fc.get("DeepAR-hi-80", fc["DeepAR"]).to_numpy().astype("float32"), p50)
-        return ForecastQuantiles(
+        p10, p50, p90 = interval_quantiles(fc, "DeepAR")
+        result = ForecastQuantiles(
             unique_id=fc["unique_id"].astype(str).tolist(),
             ds=pd.to_datetime(fc["ds"]).tolist(),
             p10=p10, p50=p50, p90=p90,
             model_name="deepar",
         )
+        result.validate()
+        return result
 
 
 register(

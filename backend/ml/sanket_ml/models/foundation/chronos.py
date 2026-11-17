@@ -8,6 +8,7 @@ import structlog
 import torch
 
 from sanket_ml.config import get_ml_settings
+from sanket_ml.data.calendar import anchored_freq
 from sanket_ml.models.base import BaseForecaster, ForecastQuantiles
 from sanket_ml.registry import ModelSpec, register
 
@@ -60,6 +61,8 @@ class ChronosForecaster(BaseForecaster):
             self._repo,
             device_map=device,
             torch_dtype=dtype,
+            revision=settings.chronos_revision,
+            cache_dir=str(settings.hf_cache_dir),
         )
         log.info("chronos.loaded", repo=self._repo, device=device)
 
@@ -102,10 +105,12 @@ class ChronosForecaster(BaseForecaster):
         p90 = np.quantile(arr, 0.9, axis=1)
 
         max_ds = self._history["ds"].max()
+        # Continue the history's own weekday (Monday buckets), not pandas' Sunday "W".
+        freq = anchored_freq(self._freq, max_ds)
         future_dates = pd.date_range(
-            max_ds + pd.tseries.frequencies.to_offset(self._freq),
+            max_ds + pd.tseries.frequencies.to_offset(freq),
             periods=horizon,
-            freq=self._freq,
+            freq=freq,
         )
 
         uid_col: list[str] = []

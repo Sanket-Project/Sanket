@@ -103,3 +103,57 @@ def test_sample_tensors_are_reduced_before_accumulating_the_catalogue(monkeypatc
     np.testing.assert_allclose(p50[:, 0], np.arange(10) + 4.5)
     np.testing.assert_allclose(p90[:, 0], np.arange(10) + 8.1)
     assert p10.shape == p50.shape == p90.shape == (10, 3)
+
+
+def test_chronos_sampling_is_repeatable_without_changing_global_rng(monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    class RandomPipeline:
+        def predict(self, ctx, prediction_length, num_samples):
+            return torch.rand(len(ctx), num_samples, prediction_length)
+    monkeypatch.setattr(zero_shot, "get_chronos_pipeline", lambda settings=None: RandomPipeline())
+    forecaster = zero_shot.ZeroShotForecaster(MLSettings(random_seed=123))
+    arrays = {"A": np.arange(10.)}
+    before = torch.random.get_rng_state().clone()
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda _: forecaster._chronos_predict(arrays, 2, 20), range(3)))
+    for result in results[1:]:
+        np.testing.assert_array_equal(results[0], result)
+    assert torch.equal(before, torch.random.get_rng_state())
+
+
+def test_chronos_loader_passes_the_pinned_revision(monkeypatch, tmp_path):
+    from chronos import ChronosPipeline
+    calls = []
+    monkeypatch.setattr(zero_shot, "_CHRONOS_PIPELINE", None)
+    monkeypatch.setattr(ChronosPipeline, "from_pretrained", lambda *a, **kw: calls.append(kw) or object())
+    settings = MLSettings(hf_cache_dir=tmp_path)
+    zero_shot.get_chronos_pipeline(settings)
+    assert calls[0]["revision"] == settings.chronos_revision
+    assert calls[0]["cache_dir"] == str(tmp_path)
+
+
+def test_mutable_chronos_revisions_are_rejected():
+    import pytest
+    from pydantic import ValidationError
+    with pytest.raises(ValidationError, match="chronos_revision"):
+        MLSettings(chronos_revision="main")
+
+
+def test_default_model_cache_respects_deployment_hf_home(monkeypatch, tmp_path):
+    monkeypatch.setenv("HF_HOME", str(tmp_path))
+    monkeypatch.delenv("HF_HUB_CACHE", raising=False)
+    monkeypatch.delenv("ML_HF_CACHE_DIR", raising=False)
+    assert MLSettings(_env_file=None).hf_cache_dir == tmp_path / "hub"
+
+
+def test_offline_chronos_wrapper_also_passes_pinned_revision(monkeypatch, tmp_path):
+    from chronos import ChronosPipeline
+
+    from sanket_ml.models.foundation import chronos
+    calls = []
+    settings = MLSettings(hf_cache_dir=tmp_path)
+    monkeypatch.setattr(chronos, "get_ml_settings", lambda: settings)
+    monkeypatch.setattr(ChronosPipeline, "from_pretrained", lambda *a, **kw: calls.append(kw) or object())
+    model = chronos.ChronosForecaster()
+    model._ensure_model()
+    assert calls[0]["revision"] == settings.chronos_revision

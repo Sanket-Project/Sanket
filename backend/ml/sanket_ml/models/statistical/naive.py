@@ -7,6 +7,7 @@ import pandas as pd
 from statsforecast import StatsForecast
 from statsforecast.models import SeasonalNaive
 
+from sanket_ml.data.calendar import anchored_freq
 from sanket_ml.models.base import BaseForecaster, ForecastQuantiles
 from sanket_ml.registry import ModelSpec, register
 
@@ -29,16 +30,10 @@ class SeasonalNaiveForecaster(BaseForecaster):
         df["ds"] = pd.to_datetime(df["ds"])
         self._sf = StatsForecast(
             models=[SeasonalNaive(season_length=self._season_length)],
-            freq=self._freq,
+            freq=anchored_freq(self._freq, df["ds"].min()),
             n_jobs=self._n_jobs,
         )
         self._sf.fit(df)
-        # residual std for prediction intervals
-        self._residual_std: dict[str, float] = {}
-        in_sample = self._sf.forecast_fitted_values()
-        for uid, g in in_sample.groupby("unique_id"):
-            resid = (g["y"] - g["SeasonalNaive"]).to_numpy()
-            self._residual_std[uid] = float(np.nanstd(resid)) if len(resid) else 1.0
         self._fitted = True
         return self
 
@@ -55,8 +50,8 @@ class SeasonalNaiveForecaster(BaseForecaster):
             unique_id=fc["unique_id"].astype(str).tolist(),
             ds=pd.to_datetime(fc["ds"]).tolist(),
             p10=np.clip(fc["SeasonalNaive-lo-80"].to_numpy().astype("float32"), 0.0, None),
-            p50=fc["SeasonalNaive"].to_numpy().astype("float32"),
-            p90=fc["SeasonalNaive-hi-80"].to_numpy().astype("float32"),
+            p50=np.clip(fc["SeasonalNaive"].to_numpy().astype("float32"), 0.0, None),
+            p90=np.clip(fc["SeasonalNaive-hi-80"].to_numpy().astype("float32"), 0.0, None),
             model_name="seasonal_naive",
         )
 

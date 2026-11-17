@@ -31,11 +31,12 @@ def _panel(values, uid="SKU1", tenant=None):
 def test_zero_shot_context_is_unconstrained(monkeypatch):
     """The array handed to the foundation model must have the stockout zero
     lifted toward the run rate, not passed through as 0."""
-    # Regular seller (~10/wk) with one suspicious zero at index 30 — no
-    # availability column, so the heuristic path should catch it.
+    # Only explicit unavailability establishes a stockout; a zero alone does not.
     y = [10.0] * 60
     y[30] = 0.0
     panel = _panel(y)
+    panel.data["in_stock_frac"] = 1.
+    panel.data.loc[30, "in_stock_frac"] = 0.
 
     fc = ZeroShotForecaster()
     monkeypatch.setattr(fc.loader, "load", lambda **kw: panel)

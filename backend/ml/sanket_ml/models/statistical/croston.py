@@ -7,6 +7,7 @@ import pandas as pd
 from statsforecast import StatsForecast
 from statsforecast.models import TSB, CrostonClassic, CrostonOptimized, CrostonSBA
 
+from sanket_ml.data.calendar import anchored_freq
 from sanket_ml.models.base import BaseForecaster, ForecastQuantiles
 from sanket_ml.registry import ModelSpec, register
 
@@ -52,14 +53,15 @@ class CrostonForecaster(BaseForecaster):
         df["ds"] = pd.to_datetime(df["ds"])
         self._sf = StatsForecast(
             models=[self._model],
-            freq=self._freq,
+            freq=anchored_freq(self._freq, df["ds"].min()),
             n_jobs=self._n_jobs,
             fallback_model=CrostonClassic(),
         )
-        self._sf.fit(df)
-
-        # Residual std per series for empirical prediction interval
+        # Residual std per series for the empirical prediction interval.
+        # statsforecast only keeps in-sample values from forecast(fitted=True).
+        self._sf.forecast(df=df, h=1, fitted=True)
         in_sample = self._sf.forecast_fitted_values()
+        self._sf.fit(df)
         col = [c for c in in_sample.columns if c not in ("unique_id", "ds", "y")][0]
         for uid, g in in_sample.groupby("unique_id"):
             resid = (g["y"] - g[col]).to_numpy()
@@ -78,7 +80,7 @@ class CrostonForecaster(BaseForecaster):
         assert self._sf is not None
         fc = self._sf.predict(h=horizon)
         col = [c for c in fc.columns if c not in ("unique_id", "ds")][0]
-        p50 = fc[col].to_numpy().astype("float32")
+        p50 = np.clip(fc[col].to_numpy().astype("float32"), 0.0, None)
 
         # Build empirical prediction intervals from residual std
         sigmas = np.array(

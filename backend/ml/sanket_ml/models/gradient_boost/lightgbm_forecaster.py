@@ -69,10 +69,15 @@ class LightGBMForecaster(BaseForecaster):
         static_features: pd.DataFrame | None = None,
     ) -> LightGBMForecaster:
         self._static = static_features
-        feats = build_feature_matrix(train, industry=train.attrs.get("industry", "fashion"))
+        # Only generate features from the forecast target's *past* and dates.
+        # Arbitrary numeric loader columns (including y_raw and revenue) are
+        # never a feature contract. Full-frame demand statistics also leak the
+        # internal validation window and are deliberately excluded.
+        feats = build_feature_matrix(train[["unique_id", "ds", "y"]],
+                                     industry=train.attrs.get("industry", "fashion"))
         self._feature_cols = [
             c for c in feats.columns
-            if c not in ("unique_id", "ds", "y", "demand_class")
+            if c not in ("unique_id", "ds", "y", "demand_class", "adi", "cv2")
             and feats[c].dtype.kind in ("i", "f", "u")
         ]
 
@@ -80,6 +85,8 @@ class LightGBMForecaster(BaseForecaster):
         cutoff = feats["ds"].quantile(0.8)
         tr = feats[feats["ds"] <= cutoff]
         va = feats[feats["ds"] > cutoff]
+        if tr.empty or va.empty:
+            raise ValueError("Insufficient history for time-ordered LightGBM validation")
 
         for q in self._quantiles:
             params = {**_DEFAULT_PARAMS, "alpha": q, "seed": self._seed}
@@ -93,7 +100,12 @@ class LightGBMForecaster(BaseForecaster):
                 valid_names=["val"],
                 callbacks=[lgb.early_stopping(self._early_stop, verbose=False)],
             )
-            self._models[q] = booster
+            # Early stopping chooses capacity using a past validation window;
+            # publishing that provisional booster would discard the newest 20%.
+            self._models[q] = lgb.train(
+                params, lgb.Dataset(feats[self._feature_cols], label=feats["y"]),
+                num_boost_round=booster.best_iteration or self._n_rounds,
+            )
             log.info("lgbm.fit.quantile.done", quantile=q, best_iter=booster.best_iteration)
 
         self._last_history = train.copy()
@@ -128,12 +140,16 @@ class LightGBMForecaster(BaseForecaster):
                 {"unique_id": ids, "ds": ds, "y": np.nan}
             )
             combined = pd.concat([rolling, placeholder], ignore_index=True)
-            feats_step = build_feature_matrix(combined, industry=history.attrs.get("industry", "fashion"))
+            feats_step = build_feature_matrix(combined[["unique_id", "ds", "y"]],
+                                             industry=history.attrs.get("industry", "fashion"))
             current = feats_step[feats_step["ds"] == ds]
             if current.empty:
                 continue
             X = current[self._feature_cols]
             preds = {q: self._models[q].predict(X) for q in self._quantiles}
+            # Monotone rearrangement of independently trained quantile heads.
+            ordered = np.sort(np.clip(np.stack([preds[q] for q in self._quantiles]), 0., None), axis=0)
+            preds = dict(zip(self._quantiles, ordered))
 
             for i, uid in enumerate(current["unique_id"].tolist()):
                 records.append({

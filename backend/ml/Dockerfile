@@ -27,9 +27,10 @@ RUN python -m venv /opt/venv \
 
 # Pre-warm Hugging Face cache so the image ships with Chronos weights
 ARG CHRONOS_REPO=amazon/chronos-t5-small
+ARG CHRONOS_REVISION=a971ba21945c4f1796b17a91fe69214b5f4ad472
 ENV HF_HOME=/opt/hf-cache
 RUN /opt/venv/bin/python -c "from huggingface_hub import snapshot_download; \
-    snapshot_download('${CHRONOS_REPO}', cache_dir='/opt/hf-cache')" || \
+    snapshot_download('${CHRONOS_REPO}', revision='${CHRONOS_REVISION}', cache_dir='/opt/hf-cache/hub')" || \
     echo "WARN: could not pre-warm Chronos weights; first request will download."
 
 # ── runtime ─────────────────────────────────────────────────────────────────

@@ -17,6 +17,7 @@ class FashionOrchestratorResult:
     train_result: TrainResult
     size_curves: pd.DataFrame
     markdown_recommendations: pd.DataFrame
+    markdown_reason: str | None = None
 
 
 class FashionOrchestrator:
@@ -42,12 +43,19 @@ class FashionOrchestrator:
         # Size-curve analysis from static metadata + history
         panel, static = self.pipeline.load_panel(cfg)
         size_curves = self._compute_size_curves(panel.data, static)
-        markdowns = self._recommend_markdowns(static, horizon_weeks)
+        markdown_reason = None
+        try:
+            markdowns = self._recommend_markdowns(static, horizon_weeks)
+        except ValueError as exc:
+            markdowns = pd.DataFrame()
+            markdown_reason = str(exc)
+            log.warning("fashion.markdown.unavailable", reason=markdown_reason)
 
         return FashionOrchestratorResult(
             train_result=train_result,
             size_curves=size_curves,
             markdown_recommendations=markdowns,
+            markdown_reason=markdown_reason,
         )
 
     @staticmethod
@@ -73,6 +81,12 @@ class FashionOrchestrator:
 
     @staticmethod
     def _recommend_markdowns(static: pd.DataFrame, horizon_weeks: int) -> pd.DataFrame:
+        required = {"unique_id", "unit_price", "unit_cost", "on_hand", "salvage_value", "price_elasticity", "base_demand_weekly"}
+        if static.empty:
+            return pd.DataFrame()
+        missing = required - set(static.columns)
+        if missing or static[list(required)].isna().any().any():
+            raise ValueError("Markdown planning requires actual on_hand, demand, elasticity, prices and salvage value; missing: " + ", ".join(sorted(missing)))
         optimizer = MarkdownOptimizer()
         rows: list[dict] = []
         for _, sku in static.iterrows():
@@ -82,12 +96,12 @@ class FashionOrchestrator:
                 plan = optimizer.optimize(
                     MarkdownSkuInputs(
                         sku_id=sku["unique_id"],
-                        on_hand=int(sku.get("safety_stock", 0) or 0) + 200,  # approximation
-                        unit_cost=float(sku.get("unit_cost") or 0.0),
+                        on_hand=int(sku["on_hand"]),
+                        unit_cost=float(sku["unit_cost"]),
                         full_price=float(sku["unit_price"]),
-                        salvage_value=float(sku.get("unit_cost") or 0.0) * 0.3,
-                        price_elasticity=-1.5,
-                        base_demand_weekly=10.0,
+                        salvage_value=float(sku["salvage_value"]),
+                        price_elasticity=float(sku["price_elasticity"]),
+                        base_demand_weekly=float(sku["base_demand_weekly"]),
                     ),
                     horizon_weeks=horizon_weeks,
                 )

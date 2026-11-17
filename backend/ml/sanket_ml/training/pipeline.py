@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 
 import mlflow
@@ -135,6 +135,7 @@ class TrainingPipeline:
                 log.info("stage2.model.init", name=n, family=spec.family)
             except Exception as exc:
                 log.error("stage2.model.init.failed", name=n, error=str(exc))
+                raise RuntimeError(f"Initialization failed for required model {n}") from exc
         return models
 
     # ── Stage 3 ──
@@ -153,6 +154,7 @@ class TrainingPipeline:
                 log.info("stage3.fit.done", model=m.name)
             except Exception as exc:
                 log.error("stage3.fit.failed", model=m.name, error=str(exc))
+                raise RuntimeError(f"Training failed for required model {m.name}") from exc
         return fitted
 
     # ── Stage 4 ──
@@ -169,6 +171,7 @@ class TrainingPipeline:
                 forecasts.append(fc)
             except Exception as exc:
                 log.error("stage4.predict.failed", model=m.name, error=str(exc))
+                raise RuntimeError(f"Validation prediction failed for required model {m.name}") from exc
         if not forecasts:
             raise RuntimeError("Stage 4: no model produced forecasts; cannot fit ensemble.")
         ens = StackedEnsemble().fit(val_df, forecasts)
@@ -186,16 +189,19 @@ class TrainingPipeline:
             try:
                 metrics = walk_forward_backtest(
                     panel,
-                    forecaster_factory=lambda mm=m: mm.__class__(
-                        horizon=cfg.horizon_weeks, freq=cfg.freq
-                    ),
+                    forecaster_factory=lambda mm=m: mm.__class__(**{
+                        **mm.params, "horizon": cfg.horizon_weeks, "freq": cfg.freq}),
                     horizon=cfg.horizon_weeks,
                     n_splits=cfg.n_cv_splits,
                     freq=cfg.freq,
+                    preprocess=lambda frame: self.correct_demand(TimeSeriesPanel(
+                        data=frame, tenant_id=cfg.tenant_id, industry=cfg.industry,
+                        freq=cfg.freq, start=frame.ds.min(), end=frame.ds.max()))[0].data,
                 )
                 all_metrics[m.name] = metrics
             except Exception as exc:
                 log.error("stage5.backtest.failed", model=m.name, error=str(exc))
+                raise RuntimeError(f"Backtest failed for required model {m.name}") from exc
         return all_metrics
 
     # ── Orchestration ──
@@ -203,7 +209,7 @@ class TrainingPipeline:
         result = TrainResult(
             tenant_id=cfg.tenant_id,
             industry=cfg.industry,
-            run_name=f"{cfg.industry}-{datetime.now(tz=UTC).strftime('%Y%m%d-%H%M%S')}",
+            run_name=f"{cfg.industry}-{datetime.now(tz=UTC).strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex}",
             started_at=datetime.now(tz=UTC),
         )
 
@@ -225,8 +231,23 @@ class TrainingPipeline:
                 result.completed_at = datetime.now(tz=UTC)
                 return result
 
-            # Stage 1b — unconstrain censored (stockout) demand
-            panel, censoring_report = self.correct_demand(panel)
+            # Split the raw timeline before learning any preprocessing statistics.
+            # Validation chooses weights; the final test never participates.
+            raw = panel.data.copy()
+            if "observed" in raw and not raw.observed.eq(1).all():
+                raise ValueError("Training requires confirmed weekly coverage; unknown weeks cannot be zero-demand targets")
+            development, test_df = holdout_split(raw, horizon=cfg.horizon_weeks, freq=cfg.freq)
+            raw_train, val_df = holdout_split(development, horizon=cfg.horizon_weeks, freq=cfg.freq)
+            if raw_train.empty or val_df.empty or test_df.empty:
+                raise ValueError("Training requires separate train, validation and test windows")
+
+            def correct_frame(frame):
+                corrected, report = self.correct_demand(replace(
+                    panel, data=frame.copy(), start=frame.ds.min(), end=frame.ds.max()))
+                corrected.data.attrs["industry"] = cfg.industry
+                return corrected.data, report
+
+            train_df, censoring_report = correct_frame(raw_train)
             result.censoring_report = censoring_report
             if censoring_report:
                 mlflow.log_params({
@@ -243,13 +264,6 @@ class TrainingPipeline:
                     "censoring.units_added", censoring_report.get("units_added", 0.0)
                 )
 
-            df = panel.data.copy()
-            df.attrs["industry"] = cfg.industry
-
-            # Train / holdout
-            train_df, holdout_df = holdout_split(df, horizon=cfg.horizon_weeks, freq=cfg.freq)
-            train_df.attrs["industry"] = cfg.industry
-
             # Stage 2 — initialize
             models = self.init_models(cfg)
 
@@ -258,37 +272,52 @@ class TrainingPipeline:
             if not fitted:
                 raise RuntimeError("No models fitted; aborting pipeline.")
 
-            # Stage 4 — ensemble on validation = holdout window (or its first half)
-            val_df = holdout_df.copy()
+            # Weight fitting sees raw observed validation truth only.
+            if "observed" in val_df:
+                val_df = val_df[val_df.observed == 1].copy()
+            if "observed" in test_df:
+                test_df = test_df[test_df.observed == 1].copy()
             ensemble, forecasts = self.fit_ensemble(fitted, val_df, cfg.horizon_weeks)
             result.ensemble_weights = ensemble.weights
 
+            # Fresh models trained through validation predict the untouched test.
+            dev_df, _ = correct_frame(development)
+            test_models = self.fit_models(dev_df, self.init_models(cfg), static)
+            forecasts = [m.predict(horizon=cfg.horizon_weeks) for m in test_models]
+
             # Per-model holdout metrics
             for fc in forecasts:
-                yt, aligned = align_truth(val_df, fc)
+                yt, aligned = align_truth(test_df, fc)
                 if len(yt) == 0:
                     continue
-                result.holdout_metrics[fc.model_name] = evaluate(yt, aligned)
+                result.holdout_metrics[fc.model_name] = evaluate(yt, aligned, training_history=development)
 
             # Ensemble holdout
             ens_fc = ensemble.predict(forecasts)
-            yt, ens_aligned = align_truth(val_df, ens_fc)
+            yt, ens_aligned = align_truth(test_df, ens_fc)
             if len(yt) > 0:
-                result.holdout_metrics["ensemble"] = evaluate(yt, ens_aligned, model_name="ensemble")
+                result.holdout_metrics["ensemble"] = evaluate(
+                    yt, ens_aligned, model_name="ensemble", training_history=development)
 
             # Stage 5 — walk-forward backtest
             if cfg.n_cv_splits > 0:
-                bt = self.backtest(train_df, fitted, cfg)
+                bt = self.backtest(raw_train, fitted, cfg)
                 result.per_model_metrics = bt
 
             # Log to MLflow
             for name, metric in result.holdout_metrics.items():
-                mlflow.log_metric(f"holdout.{name}.wape", metric.wape)
-                mlflow.log_metric(f"holdout.{name}.coverage_80", metric.coverage_80)
-                mlflow.log_metric(f"holdout.{name}.pinball_p50", metric.pinball_p50)
+                for label in ("wape", "coverage_80", "pinball_p50"):
+                    value = getattr(metric, label)
+                    if value is not None:
+                        mlflow.log_metric(f"holdout.{name}.{label}", value)
             for name, w in result.ensemble_weights.items():
                 mlflow.log_metric(f"ensemble.weight.{name}", w)
 
+            # Candidate inference must continue the latest history, never the
+            # frozen evaluation origin. Promotion is a separate release gate.
+            full_df, full_report = correct_frame(raw)
+            fitted = self.fit_models(full_df, self.init_models(cfg), static)
+            result.censoring_report = full_report
             # Persist
             artifact_dir = (
                 self.settings.artifact_root
@@ -296,11 +325,30 @@ class TrainingPipeline:
                 / cfg.industry
                 / result.run_name
             )
-            artifact_dir.mkdir(parents=True, exist_ok=True)
+            artifact_dir.mkdir(parents=True, exist_ok=False)
             for m in fitted:
                 m.save(str(artifact_dir / f"{m.name}.joblib"))
             import joblib
             joblib.dump(ensemble, str(artifact_dir / "ensemble.joblib"))
+            offset = pd.tseries.frequencies.to_offset("W-MON" if cfg.freq == "W" else cfg.freq)
+            history_end = (pd.Timestamp(raw.ds.max()) + offset).date().isoformat()
+            manifest = {
+                "state": "candidate", "tenant_id": str(cfg.tenant_id), "industry": cfg.industry,
+                "run_name": result.run_name, "history_end": history_end,
+                "first_forecast_week": history_end, "calendar": "W-MON-UTC" if cfg.freq.startswith("W") else cfg.freq,
+                "train_end": pd.Timestamp(raw_train.ds.max()).isoformat(),
+                "validation_start": pd.Timestamp(val_df.ds.min()).isoformat(),
+                "validation_end": pd.Timestamp(val_df.ds.max()).isoformat(),
+                "test_start": pd.Timestamp(test_df.ds.min()).isoformat(),
+                "test_end": pd.Timestamp(test_df.ds.max()).isoformat(),
+                "models": [m.name for m in fitted], "ensemble_weights": result.ensemble_weights,
+                "metrics": {name: {"wape": metric.wape, "coverage_80": metric.coverage_80,
+                                  "mase": metric.mase, "n_obs": metric.n_obs}
+                            for name, metric in result.holdout_metrics.items()},
+            }
+            from sanket_ml.models.artifacts import write_manifest
+            signing_key = getattr(self.settings, "artifact_signing_key", None)
+            write_manifest(artifact_dir, manifest, signing_key.get_secret_value() if signing_key else None)
             result.artifact_path = str(artifact_dir)
             mlflow.log_artifacts(str(artifact_dir))
 

@@ -26,19 +26,19 @@ dependencies = [
     "utilsforecast>=0.2",
 
     # gradient boosting
-    "lightgbm>=4.5",
+    "lightgbm==4.6.0",
     "mlforecast>=0.13",
 
     # deep learning forecasters
     "torch>=2.4",
     "pytorch-lightning>=2.4",
     "darts[torch]>=0.31",
-    "neuralforecast>=1.7",
+    "neuralforecast==3.1.9",
 
     # foundation models
     "transformers>=4.45",
     "accelerate>=0.34",
-    "chronos-forecasting>=1.4",
+    "chronos-forecasting==2.3.0",
     "huggingface-hub>=0.25",
 
     # causal inference

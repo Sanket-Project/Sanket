@@ -5,6 +5,8 @@ from dataclasses import dataclass
 
 import pandas as pd
 
+from sanket_ml.data.calendar import anchored_freq
+
 
 @dataclass(frozen=True, slots=True)
 class TimeSplit:
@@ -30,7 +32,10 @@ def walk_forward_splits(
     if df.empty:
         return
     ts = pd.to_datetime(df[ds_col])
-    dates = pd.date_range(ts.min(), ts.max(), freq=freq)
+    # Fold boundaries must sit on the history's own weekday. Unanchored "W"
+    # (Sundays) on Monday history leaves a week between train and validation
+    # and scores only horizon - 1 weeks per fold.
+    dates = pd.date_range(ts.min(), ts.max(), freq=anchored_freq(freq, ts.min()))
     n = len(dates)
     needed = horizon * n_splits + gap + 4
     if n < needed:
@@ -38,8 +43,7 @@ def walk_forward_splits(
         n_splits = max(1, (n - gap - 4) // horizon)
 
     for k in range(n_splits, 0, -1):
-        val_end_idx = n - (n_splits - k) * horizon
-        val_end_idx = min(val_end_idx, n - 1)
+        val_end_idx = n - 1 - (n_splits - k) * horizon
         val_start_idx = val_end_idx - horizon + 1
         train_end_idx = val_start_idx - gap - 1
         if train_end_idx <= 0:

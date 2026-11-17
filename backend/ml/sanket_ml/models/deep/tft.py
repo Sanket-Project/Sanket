@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from typing import Any
 
-import numpy as np
 import pandas as pd
 import structlog
 from neuralforecast import NeuralForecast
@@ -10,7 +9,9 @@ from neuralforecast.losses.pytorch import MQLoss
 from neuralforecast.models import TFT
 
 from sanket_ml.config import get_ml_settings
+from sanket_ml.data.calendar import anchored_freq
 from sanket_ml.models.base import BaseForecaster, ForecastQuantiles
+from sanket_ml.models.deep.quantiles import interval_quantiles
 from sanket_ml.registry import ModelSpec, register
 
 log = structlog.get_logger(__name__)
@@ -68,6 +69,8 @@ class TFTForecaster(BaseForecaster):
             dropout=dropout,
             loss=MQLoss(quantiles=list(quantiles)),
             max_steps=max_steps,
+            early_stop_patience_steps=3,
+            val_check_steps=min(50, max_steps),
             batch_size=batch_size,
             learning_rate=learning_rate,
             random_seed=settings.random_seed,
@@ -83,8 +86,8 @@ class TFTForecaster(BaseForecaster):
     ) -> TFTForecaster:
         df = train[["unique_id", "ds", "y"]].copy()
         df["ds"] = pd.to_datetime(df["ds"])
-        self._nf = NeuralForecast(models=[self._model], freq=self._freq)
-        self._nf.fit(df=df, static_df=static_features)
+        self._nf = NeuralForecast(models=[self._model], freq=anchored_freq(self._freq, df["ds"].min()))
+        self._nf.fit(df=df, static_df=static_features, val_size=self._horizon)
         self._fitted = True
         return self
 
@@ -97,26 +100,8 @@ class TFTForecaster(BaseForecaster):
         self._require_fitted()
         assert self._nf is not None
         fc = self._nf.predict(futr_df=future_exog)
-        # Columns from MQLoss: TFT-lo-10 ... TFT-median ... TFT-hi-90
-        # Actually neuralforecast names them: TFT-q-10, TFT-q-50, TFT-q-90 etc.
-        cols = fc.columns.tolist()
-
-        def pick(q: float) -> np.ndarray:
-            # neuralforecast names: "TFT-q-{int(q*100)}" or "TFT"
-            candidates = [c for c in cols if c.startswith("TFT")]
-            for c in candidates:
-                if c.endswith(f"-{int(q * 100)}") or c.endswith(f"-q-{int(q * 100)}"):
-                    return fc[c].to_numpy().astype("float32")
-            # Fallback: median or first non-id column
-            for c in candidates:
-                return fc[c].to_numpy().astype("float32")
-            raise KeyError(f"No TFT prediction column for q={q}")
-
-        p10 = np.clip(pick(0.1), 0.0, None)
-        p50 = np.clip(pick(0.5), 0.0, None)
-        p90 = np.maximum(pick(0.9), p50)
-
-        return ForecastQuantiles(
+        p10, p50, p90 = interval_quantiles(fc, "TFT")
+        result = ForecastQuantiles(
             unique_id=fc["unique_id"].astype(str).tolist(),
             ds=pd.to_datetime(fc["ds"]).tolist(),
             p10=p10,
@@ -124,6 +109,8 @@ class TFTForecaster(BaseForecaster):
             p90=p90,
             model_name="tft",
         )
+        result.validate()
+        return result
 
 
 register(

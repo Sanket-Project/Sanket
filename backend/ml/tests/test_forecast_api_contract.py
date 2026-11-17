@@ -87,6 +87,7 @@ def client(monkeypatch):
     monkeypatch.setattr(api_module, "get_ml_settings", lambda: settings)
     monkeypatch.setattr(api_module, "ZeroShotForecaster", _FakeZeroShot)
     monkeypatch.setattr(api_module, "InferenceService", _FakeService)
+    monkeypatch.setattr(api_module, "current_week_start", lambda: date(2026, 8, 31))
     return TestClient(api_module.create_app())
 
 
@@ -127,6 +128,60 @@ def test_history_end_runs_an_explicit_backtest(client):
 def test_history_end_that_is_not_a_monday_is_rejected(client):
     r = client.post("/forecast", json=_body(history_end="2026-08-30"))
     assert r.status_code == 422
+
+
+def test_client_cannot_enable_unapproved_trained_artifacts(client, monkeypatch):
+    def forbidden(*args):
+        pytest.fail("Serving must not resolve unpromoted pickle artifacts")
+    monkeypatch.setattr(api_module, "_resolve_artifact_dir", forbidden)
+    response = client.post("/forecast", json=_body(force_zero_shot=False))
+    assert response.status_code == 200, response.text
+    assert response.json()["source"] == "chronos_zero_shot"
+
+
+@pytest.mark.parametrize("path,option", [
+    ("/forecast", "zero_shot_model"), ("/forecast/zero-shot", "model"),
+])
+def test_unsupported_timesfm_cannot_be_selected(client, path, option):
+    response = client.post(path, json=_body(**{option: "timesfm"}))
+    assert response.status_code == 422
+    assert _FakeZeroShot.calls == []
+
+
+def test_cached_unapproved_trained_refresh_is_not_replayed(client, monkeypatch):
+    response = client.post("/forecast", json=_body()).json()
+    response["source"] = "trained"
+    monkeypatch.setattr(_FakeService, "find_refresh", lambda *args: response)
+    result = client.post("/forecast", json=_body(refresh_id=str(uuid.uuid4())))
+    assert result.status_code == 503
+
+
+def test_invalid_model_output_is_rejected_before_persistence(client, monkeypatch):
+    from dataclasses import replace
+    original = _FakeZeroShot.forecast
+    def invalid(self, **kw):
+        result = original(self, **kw)
+        return replace(result, forecast=replace(result.forecast, p50=np.full(kw["horizon"], np.nan)))
+    monkeypatch.setattr(_FakeZeroShot, "forecast", invalid)
+    result = client.post("/forecast", json=_body())
+    assert result.status_code == 503
+    assert _FakeService.persisted == []
+
+
+def test_a_scenario_baseline_is_not_saved_as_a_normal_forecast(client):
+    assert client.post("/forecast", json=_body(scenario_baseline=True)).status_code == 200
+    assert _FakeService.persisted[-1]["run_metadata"]["mode"] == "hybrid"
+    assert client.post("/forecast", json=_body()).status_code == 200
+    assert _FakeService.persisted[-1]["run_metadata"]["mode"] == "zero_shot"
+
+
+def test_live_forecast_cannot_publish_an_old_origin(client, monkeypatch):
+    monkeypatch.setattr(api_module, "current_week_start", lambda: date(2026, 10, 26))
+    response = client.post("/forecast", json=_body())
+    assert response.status_code == 422
+    assert _FakeService.persisted == []
+    backtest = client.post("/forecast", json=_body(history_end="2026-08-31"))
+    assert backtest.status_code == 200
 
 
 @pytest.mark.parametrize("path", ["/forecast", "/forecast/zero-shot"])

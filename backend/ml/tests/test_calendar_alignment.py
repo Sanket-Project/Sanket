@@ -71,8 +71,9 @@ def test_future_dates_continue_the_monday_buckets(monkeypatch):
     assert res.first_forecast_week == date(2026, 8, 31)
 
 
-def test_forecast_starts_after_the_panels_last_week_not_a_sparse_skus(monkeypatch):
-    """A SKU whose sales stopped earlier is forecast from the same calendar."""
+def test_sku_that_stopped_selling_is_forecast_from_the_same_week_as_the_rest(monkeypatch):
+    """Weeks the feed covers but the SKU did not sell in are zero sales, so it
+    is forecast on the panel's calendar rather than withheld."""
     panel = _panel({"A": [10.0] * 12}, last_monday="2026-08-24", last_week=pd.Timestamp("2026-08-24"))
     early = _panel({"B": [5.0] * 10}, last_monday="2026-08-03").data
     panel = TimeSeriesPanel(

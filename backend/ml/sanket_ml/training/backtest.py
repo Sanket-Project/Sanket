@@ -17,20 +17,20 @@ log = structlog.get_logger(__name__)
 class BacktestMetrics:
     model_name: str
     fold: int
-    mape: float
-    smape: float
-    wape: float
-    rmse: float
-    pinball_p10: float
-    pinball_p50: float
-    pinball_p90: float
-    coverage_80: float  # fraction of y in [p10, p90]
+    mape: float | None
+    smape: float | None
+    wape: float | None
+    rmse: float | None
+    pinball_p10: float | None
+    pinball_p50: float | None
+    pinball_p90: float | None
+    coverage_80: float | None  # fraction of y in [p10, p90]
     n_obs: int
     # Mean Absolute Scaled Error — scale-free, comparable across SKUs and the
     # canonical way to compare against a naive baseline (MASE < 1 ⇒ the model
     # beats the seasonal-naive reference on this slice). Defaulted so existing
     # positional construction (e.g. the empty-result path) keeps working.
-    mase: float = 0.0
+    mase: float | None = None
 
 
 def _mase(
@@ -39,23 +39,18 @@ def _mase(
     *,
     season_length: int,
     naive_scale: float | None = None,
-) -> float:
+) -> float | None:
     """MASE = MAE(forecast) / scale, where scale is the in-sample seasonal-naive
-    MAE when supplied (canonical), else the seasonal-difference MAE of the truth
-    (pooled fallback). Returns 0.0 when undefined."""
+    MAE from training history. Holdout truth must never supply the denominator.
+    Returns None when the training scale is absent or undefined."""
     yt = np.asarray(y_true, dtype="float64")
     yp = np.asarray(y_pred, dtype="float64")
     if yt.size == 0:
-        return 0.0
+        return None
     mae = float(np.mean(np.abs(yt - yp)))
     if naive_scale is not None and naive_scale > 1e-9:
         return mae / naive_scale
-    # Seasonal-naive scale = mean |y_t - y_{t-s}| (a LAG-s difference, not the
-    # s-th order derivative — np.diff(n=s) would be the latter and is wrong).
-    s = season_length if yt.size > season_length else 1
-    diffs = np.abs(yt[s:] - yt[:-s]) if yt.size > s else np.abs(np.diff(yt))
-    denom = float(np.mean(diffs)) if diffs.size else 0.0
-    return mae / denom if denom > 1e-9 else 0.0
+    return None
 
 
 def _safe_div(num: np.ndarray, den: np.ndarray) -> np.ndarray:
@@ -73,6 +68,7 @@ def evaluate(
     fold: int = 0,
     season_length: int = 52,
     naive_scale: float | None = None,
+    training_history: pd.DataFrame | None = None,
 ) -> BacktestMetrics:
     yt = np.asarray(y_true, dtype="float64")
     p50 = np.asarray(fc.p50, dtype="float64")
@@ -80,15 +76,27 @@ def evaluate(
     p90 = np.asarray(fc.p90, dtype="float64")
     n = len(yt)
     if n == 0:
-        return BacktestMetrics(model_name or fc.model_name, fold, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+        return BacktestMetrics(model_name or fc.model_name, fold,
+                               None, None, None, None, None, None, None, None, 0)
+    if any(a.shape != yt.shape or not np.isfinite(a).all() for a in (p10, p50, p90)) or not np.isfinite(yt).all():
+        raise ValueError("Evaluation requires aligned finite forecasts and actuals")
 
     abs_err = np.abs(yt - p50)
-    mape = float(np.mean(_safe_div(abs_err, np.maximum(np.abs(yt), 1e-9))) * 100)
+    mape = float(np.mean(abs_err / np.abs(yt)) * 100) if (yt != 0).all() else None
     smape = float(np.mean(_safe_div(2 * abs_err, np.abs(yt) + np.abs(p50) + 1e-9)) * 100)
-    wape = float(abs_err.sum() / max(np.abs(yt).sum(), 1e-9) * 100)
+    wape = float(abs_err.sum() / np.abs(yt).sum() * 100) if np.abs(yt).sum() > 0 else None
     rmse = float(np.sqrt(np.mean((yt - p50) ** 2)))
     coverage = float(np.mean((yt >= p10) & (yt <= p90)))
 
+    mase = _mase(yt, p50, season_length=season_length, naive_scale=naive_scale)
+    if training_history is not None:
+        scales = {}
+        for uid, group in training_history.groupby("unique_id"):
+            history = group.sort_values("ds")["y"].to_numpy(dtype=float)
+            diffs = np.abs(history[season_length:] - history[:-season_length])
+            scales[str(uid)] = float(diffs.mean()) if len(diffs) else float("nan")
+        per_row = np.array([scales.get(str(uid), float("nan")) for uid in fc.unique_id])
+        mase = float(np.mean(abs_err / per_row)) if np.isfinite(per_row).all() and (per_row > 1e-9).all() else None
     return BacktestMetrics(
         model_name=model_name or fc.model_name,
         fold=fold,
@@ -101,7 +109,7 @@ def evaluate(
         pinball_p90=pinball_loss(yt, p90, 0.9),
         coverage_80=coverage,
         n_obs=n,
-        mase=_mase(yt, p50, season_length=season_length, naive_scale=naive_scale),
+        mase=mase,
     )
 
 
@@ -141,6 +149,7 @@ def walk_forward_backtest(
     n_splits: int = 5,
     freq: str = "W",
     static_features: pd.DataFrame | None = None,
+    preprocess=None,
 ) -> list[BacktestMetrics]:
     results: list[BacktestMetrics] = []
     splits = list(walk_forward_splits(panel, horizon=horizon, n_splits=n_splits, freq=freq))
@@ -150,17 +159,17 @@ def walk_forward_backtest(
         if train.empty or val.empty:
             continue
         model: BaseForecaster = forecaster_factory()
-        model.fit(train, static_features=static_features)
+        model.fit(preprocess(train.copy()) if preprocess else train, static_features=static_features)
         fc = model.predict(horizon=horizon)
         yt, fc_aligned = align_truth(val, fc)
-        metrics = evaluate(yt, fc_aligned, fold=split.fold)
+        metrics = evaluate(yt, fc_aligned, fold=split.fold, training_history=train)
         results.append(metrics)
         log.info(
             "backtest.fold.done",
             fold=split.fold,
             model=metrics.model_name,
-            wape=round(metrics.wape, 2),
-            coverage_80=round(metrics.coverage_80, 3),
+            wape=round(metrics.wape, 2) if metrics.wape is not None else None,
+            coverage_80=round(metrics.coverage_80, 3) if metrics.coverage_80 is not None else None,
         )
     return results
 
@@ -183,7 +192,12 @@ def summarize(results: list[BacktestMetrics]) -> pd.DataFrame:
         }
         for r in results
     ]
-    return pd.DataFrame(rows)
+    frame = pd.DataFrame(rows)
+    # A metric that is undefined on every fold (MAPE with zero-sales weeks)
+    # arrives as all-None; keep it numeric so it aggregates and rounds as NaN.
+    for column in frame.columns.difference(["model"]):
+        frame[column] = pd.to_numeric(frame[column], errors="coerce")
+    return frame
 
 
 def scoreboard(

@@ -1,11 +1,20 @@
 from __future__ import annotations
 
+import os
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def _default_hf_cache_dir() -> Path:
+    if explicit := os.environ.get("HF_HUB_CACHE"):
+        return Path(explicit)
+    home = Path(os.environ.get("HF_HOME", str(Path.home() / ".cache/huggingface")))
+    return home / "hub"
 
 
 class MLSettings(BaseSettings):
@@ -37,6 +46,7 @@ class MLSettings(BaseSettings):
 
     # Artifact storage
     artifact_root: Path = Field(default=Path("artifacts"))
+    artifact_signing_key: SecretStr | None = Field(default=None, min_length=32)
     model_registry_uri: str = Field(default="file:./mlruns")
     experiment_name: str = "sanket-forecasting"
 
@@ -65,11 +75,22 @@ class MLSettings(BaseSettings):
     # upstream release branch but SHOULD be pinned to an immutable commit SHA in
     # production via the matching env vars (e.g. ML_CHRONOS_REVISION=<sha>).
     timesfm_revision: str = Field(default="main")  # ML_TIMESFM_REVISION
-    chronos_revision: str = Field(default="main")  # ML_CHRONOS_REVISION
+    chronos_revision: str = Field(default="")  # resolved to an immutable commit below
     moirai_revision: str = Field(default="main")  # ML_MOIRAI_REVISION
     lag_llama_revision: str = Field(default="main")  # ML_LAG_LLAMA_REVISION
 
-    hf_cache_dir: Path = Field(default=Path(".cache/huggingface"))
+    @model_validator(mode="after")
+    def pinned_chronos_revision(self):
+        if not self.chronos_revision:
+            self.chronos_revision = {
+                "amazon/chronos-t5-small": "a971ba21945c4f1796b17a91fe69214b5f4ad472",
+                "amazon/chronos-t5-large": "0e46c9c7e2e9f74b53db0617fdfcfe42a413e54a",
+            }.get(self.chronos_repo, "")
+        if not re.fullmatch(r"[0-9a-f]{40}", self.chronos_revision):
+            raise ValueError("chronos_revision must be an immutable 40-character model commit")
+        return self
+
+    hf_cache_dir: Path = Field(default_factory=_default_hf_cache_dir)
 
     # Distributed training
     use_ray: bool = False
@@ -83,7 +104,7 @@ class MLSettings(BaseSettings):
     # training so the models don't learn that a stockout means demand collapsed.
     censoring_enabled: bool = True
     censoring_availability_threshold: float = 0.5  # in-stock fraction below this = OOS
-    censoring_heuristic_when_missing: bool = True   # fall back to ADI/CV² zero detection
+    censoring_heuristic_when_missing: bool = False  # unknown availability is not a stockout
     censoring_local_window: int = 8                 # periods for local demand estimate
     censoring_seasonal_period: int = 52             # weeks per cycle for seasonal index
     censoring_min_history: int = 12                 # skip series shorter than this

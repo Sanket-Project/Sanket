@@ -2,8 +2,7 @@
 
 Endpoints:
   GET  /health             — liveness probe + which zero-shot model is preloaded
-  POST /forecast           — primary endpoint: trained artifact, with automatic
-                             Chronos zero-shot fallback when no artifact exists
+  POST /forecast           — Chronos serving; trained candidates remain offline
   POST /forecast/zero-shot — explicit zero-shot path, never touches artifacts
 
 The Chronos pipeline is preloaded during FastAPI lifespan startup (controlled
@@ -55,11 +54,14 @@ class ForecastRequest(BaseModel):
     # Zero-shot controls (only used if no trained artifact is found, or when
     # the caller forces the zero-shot path).
     force_zero_shot: bool = False
-    zero_shot_model: Literal["chronos", "timesfm"] = "chronos"
+    zero_shot_model: Literal["chronos"] = "chronos"
     # Optional in-request context: { sku_id: [historical values, oldest → newest] }.
     # If omitted, zero-shot pulls history from historical_sales via RLS-scoped query.
     series_context: dict[str, list[float]] | None = None
     num_samples: int | None = Field(default=None, ge=20, le=500)
+    # The baseline of a hybrid scenario. Saved as mode "hybrid", so it can never
+    # become the forecast planners act on or take their advice away.
+    scenario_baseline: bool = False
     # Explicit backtest: forecast as if it were the Monday `history_end`, using
     # only history before it. Forces the zero-shot path (a trained artifact may
     # have been fit on later data, which would leak the answer).
@@ -82,7 +84,7 @@ class ZeroShotForecastRequest(BaseModel):
     tenant_id: uuid.UUID
     industry: str = Field(pattern=r"^(fashion|electronics|pharma|agrocenter|hardware)$")
     horizon: int = Field(ge=1, le=104)
-    model: Literal["chronos", "timesfm"] = "chronos"
+    model: Literal["chronos"] = "chronos"
     series_context: dict[str, list[float]] | None = None
     num_samples: int | None = Field(default=None, ge=20, le=500)
 
@@ -148,7 +150,7 @@ def _resolve_artifact_dir(settings: MLSettings, req: ForecastRequest) -> Path | 
     A caller-supplied ``artifact_path`` is contained to ``artifact_root`` so a
     crafted path cannot traverse outside the artifact store.
     """
-    root = settings.artifact_root.resolve()
+    root = (settings.artifact_root / str(req.tenant_id) / req.industry).resolve()
     if req.artifact_path:
         p = Path(req.artifact_path).resolve()
         if not p.is_relative_to(root):
@@ -187,6 +189,8 @@ def create_app() -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        if settings.require_auth:
+            await run_in_threadpool(service.assert_tenant_isolation)
         # Preload Chronos at startup so the first /forecast call after a cold
         # boot doesn't pay the model-download tax. Failures here are logged
         # but non-fatal — the first request will retry the load.
@@ -275,54 +279,19 @@ def create_app() -> FastAPI:
                 if refresh_id is not None:
                     saved = service.find_refresh(req.tenant_id, refresh_id)
                     if saved is not None:
+                        if saved.get("source") != "chronos_zero_shot":
+                            raise HTTPException(status_code=503, detail="Saved model is not approved for serving")
+                        expected = getattr(req, "history_end", None) or current_week_start()
+                        if saved.get("first_forecast_week") != expected.isoformat():
+                            raise HTTPException(status_code=422, detail="Saved forecast origin is stale; request a new refresh")
                         return ForecastResponse.model_validate(saved)
                 return compute(req)
         except TenantInferenceBusyError as exc:
             raise HTTPException(status_code=409, detail=str(exc), headers={"Retry-After": "5"}) from exc
 
     def _forecast_inner(req: ForecastRequest) -> ForecastResponse:
-        # 1. Try trained artifact unless the caller forces zero-shot (a backtest
-        #    always does: an artifact may have been fit on the weeks it predicts)
-        artifact_dir: Path | None = None
-        if not req.force_zero_shot and req.history_end is None:
-            artifact_dir = _resolve_artifact_dir(settings, req)
-
-        if artifact_dir is not None:
-            log.info(
-                "forecast.trained.start",
-                tenant=str(req.tenant_id),
-                industry=req.industry,
-                horizon=req.horizon,
-                artifact=str(artifact_dir),
-            )
-            try:
-                result = service.forecast(
-                    req.tenant_id, req.industry, artifact_dir, req.horizon,
-                    run_metadata={"refresh_id": str(req.refresh_id)} if req.refresh_id else None,
-                )
-            except FileNotFoundError as exc:
-                # Artifact dir exists but ensemble.joblib is missing — log and
-                # fall through to zero-shot rather than 500'ing.
-                log.warning(
-                    "forecast.trained.artifact_incomplete",
-                    artifact=str(artifact_dir),
-                    error=str(exc),
-                )
-                artifact_dir = None
-            except Exception as exc:
-                log.exception("forecast.trained.failed")
-                raise HTTPException(status_code=500, detail="internal forecast error") from exc
-            else:
-                return ForecastResponse(
-                    run_id=result.run_id,
-                    n_predictions=len(result.forecast.unique_id),
-                    source="trained",
-                    context_source="artifact",
-                    n_series=len(set(result.forecast.unique_id)),
-                    rows=_rows_from_quantiles(result.forecast),
-                )
-
-        # 2. Zero-shot fallback
+        # Trained artifacts have no approved promotion contract yet. A request
+        # flag or pickle appearing on disk must never enable candidate serving.
         log.info(
             "forecast.zero_shot.fallback",
             tenant=str(req.tenant_id),
@@ -354,6 +323,7 @@ def create_app() -> FastAPI:
             raise HTTPException(status_code=500, detail="internal forecast error") from exc
 
         # Persist alongside trained runs for audit parity
+        _validate_model_output(zs, req.history_end or current_week_start())
         try:
             run_id = service.persist_forecast(
                 tenant_id=req.tenant_id,
@@ -362,7 +332,7 @@ def create_app() -> FastAPI:
                 horizon=req.horizon,
                 model_stack=[zs.source_model],
                 run_metadata={
-                    "mode": "backtest" if req.history_end else "zero_shot",
+                    "mode": "backtest" if req.history_end else "hybrid" if req.scenario_baseline else "zero_shot",
                     **({"refresh_id": str(req.refresh_id)} if req.refresh_id else {}),
                     "model": zs.source_model,
                     "context_source": zs.context_source,
@@ -404,6 +374,7 @@ def create_app() -> FastAPI:
             log.exception("forecast.zero_shot.failed")
             raise HTTPException(status_code=500, detail="internal forecast error") from exc
 
+        _validate_model_output(zs, current_week_start())
         try:
             run_id = service.persist_forecast(
                 tenant_id=req.tenant_id,
@@ -432,9 +403,21 @@ def create_app() -> FastAPI:
 _MAX_OMITTED_PERSISTED = 500
 
 
+def _validate_model_output(zs, expected_origin: date) -> None:
+    if zs.first_forecast_week != expected_origin:
+        raise HTTPException(status_code=422, detail="Sales history does not reach the requested forecast origin; update history or choose an explicit backtest")
+    try:
+        zs.forecast.validate()
+    except ValueError as exc:
+        log.error("forecast.invalid_output", error=str(exc))
+        raise HTTPException(status_code=503, detail="Model returned invalid forecast quantiles") from exc
+
+
 def _calendar_metadata(zs) -> dict:
     """What a later accuracy check needs to know about this run."""
     return {
+        "model_lineage": zs.lineage,
+        "validation_status": "unvalidated",
         "calendar": zs.calendar if zs.history_end else None,
         "history_end": zs.history_end.isoformat() if zs.history_end else None,
         "first_forecast_week": (

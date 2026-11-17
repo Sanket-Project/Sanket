@@ -78,3 +78,31 @@ def test_no_eligible_sku_explains_why(monkeypatch):
         _forecaster(monkeypatch, panel).forecast(
             tenant_id=panel.tenant_id, industry="fashion", horizon=2
         )
+
+
+def test_a_week_with_no_sales_rows_counts_as_zero_sales(monkeypatch):
+    """Sales feeds send no row for a week in which nothing sold. That week is
+    zero demand, so the SKU is still forecast (decided with the user 2026-11-16)."""
+    panel = _panel({"A": [10.] * 10, "B": [10.] * 10},
+                   counts={"A": 9, "B": 10}, active=["A", "B"])
+    panel.data["observed"] = 1
+    panel.data.loc[3, ["y", "observed"]] = [0., 0]
+    fc = _forecaster(monkeypatch, panel)
+    seen = {}
+
+    def fake_chronos(context_arrays, horizon, num_samples):
+        seen.update(context_arrays)
+        z = np.ones((len(context_arrays), horizon))
+        return z, z, z
+
+    monkeypatch.setattr(fc, "_chronos_predict", fake_chronos)
+    res = fc.forecast(tenant_id=panel.tenant_id, industry="fashion", horizon=2)
+    assert set(res.forecast.unique_id) == {"A", "B"}
+    assert res.omitted == []
+    assert seen["A"].tolist() == [10., 10., 10., 0.] + [10.] * 6
+    # The run still says how much of its input was a filled-in zero.
+    assert res.lineage["zero_filled_weeks"] == 1
+    assert res.lineage["seed"] == 42
+    assert res.lineage["repo"].startswith("amazon/chronos")
+    assert len(res.lineage["weights_revision"]) == 40
+    assert res.lineage["interval_validation"] == "unvalidated"

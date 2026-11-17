@@ -7,6 +7,7 @@ import pandas as pd
 from statsforecast import StatsForecast
 from statsforecast.models import AutoARIMA, AutoETS
 
+from sanket_ml.data.calendar import anchored_freq
 from sanket_ml.models.base import BaseForecaster, ForecastQuantiles
 from sanket_ml.registry import ModelSpec, register
 
@@ -27,7 +28,7 @@ class ETSForecaster(BaseForecaster):
         df["ds"] = pd.to_datetime(df["ds"])
         self._sf = StatsForecast(
             models=[AutoETS(season_length=self._season_length, model="ZZZ")],
-            freq=self._freq,
+            freq=anchored_freq(self._freq, df["ds"].min()),
             n_jobs=self._n_jobs,
             fallback_model=AutoARIMA(season_length=self._season_length),
         )
@@ -49,8 +50,8 @@ class ETSForecaster(BaseForecaster):
             unique_id=fc["unique_id"].astype(str).tolist(),
             ds=pd.to_datetime(fc["ds"]).tolist(),
             p10=np.clip(fc["AutoETS-lo-80"].to_numpy().astype("float32"), 0.0, None),
-            p50=fc["AutoETS"].to_numpy().astype("float32"),
-            p90=fc["AutoETS-hi-80"].to_numpy().astype("float32"),
+            p50=np.clip(fc["AutoETS"].to_numpy().astype("float32"), 0.0, None),
+            p90=np.clip(fc["AutoETS-hi-80"].to_numpy().astype("float32"), 0.0, None),
             model_name="ets",
         )
 
