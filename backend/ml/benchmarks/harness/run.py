@@ -219,7 +219,9 @@ def main() -> None:
     panel, _static, lock_entry = load(args.dataset)
     names = [n.strip() for n in args.models.split(",") if n.strip()]
     settings = None
-    if any(n == "chronos" for n in names):
+    from benchmarks.harness.models import FOUNDATION
+
+    if any(n.split(":", 1)[-1] in {"chronos", *FOUNDATION} for n in names):
         import torch
 
         from sanket_ml.config import get_ml_settings

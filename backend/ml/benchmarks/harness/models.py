@@ -79,6 +79,108 @@ def _chronos(settings) -> Adapter:
     return Adapter("chronos", predict, int(settings.zero_shot_min_observations), note)
 
 
+#: Newer Chronos releases, pinned to the commits cached on 2026-11-16.
+FOUNDATION: dict[str, tuple[str, str, bool]] = {
+    "chronos_bolt_small": ("amazon/chronos-bolt-small", "772f3d25d38aec6d914c8949dab4462e2d46f5d8", False),
+    "chronos2": ("amazon/chronos-2", "29ec3766d36d6f73f0696f85560a422f50e8498c", False),
+    "chronos2_cross": ("amazon/chronos-2", "29ec3766d36d6f73f0696f85560a422f50e8498c", True),
+}
+
+
+def _foundation(name: str, settings) -> Adapter:
+    """A quantile-native Chronos model on the serving path's inputs (censoring, 104-week context)."""
+    import torch
+    from chronos import BaseChronosPipeline, Chronos2Pipeline
+
+    from benchmarks.rolling_origin import chronos_training
+
+    repo, revision, cross = FOUNDATION[name]
+    pipe = BaseChronosPipeline.from_pretrained(repo, revision=revision, device_map="cpu",
+                                               torch_dtype=torch.float32, cache_dir=str(settings.hf_cache_dir))
+    context_weeks = settings.zero_shot_default_context_weeks
+
+    def predict(train: pd.DataFrame, horizon: int) -> pd.DataFrame:
+        train = chronos_training(train, settings)
+        groups = list(train.sort_values("ds").groupby("unique_id", sort=True))
+        ctx = [torch.tensor(g["y"].to_numpy(dtype=np.float32)[-context_weeks:]) for _, g in groups]
+        levels = [0.1, 0.5, 0.9]
+        with torch.no_grad():
+            if isinstance(pipe, Chronos2Pipeline):
+                q, _ = pipe.predict_quantiles(ctx, prediction_length=horizon, quantile_levels=levels,
+                                              cross_learning=cross, batch_size=256)
+                q = np.stack([x[0].numpy() for x in q])
+            else:
+                q = np.concatenate([pipe.predict_quantiles(ctx[i:i + 256], prediction_length=horizon,
+                                                           quantile_levels=levels)[0].numpy()
+                                    for i in range(0, len(ctx), 256)])
+        p10, p50, p90 = (np.clip(q[..., i], 0.0, None) for i in range(3))
+        p90, p10 = np.maximum(p90, p50), np.minimum(p10, p50)
+        pieces = [pd.DataFrame({"unique_id": uid, "ds": _future(g, horizon),
+                                "p10": p10[i], "p50": p50[i], "p90": p90[i]})
+                  for i, (uid, g) in enumerate(groups)]
+        return pd.concat(pieces, ignore_index=True)
+
+    note = f"{repo}@{revision[:8]}{', cross-learning across the tenant' if cross else ''}, context {context_weeks}w"
+    return Adapter(name, predict, int(settings.zero_shot_min_observations), note)
+
+
+def _steps(frame: pd.DataFrame) -> pd.DataFrame:
+    frame = frame.sort_values(["unique_id", "ds"])
+    out = frame if {"p10", "p90"} <= set(frame.columns) else frame.assign(p10=frame["p50"], p90=frame["p50"])
+    return out.assign(step=out.groupby("unique_id").cumcount())
+
+
+def _scales(train: pd.DataFrame) -> pd.Series:
+    from benchmarks.harness.calibration import series_scale
+
+    groups = list(train.sort_values("ds").groupby("unique_id", sort=True))
+    return pd.Series(series_scale([g["y"].to_numpy(dtype=float) for _, g in groups]),
+                     index=[uid for uid, _ in groups])
+
+
+def calibrated(base: Adapter, windows: int = 3, step: int = 4) -> Adapter:
+    """Conformal band calibration fitted on the last ``windows`` backtests inside
+    the training data (see ``benchmarks.harness.calibration``). A point-only
+    model gets a band built around its P50."""
+    from benchmarks.harness.calibration import apply_band_calibration, fit_band_calibration
+
+    def predict(train: pd.DataFrame, horizon: int) -> pd.DataFrame:
+        last = train["ds"].max()
+        cal_h = int(min(horizon, train.groupby("unique_id").size().max() - base.min_history))
+        rows = []
+        for k in range(windows if cal_h >= 1 else 0):
+            cut = last + WEEK - (cal_h + k * step) * WEEK
+            inner = train[train["ds"] < cut]
+            sizes = inner.groupby("unique_id").size()
+            inner = inner[inner["unique_id"].isin(sizes[sizes >= base.min_history].index)]
+            if inner.empty:
+                break
+            fc = _steps(base.predict(inner, cal_h)).merge(
+                train[["unique_id", "ds", "y"]], on=["unique_id", "ds"], how="left")
+            rows.append(fc.assign(window=k, scale=fc["unique_id"].map(_scales(inner))))
+        cal = None
+        if rows:
+            both = pd.concat(rows, ignore_index=True)
+            wide = {c: both.pivot_table(index=["window", "unique_id"], columns="step", values=c, dropna=False)
+                    for c in ("y", "p10", "p90")}
+            scale = both.groupby(["window", "unique_id"])["scale"].first().reindex(wide["y"].index)
+            cal = fit_band_calibration(wide["y"].to_numpy(), wide["p10"].to_numpy(), wide["p90"].to_numpy(),
+                                       scale.to_numpy())
+        fc = _steps(base.predict(train, horizon))
+        grid = {c: fc.pivot(index="unique_id", columns="step", values=c) for c in ("p10", "p50", "p90")}
+        scale = _scales(train).reindex(grid["p50"].index).to_numpy()
+        q10, q50, q90 = apply_band_calibration(grid["p10"].to_numpy(), grid["p50"].to_numpy(),
+                                               grid["p90"].to_numpy(), scale, cal)
+        out = fc[["unique_id", "ds", "step"]].copy()
+        index = grid["p50"].index.get_indexer(out["unique_id"])
+        for c, arr in (("p10", q10), ("p50", q50), ("p90", q90)):
+            out[c] = arr[index, out["step"].to_numpy()]
+        return out.drop(columns="step")
+
+    note = f"{base.note}; band calibrated on {windows} in-sample backtests"
+    return Adapter(f"cal:{base.name}", predict, base.min_history, note)
+
+
 def _zoo(registry_name: str, min_history: int = 12) -> Adapter:
     """A registered sanket_ml model, fitted on the training window and asked to predict."""
     def predict(train: pd.DataFrame, horizon: int) -> pd.DataFrame:
@@ -95,7 +197,14 @@ def _zoo(registry_name: str, min_history: int = 12) -> Adapter:
 def build(names: list[str], settings) -> dict[str, Adapter]:
     out: dict[str, Adapter] = {}
     for name in names:
-        if name in BASELINES:
+        if name.startswith("cal") and ":" in name:  # cal:<model>, or calN:<model> for N windows
+            prefix, inner = name.split(":", 1)
+            windows = int(prefix[3:] or 3)
+            out[name] = calibrated(build([inner], settings)[inner], windows=windows)
+            out[name] = Adapter(name, out[name].predict, out[name].min_history, out[name].note)
+        elif name in FOUNDATION:
+            out[name] = _foundation(name, settings)
+        elif name in BASELINES:
             out[name] = BASELINES[name]()
         elif name == "chronos":
             out[name] = _chronos(settings)

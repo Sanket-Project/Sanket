@@ -39,16 +39,18 @@ the newest origins, touched only for this baseline and the final report
 | sample-ethnicwear · validation · 2 (4-week) | 15.0 | 85.0 | **14.3** (4-week mean) | n/a (20 weeks) | 64.4 | −3.1 | [scorecard](sample-ethnicwear-validation/scorecard.md) |
 | sample-ethnicwear · test · 2 (4-week) | 13.7 | 86.3 | **13.5** (4-week mean) | n/a | 67.7 | −1.4 | [scorecard](sample-ethnicwear-test/scorecard.md) |
 | m5-weekly · validation · 3 | **56.6** | 43.4 | 58.9 (13-week mean) | 72.1 | 74.3 | **−18.7** | [scorecard](m5-weekly-validation/scorecard.md) |
+| m5-weekly · test · 3 | 52.6 | 47.4 | **52.0** (13-week mean) | 69.7 | 73.1 | **−21.7** | [scorecard](m5-weekly-test/scorecard.md) |
 
 What the baseline says:
 
 1. **The production model beats seasonal naive everywhere it can be measured**,
-   by 2 to 15 WAPE points, but only by 0 to 2 points over a plain moving average.
-   On sample-ethnicwear a 4-week mean is slightly better.
+   by 2 to 17 WAPE points, but only by 0 to 2 points over a plain moving average.
+   On sample-ethnicwear a 4-week mean is slightly better, and on M5's test
+   weeks a 13-week mean is too (52.0 against 52.6).
 2. **Its "80%" band is too narrow**: it holds 63–68% of actuals on the local
    data and 74% on M5. A buyer planning safety stock from P90 would stock out
    more often than the label implies.
-3. **On real retail data (M5) it under-forecasts by 19%**, and SKU-week error is
+3. **On real retail data (M5) it under-forecasts by 19–22%**, and SKU-week error is
    high (WAPE 57%) because most M5 series sell a few units a week, many of them
    intermittently. Error falls to 46% on smooth series and 39.5% one week ahead.
 4. Error grows with horizon: swecha-demo validation 16.8% at 1 week ahead,
@@ -75,7 +77,9 @@ serves customers (see `phase2_bugs.md` B8).
 
 ## Commands
 
-From `backend/ml`, with `HF_HUB_OFFLINE=1`:
+From `backend/ml`, with `HF_HUB_OFFLINE=1`, and since the serving default is now
+Chronos-2, with `ML_CHRONOS_REPO=amazon/chronos-t5-small ML_ZERO_SHOT_CROSS_LEARNING=false`
+to reproduce the `chronos` column (each scorecard records the repo it ran):
 
 ```bash
 .venv/Scripts/python.exe -X utf8 -m benchmarks.harness.run --dataset swecha-demo --split validation --models last_value,ma4,ma13,seasonal_naive,chronos --out ../../docs/audit/2026-11-16-fable/swecha-demo-validation
@@ -85,6 +89,7 @@ From `backend/ml`, with `HF_HUB_OFFLINE=1`:
 .venv/Scripts/python.exe -X utf8 -m benchmarks.harness.run --dataset sample-ethnicwear --split validation --horizon 4 --step 2 --min-train 8 --n-test 2 --models last_value,ma4,chronos --out ../../docs/audit/2026-11-16-fable/sample-ethnicwear-validation
 .venv/Scripts/python.exe -X utf8 -m benchmarks.harness.run --dataset sample-ethnicwear --split test --horizon 4 --step 2 --min-train 8 --n-test 2 --models last_value,ma4,chronos --out ../../docs/audit/2026-11-16-fable/sample-ethnicwear-test
 .venv/Scripts/python.exe -X utf8 -m benchmarks.harness.run --dataset m5-weekly --split validation --max-validation-origins 3 --models last_value,ma4,ma13,seasonal_naive,chronos --out ../../docs/audit/2026-11-16-fable/m5-weekly-validation
+.venv/Scripts/python.exe -X utf8 -m benchmarks.harness.run --dataset m5-weekly --split test --models last_value,ma4,ma13,seasonal_naive,chronos --out ../../docs/audit/2026-11-16-fable/m5-weekly-test
 # zoo: one run per model, two validation origins
 .venv/Scripts/python.exe -X utf8 -m benchmarks.harness.run --dataset swecha-demo --split validation --max-validation-origins 2 --models seasonal_naive,zoo:<name> --out ../../docs/audit/2026-11-16-fable/swecha-demo-zoo/<name>
 ```
