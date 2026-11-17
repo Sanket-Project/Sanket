@@ -11,6 +11,7 @@ from starlette.responses import JSONResponse
 
 from app.config import get_settings
 from app.core.firebase_auth import TokenVerificationError, get_verifier
+from app.core.rbac import viewer_may_write
 from app.models.enums import IndustryCode
 
 log = structlog.get_logger(__name__)
@@ -146,6 +147,15 @@ class TenantContextMiddleware(BaseHTTPMiddleware):
                     },
                     headers={"X-Request-ID": request_id},
                 )
+
+        if role == "viewer" and not viewer_may_write(request.method, request.url.path):
+            log.info("auth.viewer_write.denied", method=request.method, path=request.url.path)
+            return JSONResponse(
+                status_code=403,
+                content={"detail": "Viewers have read-only access to this workspace. "
+                                   "Ask an owner or admin to change your role."},
+                headers={"X-Request-ID": request_id},
+            )
 
         request.state.user_id = user_id
         request.state.tenant_id = tenant_id

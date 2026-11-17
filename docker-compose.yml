@@ -165,7 +165,9 @@ services:
       ML_INFERENCE_TENANT_BURST: "10"
       ML_INFERENCE_ACQUIRE_TIMEOUT_S: "20"
     ports:
-      - "8001:8001"
+      # Loopback only (audit 2026-11-16, S4): /health and /metrics need no token,
+      # and the backend reaches this service over the compose network.
+      - "127.0.0.1:8001:8001"
     volumes:
       - ml_artifacts:/app/artifacts
       - mlflow_runs:/app/mlruns
