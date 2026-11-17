@@ -65,7 +65,10 @@ class MLSettings(BaseSettings):
 
     # Foundation models — Hugging Face repo IDs
     timesfm_repo: str = "google/timesfm-1.0-200m-pytorch"
-    chronos_repo: str = "amazon/chronos-t5-large"
+    # Chronos-2 replaced chronos-t5 after the 2026-11-16 audit: lower WAPE and
+    # pinball loss on every validation set, an 80% band that holds ~80% (t5-small
+    # held ~65%), direct quantiles instead of sampled paths, ~15x faster on CPU.
+    chronos_repo: str = "amazon/chronos-2"
     moirai_repo: str = "Salesforce/moirai-1.1-R-large"
     lag_llama_repo: str = "time-series-foundation-models/Lag-Llama"
 
@@ -85,6 +88,8 @@ class MLSettings(BaseSettings):
             self.chronos_revision = {
                 "amazon/chronos-t5-small": "a971ba21945c4f1796b17a91fe69214b5f4ad472",
                 "amazon/chronos-t5-large": "0e46c9c7e2e9f74b53db0617fdfcfe42a413e54a",
+                "amazon/chronos-bolt-small": "772f3d25d38aec6d914c8949dab4462e2d46f5d8",
+                "amazon/chronos-2": "29ec3766d36d6f73f0696f85560a422f50e8498c",
             }.get(self.chronos_repo, "")
         if not re.fullmatch(r"[0-9a-f]{40}", self.chronos_revision):
             raise ValueError("chronos_revision must be an immutable 40-character model commit")
@@ -114,6 +119,9 @@ class MLSettings(BaseSettings):
     zero_shot_default_context_weeks: int = 104
     zero_shot_num_samples: int = 100
     zero_shot_min_observations: int = 8
+    #: Chronos-2 only: let the series of one request (one tenant) inform each
+    #: other's forecast. Never mixes tenants: a request carries one tenant.
+    zero_shot_cross_learning: bool = True
     # Guard on total series; batches below bound memory per prediction call.
     zero_shot_max_series: int = 30000
     zero_shot_batch_size: int = 256

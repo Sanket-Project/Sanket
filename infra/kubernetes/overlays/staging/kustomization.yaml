@@ -133,14 +133,15 @@ patches:
               - name: inference
                 imagePullPolicy: Always   # mutable :staging tag — always re-pull so fixes land
                 env:
-                  # Use the SMALL Chronos model in staging. chronos-t5-large
-                  # (~710M params) needs ~3 GB+ just for fp32 weights on CPU and
-                  # was OOMKilled under the staging limit. chronos-t5-small
-                  # (~46M params) fits easily AND is already pre-cached in the
+                  # chronos-t5-large (~710M params) was OOMKilled under the
+                  # staging limit. Chronos-2 (~120M params, ~0.5 GB fp32) fits,
+                  # won the 2026-11-16 audit backtests, and is pre-cached in the
                   # image (backend/ml/Dockerfile ARG CHRONOS_REPO), so cold start
                   # needs no Hugging Face download.
                   - name: ML_CHRONOS_REPO
-                    value: amazon/chronos-t5-small
+                    value: amazon/chronos-2
+                  - name: ML_ZERO_SHOT_CROSS_LEARNING
+                    value: "true"
                 resources:
                   requests:
                     cpu: 100m      # keep low so it fits the small staging nodes;

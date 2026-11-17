@@ -122,10 +122,11 @@ def test_chronos_sampling_is_repeatable_without_changing_global_rng(monkeypatch)
 
 
 def test_chronos_loader_passes_the_pinned_revision(monkeypatch, tmp_path):
-    from chronos import ChronosPipeline
+    from chronos import BaseChronosPipeline
     calls = []
     monkeypatch.setattr(zero_shot, "_CHRONOS_PIPELINE", None)
-    monkeypatch.setattr(ChronosPipeline, "from_pretrained", lambda *a, **kw: calls.append(kw) or object())
+    monkeypatch.setattr(BaseChronosPipeline, "from_pretrained",
+                        classmethod(lambda cls, *a, **kw: calls.append(kw) or object()))
     settings = MLSettings(hf_cache_dir=tmp_path)
     zero_shot.get_chronos_pipeline(settings)
     assert calls[0]["revision"] == settings.chronos_revision

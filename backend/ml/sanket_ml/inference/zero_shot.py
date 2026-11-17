@@ -64,7 +64,7 @@ def get_chronos_pipeline(settings: MLSettings | None = None):
     global _CHRONOS_PIPELINE, _CHRONOS_CACHE_KEY
     settings = settings or get_ml_settings()
     try:
-        from chronos import ChronosPipeline  # type: ignore
+        from chronos import BaseChronosPipeline  # type: ignore
     except ImportError as exc:
         raise RuntimeError(
             "chronos-forecasting is not installed in this venv. "
@@ -78,7 +78,9 @@ def get_chronos_pipeline(settings: MLSettings | None = None):
         if _CHRONOS_PIPELINE is not None and _CHRONOS_CACHE_KEY == key:
             return _CHRONOS_PIPELINE
         log.info("chronos.pipeline.loading", repo=settings.chronos_repo, device=device)
-        _CHRONOS_PIPELINE = ChronosPipeline.from_pretrained(
+        # BaseChronosPipeline picks the class from the checkpoint: t5 (sampled),
+        # Bolt or Chronos-2 (direct quantiles).
+        _CHRONOS_PIPELINE = BaseChronosPipeline.from_pretrained(
             settings.chronos_repo, device_map=device, torch_dtype=dtype,
             revision=settings.chronos_revision, cache_dir=str(settings.hf_cache_dir),
         )
@@ -259,9 +261,12 @@ class ZeroShotForecaster:
             future_dates = pd.date_range(last_week + offset, periods=horizon, freq=freq)
 
         # ── 3. Dispatch to model ──────────────────────────────────────────
+        quantile_method = "sampled"
         if model == "chronos":
             quantiles = self._chronos_predict(context_arrays, horizon, num_samples)
             source = "chronos_zero_shot"
+            if _predicts_quantiles(get_chronos_pipeline(self.settings)):
+                quantile_method, num_samples = "direct", None
         elif model == "timesfm":
             quantiles = self._timesfm_predict(context_arrays, horizon, freq)
             source = "timesfm_zero_shot"
@@ -329,6 +334,7 @@ class ZeroShotForecaster:
                 "repo": self.settings.chronos_repo,
                 "weights_revision": self.settings.chronos_revision,
                 "seed": self.settings.random_seed, "num_samples": num_samples,
+                "quantile_method": quantile_method,
                 "library_versions": versions, "input_digest": digest.hexdigest(),
                 "zero_filled_weeks": zero_filled_weeks,
                 "interval_nominal_level": .8, "interval_validation": "unvalidated",
@@ -342,12 +348,37 @@ class ZeroShotForecaster:
         horizon: int,
         num_samples: int,
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        pipeline = get_chronos_pipeline(self.settings)
+        if _predicts_quantiles(pipeline):
+            return self._chronos_quantiles(pipeline, context_arrays, horizon)
         # PyTorch sampling uses process RNG state. Serialize the sampled section
         # and restore state so concurrent requests cannot change each other's
         # forecast and unrelated RNG users do not inherit our request seed.
         with _CHRONOS_SAMPLING_LOCK, torch.random.fork_rng(devices=list(range(torch.cuda.device_count()))):
             torch.manual_seed(self.settings.random_seed)
             return self._sample_chronos(context_arrays, horizon, num_samples)
+
+    def _chronos_quantiles(self, pipeline, context_arrays, horizon):
+        """Bolt / Chronos-2: ask for P10/P50/P90 directly, in bounded batches."""
+        from chronos import Chronos2Pipeline  # type: ignore
+
+        kwargs = {}
+        if isinstance(pipeline, Chronos2Pipeline):
+            kwargs["cross_learning"] = bool(self.settings.zero_shot_cross_learning)
+        ctx = [torch.tensor(v, dtype=torch.float32) for v in context_arrays.values()]
+        size = max(1, int(self.settings.zero_shot_batch_size))
+        parts: list[np.ndarray] = []
+        with torch.no_grad():
+            for start in range(0, len(ctx), size):
+                q, _ = pipeline.predict_quantiles(
+                    ctx[start : start + size], prediction_length=horizon,
+                    quantile_levels=[0.1, 0.5, 0.9], **kwargs,
+                )
+                if isinstance(q, list | tuple):  # Chronos-2: one (variates, H, Q) per series
+                    q = torch.stack([x[0] for x in q])
+                parts.append(np.asarray(q.cpu().numpy() if isinstance(q, torch.Tensor) else q, dtype=np.float32))
+        q = np.concatenate(parts, axis=0)  # (N, H, 3)
+        return q[..., 0], q[..., 1], q[..., 2]
 
     def _sample_chronos(self, context_arrays, horizon, num_samples):
         pipeline = get_chronos_pipeline(self.settings)
@@ -404,6 +435,13 @@ class ZeroShotForecaster:
 # ──────────────────────────────────────────────────────────────────────────
 # helpers
 # ──────────────────────────────────────────────────────────────────────────
+
+
+def _predicts_quantiles(pipeline) -> bool:
+    """True for Bolt / Chronos-2, which output quantiles; t5 Chronos samples paths."""
+    from chronos import ChronosPipeline  # type: ignore
+
+    return hasattr(pipeline, "predict_quantiles") and not isinstance(pipeline, ChronosPipeline)
 
 
 def _omissions(panel: TimeSeriesPanel, min_obs: int, forecast_ids: set[str]) -> list[dict]:

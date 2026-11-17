@@ -148,8 +148,11 @@ services:
       ML_SERVICE_TOKEN: ${ML_SERVICE_TOKEN:-${JWT_SECRET:?JWT_SECRET must be set}}
       ML_REQUIRE_AUTH: "true"
       ML_CHRONOS_PRELOAD_ON_STARTUP: "true"
-      ML_CHRONOS_REPO: amazon/chronos-t5-small   # small = ~10x faster CPU inference than large
-      ML_ZERO_SHOT_NUM_SAMPLES: "20"             # 20 samples is plenty for p10/p50/p90; 100 was too slow on CPU
+      # Chronos-2 predicts P10/P50/P90 directly (no sampling) and won the
+      # 2026-11-16 audit's backtests; see docs/audit/2026-11-16-fable/accuracy_report.md.
+      ML_CHRONOS_REPO: amazon/chronos-2
+      ML_ZERO_SHOT_CROSS_LEARNING: "true"
+      ML_ZERO_SHOT_NUM_SAMPLES: "20"             # used only if a sampling (t5) Chronos is configured
       ML_DEVICE: cpu
       ML_ARTIFACT_ROOT: /app/artifacts
       ML_MODEL_REGISTRY_URI: "file:/app/mlruns"

@@ -26,8 +26,8 @@ RUN python -m venv /opt/venv \
  && /opt/venv/bin/pip install .
 
 # Pre-warm Hugging Face cache so the image ships with Chronos weights
-ARG CHRONOS_REPO=amazon/chronos-t5-small
-ARG CHRONOS_REVISION=a971ba21945c4f1796b17a91fe69214b5f4ad472
+ARG CHRONOS_REPO=amazon/chronos-2
+ARG CHRONOS_REVISION=29ec3766d36d6f73f0696f85560a422f50e8498c
 ENV HF_HOME=/opt/hf-cache
 RUN /opt/venv/bin/python -c "from huggingface_hub import snapshot_download; \
     snapshot_download('${CHRONOS_REPO}', revision='${CHRONOS_REVISION}', cache_dir='/opt/hf-cache/hub')" || \
