@@ -128,6 +128,23 @@ def test_services_share_database_and_ml_auth_without_exposing_public_signup():
     assert env["VITE_PROXY_TARGET"] == "http://127.0.0.1:8010"
 
 
+def test_backend_launcher_can_import_the_anomaly_detector(monkeypatch, tmp_path):
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+    settings = SimpleNamespace(
+        database_url="postgresql+asyncpg://localhost/sanket",
+        ml_service_token_effective="unit-service-token",  # noqa: S106
+        redis_url=None,
+    )
+    env = service_environment(settings, api_port=8010, ml_port=8001)
+    assert str(tmp_path) in env["PYTHONPATH"].split(os.pathsep)
+    subprocess.run(  # noqa: S603 — run this interpreter with a fixed import probe
+        [sys.executable, "-c", "from sanket_ml.models.anomaly_detector import SalesAnomalyDetector"],
+        cwd=REPO / "backend",
+        env=env,
+        check=True,
+    )
+
+
 def test_occupied_port_fails_before_starting_any_process():
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))

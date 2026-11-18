@@ -115,8 +115,12 @@ def require_free_ports(ports: list[int]) -> None:
 
 def service_environment(settings, *, api_port: int, ml_port: int) -> dict[str, str]:
     env = dict(os.environ)
+    python_path = [str(ROOT / "backend/ml")]
+    if inherited_path := env.get("PYTHONPATH"):
+        python_path.append(inherited_path)
     env.update(
         {
+            "PYTHONPATH": os.pathsep.join(python_path),
             "DATABASE_URL": settings.database_url,
             "ML_DATABASE_URL": settings.database_url.replace(
                 "postgresql+asyncpg://", "postgresql://"
