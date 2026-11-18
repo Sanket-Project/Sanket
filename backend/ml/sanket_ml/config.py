@@ -9,6 +9,11 @@ from typing import Literal
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+FOUNDATION_CANDIDATES = {
+    "t0_gamma": ("theforecastingcompany/t0-gamma", "fef67abad3eed4f227c7b536a6e8ee4e9ab1080d"),
+    "tirex2_fevbench": ("NX-AI/TiRex-2-fevbench", "acd6153b8ee2179f38cfd3cc4fd64a3c045a424f"),
+}
+
 
 def _default_hf_cache_dir() -> Path:
     if explicit := os.environ.get("HF_HUB_CACHE"):

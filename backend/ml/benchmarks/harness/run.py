@@ -24,8 +24,15 @@ import pandas as pd
 
 from benchmarks.harness.metrics import KEYS, fva, mase_scale, score
 from benchmarks.harness.models import Adapter, build
-from benchmarks.harness.protocol import HORIZON_BUCKETS, bucket_of, long_origins, make_fold, short_origins
+from benchmarks.harness.protocol import (
+    HORIZON_BUCKETS,
+    bucket_of,
+    long_origins,
+    make_fold,
+    short_origins,
+)
 from benchmarks.harness.segments import classify
+from sanket_ml.config import FOUNDATION_CANDIDATES
 
 SEGMENTS = ("velocity", "sb_class", "history")
 AUDIT_DIR = Path(__file__).resolve().parents[4] / "docs" / "audit" / "2026-11-16-fable"
@@ -176,12 +183,14 @@ def render(result: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _provenance(args, lock_entry: dict, settings) -> dict:
+def _provenance(args, lock_entry: dict, settings, model_names: set[str]) -> dict:
     def git(*cmd: str) -> str:
-        return subprocess.run(["git", *cmd], capture_output=True, text=True, check=False).stdout.strip()
+        # Call sites pass only fixed Git provenance commands.
+        return subprocess.run(["git", *cmd], capture_output=True, text=True, check=False).stdout.strip()  # noqa: S603, S607
 
     versions = {}
-    for package in ("numpy", "pandas", "torch", "chronos-forecasting", "statsforecast", "neuralforecast", "lightgbm"):
+    for package in ("numpy", "pandas", "torch", "chronos-forecasting", "statsforecast", "neuralforecast",
+                    "lightgbm", "tfc-t0", "tirex-2"):
         try:
             versions[package] = version(package)
         except PackageNotFoundError:
@@ -193,6 +202,11 @@ def _provenance(args, lock_entry: dict, settings) -> dict:
         "python": platform.python_version(), "versions": versions,
         "chronos_repo": getattr(settings, "chronos_repo", None),
         "chronos_revision": getattr(settings, "chronos_revision", None),
+        "candidate_checkpoints": {
+            name: {"repo": repo, "revision": revision}
+            for name, (repo, revision) in FOUNDATION_CANDIDATES.items() if name in model_names
+        },
+        "torch_num_threads": getattr(settings, "torch_num_threads", None),
         "seed": getattr(settings, "random_seed", None),
         "num_samples": getattr(settings, "zero_shot_num_samples", None),
         "timestamp": datetime.now(UTC).isoformat(timespec="seconds"),
@@ -218,10 +232,11 @@ def main() -> None:
 
     panel, _static, lock_entry = load(args.dataset)
     names = [n.strip() for n in args.models.split(",") if n.strip()]
+    model_names = {part.split(":")[-1] for name in names for part in name.split("+")}
     settings = None
     from benchmarks.harness.models import FOUNDATION
 
-    if any(n.split(":", 1)[-1] in {"chronos", *FOUNDATION} for n in names):
+    if model_names & {"chronos", *FOUNDATION, *FOUNDATION_CANDIDATES}:
         import torch
 
         from sanket_ml.config import get_ml_settings
@@ -239,7 +254,7 @@ def main() -> None:
             raise SystemExit(f"not enough history for a {args.horizon}-week origin")
 
     result = evaluate(panel, adapters, origins, args.horizon)
-    result["provenance"] = _provenance(args, lock_entry, settings)
+    result["provenance"] = _provenance(args, lock_entry, settings, model_names)
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "results.json").write_text(json.dumps(result, indent=2, allow_nan=False), encoding="utf-8")
     (args.out / "scorecard.md").write_text(render(result), encoding="utf-8")

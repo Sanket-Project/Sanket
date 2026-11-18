@@ -16,7 +16,10 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
+from sanket_ml.config import FOUNDATION_CANDIDATES
+
 WEEK = pd.Timedelta(weeks=1)
+QUANTILE_COLUMNS = ["p10", "p50", "p90"]
 
 
 @dataclass(frozen=True)
@@ -124,6 +127,52 @@ def _foundation(name: str, settings) -> Adapter:
     return Adapter(name, predict, int(settings.zero_shot_min_observations), note)
 
 
+def _foundation_candidate(name: str, settings) -> Adapter:
+    from benchmarks.rolling_origin import chronos_training
+    from sanket_ml.models.foundation.candidates import BATCH_SIZE, load_candidate
+
+    predictor = load_candidate(name, settings.hf_cache_dir)
+    context_weeks = settings.zero_shot_default_context_weeks
+
+    def predict(train: pd.DataFrame, horizon: int) -> pd.DataFrame:
+        train = chronos_training(train, settings)
+        groups = list(train.sort_values("ds").groupby("unique_id", sort=True))
+        contexts = [group["y"].to_numpy(dtype=np.float32)[-context_weeks:] for _, group in groups]
+        quantiles = np.asarray(predictor(contexts, horizon))
+        if quantiles.shape != (len(groups), horizon, 3) or not np.isfinite(quantiles).all():
+            raise ValueError(f"{name}: expected three finite quantiles per SKU-week")
+        p10, p50, p90 = np.maximum(quantiles, 0).transpose(2, 0, 1)
+        pieces = [
+            pd.DataFrame({"unique_id": uid, "ds": _future(group, horizon),
+                          "p10": np.minimum(p10[i], p50[i]), "p50": p50[i],
+                          "p90": np.maximum(p90[i], p50[i])})
+            for i, (uid, group) in enumerate(groups)
+        ]
+        return pd.concat(pieces, ignore_index=True)
+
+    repo, revision = FOUNDATION_CANDIDATES[name]
+    note = f"{repo}@{revision}, CPU batch size {BATCH_SIZE}, independent SKU histories, context {context_weeks}w"
+    return Adapter(name, predict, int(settings.zero_shot_min_observations), note)
+
+
+def _median_ensemble(name: str, first: Adapter, second: Adapter) -> Adapter:
+    keys = ["unique_id", "ds"]
+
+    def predict(train: pd.DataFrame, horizon: int) -> pd.DataFrame:
+        selected = keys + QUANTILE_COLUMNS
+        left = first.predict(train, horizon)[selected]
+        right = second.predict(train, horizon)[selected]
+        matched = left.merge(right, on=keys, validate="one_to_one", suffixes=("_a", "_b"))
+        if len(matched) != len(left) or len(matched) != len(right):
+            raise ValueError("Median ensemble members must forecast the same SKU-weeks")
+        for quantile in QUANTILE_COLUMNS:
+            matched[quantile] = (matched[f"{quantile}_a"] + matched[f"{quantile}_b"]) / 2
+        return matched[selected]
+
+    return Adapter(name, predict, max(first.min_history, second.min_history),
+                   f"pointwise median of {first.name} and {second.name}")
+
+
 def _steps(frame: pd.DataFrame) -> pd.DataFrame:
     frame = frame.sort_values(["unique_id", "ds"])
     out = frame if {"p10", "p90"} <= set(frame.columns) else frame.assign(p10=frame["p50"], p90=frame["p50"])
@@ -197,13 +246,21 @@ def _zoo(registry_name: str, min_history: int = 12) -> Adapter:
 def build(names: list[str], settings) -> dict[str, Adapter]:
     out: dict[str, Adapter] = {}
     for name in names:
-        if name.startswith("cal") and ":" in name:  # cal:<model>, or calN:<model> for N windows
+        if name.startswith("median:"):
+            members = name.removeprefix("median:").split("+")
+            if len(members) != 2 or len(set(members)) != 2:
+                raise ValueError("A median ensemble needs two distinct model names")
+            first, second = build(members, settings).values()
+            out[name] = _median_ensemble(name, first, second)
+        elif name.startswith("cal") and ":" in name:  # cal:<model>, or calN:<model> for N windows
             prefix, inner = name.split(":", 1)
             windows = int(prefix[3:] or 3)
             out[name] = calibrated(build([inner], settings)[inner], windows=windows)
             out[name] = Adapter(name, out[name].predict, out[name].min_history, out[name].note)
         elif name in FOUNDATION:
             out[name] = _foundation(name, settings)
+        elif name in FOUNDATION_CANDIDATES:
+            out[name] = _foundation_candidate(name, settings)
         elif name in BASELINES:
             out[name] = BASELINES[name]()
         elif name == "chronos":
