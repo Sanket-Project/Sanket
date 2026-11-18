@@ -24,7 +24,7 @@ class CrostonForecaster(BaseForecaster):
         self,
         variant: str = "sba",
         freq: str = "W",
-        n_jobs: int = -1,
+        n_jobs: int = 1,
         **kwargs: Any,
     ) -> None:
         super().__init__(variant=variant, freq=freq, n_jobs=n_jobs, **kwargs)

@@ -45,10 +45,18 @@ def test_seasonal_naive_fits_and_forecasts_the_next_monday_weeks():
     fc.validate()
 
 
-def test_croston_fits_and_forecasts_the_next_monday_weeks():
+def test_croston_fits_and_forecasts_the_next_monday_weeks_without_a_worker_pool(monkeypatch):
+    from statsforecast import StatsForecast
+
     from sanket_ml.models.statistical.croston import CrostonForecaster
 
-    model = CrostonForecaster(freq="W", n_jobs=1).fit(_monday_panel())
+    def fail_if_parallel(*args, **kwargs):
+        pytest.fail("Default Croston forecasts must avoid the process pool")
+
+    monkeypatch.setattr(StatsForecast, "_forecast_parallel", fail_if_parallel)
+    monkeypatch.setattr(StatsForecast, "_fit_parallel", fail_if_parallel)
+    monkeypatch.setattr(StatsForecast, "_predict_parallel", fail_if_parallel)
+    model = CrostonForecaster(freq="W").fit(_monday_panel())
     fc = model.predict(horizon=3)
 
     assert _dates(fc) == NEXT_MONDAYS
@@ -67,18 +75,30 @@ def test_ets_forecasts_the_next_monday_weeks():
     fc.validate()
 
 
-def test_chronos_wrapper_forecasts_the_next_monday_weeks():
+def test_chronos_wrapper_forecasts_the_next_monday_weeks_in_bounded_batches(monkeypatch):
+    from sanket_ml.config import MLSettings
+    from sanket_ml.inference import zero_shot
+    from sanket_ml.models.foundation import chronos
     from sanket_ml.models.foundation.chronos import ChronosForecaster
 
+    batch_sizes = []
+    settings = MLSettings(zero_shot_batch_size=16, zero_shot_max_sample_paths=4)
+
     class FakePipeline:
-        def predict(self, contexts, prediction_length, num_samples, **_):
+        def predict(self, contexts, prediction_length, num_samples, **options):
+            assert options["temperature"] == 0.75
+            batch_sizes.append(len(contexts))
             return torch.ones(len(contexts), num_samples, prediction_length)
 
-    model = ChronosForecaster(freq="W", num_samples=4).fit(_monday_panel())
-    model._pipeline = FakePipeline()
+    monkeypatch.setattr(chronos, "get_ml_settings", lambda: settings)
+    monkeypatch.setattr(zero_shot, "get_chronos_pipeline", lambda settings: FakePipeline())
+    model = ChronosForecaster(freq="W", num_samples=4, temperature=0.75).fit(_monday_panel())
     fc = model.predict(horizon=3)
 
+    assert batch_sizes == [1, 1]
+    assert fc.unique_id == ["A"] * 3 + ["B"] * 3
     assert _dates(fc) == NEXT_MONDAYS
+    fc.validate()
 
 
 def test_nhits_forecasts_the_next_monday_weeks():

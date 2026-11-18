@@ -12,7 +12,7 @@ class _FakePipeline:
     def __init__(self):
         self.batch_sizes: list[int] = []
 
-    def predict(self, ctx, prediction_length, num_samples):
+    def predict(self, ctx, prediction_length, num_samples, **_):
         self.batch_sizes.append(len(ctx))
         # Each series forecasts its own last value, so order is checkable.
         last = torch.tensor([float(c[-1]) for c in ctx])
@@ -148,13 +148,24 @@ def test_default_model_cache_respects_deployment_hf_home(monkeypatch, tmp_path):
 
 
 def test_offline_chronos_wrapper_also_passes_pinned_revision(monkeypatch, tmp_path):
-    from chronos import ChronosPipeline
+    import pandas as pd
+    from chronos import BaseChronosPipeline
 
     from sanket_ml.models.foundation import chronos
     calls = []
     settings = MLSettings(hf_cache_dir=tmp_path)
     monkeypatch.setattr(chronos, "get_ml_settings", lambda: settings)
-    monkeypatch.setattr(ChronosPipeline, "from_pretrained", lambda *a, **kw: calls.append(kw) or object())
-    model = chronos.ChronosForecaster()
-    model._ensure_model()
-    assert calls[0]["revision"] == settings.chronos_revision
+    monkeypatch.setattr(zero_shot, "_CHRONOS_PIPELINE", None)
+    monkeypatch.setattr(zero_shot, "_CHRONOS_CACHE_KEY", None)
+
+    def load_pipeline(repo, **kwargs):
+        calls.append((repo, kwargs["revision"]))
+        return _FakePipeline()
+
+    monkeypatch.setattr(BaseChronosPipeline, "from_pretrained", load_pipeline)
+    history = pd.DataFrame({"unique_id": ["SKU"], "ds": ["2026-08-24"], "y": [20]})
+    model = chronos.ChronosForecaster(repo="amazon/chronos-t5-small").fit(history)
+
+    model.predict(horizon=1).validate()
+
+    assert calls == [("amazon/chronos-t5-small", "a971ba21945c4f1796b17a91fe69214b5f4ad472")]

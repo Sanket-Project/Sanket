@@ -348,62 +348,7 @@ class ZeroShotForecaster:
         horizon: int,
         num_samples: int,
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-        pipeline = get_chronos_pipeline(self.settings)
-        if _predicts_quantiles(pipeline):
-            return self._chronos_quantiles(pipeline, context_arrays, horizon)
-        # PyTorch sampling uses process RNG state. Serialize the sampled section
-        # and restore state so concurrent requests cannot change each other's
-        # forecast and unrelated RNG users do not inherit our request seed.
-        with _CHRONOS_SAMPLING_LOCK, torch.random.fork_rng(devices=list(range(torch.cuda.device_count()))):
-            torch.manual_seed(self.settings.random_seed)
-            return self._sample_chronos(context_arrays, horizon, num_samples)
-
-    def _chronos_quantiles(self, pipeline, context_arrays, horizon):
-        """Bolt / Chronos-2: ask for P10/P50/P90 directly, in bounded batches."""
-        from chronos import Chronos2Pipeline  # type: ignore
-
-        kwargs = {}
-        if isinstance(pipeline, Chronos2Pipeline):
-            kwargs["cross_learning"] = bool(self.settings.zero_shot_cross_learning)
-        ctx = [torch.tensor(v, dtype=torch.float32) for v in context_arrays.values()]
-        size = max(1, int(self.settings.zero_shot_batch_size))
-        parts: list[np.ndarray] = []
-        with torch.no_grad():
-            for start in range(0, len(ctx), size):
-                q, _ = pipeline.predict_quantiles(
-                    ctx[start : start + size], prediction_length=horizon,
-                    quantile_levels=[0.1, 0.5, 0.9], **kwargs,
-                )
-                if isinstance(q, list | tuple):  # Chronos-2: one (variates, H, Q) per series
-                    q = torch.stack([x[0] for x in q])
-                parts.append(np.asarray(q.cpu().numpy() if isinstance(q, torch.Tensor) else q, dtype=np.float32))
-        q = np.concatenate(parts, axis=0)  # (N, H, 3)
-        return q[..., 0], q[..., 1], q[..., 2]
-
-    def _sample_chronos(self, context_arrays, horizon, num_samples):
-        pipeline = get_chronos_pipeline(self.settings)
-        ctx_tensors = [torch.tensor(v, dtype=torch.float32) for v in context_arrays.values()]
-        by_series = max(1, int(self.settings.zero_shot_batch_size))
-        by_paths = max(1, int(self.settings.zero_shot_max_sample_paths) // max(1, num_samples))
-        size = min(by_series, by_paths)
-        parts: list[np.ndarray] = []
-        for start in range(0, len(ctx_tensors), size):
-            forecast = pipeline.predict(
-                ctx_tensors[start : start + size],
-                prediction_length=horizon,
-                num_samples=num_samples,
-            )
-            samples = (
-                forecast.cpu().numpy() if isinstance(forecast, torch.Tensor) else np.asarray(forecast)
-            )
-            # Reduce the sample axis before retaining a batch. Otherwise a
-            # 25k-SKU catalogue retains and concatenates every decoded sample,
-            # defeating the bounded prediction batch's memory protection.
-            parts.append(np.quantile(samples, [0.1, 0.5, 0.9], axis=1))
-            del samples, forecast
-        # Each reduced batch is (3, batch_series, horizon).
-        p10, p50, p90 = np.concatenate(parts, axis=1)
-        return p10, p50, p90
+        return predict_chronos(self.settings, context_arrays, horizon, num_samples)
 
     def _timesfm_predict(
         self,
@@ -442,6 +387,67 @@ def _predicts_quantiles(pipeline) -> bool:
     from chronos import ChronosPipeline  # type: ignore
 
     return hasattr(pipeline, "predict_quantiles") and not isinstance(pipeline, ChronosPipeline)
+
+
+def predict_chronos(
+    settings: MLSettings,
+    context_arrays: dict[str, np.ndarray],
+    horizon: int,
+    num_samples: int,
+    **sampling_options: float | int,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Return P10, P50 and P90 in input order using bounded model batches."""
+    pipeline = get_chronos_pipeline(settings)
+    contexts = [torch.tensor(values, dtype=torch.float32) for values in context_arrays.values()]
+    batch_size = max(1, int(settings.zero_shot_batch_size))
+    if _predicts_quantiles(pipeline):
+        return _chronos_quantiles(pipeline, contexts, horizon, batch_size, settings)
+
+    max_series = max(1, int(settings.zero_shot_max_sample_paths) // max(1, num_samples))
+    # PyTorch sampling uses process RNG state. Serialize this section and restore
+    # the state so concurrent requests cannot change one another's forecasts.
+    with _CHRONOS_SAMPLING_LOCK, torch.random.fork_rng(devices=list(range(torch.cuda.device_count()))):
+        torch.manual_seed(settings.random_seed)
+        return _sample_chronos(
+            pipeline, contexts, horizon, num_samples, min(batch_size, max_series), sampling_options,
+        )
+
+
+def _chronos_quantiles(pipeline, contexts, horizon, batch_size, settings):
+    from chronos import Chronos2Pipeline  # type: ignore
+
+    kwargs = {}
+    if isinstance(pipeline, Chronos2Pipeline):
+        kwargs["cross_learning"] = bool(settings.zero_shot_cross_learning)
+    parts: list[np.ndarray] = []
+    with torch.no_grad():
+        for start in range(0, len(contexts), batch_size):
+            q, _ = pipeline.predict_quantiles(
+                contexts[start : start + batch_size], prediction_length=horizon,
+                quantile_levels=[0.1, 0.5, 0.9], **kwargs,
+            )
+            if isinstance(q, list | tuple):  # Chronos-2 returns (variates, horizon, quantiles) per series.
+                q = torch.stack([series[0] for series in q])
+            parts.append(np.asarray(q.cpu().numpy() if isinstance(q, torch.Tensor) else q, dtype=np.float32))
+    q = np.concatenate(parts, axis=0)
+    return q[..., 0], q[..., 1], q[..., 2]
+
+
+def _sample_chronos(pipeline, contexts, horizon, num_samples, batch_size, sampling_options):
+    parts: list[np.ndarray] = []
+    for start in range(0, len(contexts), batch_size):
+        forecast = pipeline.predict(
+            contexts[start : start + batch_size],
+            prediction_length=horizon,
+            num_samples=num_samples,
+            **sampling_options,
+        )
+        samples = forecast.cpu().numpy() if isinstance(forecast, torch.Tensor) else np.asarray(forecast)
+        # Reduce each batch before retaining it to keep decoded sample memory bounded.
+        parts.append(np.quantile(samples, [0.1, 0.5, 0.9], axis=1))
+        del samples, forecast
+    p10, p50, p90 = np.concatenate(parts, axis=1)
+    return p10, p50, p90
 
 
 def _omissions(panel: TimeSeriesPanel, min_obs: int, forecast_ids: set[str]) -> list[dict]:
