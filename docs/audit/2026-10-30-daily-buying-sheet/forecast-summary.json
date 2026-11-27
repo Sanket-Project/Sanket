@@ -1,0 +1,18 @@
+{
+  "run_id": "4ee3db93-3895-4278-a1dc-ff9bdb919433",
+  "n_predictions": 180,
+  "n_series": 15,
+  "source": "chronos_zero_shot",
+  "requested_horizon": 12,
+  "sku_filter": null,
+  "omitted_by_reason": [
+    {
+      "reason": "insufficient_history",
+      "count": 83
+    },
+    {
+      "reason": "missing_weekly_coverage",
+      "count": 1101
+    }
+  ]
+}

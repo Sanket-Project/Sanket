@@ -1,0 +1,35 @@
+{
+  "synthetic_only": true,
+  "series": 20,
+  "weeks": 24,
+  "training_steps": 2,
+  "models": {
+    "tft": {
+      "fit": "passed",
+      "columns": [
+        "unique_id",
+        "ds",
+        "TFT-lo-80.0",
+        "TFT-median",
+        "TFT-hi-80.0"
+      ],
+      "validation_weeks": 2,
+      "predict": "rejected_invalid_model_output",
+      "reason": "Forecast quantiles must satisfy p10 <= p50 <= p90"
+    },
+    "nhits": {
+      "fit": "passed",
+      "columns": [
+        "unique_id",
+        "ds",
+        "NHITS-lo-80.0",
+        "NHITS-median",
+        "NHITS-hi-80.0"
+      ],
+      "validation_weeks": 2,
+      "predict": "passed",
+      "rows": 40,
+      "positive_width_rows": 40
+    }
+  }
+}

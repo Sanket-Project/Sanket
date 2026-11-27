@@ -4,18 +4,18 @@ Common incidents and how to recover. Pages by service.
 
 ## Backend (FastAPI, port 8000)
 
-### Symptom: `/health` returns `{"db":"unreachable"}`
+### Symptom: `/api/v1/health` reports an unreachable database
 
 1. Check Postgres pod:
-   `kubectl -n sanket get pods -l app=postgres -o wide`
-2. Verify the secret matches the StatefulSet env:
-   `kubectl -n sanket get secret sanket-secrets -o jsonpath='{.data.POSTGRES_PASSWORD}' | base64 -d`
+   `kubectl -n sanket get pods -l cnpg.io/cluster=postgres -o wide`
+2. Verify the managed runtime secret version and target pooler with the
+   environment operator. Keep rendered credentials out of terminal output.
 3. Tail backend logs for `database.healthcheck.failed`. The exception type
    pinpoints the cause:
    - `OperationalError` → network / pod not ready
    - `InvalidAuthorizationSpecificationError` → password mismatch
    - `InsufficientPrivilegeError` → `sanket_app` role lacks GRANTs from
-     `sql/003_rls_policies.sql`. Re-apply that file.
+     the current migration head. Check grants against the applied migrations.
 
 ### Symptom: backend pods CrashLoopBackOff in production with `ValueError: Firebase is not configured ... APP_ENV=production`
 

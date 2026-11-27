@@ -73,6 +73,31 @@ docker compose exec ml-api python -m scripts.train_all
 - [`docs/RUNBOOK.md`](docs/RUNBOOK.md) — common incidents and how to recover
 - [`docs/OPERATIONS.md`](docs/OPERATIONS.md) — day-to-day operator playbook (deploys, migrations, scaling)
 
+## UI/UX design system
+
+Use [Meta Astryx](https://github.com/meta/astryx.git) for all UI/UX design changes and
+implementations, including the admin dashboard. Start with the upstream component
+documentation, templates, and CLI. Check the release's React peer requirements before
+adding packages, pin the versions used, and apply Sanket's branding and layout
+conventions from [`frontend/DESIGN.md`](frontend/DESIGN.md).
+
+The Vite frontend pins Astryx Core, Neutral theme, and CLI to `0.7.14`,
+StyleX to `0.19.2`, React and React DOM to `19.3.1`, and their type packages
+to `19.3.0`. Use Node 24 and install the locked packages from `frontend/`.
+
+```powershell
+npm ci
+npm run astryx -- template --list
+npm run astryx -- component TabList
+npm run astryx -- docs use-a-theme
+```
+
+Release admin loads the upstream Astryx styles and theme with its route. It
+starts from the `shell-side-nav` content layout and uses the existing Sanket
+workspace shell. Read the CLI's component docs before adding controls. Run
+`astryx init` on a scratch copy if you need its generated agent guide. The
+repository's `AGENTS.md` remains the authoritative project guide.
+
 ## License
 
 Proprietary. © SANKET.
