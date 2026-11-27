@@ -40,7 +40,7 @@ async def operator_tenant(db_session) -> uuid.UUID:
 async def make_operator(db_session, operator_tenant):
     async def _make(role: str | None = "admin", *, active: bool = True) -> tuple[uuid.UUID, str]:
         user_id = uuid.uuid4()
-        email = f"op-{user_id.hex[:12]}@sanket.test"
+        email = f"op-{user_id.hex[:12]}@sanket-ops.com"
         await db_session.execute(
             text(
                 "INSERT INTO users (id, tenant_id, email, password_hash, full_name, role, "
@@ -85,7 +85,7 @@ async def customer_headers(client, db_session, make_tenant):
         tenant_id = await make_tenant()
         slug = await db_session.scalar(text("SELECT slug FROM tenants WHERE id = :t"), {"t": tenant_id})
         user_id = uuid.uuid4()
-        email = f"{role}-{user_id.hex[:12]}@customer.test"
+        email = f"{role}-{user_id.hex[:12]}@customer-example.com"
         await db_session.execute(
             text(
                 "INSERT INTO users (id, tenant_id, email, password_hash, full_name, role, "
