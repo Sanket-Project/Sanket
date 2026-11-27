@@ -8,13 +8,11 @@ from typing import Annotated
 import pytest
 import pytest_asyncio
 from fastapi import APIRouter, Depends
-from fastapi.responses import JSONResponse
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
 
 from app.core.platform_authz import (
     PERMISSIONS,
-    PlatformAccessError,
     PlatformPrincipal,
     require_permission,
     require_platform_admin,
@@ -33,11 +31,6 @@ async def probe_client(setup_schema, monkeypatch):
     monkeypatch.setenv("PUBLIC_SIGNUP_ENABLED", "true")
     get_settings.cache_clear()
     app = create_app()
-
-    async def _access_error(request, exc):
-        return JSONResponse(status_code=403, content={"detail": exc.detail, "code": exc.code})
-
-    app.add_exception_handler(PlatformAccessError, _access_error)
     router = APIRouter(prefix="/api/v1/admin/_probe", dependencies=[Depends(require_platform_admin)])
 
     @router.get("/read")

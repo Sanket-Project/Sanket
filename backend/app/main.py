@@ -416,6 +416,21 @@ def create_app() -> FastAPI:
         ]
         return JSONResponse(status_code=422, content={"detail": safe_errors})
 
+    # Platform console: a 403 carries a machine-readable code (mfa_required,
+    # permission_denied), and an unusable read role is a 503 with its reason.
+    from app.core.platform_authz import PlatformAccessError
+    from app.services.admin.platform_read import PlatformReadUnavailable
+
+    @app.exception_handler(PlatformAccessError)
+    async def platform_access_error_handler(request: Request, exc: PlatformAccessError) -> JSONResponse:
+        return JSONResponse(status_code=403, content={"detail": exc.detail, "code": exc.code})
+
+    @app.exception_handler(PlatformReadUnavailable)
+    async def platform_read_unavailable_handler(
+        request: Request, exc: PlatformReadUnavailable
+    ) -> JSONResponse:
+        return JSONResponse(status_code=503, content={"detail": exc.detail, "reason": exc.reason})
+
     @app.exception_handler(Exception)
     async def generic_error_handler(request: Request, exc: Exception) -> JSONResponse:
         log.exception("unhandled.exception", path=request.url.path, error=str(exc))
@@ -563,6 +578,11 @@ def create_app() -> FastAPI:
     app.include_router(scenarios_router, prefix=api_prefix, dependencies=gated)
     app.include_router(roi_router, prefix=api_prefix, dependencies=gated)
     app.include_router(release_admin_router, prefix=api_prefix, dependencies=gated)
+    # Platform console. Deliberately NOT gated by the paywall: operators have no
+    # subscription. require_platform_admin, attached inside, is the gate.
+    from app.routers.admin import build_admin_router
+
+    app.include_router(build_admin_router(), prefix=api_prefix)
     # Data quality is gated with the rest: it reads the tenant's ingested data.
     # Onboarding's own readiness view lives on the ungated onboarding router,
     # so a tenant that has not paid can still see why their import is failing.

@@ -1,0 +1,12 @@
+"""The /api/v1/admin router. Every route inherits require_platform_admin by construction."""
+
+from fastapi import APIRouter, Depends
+
+from app.core.platform_authz import require_platform_admin
+from app.routers.admin import session as session_routes
+
+
+def build_admin_router() -> APIRouter:
+    router = APIRouter(prefix="/admin", dependencies=[Depends(require_platform_admin)])
+    router.include_router(session_routes.router)
+    return router

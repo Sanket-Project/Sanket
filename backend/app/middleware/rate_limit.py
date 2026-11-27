@@ -232,7 +232,10 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         self._redis_client = None  # resolved on first request via app.state
         self._rl_script = None  # registered AsyncScript, built once Redis is known
 
-    def _is_heavy(self, path: str) -> bool:
+    def _is_heavy(self, path: str, method: str = "GET") -> bool:
+        # Platform console writes are rare and powerful: always the heavy bucket.
+        if path.startswith("/api/v1/admin/") and method in ("POST", "PUT", "PATCH", "DELETE"):
+            return True
         return any(path.startswith(prefix) for prefix in _HEAVY_PREFIXES)
 
     def _ensure_script(self) -> None:
@@ -319,7 +322,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
                 return _rate_limited(retry_after)
 
         # ── Bucket 3: heavy-endpoint (fail-closed on Redis error) ─────────────
-        if self._is_heavy(path):
+        if self._is_heavy(path, request.method):
             if self._redis_client is not None and self._rl_script is not None:
                 result = await _redis_check(
                     self._rl_script, f"rl:heavy:{user_id}", self._heavy_per_minute
