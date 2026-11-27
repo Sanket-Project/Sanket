@@ -115,6 +115,7 @@ def test_stop_script_stops_the_supervised_launcher():
 def test_services_share_database_and_ml_auth_without_exposing_public_signup():
     settings = SimpleNamespace(
         database_url="postgresql+asyncpg://sanket_app:unit@localhost:5432/sanket",
+        scheduler_database_url=None,
         ml_service_token_effective="unit-service-token",  # noqa: S106 — synthetic unit-test secret
         redis_url="redis://localhost:6379/0",
     )
@@ -128,10 +129,36 @@ def test_services_share_database_and_ml_auth_without_exposing_public_signup():
     assert env["VITE_PROXY_TARGET"] == "http://127.0.0.1:8010"
 
 
+def test_api_and_worker_get_the_scheduler_discovery_login_the_launcher_verified():
+    scheduler_url = "postgresql+asyncpg://sanket_scheduler:unit@localhost:5432/sanket"
+    settings = SimpleNamespace(
+        database_url="postgresql+asyncpg://sanket_app:unit@localhost:5432/sanket",
+        scheduler_database_url=scheduler_url,
+        ml_service_token_effective="unit-service-token",  # noqa: S106 — synthetic unit-test secret
+        redis_url=None,
+    )
+    env = service_environment(settings, api_port=8010, ml_port=8001)
+    assert env["SCHEDULER_DATABASE_URL"] == scheduler_url
+    assert env["DATABASE_URL"] == settings.database_url
+
+
+def test_unset_scheduler_login_is_left_unset_not_blanked(monkeypatch):
+    monkeypatch.delenv("SCHEDULER_DATABASE_URL", raising=False)
+    settings = SimpleNamespace(
+        database_url="postgresql+asyncpg://sanket_app:unit@localhost:5432/sanket",
+        scheduler_database_url=None,
+        ml_service_token_effective="unit-service-token",  # noqa: S106 — synthetic unit-test secret
+        redis_url=None,
+    )
+    env = service_environment(settings, api_port=8010, ml_port=8001)
+    assert "SCHEDULER_DATABASE_URL" not in env
+
+
 def test_backend_launcher_can_import_the_anomaly_detector(monkeypatch, tmp_path):
     monkeypatch.setenv("PYTHONPATH", str(tmp_path))
     settings = SimpleNamespace(
         database_url="postgresql+asyncpg://localhost/sanket",
+        scheduler_database_url=None,
         ml_service_token_effective="unit-service-token",  # noqa: S106
         redis_url=None,
     )

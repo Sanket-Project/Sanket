@@ -144,6 +144,10 @@ def service_environment(settings, *, api_port: int, ml_port: int) -> dict[str, s
             "WHATSAPP_DIGEST_WORKER_ENABLED": "false",
         }
     )
+    # Background tenant discovery (webhook retry, buying-sheet sends) needs its own
+    # discovery-only login; hand the API and worker the one this launcher resolved.
+    if scheduler_url := getattr(settings, "scheduler_database_url", None):
+        env["SCHEDULER_DATABASE_URL"] = scheduler_url
     return env
 
 
