@@ -44,6 +44,19 @@ async def _init_redis(redis_url: str | None):
         return None
 
 
+async def _check_platform_read(db, settings) -> list[str]:
+    """Refuse to serve in production unless the platform read role is safe."""
+    problems = await db.platform_role_problems()
+    if problems and settings.is_production:
+        raise RuntimeError(
+            "Refusing to start: the platform admin console needs PLATFORM_DATABASE_URL "
+            "with a safe read-only role — " + "; ".join(problems)
+        )
+    if problems:
+        log.warning("startup.platform_read.unavailable", problems=problems)
+    return problems
+
+
 @asynccontextmanager
 async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
@@ -64,6 +77,14 @@ async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
         except Exception:
             await db.close()
             raise
+
+    # Production refuses to start without a safe platform read role; elsewhere
+    # the console's cross-customer views report the problem as unavailable.
+    try:
+        fastapi_app.state.platform_read_problems = await _check_platform_read(db, settings)
+    except Exception:
+        await db.close()
+        raise
 
     # Redis — shared client for rate limiting and WebSocket pub/sub
     redis_client = await _init_redis(settings.redis_url)
