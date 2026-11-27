@@ -30,6 +30,34 @@
       "autoPort": true
     },
     {
+      "name": "sanket-dev-stack",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "scripts\\start-dev.bat",
+        "--no-open-browser"
+      ],
+      "port": 5173,
+      "autoPort": false
+    },
+    {
+      "name": "sanket-dev-stack-alt",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "scripts\\start-dev.bat",
+        "--api-port",
+        "8020",
+        "--ml-port",
+        "8002",
+        "--web-port",
+        "5180",
+        "--no-open-browser"
+      ],
+      "port": 5180,
+      "autoPort": false
+    },
+    {
       "name": "review-fixture-backend",
       "runtimeExecutable": "backend/.venv/Scripts/python.exe",
       "runtimeArgs": [
