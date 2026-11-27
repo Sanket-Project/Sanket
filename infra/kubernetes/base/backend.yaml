@@ -13,10 +13,6 @@ spec:
   template:
     metadata:
       labels: { app: backend, component: api }
-      annotations:
-        prometheus.io/scrape: "true"
-        prometheus.io/port: "8000"
-        prometheus.io/path: "/metrics"
     spec:
       securityContext:
         runAsNonRoot: true
@@ -32,6 +28,13 @@ spec:
             - { name: LOG_FORMAT, value: json }
             - name: DATABASE_URL
               valueFrom: { secretKeyRef: { name: sanket-db-url, key: DATABASE_URL } }
+            # Discovery-only login (sanket_scheduler) for the leader's background
+            # loops: webhook retry, Shopify poll, WhatsApp digest, buying-sheet send.
+            # Required: production refuses tenant discovery without it.
+            - name: SCHEDULER_DATABASE_URL
+              valueFrom: { secretKeyRef: { name: sanket-scheduler-db-url, key: SCHEDULER_DATABASE_URL } }
+            - name: REDIS_URL
+              valueFrom: { secretKeyRef: { name: sanket-redis, key: REDIS_URL } }
             - name: JWT_SECRET
               valueFrom: { secretKeyRef: { name: sanket-secrets, key: JWT_SECRET } }
             - { name: ALLOWED_ORIGINS, value: "https://app.sanket.example" }
@@ -40,7 +43,9 @@ spec:
             - name: ML_SERVICE_TOKEN
               valueFrom: { secretKeyRef: { name: sanket-secrets, key: ML_SERVICE_TOKEN } }
             - name: METRICS_TOKEN
-              valueFrom: { secretKeyRef: { name: sanket-secrets, key: METRICS_TOKEN } }
+              valueFrom: { secretKeyRef: { name: sanket-metrics, key: METRICS_TOKEN } }
+            - name: OPS_HEALTH_TOKEN
+              valueFrom: { secretKeyRef: { name: sanket-secrets, key: OPS_HEALTH_TOKEN } }
             - name: INTEGRATION_ENCRYPTION_KEY
               valueFrom: { secretKeyRef: { name: sanket-secrets, key: INTEGRATION_ENCRYPTION_KEY } }
             # LLM key (DeepSeek or an OpenAI-compatible endpoint). Optional: without it

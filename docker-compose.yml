@@ -134,6 +134,8 @@ services:
     build:
       context: ./backend/ml
       dockerfile: Dockerfile
+      args:
+        INSTALL_TIMESTRAL: ${INSTALL_TIMESTRAL:-false}
     image: sanket/ml-api:dev
     restart: unless-stopped
     depends_on:
@@ -152,9 +154,11 @@ services:
       # 2026-11-16 audit's backtests; see docs/audit/2026-11-16-fable/accuracy_report.md.
       ML_CHRONOS_REPO: amazon/chronos-2
       ML_ZERO_SHOT_CROSS_LEARNING: "true"
-      ML_ZERO_SHOT_NUM_SAMPLES: "20"             # used only if a sampling (t5) Chronos is configured
       ML_DEVICE: cpu
       ML_ARTIFACT_ROOT: /app/artifacts
+      ML_ARTIFACT_SIGNING_KEY:
+      ML_TENANT_HYBRID_ENABLED: ${ML_TENANT_HYBRID_ENABLED:-false}
+      ML_TENANT_HYBRID_TIMESTRAL_ENABLED: ${ML_TENANT_HYBRID_TIMESTRAL_ENABLED:-false}
       ML_MODEL_REGISTRY_URI: "file:/app/mlruns"
       # Newer MLflow refuses the filesystem tracking backend unless this opt-out
       # is set. The local stack uses the file store under /app/mlruns on purpose.
@@ -174,13 +178,38 @@ services:
     volumes:
       - ml_artifacts:/app/artifacts
       - mlflow_runs:/app/mlruns
-      - hf_cache:/opt/hf-cache
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://localhost:8001/health"]
+      test: ["CMD", "curl", "-fsS", "http://localhost:8001/ready"]
       interval: 30s
       timeout: 8s
       retries: 5
       start_period: 90s   # Chronos preload can take a minute
+
+  release-worker:
+    image: sanket/ml-api:dev
+    profiles: [model-release]
+    command: ["python", "-m", "arq", "sanket_ml.inference.release_worker.WorkerSettings"]
+    restart: unless-stopped
+    depends_on:
+      ml-api:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      ML_DATABASE_URL: ${ML_DATABASE_URL:-postgresql://sanket_app:changeme@postgres:5432/sanket}
+      ML_RELEASE_REDIS_URL: redis://redis:6379/0
+      ML_ARTIFACT_ROOT: /app/artifacts
+      ML_ARTIFACT_SIGNING_KEY:
+      ML_TENANT_HYBRID_TIMESTRAL_ENABLED: ${ML_TENANT_HYBRID_TIMESTRAL_ENABLED:-false}
+      ML_DEVICE: cpu
+    volumes:
+      - ml_artifacts:/app/artifacts
+    healthcheck:
+      test: ["CMD", "python", "-m", "arq", "--check", "sanket_ml.inference.release_worker.WorkerSettings"]
+      interval: 15s
+      timeout: 8s
+      start_period: 30s
+    stop_grace_period: 90s
 
   redis:
     image: redis:7-alpine

@@ -33,6 +33,15 @@ spec:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: false   # nginx writes to /var/cache/nginx
             capabilities: { drop: [ALL] }
+          volumeMounts:
+            - name: web-config
+              mountPath: /usr/share/nginx/html/sanket-config.js
+              subPath: sanket-config.js
+              readOnly: true
+      volumes:
+        - name: web-config
+          configMap:
+            name: sanket-web-config
 ---
 apiVersion: v1
 kind: Service

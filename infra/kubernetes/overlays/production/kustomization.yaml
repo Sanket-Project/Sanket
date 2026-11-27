@@ -5,17 +5,15 @@
 # production therefore needs almost no changes — only:
 #   • namespace `sanket` (no namePrefix, unlike staging's `stg-`)
 #   • the real public host on the Ingress + ALLOWED_ORIGINS (placeholders below)
-#   • immutable image tags — CI stamps the exact git SHA via `kustomize edit
-#     set image` before apply, so a rollback is a re-apply of a known SHA
-#     (never the mutable `:latest`). `stable` here is only the manual-apply
-#     fallback for a released `vX.Y.Z` tag.
+#   • CI stamps the scanned image digests before applying this overlay.
 #
 # BOOTSTRAP CONTRACT (run once per cluster, out-of-band — secrets are never
 # committed; see base/secrets.yaml.example):
 #   kubectl create ns sanket
 #   kubectl -n sanket create secret generic sanket-secrets      --from-literal=...
 #   kubectl -n sanket create secret generic sanket-db-url       --from-literal=...
-#   kubectl -n sanket create secret generic sanket-firebase     --from-literal=...  # REQUIRED in prod
+#   kubectl -n sanket create secret generic sanket-scheduler-db-url --from-literal=...  # REQUIRED; see DEPLOY.md
+#   kubectl -n sanket create secret generic sanket-firebase    --from-literal=...  # REQUIRED in prod
 #   kubectl -n sanket create secret generic backup-aws          --from-literal=...
 # Production sets APP_ENV=production (base/backend.yaml), so the backend refuses
 # to boot unless Firebase is configured — the sanket-firebase secret is required.
@@ -70,13 +68,3 @@ patches:
                     value: https://app.sanket.com
                   - name: DB_PGBOUNCER_MODE
                     value: "true"
-
-# CI overrides newTag with `sha-<commit>` for an immutable, rollback-safe deploy.
-# `stable` is the manual-apply fallback (points at the latest released vX.Y.Z tag).
-images:
-  - name: ghcr.io/sanket-project/backend
-    newTag: stable
-  - name: ghcr.io/sanket-project/ml-api
-    newTag: stable
-  - name: ghcr.io/sanket-project/frontend
-    newTag: stable

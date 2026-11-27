@@ -2,104 +2,69 @@ name: build-images
 
 on:
   push:
-    branches: [main]
-    tags: ["v*"]
   pull_request:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
   packages: write
-  id-token: write
   security-events: write
 
 jobs:
   build:
+    if: github.event_name == 'pull_request' || github.ref_name == github.event.repository.default_branch || startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: backend,  context: backend,     dockerfile: backend/Dockerfile }
-          - { name: ml-api,   context: backend/ml,  dockerfile: backend/ml/Dockerfile }
-          - { name: frontend, context: frontend,    dockerfile: frontend/Dockerfile }
+          - { name: backend, context: backend, dockerfile: backend/Dockerfile }
+          - { name: ml-api, context: backend/ml, dockerfile: backend/ml/Dockerfile }
+          - { name: frontend, context: frontend, dockerfile: frontend/Dockerfile }
     steps:
       - uses: actions/checkout@v4
-
-      # Resolve the (lowercased) image name and the exact sha-tag that
-      # docker/metadata-action will produce. On pull_request events the sha tag
-      # is built from the PR head SHA, NOT github.sha (the synthetic merge
-      # commit), so resolve both cases here and reuse the outputs everywhere.
-      # NOTE: derives the owner from ${{ github.repository_owner }}, so pushing
-      # this repo under the Sanket-Project org publishes to
-      # ghcr.io/sanket-project/<name> automatically — nothing hardcoded.
-      - name: Resolve image metadata
-        id: img
-        shell: bash
+      - name: Resolve image reference
+        id: image
+        env:
+          OWNER: ${{ github.repository_owner }}
+          IMAGE: ${{ matrix.name }}
         run: |
-          owner="${{ github.repository_owner }}"
-          sha="${{ github.event.pull_request.head.sha || github.sha }}"
-          ref="ghcr.io/${owner,,}/${{ matrix.name }}"
-          {
-            echo "ref=${ref}"
-            echo "scan=${ref}:sha-${sha}"
-          } >> "${GITHUB_OUTPUT}"
+          echo "ref=ghcr.io/${OWNER,,}/$IMAGE:sha-$GITHUB_SHA" >> "$GITHUB_OUTPUT"
 
-      - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
 
       - uses: docker/login-action@v3
+        if: github.event_name != 'pull_request'
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - id: meta
-        uses: docker/metadata-action@v5
-        with:
-          images: ${{ steps.img.outputs.ref }}
-          tags: |
-            type=ref,event=branch
-            type=ref,event=pr
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=sha,prefix=sha-,format=long
-            type=raw,value=latest,enable={{is_default_branch}}
-            type=raw,value=staging,enable={{is_default_branch}}
-            type=raw,value=stable,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
-
-      - uses: docker/build-push-action@v6
+      - name: Build image for scanning
+        id: build
+        uses: docker/build-push-action@v6
         with:
           context: ${{ matrix.context }}
           file: ${{ matrix.dockerfile }}
-          push: ${{ github.event_name != 'pull_request' }}
-          load: ${{ github.event_name == 'pull_request' }}
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          # Bake the commit into the image so /health can report what is
-          # actually running. On pull_request, github.sha is the synthetic
-          # merge commit, so prefer the PR head SHA — same resolution the
-          # image tag uses above.
+          load: true
+          push: false
+          tags: ${{ steps.image.outputs.ref }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
           build-args: |
-            GIT_SHA=${{ github.event.pull_request.head.sha || github.sha }}
+            GIT_SHA=${{ github.sha }}
+            ${{ matrix.name == 'ml-api' && format('INSTALL_TIMESTRAL={0}', vars.BUILD_TIMESTRAL == 'true' && 'true' || 'false') || '' }}
           cache-from: type=gha,scope=${{ matrix.name }}
           cache-to: type=gha,scope=${{ matrix.name }},mode=max
           platforms: linux/amd64
 
-      # ── Image vulnerability scanning ────────────────────────────────────────
-      # Step 1 (ADVISORY): generate a SARIF report and upload to the Security tab.
-      # Uses continue-on-error so a GHAS-unavailable repo or a transient network
-      # blip never kills the build over a reporting side-effect. Findings are still
-      # visible in logs. The SHA-pinned action avoids the "pruned tag" 404 problem.
-      # Step 2 (HARD GATE): runs with if:always() so a step-1 failure cannot
-      # prevent the gate from executing. Fails the build on any fixable CRITICAL
-      # CVE — no continue-on-error.
-      - name: Trivy vuln scan (report SARIF)
+      - name: Trivy advisory report
+        id: advisory
         continue-on-error: true
         uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1
         with:
-          image-ref: ${{ steps.img.outputs.scan }}
+          image-ref: ${{ steps.image.outputs.ref }}
           format: sarif
           output: trivy-${{ matrix.name }}.sarif
           severity: CRITICAL,HIGH
@@ -107,24 +72,45 @@ jobs:
           trivyignores: .trivyignore
 
       - uses: github/codeql-action/upload-sarif@v3
-        if: always()
+        if: steps.advisory.outcome == 'success'
         continue-on-error: true
         with:
           sarif_file: trivy-${{ matrix.name }}.sarif
           category: trivy-${{ matrix.name }}
 
       - name: Trivy gate (block on fixable CRITICAL)
-        # HARD GATE: if:always() ensures this step runs even when the SARIF
-        # upload above failed (e.g. GHAS unavailable). Fails the job on any
-        # fixable CRITICAL CVE. Suppress specific CVEs in .trivyignore only
-        # after documented triage — treat every suppression as tracked debt.
-        if: always()
-        continue-on-error: false
         uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1
         with:
-          image-ref: ${{ steps.img.outputs.scan }}
+          image-ref: ${{ steps.image.outputs.ref }}
           format: table
           severity: CRITICAL
           ignore-unfixed: true
           exit-code: "1"
           trivyignores: .trivyignore
+
+      - name: Publish scanned image and record digest
+        if: github.event_name != 'pull_request'
+        env:
+          IMAGE: ${{ matrix.name }}
+          IMAGE_TAG: ${{ steps.image.outputs.ref }}
+          BUILD_TIMESTRAL: ${{ matrix.name == 'ml-api' && vars.BUILD_TIMESTRAL == 'true' }}
+        run: |
+          # Use the digest returned by pushing this exact local image rather than resolving
+          # a tag which could have changed after the push.
+          docker image push "$IMAGE_TAG" | tee image-push.log
+          digest=$(awk '$2 == "digest:" && $3 ~ /^sha256:[0-9a-f]+$/ { print $3 }' image-push.log)
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          jq -n --arg repository "$GITHUB_REPOSITORY" --arg commit "$GITHUB_SHA" \
+            --arg name "$IMAGE" --arg image "${IMAGE_TAG%:*}@$digest" \
+            --arg timestral "$BUILD_TIMESTRAL" \
+            '{repository:$repository, commit:$commit, name:$name, image:$image, timestral:($timestral=="true")}' \
+            > "receipt-$IMAGE.json"
+          echo "`$IMAGE` · `${IMAGE_TAG%:*}@$digest`" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
+        with:
+          name: release-image-${{ matrix.name }}
+          path: receipt-${{ matrix.name }}.json
+          if-no-files-found: error
+          retention-days: 90

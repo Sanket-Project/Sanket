@@ -1,214 +1,234 @@
 name: deploy
 
-# ─────────────────────────────────────────────────────────────────────────────
-# GKE deploy via Workload Identity Federation (keyless — no long-lived JSON key
-# in GitHub). Staging deploys automatically after images build on main;
-# production is a manual, gated dispatch.
-#
-# ONE-TIME GCP SETUP (until these repo *Variables* + *Secrets* exist, this
-# workflow SKIPS with a warning so the pipeline stays green):
-#
-#   Repository → Settings → Secrets and variables → Actions → Variables:
-#     GCP_PROJECT_ID                    e.g. sanket-prod-1234
-#     GCP_WORKLOAD_IDENTITY_PROVIDER    projects/<num>/locations/global/workloadIdentityPools/<pool>/providers/<provider>
-#     GCP_SERVICE_ACCOUNT               deployer@<project>.iam.gserviceaccount.com
-#     GKE_CLUSTER                       e.g. sanket
-#     GKE_LOCATION                      e.g. us-central1  (region) or us-central1-a (zone)
-#
-#   Optional Secret (only if the GHCR packages are PRIVATE — simplest is to make
-#   them public in the org's Packages settings and skip this):
-#     GHCR_PULL_TOKEN                   a read:packages PAT; used to create an
-#                                       image-pull secret in the target namespace
-#
-# The deployer service account must be granted (WIF binding + roles):
-#   roles/container.developer   on the GKE cluster/project
-# See infra/kubernetes/DEPLOY.md for the full gcloud bootstrap commands.
-# ─────────────────────────────────────────────────────────────────────────────
-
 on:
-  # Auto-deploy STAGING after images are built+scanned on main.
   workflow_run:
     workflows: [build-images]
     types: [completed]
-    branches: [main]
-  # Manual, gated deploy — the ONLY path to production.
   workflow_dispatch:
     inputs:
       environment:
-        description: Target environment
+        description: Approved target environment
         required: true
-        default: staging
         type: choice
         options: [staging, production]
+        default: staging
+      build_run_id:
+        description: Successful build-images run supplying the exact scanned digests
+        required: true
+        type: string
+      rollback:
+        description: Reapply prior scanned app images without running migrations
+        required: true
+        type: boolean
+        default: false
 
 permissions:
+  actions: read
   contents: read
-  id-token: write # required for Workload Identity Federation
+  id-token: write
 
 concurrency:
-  group: deploy-${{ github.event.inputs.environment || 'staging' }}
+  group: deploy-${{ inputs.environment || 'staging' }}
   cancel-in-progress: false
 
 jobs:
   deploy:
-    # Only run on a successful build (auto path) or an explicit dispatch.
     if: >-
       github.event_name == 'workflow_dispatch' ||
-      github.event.workflow_run.conclusion == 'success'
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       github.event.workflow_run.head_branch == github.event.repository.default_branch)
     runs-on: ubuntu-latest
     environment:
-      name: ${{ github.event.inputs.environment || 'staging' }}
+      name: ${{ inputs.environment || 'staging' }}
     env:
-      ENVIRONMENT: ${{ github.event.inputs.environment || 'staging' }}
-      # The immutable commit to deploy: the SHA that produced the images.
-      DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
-      GHCR_PULL_TOKEN: ${{ secrets.GHCR_PULL_TOKEN }}
+      TARGET: ${{ inputs.environment || 'staging' }}
+      BUILD_RUN_ID: ${{ inputs.build_run_id || github.event.workflow_run.id }}
+      ROLLBACK: ${{ inputs.rollback || false }}
+      GH_TOKEN: ${{ github.token }}
+      GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+      GCP_SERVICE_ACCOUNT: ${{ vars.GCP_SERVICE_ACCOUNT }}
+      GKE_CLUSTER: ${{ vars.GKE_CLUSTER }}
+      GKE_LOCATION: ${{ vars.GKE_LOCATION }}
+      PUBLIC_HOST: ${{ vars.PUBLIC_HOST }}
+      ARTIFACT_STORAGE_CLASS: ${{ vars.ARTIFACT_STORAGE_CLASS }}
+      POSTGRES_IMAGE: ${{ vars.POSTGRES_IMAGE }}
+      BACKUP_DESTINATION: ${{ vars.BACKUP_DESTINATION }}
+      BACKUP_ENDPOINT: ${{ vars.BACKUP_ENDPOINT }}
+      MONITORING_NAMESPACE: ${{ vars.MONITORING_NAMESPACE }}
+      FIREBASE_WEB_API_KEY: ${{ vars.FIREBASE_WEB_API_KEY }}
+      FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+      FIREBASE_AUTH_DOMAIN: ${{ vars.FIREBASE_AUTH_DOMAIN }}
+      FIREBASE_APP_ID: ${{ vars.FIREBASE_APP_ID }}
+      MODEL_RELEASE_ENABLED: ${{ vars.MODEL_RELEASE_ENABLED }}
+      TIMESTRAL_ENABLED: ${{ vars.TIMESTRAL_ENABLED }}
     steps:
       - uses: actions/checkout@v4
 
-      # ── Gate: skip cleanly until the GCP/GKE config exists ──────────────────
-      - name: Check deploy config
-        id: cfg
+      - name: Authenticate build provenance and target
+        id: release
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
-          missing=""
-          [ -z "${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}" ] && missing="$missing GCP_WORKLOAD_IDENTITY_PROVIDER"
-          [ -z "${{ vars.GCP_SERVICE_ACCOUNT }}" ]            && missing="$missing GCP_SERVICE_ACCOUNT"
-          [ -z "${{ vars.GKE_CLUSTER }}" ]                    && missing="$missing GKE_CLUSTER"
-          [ -z "${{ vars.GKE_LOCATION }}" ]                   && missing="$missing GKE_LOCATION"
-          if [ -n "$missing" ]; then
-            echo "configured=false" >> "$GITHUB_OUTPUT"
-            if [ "$ENVIRONMENT" = "production" ]; then
-              echo "::error::Production deploy config missing: $missing. Failing deployment."
+          [[ "$BUILD_RUN_ID" =~ ^[0-9]+$ ]]
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN_ID")
+          commit=$(jq -er --arg repo "$GITHUB_REPOSITORY" --arg branch "$DEFAULT_BRANCH" '
+            select(.head_repository.full_name == $repo and .path == ".github/workflows/build-images.yml"
+                   and .conclusion == "success" and (.event == "push" or .event == "workflow_dispatch")
+                   and (.head_branch == $branch or (.head_branch | test("^v[0-9]"))))
+            | .head_sha' <<< "$run")
+          [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
+          for name in GCP_PROJECT_ID GCP_WORKLOAD_IDENTITY_PROVIDER GCP_SERVICE_ACCOUNT GKE_CLUSTER GKE_LOCATION; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::${TARGET} is missing the ${name} environment variable."
               exit 1
-            else
-              echo "::warning::Deploy config not set — skipping. Add repo Variables:$missing (see .github/workflows/deploy.yml header)."
             fi
+          done
+          if [[ "$TARGET" == production ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/environments/production" | \
+              jq -e 'any(.protection_rules[]; .type == "required_reviewers" and (.reviewers | length) > 0)' >/dev/null
+            namespace=sanket
+            prefix=
           else
-            echo "configured=true" >> "$GITHUB_OUTPUT"
+            namespace=sanket-staging
+            prefix=stg-
+          fi
+          {
+            echo "commit=$commit"
+            echo "namespace=$namespace"
+            echo "prefix=$prefix"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-image-*
+          path: release-receipts
+          merge-multiple: true
+          run-id: ${{ env.BUILD_RUN_ID }}
+          github-token: ${{ github.token }}
+
+      - name: Validate scanned images
+        env:
+          DEPLOY_SHA: ${{ steps.release.outputs.commit }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import sys
+          from pathlib import Path
+          sys.path.insert(0, "infra/kubernetes")
+          from render_release import verified_images
+          verified_images(Path("release-receipts"), os.environ["GITHUB_REPOSITORY"], os.environ["DEPLOY_SHA"])
+          PY
+
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ env.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ env.GCP_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/get-gke-credentials@v2
+        with:
+          cluster_name: ${{ env.GKE_CLUSTER }}
+          location: ${{ env.GKE_LOCATION }}
+          project_id: ${{ env.GCP_PROJECT_ID }}
+
+      - name: Render digest-pinned release
+        env:
+          DEPLOY_SHA: ${{ steps.release.outputs.commit }}
+        run: |
+          python3 infra/kubernetes/render_release.py \
+            --receipts release-receipts --repository "$GITHUB_REPOSITORY" --commit "$DEPLOY_SHA" \
+            --environment "$TARGET" --job-id "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
+            --output "$RUNNER_TEMP/release.yaml" --migration-output "$RUNNER_TEMP/migration.yaml"
+
+      - name: Check provisioned dependencies
+        env:
+          NAMESPACE: ${{ steps.release.outputs.namespace }}
+          PREFIX: ${{ steps.release.outputs.prefix }}
+        run: |
+          kubectl get namespace "$NAMESPACE"
+          kubectl get storageclass "$ARTIFACT_STORAGE_CLASS"
+          kubectl -n "$NAMESPACE" wait --for=condition=Ready "cluster/${PREFIX}postgres" --timeout=120s
+          for name in sanket-secrets sanket-db-url sanket-scheduler-db-url sanket-redis sanket-firebase sanket-model-release sanket-metrics; do
+            kubectl -n "$NAMESPACE" get secret "$name" -o name
+          done
+          # Every secret key the rendered pods require, checked before migrating.
+          # The checker prints secret and key names only, never values.
+          kubectl create --dry-run=client -o json -f "$RUNNER_TEMP/release.yaml" > "$RUNNER_TEMP/release.json"
+          manifests=(--manifest "$RUNNER_TEMP/release.json")
+          if [[ "$ROLLBACK" != true ]]; then
+            kubectl create --dry-run=client -o json -f "$RUNNER_TEMP/migration.yaml" > "$RUNNER_TEMP/migration.json"
+            manifests+=(--manifest "$RUNNER_TEMP/migration.json")
+          fi
+          python3 infra/kubernetes/check_release_secrets.py --namespace "$NAMESPACE" "${manifests[@]}" \
+            --require sanket-firebase:FIREBASE_PROJECT_ID
+          if [[ "$ROLLBACK" != true ]]; then
+            kubectl -n "$NAMESPACE" get secret sanket-migration-db-url -o name
+          fi
+          claim=$(kubectl -n "$NAMESPACE" get pvc "${PREFIX}ml-artifacts" --ignore-not-found -o json)
+          if [[ -n "$claim" ]]; then
+            jq -e --arg storage "$ARTIFACT_STORAGE_CLASS" \
+              '.spec.storageClassName == $storage and (.spec.accessModes | index("ReadWriteMany") != null)' <<< "$claim" >/dev/null ||
+              { echo "::error::Existing model claim is incompatible with the required RWX class."; exit 1; }
           fi
 
-      - name: Resolve target
-        if: steps.cfg.outputs.configured == 'true'
-        id: target
+      - name: Validate release against cluster schemas
+        if: env.ROLLBACK != 'true'
+        run: kubectl apply --dry-run=server -f "$RUNNER_TEMP/release.yaml" -o name
+
+      - name: Migrate with the dedicated database role
+        if: env.ROLLBACK != 'true'
+        env:
+          NAMESPACE: ${{ steps.release.outputs.namespace }}
         run: |
-          if [ "$ENVIRONMENT" = "production" ]; then
-            echo "ns=sanket"          >> "$GITHUB_OUTPUT"
-            echo "prefix="            >> "$GITHUB_OUTPUT"
-            echo "overlay=production" >> "$GITHUB_OUTPUT"
-          else
-            echo "ns=sanket-staging"  >> "$GITHUB_OUTPUT"
-            echo "prefix=stg-"        >> "$GITHUB_OUTPUT"
-            echo "overlay=staging"    >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Authenticate to Google Cloud (Workload Identity)
-        if: steps.cfg.outputs.configured == 'true'
-        uses: google-github-actions/auth@v2
-        with:
-          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
-          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
-
-      - name: Get GKE credentials
-        if: steps.cfg.outputs.configured == 'true'
-        uses: google-github-actions/get-gke-credentials@v2
-        with:
-          cluster_name: ${{ vars.GKE_CLUSTER }}
-          location: ${{ vars.GKE_LOCATION }}
-          project_id: ${{ vars.GCP_PROJECT_ID }}
-
-      - name: Install kustomize
-        if: steps.cfg.outputs.configured == 'true'
-        run: |
-          curl -sSL "https://raw.githubusercontent.com/kubernetes-sigs/kustomize/master/hack/install_kustomize.sh" | bash
-          sudo mv kustomize /usr/local/bin/
-
-      # ── Optional: image-pull secret for PRIVATE GHCR packages ───────────────
-      - name: Ensure GHCR pull secret
-        if: steps.cfg.outputs.configured == 'true' && env.GHCR_PULL_TOKEN != ''
-        run: |
-          NS=${{ steps.target.outputs.ns }}
-          kubectl create namespace "$NS" --dry-run=client -o yaml | kubectl apply -f -
-          kubectl -n "$NS" create secret docker-registry ghcr-pull \
-            --docker-server=ghcr.io \
-            --docker-username=${{ github.actor }} \
-            --docker-password="$GHCR_PULL_TOKEN" \
-            --dry-run=client -o yaml | kubectl apply -f -
-          kubectl -n "$NS" patch serviceaccount default \
-            -p '{"imagePullSecrets":[{"name":"ghcr-pull"}]}'
-
-      # ── Stamp the immutable SHA image tags into the overlay ─────────────────
-      # Rollback = re-run this workflow_dispatch pointing at a prior commit's
-      # images; never the mutable :latest.
-      - name: Pin images to deployed SHA
-        if: steps.cfg.outputs.configured == 'true'
-        run: |
-          SHA=${DEPLOY_SHA}
-          OWNER="${{ github.repository_owner }}"
-          OWNER_LOWER=$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')
-          cd infra/kubernetes/overlays/${{ steps.target.outputs.overlay }}
-          kustomize edit set image \
-            ghcr.io/sanket-project/backend=ghcr.io/${OWNER_LOWER}/backend:sha-${SHA} \
-            ghcr.io/sanket-project/ml-api=ghcr.io/${OWNER_LOWER}/ml-api:sha-${SHA} \
-            ghcr.io/sanket-project/frontend=ghcr.io/${OWNER_LOWER}/frontend:sha-${SHA}
-
-      - name: Diff (informational)
-        if: steps.cfg.outputs.configured == 'true'
-        run: kubectl diff -k infra/kubernetes/overlays/${{ steps.target.outputs.overlay }} || true
-
-      # ── Migrate BEFORE rollout so pods never start on an un-migrated schema ──
-      - name: Run database migrations
-        if: steps.cfg.outputs.configured == 'true'
-        run: |
-          NS=${{ steps.target.outputs.ns }}
-          SHA=${DEPLOY_SHA}
-          OWNER="${{ github.repository_owner }}"
-          OWNER_LOWER=$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')
-          # A Job's pod template is immutable — delete any prior run first.
-          kubectl -n "$NS" delete job sanket-migrate --ignore-not-found
-          sed -e "s/^  namespace: sanket$/  namespace: $NS/" \
-              -e "s#ghcr.io/sanket-project/backend:latest#ghcr.io/${OWNER_LOWER}/backend:sha-${SHA}#" \
-            infra/kubernetes/base/migrate-job.yaml | kubectl apply -f -
-          if ! kubectl -n "$NS" wait --for=condition=complete job/sanket-migrate --timeout=5m; then
-            echo "::error::Database migration failed — aborting deploy."
-            kubectl -n "$NS" logs job/sanket-migrate --tail=200 || true
+          kubectl apply -f "$RUNNER_TEMP/migration.yaml"
+          job="job/sanket-migrate-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          if ! kubectl -n "$NAMESPACE" wait --for=condition=complete "$job" --timeout=10m; then
+            echo "::error::Migration failed. Inspect the protected Job logs in the approved environment."
             exit 1
           fi
-          kubectl -n "$NS" logs job/sanket-migrate --tail=50
 
-      - name: Apply
-        if: steps.cfg.outputs.configured == 'true'
-        run: kubectl apply -k infra/kubernetes/overlays/${{ steps.target.outputs.overlay }}
+      - name: Apply release
+        if: env.ROLLBACK != 'true'
+        run: kubectl apply -f "$RUNNER_TEMP/release.yaml" -o name
 
-      - name: Wait for rollout
-        if: steps.cfg.outputs.configured == 'true'
+      - name: Roll back application images
+        if: env.ROLLBACK == 'true'
+        env:
+          NAMESPACE: ${{ steps.release.outputs.namespace }}
+          PREFIX: ${{ steps.release.outputs.prefix }}
         run: |
-          NS=${{ steps.target.outputs.ns }}
-          PREFIX=${{ steps.target.outputs.prefix }}
-          for dep in backend ml-api frontend; do
-            kubectl -n "$NS" rollout status deployment/${PREFIX}${dep} --timeout=5m
+          backend=$(jq -er .image release-receipts/receipt-backend.json)
+          ml=$(jq -er .image release-receipts/receipt-ml-api.json)
+          frontend=$(jq -er .image release-receipts/receipt-frontend.json)
+          kubectl -n "$NAMESPACE" set image "deployment/${PREFIX}backend" api="$backend"
+          kubectl -n "$NAMESPACE" set image "deployment/${PREFIX}ml-api" inference="$ml"
+          kubectl -n "$NAMESPACE" set image "deployment/${PREFIX}frontend" web="$frontend"
+          kubectl -n "$NAMESPACE" set image "deployment/${PREFIX}forecast-worker" worker="$backend"
+          kubectl -n "$NAMESPACE" set image "deployment/${PREFIX}release-worker" worker="$ml"
+
+      - name: Verify API, inference, frontend and workers
+        env:
+          NAMESPACE: ${{ steps.release.outputs.namespace }}
+          PREFIX: ${{ steps.release.outputs.prefix }}
+          DEPLOY_SHA: ${{ steps.release.outputs.commit }}
+        run: |
+          for workload in backend ml-api frontend forecast-worker release-worker redis; do
+            kubectl -n "$NAMESPACE" rollout status "deployment/${PREFIX}$workload" --timeout=8m
           done
-
-      - name: Smoke test
-        if: steps.cfg.outputs.configured == 'true'
-        run: |
-          NS=${{ steps.target.outputs.ns }}
-          PREFIX=${{ steps.target.outputs.prefix }}
-          # Cluster-internal checks (no dependency on public DNS/TLS being live).
-          kubectl -n "$NS" port-forward "svc/${PREFIX}frontend" 8080:8080 &
-          FPID=$!
-          kubectl -n "$NS" port-forward "svc/${PREFIX}backend" 8000:8000 &
-          BPID=$!
-          sleep 5
-          curl -fsS "http://localhost:8080/healthz"
-          curl -fsS "http://localhost:8000/api/v1/health"
-          kill $FPID $BPID || true
-
-      - name: Rollback on failure
-        if: failure() && steps.cfg.outputs.configured == 'true'
-        run: |
-          NS=${{ steps.target.outputs.ns }}
-          PREFIX=${{ steps.target.outputs.prefix }}
-          echo "::warning::Deploy failed — rolling back deployments to previous revision."
-          for dep in backend ml-api frontend; do
-            kubectl -n "$NS" rollout undo deployment/${PREFIX}${dep} || true
-          done
+          kubectl -n "$NAMESPACE" port-forward "svc/${PREFIX}frontend" 18080:http >/dev/null 2>&1 &
+          frontend_pid=$!
+          kubectl -n "$NAMESPACE" port-forward "svc/${PREFIX}backend" 18000:http >/dev/null 2>&1 &
+          backend_pid=$!
+          trap 'kill "$frontend_pid" "$backend_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:18080/healthz >/dev/null
+          curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:18000/health |
+            jq -e --arg sha "$DEPLOY_SHA" '.git_sha == $sha' >/dev/null
+          curl --fail --silent --show-error http://127.0.0.1:18000/api/v1/health >/dev/null
+          {
+            echo "Verified $TARGET deployment at $DEPLOY_SHA from build run $BUILD_RUN_ID."
+            for receipt in release-receipts/receipt-*.json; do
+              jq -r '"- `" + .image + "`"' "$receipt"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"

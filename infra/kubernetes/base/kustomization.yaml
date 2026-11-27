@@ -13,10 +13,20 @@ resources:
   - postgres.yaml
   - redis.yaml
   - backend.yaml
+  - workers.yaml
   - ml-api.yaml
   - frontend.yaml
   - ingress.yaml
+  - monitoring.yaml
   - pdb.yaml
+
+configurations:
+  - cnpg-references.yaml
+
+configMapGenerator:
+  - name: sanket-web-config
+    literals:
+      - sanket-config.js=window.__SANKET_CONFIG__ = {};
 
 commonLabels:
   app.kubernetes.io/part-of: sanket
@@ -24,8 +34,8 @@ commonLabels:
 
 images:
   - name: ghcr.io/sanket-project/backend
-    newTag: latest
+    newTag: release-digest-required
   - name: ghcr.io/sanket-project/ml-api
-    newTag: latest
+    newTag: release-digest-required
   - name: ghcr.io/sanket-project/frontend
-    newTag: latest
+    newTag: release-digest-required

@@ -46,7 +46,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     tini \
     && rm -rf /var/lib/apt/lists/* \
-    && groupadd -r sanket && useradd -r -g sanket -d /app -s /sbin/nologin sanket
+    && groupadd -g 1000 sanket && useradd -u 1000 -g sanket -d /app -s /sbin/nologin sanket
 
 COPY --from=builder /opt/venv /opt/venv
 
