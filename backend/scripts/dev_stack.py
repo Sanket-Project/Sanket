@@ -113,8 +113,34 @@ def require_free_ports(ports: list[int]) -> None:
                 ) from exc
 
 
+def git_revision(repo: Path) -> str | None:
+    """Short commit of ``repo``, with ``-dirty`` when its files differ from it.
+
+    Uncommitted edits and new untracked files both count: either way the running
+    code is not exactly that commit. Returns None outside a checkout or without git.
+    """
+    git = shutil.which("git")
+    if not git:
+        return None
+    try:
+        commit = subprocess.run(  # noqa: S603 — installed git, fixed read-only arguments
+            [git, "-C", str(repo), "rev-parse", "--short", "HEAD"],
+            capture_output=True, text=True, check=True, timeout=15,
+        ).stdout.strip()
+        changes = subprocess.run(  # noqa: S603 — installed git, fixed read-only arguments
+            [git, "-C", str(repo), "status", "--porcelain"],
+            capture_output=True, text=True, check=True, timeout=30,
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return f"{commit}-dirty" if changes.strip() else commit
+
+
 def service_environment(settings, *, api_port: int, ml_port: int) -> dict[str, str]:
     env = dict(os.environ)
+    # GET /health reports GIT_SHA; without it a local run says "unknown".
+    if revision := git_revision(ROOT):
+        env["GIT_SHA"] = revision
     python_path = [str(ROOT / "backend/ml")]
     if inherited_path := env.get("PYTHONPATH"):
         python_path.append(inherited_path)

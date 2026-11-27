@@ -1,5 +1,6 @@
 import importlib.util
 import os
+import shutil
 import signal
 import socket
 import subprocess
@@ -152,6 +153,56 @@ def test_unset_scheduler_login_is_left_unset_not_blanked(monkeypatch):
     )
     env = service_environment(settings, api_port=8010, ml_port=8001)
     assert "SCHEDULER_DATABASE_URL" not in env
+
+
+def _git(repo: Path, *args: str) -> str:
+    git = shutil.which("git")
+    assert git, "these tests need git on PATH"
+    return subprocess.run(  # noqa: S603 — installed git, fixed argv against a test repository
+        [git, "-C", str(repo), *args], check=True, capture_output=True, text=True
+    ).stdout.strip()
+
+
+@pytest.fixture
+def commit_repo(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q")
+    (repo / "app.py").write_text("print('v1')\n")
+    _git(repo, "add", "app.py")
+    _git(repo, "-c", "user.name=t", "-c", "user.email=t@example.test", "commit", "-q", "-m", "v1")
+    return repo
+
+
+def test_clean_checkout_reports_its_short_commit(commit_repo):
+    assert module.git_revision(commit_repo) == _git(commit_repo, "rev-parse", "--short", "HEAD")
+
+
+def test_edited_checkout_is_marked_dirty(commit_repo):
+    (commit_repo / "app.py").write_text("print('v2')\n")
+    assert module.git_revision(commit_repo) == _git(commit_repo, "rev-parse", "--short", "HEAD") + "-dirty"
+
+
+def test_new_untracked_source_also_marks_the_checkout_dirty(commit_repo):
+    (commit_repo / "new_module.py").write_text("x = 1\n")
+    assert module.git_revision(commit_repo).endswith("-dirty")
+
+
+def test_outside_a_checkout_the_revision_stays_unknown(tmp_path):
+    # Not a repository: report nothing rather than invent a commit.
+    assert module.git_revision(tmp_path) is None
+
+
+def test_api_and_worker_report_the_commit_they_were_started_from():
+    settings = SimpleNamespace(
+        database_url="postgresql+asyncpg://sanket_app:unit@localhost:5432/sanket",
+        scheduler_database_url=None,
+        ml_service_token_effective="unit-service-token",  # noqa: S106 — synthetic unit-test secret
+        redis_url=None,
+    )
+    env = service_environment(settings, api_port=8010, ml_port=8001)
+    head = _git(REPO, "rev-parse", "--short", "HEAD")
+    assert env["GIT_SHA"] in {head, f"{head}-dirty"}
 
 
 def test_backend_launcher_can_import_the_anomaly_detector(monkeypatch, tmp_path):
