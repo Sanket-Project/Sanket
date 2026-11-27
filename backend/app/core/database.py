@@ -39,6 +39,39 @@ class Base(DeclarativeBase):
     """Shared declarative base for every ORM model."""
 
 
+# Every function sanket_platform_read must be able to execute (migration 0047).
+PLATFORM_READ_FUNCTIONS: tuple[str, ...] = (
+    "public.sanket_platform_tenants()",
+    "public.sanket_platform_tenant_stats()",
+    "public.sanket_platform_subscriptions()",
+    "public.sanket_platform_users(text,uuid,text,boolean,integer,integer)",
+    "public.sanket_platform_integrations()",
+    "public.sanket_platform_search(text)",
+    "public.sanket_platform_customer_actions(integer)",
+    "public.sanket_platform_audit_events(uuid,text,uuid,text,timestamptz,timestamptz,integer,integer)",
+    "public.sanket_platform_jobs(timestamptz,integer)",
+    "public.sanket_platform_models()",
+    "public.sanket_platform_usage()",
+    "public.sanket_platform_module_usage(integer)",
+    "public.sanket_platform_api_metrics(timestamptz,timestamptz)",
+)
+
+_PLATFORM_ROLE_PROBE = """SELECT r.rolsuper AS superuser, r.rolbypassrls AS bypassrls,
+    EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'public' AND c.relrowsecurity
+          AND (has_table_privilege(current_user, c.oid, 'SELECT,INSERT,UPDATE,DELETE')
+               OR has_any_column_privilege(current_user, c.oid, 'SELECT,INSERT,UPDATE'))) AS table_access,
+    pg_has_role(current_user, 'sanket_app', 'MEMBER')
+        OR pg_has_role(current_user, 'sanket_identity_lookup', 'MEMBER')
+        OR pg_has_role(current_user, 'sanket_scheduler', 'MEMBER')
+        OR pg_has_role(current_user, 'sanket_platform_reader', 'MEMBER')
+        OR pg_has_role(current_user, 'sanket_platform_writer', 'MEMBER') AS capability_member,
+    (SELECT array_agg(f ORDER BY f) FROM unnest(CAST(:functions AS text[])) f
+      WHERE to_regprocedure(f) IS NULL
+         OR NOT has_function_privilege(current_user, to_regprocedure(f), 'EXECUTE')) AS missing_functions
+    FROM pg_roles r WHERE r.rolname = current_user"""
+
+
 class Database:
     def __init__(self, settings: Settings) -> None:
         self._settings = settings
@@ -161,6 +194,37 @@ class Database:
                 text("SELECT * FROM public.sanket_worker_tenants(:purpose)"), {"purpose": purpose},
             )).scalars())
 
+    async def platform_role_problems(self) -> list[str]:
+        """Why the platform read connection is unusable or unsafe; empty when it is safe.
+
+        Mirrors the scheduler probe in worker_tenant_ids: the role must be able
+        to run the reviewed functions and nothing else.
+        """
+        engine = self._platform_engine
+        if engine is None:
+            return ["PLATFORM_DATABASE_URL is not configured"]
+        try:
+            async with engine.connect() as conn:
+                row = (await conn.execute(
+                    text(_PLATFORM_ROLE_PROBE), {"functions": list(PLATFORM_READ_FUNCTIONS)}
+                )).mappings().first()
+        except Exception as exc:
+            return [f"the platform read role could not be inspected ({type(exc).__name__})"]
+        if row is None:
+            return ["the platform read role could not be inspected"]
+        problems: list[str] = []
+        if row["superuser"] is not False:
+            problems.append("the role is a SUPERUSER")
+        if row["bypassrls"] is not False:
+            problems.append("the role has BYPASSRLS")
+        if row["table_access"] is not False:
+            problems.append("the role has direct privileges on a row-level-secured table")
+        if row["capability_member"] is not False:
+            problems.append("the role is a member of sanket_app or a capability role")
+        if row["missing_functions"]:
+            problems.append("the role cannot execute: " + ", ".join(row["missing_functions"]))
+        return problems
+
     async def email_registered(self, email: str | None) -> bool:
         """Existence is distinct from unambiguous identity resolution."""
         async with self.session() as session:
@@ -214,6 +278,9 @@ class Database:
                 capability_access = await conn.scalar(text("""
                     SELECT pg_has_role(current_user,'sanket_identity_lookup','MEMBER')
                         OR pg_has_role(current_user,'sanket_scheduler','MEMBER')
+                        OR pg_has_role(current_user,'sanket_platform_reader','MEMBER')
+                        OR pg_has_role(current_user,'sanket_platform_writer','MEMBER')
+                        OR pg_has_role(current_user,'sanket_platform_read','MEMBER')
                         OR EXISTS (SELECT 1 FROM pg_class c
                             WHERE c.relrowsecurity AND c.relowner=(
                                 SELECT oid FROM pg_roles WHERE rolname=current_user))
