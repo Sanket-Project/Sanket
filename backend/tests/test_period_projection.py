@@ -30,25 +30,29 @@ def test_unsupported_rates_are_unavailable(attrs):
     assert period_rate(attrs, NOW) is None
 
 
-async def seed(db, tenant, code, attrs, units=10):
+async def seed(db, tenant, code, attrs, units=10, as_of=NOW):
+    """``as_of`` must match the clock the code under test reads: the fixed NOW for
+    services called with ``now=NOW``, the wall clock for HTTP endpoints."""
     pid, sid = uuid.uuid4(), uuid.uuid4()
     await db.execute(text("INSERT INTO products (id,tenant_id,industry,name,category) VALUES (:p,:t,'fashion',:n,'Kurtis')"), {"p": pid, "t": tenant, "n": code})
     await db.execute(text("INSERT INTO skus (id,tenant_id,product_id,industry,sku_code,attributes) VALUES (:s,:t,:p,'fashion',:c,CAST(:a AS jsonb))"), {"s": sid, "p": pid, "t": tenant, "c": code, "a": json.dumps(attrs)})
-    await db.execute(text("INSERT INTO inventory_levels (tenant_id,sku_id,industry,location,on_hand_units,as_of) VALUES (:t,:s,'fashion','alwal',:u,:now)"), {"t": tenant, "s": sid, "u": units, "now": NOW})
+    await db.execute(text("INSERT INTO inventory_levels (tenant_id,sku_id,industry,location,on_hand_units,as_of) VALUES (:t,:s,'fashion','alwal',:u,:as_of)"), {"t": tenant, "s": sid, "u": units, "as_of": as_of})
     return sid
 
 
 async def test_projection_endpoint_isolated_paged_and_not_a_model_forecast(client, db_session, signed_in_workspace):
     tenant, headers = await signed_in_workspace()
     other, other_headers = await signed_in_workspace()
-    # The test dates remain relative to the clock so the stored report is fresh.
+    # The endpoint reads the wall clock, so the report window and the stock
+    # position are both relative to it: a fixed date ages past STALE_STOCK_DAYS.
     from datetime import date, timedelta
     end = date.today() - timedelta(days=1)
     attrs = source(start=(end - timedelta(days=297)).isoformat(), end=end.isoformat())
+    stock_as_of = datetime.now(UTC) - timedelta(hours=1)
     for code in ["A", "B"]:
-        await seed(db_session, tenant, code, attrs)
-    await seed(db_session, tenant, "MISSING", {})
-    await seed(db_session, tenant, "ZERO", {"period_sales": {**attrs["period_sales"], "units": 0}})
+        await seed(db_session, tenant, code, attrs, as_of=stock_as_of)
+    await seed(db_session, tenant, "MISSING", {}, as_of=stock_as_of)
+    await seed(db_session, tenant, "ZERO", {"period_sales": {**attrs["period_sales"], "units": 0}}, as_of=stock_as_of)
     await db_session.commit()
     r = await client.get('/api/v1/forecasts/average-sales?horizon_weeks=4&limit=1', headers=headers)
     assert r.status_code == 200, r.text
