@@ -39,6 +39,20 @@ def confident() -> object:
     return score_confidence(ConfidenceFeatures(history_weeks=104, zero_weeks_ratio=0.0))
 
 
+def test_decisions_expose_unvalidated_safety_stock_assumptions_and_readiness_units():
+    low = score_confidence(ConfidenceFeatures(history_weeks=1))
+    sku = SkuEconomics(sku_id="s",sku_code="S",on_hand_units=0,lead_time_days=14)
+    [d] = [item for item in decide(sku=sku,band=flat_band(),confidence=low) if item.kind=="purchase_order"]
+    assert d.inputs["uncertainty_calibrated"] is False
+    assert d.inputs["baseline_policy"] == "p90_cover_every_week"
+    assumptions = next(reason for reason in d.reasons if reason.code=="model_assumptions")
+    assert "independent weekly errors" in assumptions.text
+    assert "not been validated" in assumptions.text
+    readiness = next(reason for reason in d.reasons if reason.code=="low_confidence")
+    assert "/100" in readiness.text
+    assert "%" not in readiness.text
+
+
 # ── Window arithmetic ────────────────────────────────────────────────────────
 
 

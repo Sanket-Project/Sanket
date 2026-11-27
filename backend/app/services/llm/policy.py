@@ -64,20 +64,20 @@ class PolicyStore:
         self.db = db
 
     async def _rows(self, session, ctx: AIContext, *, lock: bool = False):
-        query = select(User).where(
+        user_query = select(User).where(
             User.id == ctx.user_id, User.tenant_id == ctx.tenant_id, User.is_active.is_(True))
         # Serialize sharing/flag changes with role demotion or deactivation,
         # rather than authorizing from an earlier committed membership snapshot.
-        user = await session.scalar(query.with_for_update() if lock else query)
+        user = await session.scalar(user_query.with_for_update() if lock else user_query)
         if user is None:
             raise AIError("invalid_context")
-        query = select(Tenant).where(Tenant.id == ctx.tenant_id, Tenant.industry == ctx.industry)
-        tenant = await session.scalar(query.with_for_update() if lock else query)
+        tenant_query = select(Tenant).where(Tenant.id == ctx.tenant_id, Tenant.industry == ctx.industry)
+        tenant = await session.scalar(tenant_query.with_for_update() if lock else tenant_query)
         if tenant is None:
             raise AIError("invalid_context")
-        query = select(IndustryProfile).where(
+        profile_query = select(IndustryProfile).where(
             IndustryProfile.tenant_id == ctx.tenant_id, IndustryProfile.industry == ctx.industry)
-        profile = await session.scalar(query.with_for_update() if lock else query)
+        profile = await session.scalar(profile_query.with_for_update() if lock else profile_query)
         return user, tenant, profile
 
     async def load(self, ctx: AIContext) -> Policy:

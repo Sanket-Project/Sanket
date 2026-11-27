@@ -7,24 +7,33 @@ a location without a forecast produces a note or a skipped entry, not a number.
 
 from __future__ import annotations
 
-import uuid
 import math
+import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from typing import cast
 
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.enums import DecisionKind, LocationKind
 from app.models.forecast import ForecastRun
 from app.models.inventory import InventoryLevel
-from app.models.product import Sku
 from app.models.location import LocationForecastResult
+from app.models.product import Sku
 from app.models.sales import HistoricalSale
 from app.services.allocation import StoreNeed, allocate, cover_level
 from app.services.decision_engine import (
-    Decision, DemandBand, PolicyConfig, Reason, _money, _pooled_sigma, _window_sum, _z_for,
+    Decision,
+    DemandBand,
+    PolicyConfig,
+    Reason,
+    _money,
+    _pooled_sigma,
+    _window_sum,
+    _z_for,
 )
+from app.services.decision_engine import DecisionKind as EngineDecisionKind
 from app.services.location_forecast import location_bands
 from app.services.locations import load_locations, network_readiness
 from app.services.planning_inputs import stock_is_stale
@@ -139,7 +148,7 @@ async def build_network_decisions(
                     st, days, pos, tgt, rate, band = meta[code]
                     cover_after = (pos + units) / rate if rate > 0 else None
                     out.decisions.append(Decision(
-                        kind=DecisionKind.allocation, sku_id=str(sku_id), sku_code=sku.sku_code,
+                        kind=cast(EngineDecisionKind, DecisionKind.allocation), sku_id=str(sku_id), sku_code=sku.sku_code,
                         headline=f"Send {units} × {sku.sku_code} from {dc.name} to {st.name}",
                         recommended_units=units,
                         baseline_units=math.floor(baseline.get((sku_id, code), 0.0) * baseline_scale),
@@ -186,7 +195,7 @@ async def build_network_decisions(
                 margin_known = sku.unit_cost is not None and sku.unit_price is not None
                 cost = policy.transfer_cost_per_unit
                 net = (units * (float(sku.unit_price) - float(sku.unit_cost)) - units * cost
-                       if margin_known and cost is not None else None)
+                       if sku.unit_price is not None and sku.unit_cost is not None and cost is not None else None)
                 if net is not None and net <= 0:
                     out.skipped.append({"sku_code": sku.sku_code,
                         "reason": f"Transfer of {sku.sku_code} to {dest.code} not worth its cost"})
@@ -200,7 +209,7 @@ async def build_network_decisions(
                 if not margin_known:
                     reasons.append(Reason("transfer_margin_unknown", "Transfer margin not known", None))
                 out.decisions.append(Decision(
-                    kind=DecisionKind.transfer, sku_id=str(sku_id), sku_code=sku.sku_code,
+                    kind=cast(EngineDecisionKind, DecisionKind.transfer), sku_id=str(sku_id), sku_code=sku.sku_code,
                     headline=f"Move {units} × {sku.sku_code} from {src.code} to {dest.code}",
                     recommended_units=units, baseline_units=0, urgency="high",
                     confidence=conf, confidence_band=band_label, reasons=reasons,

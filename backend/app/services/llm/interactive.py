@@ -31,7 +31,7 @@ def question_input(text: str, language="en") -> QuestionInput:
         raise ValueError("Use a question of 3–1500 characters")
     if re.search(r"ignore.{0,40}instructions|system\s*prompt|execute\s+(sql|code)|\b(drop|delete|update|insert)\s+(table|into|from)\b|https?://", text, re.I):
         raise ValueError("Ask about workspace data using read-only business questions")
-    opaque = {}
+    opaque: dict[str, str] = {}
     def protect(match):
         token = "__opaque_uuid_" + "x" * (len(opaque) + 1) + "__"
         opaque[token] = match[0]
@@ -66,8 +66,8 @@ _OUTAGE = r"supplier\s+(?:outage|unavailable|stops?)\s*(?:for\s*)?(?P<amount>\d+
 
 def scenario_input(text: str, language="en") -> ScenarioInput:
     base = question_input(text, language)
-    candidates = []
-    fields = {"demand": "demand_shock_pct", "price": "price_change_pct", "cost": "cost_change_pct"}
+    candidates: list[tuple[re.Match[str], Lever, float]] = []
+    fields: dict[str, Lever] = {"demand": "demand_shock_pct", "price": "price_change_pct", "cost": "cost_change_pct"}
     for match in re.finditer(_CHANGE, base.question, re.I):
         subject, unit = match["subject"].lower(), match["unit"].lower()
         field = "lead_time_delta_days" if "lead" in subject else fields[subject]

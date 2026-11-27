@@ -34,6 +34,17 @@ def test_minimum_order_rounding_gets_its_own_row():
     assert sum(row["units"] for row in rows[:-1]) == 150
 
 
+def test_shelf_life_explanation_reconciles_the_protection_buffer_and_limit():
+    rows = order_working(
+        {**INPUTS, "safety_stock_units": 12, "protection_safety_stock_units": 40.0,
+         "shelf_life_limited": True, "moq": 12},
+        48,
+    )
+    assert rows[1]["units"] == 40
+    assert rows[-2] == {"label": "Reduced to sell before expiry", "units": -92}
+    assert sum(row["units"] for row in rows[:-1]) == 48
+
+
 def test_small_rounding_differences_still_add_up():
     rows = order_working({**INPUTS, "demand_p50_over_window": 180.5, "safety_stock_units": 39.5}, 141)
     assert sum(row["units"] for row in rows[:-1]) == 141

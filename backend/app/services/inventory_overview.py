@@ -10,10 +10,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.enums import IndustryCode
 from app.models.inventory import InventoryLevel
+from app.models.location import Location
 from app.models.product import Product, Sku
 from app.models.recommendation import Recommendation
-from app.models.location import Location
 from app.services.coverage import coverage
+from app.services.locations import load_locations, location_noun
 
 
 async def inventory_overview(
@@ -27,7 +28,7 @@ async def inventory_overview(
              Sku.industry == ind, Product.industry == ind]
     predicates = list(scope)
     if location:
-        predicates.append(InventoryLevel.location == location)
+        predicates.append(func.lower(func.btrim(InventoryLevel.location)) == location.strip().lower())
     if search.strip():
         term = "%" + search.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
         predicates.append(or_(Sku.sku_code.ilike(term, escape="\\"),
@@ -93,6 +94,7 @@ async def inventory_overview(
         "total_skus": int(totals[0]), "total_positions": int(totals[1]),
         "totals": {"available_units": float(totals[2]), "inbound_units": float(totals[3])},
         "locations": locations,
+        "location_noun": location_noun(await load_locations(session, tenant_id)),
         "skus": [{"sku_id": str(row.id), "sku_code": row.sku_code, "product_name": row.name} for row in sku_rows],
         "levels": [{"sku_id": str(lvl.sku_id), "sku_code": next(r.sku_code for r in sku_rows if r.id == lvl.sku_id),
                     "location": lvl.location, "on_hand_units": float(lvl.on_hand_units or 0),

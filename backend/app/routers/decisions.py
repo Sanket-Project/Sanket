@@ -19,8 +19,8 @@ from sqlalchemy import and_, or_, select
 from app.core.exceptions import AuthenticationError
 from app.core.rbac import require_admin
 from app.models.enums import DecisionStatus, IndustryCode
-from app.models.product import Sku
 from app.models.location import Location
+from app.models.product import Sku
 from app.models.recommendation import Recommendation
 from app.models.tenant import Tenant
 from app.routers.industry_router import ActiveIndustry, TenantId, UserId
@@ -232,7 +232,7 @@ async def accept_decision(
         rec = await _load(session, tenant_id, ctx.code, decision_id)
         if rec.status != DecisionStatus.open:
             raise HTTPException(status_code=409, detail=f"Already {rec.status}")
-        if is_expired(rec, datetime.now(UTC)):
+        if rec.expires_at is not None and is_expired(rec, datetime.now(UTC)):
             raise HTTPException(
                 status_code=409,
                 detail=(

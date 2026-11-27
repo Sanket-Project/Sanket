@@ -102,6 +102,8 @@ def render_narrative(task: NarrativeInput, output: NarrativeOutput) -> list[dict
         for fact in selected:
             label = translate(fact.label, task.language)
             if block.proposition == "fact":
+                # validate_narrative has already rejected null fact values.
+                assert fact.value is not None
                 value = translate(fact.value, task.language) if fact.kind == "status" else fact.value
                 unit = translate(fact.unit, task.language)
                 period = translate(fact.period, task.language) if fact.period else None

@@ -1,9 +1,9 @@
 """Authenticated settings; business-data endpoints are registered behind entitlement."""
 from typing import Literal
 from uuid import UUID
+
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel, ConfigDict, StrictBool
-from pydantic import Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from app.routers.industry_router import ActiveIndustry, TenantId, UserId
 from app.services.llm.errors import AIError
@@ -51,7 +51,7 @@ class QualityFixBody(BaseModel):
 async def quality_fix(body: QualityFixBody, request: Request, tenant_id: TenantId, user_id: UserId, industry: ActiveIndustry):
     from app.config import get_settings
     from app.models.enums import IndustryCode
-    from app.services.llm.quality_review import preview_fix, confirm_fix
+    from app.services.llm.quality_review import confirm_fix, preview_fix
     ctx = AIContext(tenant_id, user_id, IndustryCode(industry.code), task_name="data_quality")
     try:
         if body.confirm:

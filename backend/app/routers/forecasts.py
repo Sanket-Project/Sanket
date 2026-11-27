@@ -63,7 +63,7 @@ async def latest_forecast(
 class RefreshForecastBody(BaseModel):
     horizon: int = Field(default=26, ge=1, le=104)
     force: bool = False
-    force_zero_shot: bool = True
+    force_zero_shot: bool = False
 
 
 @router.post('/refresh', status_code=202)
@@ -256,7 +256,7 @@ async def forecast_confidence(
     request: Request,
     tenant_id: TenantId,
     industry: ActiveIndustry,
-    limit: int = 200,
+    limit: int = Query(default=200, ge=1, le=1000),
 ) -> dict[str, Any]:
     """Per-SKU trust score for the latest forecast, with the reasons behind it.
 
@@ -288,14 +288,16 @@ async def forecast_confidence(
                 "skus": [],
             }
 
-        bands = await forecast_bands(session, tenant_id, run.id)
-        ids = list(bands)[: get_settings().forecast_max_skus]
+        from app.core.calendar import current_week_start
+
+        bands = await forecast_bands(session, tenant_id, run.id, from_week=current_week_start())
+        ids = sorted(bands, key=str)
         if not ids:
             return {
                 "industry": industry.code,
                 "run_id": str(run.id),
                 "scored": 0,
-                "reason": "The latest run produced no SKU-level results.",
+                "reason": "The latest run has no current or future forecast weeks.",
                 "skus": [],
             }
 
@@ -311,7 +313,7 @@ async def forecast_confidence(
         }
         history = await weekly_history(session, tenant_id, ind, ids)
 
-    rows = []
+    rows: list[dict[str, Any]] = []
     for sku_id in ids:
         score, _ = confidence_for(bands[sku_id], history.get(sku_id), run)
         rows.append(
@@ -325,7 +327,7 @@ async def forecast_confidence(
                 "deductions": score.deductions,
             }
         )
-    rows.sort(key=lambda r: r["confidence"])
+    rows.sort(key=lambda r: (r["confidence"], r["sku_id"]))
 
     bands_count: dict[str, int] = {}
     for r in rows:
@@ -335,6 +337,8 @@ async def forecast_confidence(
         "industry": industry.code,
         "run_id": str(run.id),
         "scored": len(rows),
+        "score_kind": "data_readiness",
+        "score_basis": "A rule-based 0–100 input-readiness score, not a probability of forecast accuracy.",
         "portfolio_confidence": round(sum(r["confidence"] for r in rows) / len(rows)) if rows else 0,
         "by_band": bands_count,
         "skus": rows[:limit],

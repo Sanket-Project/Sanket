@@ -5,6 +5,7 @@ from board_fixtures import order, seed_board
 from sqlalchemy import select, update
 
 from app.models.enums import DecisionKind, DecisionStatus, DecisionUrgency
+from app.models.forecast import ForecastRun
 from app.models.inventory import InventoryLevel
 from app.models.product import Sku
 from app.models.recommendation import Recommendation
@@ -37,6 +38,23 @@ async def test_why_says_so_when_nothing_is_needed(client, signed_in_workspace, a
     assert data["title"] == "Why no action is needed"
     assert data["working"] == []
     assert any(fact.startswith("Forecast data score is ") for fact in data["facts"])  # Recomputed: no decision.
+
+
+async def test_why_shows_only_this_skus_tenant_model_explanation(client, signed_in_workspace, app_role_db):
+    tenant, headers = await signed_in_workspace()
+    explanation = "The published Pongal calendar is the strongest input to the forecast adjustment."
+    async with app_role_db.session(str(tenant)) as session:
+        ids, run = await seed_board(session, tenant, now=datetime.now(UTC))
+        await session.execute(update(ForecastRun).where(ForecastRun.id == run).values(metrics={
+            "validation_status": "validated_tenant_hybrid", "model_lineage": {
+                "interval_validation": "held_out_empirical", "calibrated_sku_ids": [str(ids[1])],
+                "sku_explanations": {str(ids[1]): explanation},
+            },
+        }))
+    selected = await client.get(f"/api/v1/forecasts/board/skus/{ids[1]}/why", headers=headers)
+    other = await client.get(f"/api/v1/forecasts/board/skus/{ids[0]}/why", headers=headers)
+    assert explanation in selected.json()["facts"]
+    assert explanation not in other.json()["facts"]
 
 
 async def test_why_lists_a_safety_buffer_change_as_also_suggested(client, signed_in_workspace, app_role_db):

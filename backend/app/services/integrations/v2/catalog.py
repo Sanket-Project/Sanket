@@ -15,8 +15,6 @@ from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from app.services.integrations.v2.contracts import SCHEMA_PRODUCTS, SCHEMA_SKUS
-
 VALID_PRODUCT_STATUSES = {"active", "seasonal", "clearance", "pre_launch", "discontinued"}
 VALID_SKU_STATUSES = {"active", "inactive", "discontinued"}
 

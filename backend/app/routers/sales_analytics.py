@@ -17,7 +17,7 @@ from decimal import Decimal
 from typing import Annotated, Any, Literal
 
 import structlog
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy import text as sa_text
@@ -31,6 +31,7 @@ from app.models.product import Product, Sku
 from app.models.sales import HistoricalSale
 from app.models.tenant import Tenant
 from app.routers.industry_router import ActiveIndustry, TenantId, UserId
+from app.services.locations import UNASSIGNED_CODES, display_name, load_locations, location_noun
 
 log = structlog.get_logger(__name__)
 router = APIRouter(prefix="/analytics/sales", tags=["sales-analytics"])
@@ -133,6 +134,13 @@ _RETURN_EVENT = or_(
 _GROSS_BEFORE_RETURNS = case((_RETURN_EVENT, 0), else_=HistoricalSale.gross_revenue)
 #: Sales records, not items: a return event is not an order, so it stays out of the count.
 _TRANSACTIONS = func.count().filter(~func.coalesce(_RETURN_EVENT, False)).label("transactions")
+#: ``lower(trim(raw))``, the code ``locations`` stores, so every spelling is one warehouse.
+_LOCATION_CODE = func.lower(func.btrim(HistoricalSale.location))
+LocationParam = Annotated[str | None, Query(max_length=200)]
+
+
+def _at_location(location: str | None) -> list[Any]:
+    return [_LOCATION_CODE == location.strip().lower()] if location else []
 
 
 def _money(rows: list[Any]) -> dict[str, Any]:
@@ -169,6 +177,7 @@ async def sales_summary(
     request: Request,
     ctx: ActiveIndustry,
     tenant_id: TenantId,
+    location: LocationParam = None,
 ) -> dict[str, Any]:
     """KPI cards for today / this week / this month / this year.
 
@@ -210,6 +219,7 @@ async def sales_summary(
                     HistoricalSale.industry == industry,
                     HistoricalSale.sale_time >= start,
                     HistoricalSale.sale_time < end,
+                    *_at_location(location),
                 )
                 .group_by(_SKU_CURRENCY)
             )
@@ -254,7 +264,7 @@ async def sales_summary(
     return await cache.get_or_set(
         tenant_id=tenant_id,
         name="sales:summary",
-        params={"industry": ctx.code},
+        params={"industry": ctx.code, "location": location},
         ttl_s=get_settings().api_cache_ttl_s,
         producer=_compute,
     )
@@ -289,6 +299,7 @@ async def sales_timeseries(
     tenant_id: TenantId,
     granularity: Literal["day", "week", "month"] = "day",
     lookback_days: int = 30,
+    location: LocationParam = None,
 ) -> dict[str, Any]:
     """Bucketed units + revenue for charting.
 
@@ -326,6 +337,7 @@ async def sales_timeseries(
                         HistoricalSale.tenant_id == tenant_id,
                         HistoricalSale.industry == industry,
                         HistoricalSale.sale_time >= window_start,
+                        *_at_location(location),
                     )
                     .group_by(bucket, _SKU_CURRENCY)
                     .order_by(bucket)
@@ -335,6 +347,7 @@ async def sales_timeseries(
                 select(func.min(HistoricalSale.sale_time)).where(
                     HistoricalSale.tenant_id == tenant_id,
                     HistoricalSale.industry == industry,
+                    *_at_location(location),
                 )
             )
             # The window of equal length just before the range. It is only comparable
@@ -359,6 +372,7 @@ async def sales_timeseries(
                             HistoricalSale.industry == industry,
                             HistoricalSale.sale_time >= previous_start,
                             HistoricalSale.sale_time < window_start,
+                            *_at_location(location),
                         )
                         .group_by(_SKU_CURRENCY)
                     )
@@ -441,7 +455,7 @@ async def sales_timeseries(
     return await cache.get_or_set(
         tenant_id=tenant_id,
         name="sales:timeseries:v3",
-        params={"industry": ctx.code, "granularity": granularity, "lookback_days": lookback_days},
+        params={"industry": ctx.code, "granularity": granularity, "lookback_days": lookback_days, "location": location},
         ttl_s=get_settings().api_cache_ttl_s,
         producer=_compute,
     )
@@ -462,13 +476,16 @@ async def branch_sales(
     lookback_days = max(1, min(lookback_days, 730))
     now = datetime.now(UTC)
     start = _trunc_start(now - timedelta(days=lookback_days), granularity)
-    location = func.nullif(func.trim(HistoricalSale.location), "")
+    previous_start = start - (now - start)
+    code = func.nullif(_LOCATION_CODE, "").label("code")
+    industry = IndustryCode(ctx.code)
+    scope = (HistoricalSale.tenant_id == tenant_id, HistoricalSale.industry == industry)
 
     async def _compute() -> dict[str, Any]:
         async with request.app.state.db.session(str(tenant_id)) as session:
             rows = (await session.execute(
                 select(
-                    location.label("name"), _SKU_CURRENCY,
+                    code, func.min(func.btrim(HistoricalSale.location)).label("raw"), _SKU_CURRENCY,
                     func.sum(HistoricalSale.units_sold).label("units"),
                     func.sum(_GROSS_BEFORE_RETURNS).label("gross"),
                     func.sum(HistoricalSale.net_revenue).label("net"),
@@ -477,37 +494,48 @@ async def branch_sales(
                 )
                 .select_from(HistoricalSale)
                 .outerjoin(Sku, (Sku.id == HistoricalSale.sku_id) & (Sku.tenant_id == tenant_id))
-                .where(
-                    HistoricalSale.tenant_id == tenant_id,
-                    HistoricalSale.industry == IndustryCode(ctx.code),
-                    HistoricalSale.sale_time >= start,
-                    HistoricalSale.sale_time < now,
-                )
-                .group_by(location, _SKU_CURRENCY)
+                .where(*scope, HistoricalSale.sale_time >= start, HistoricalSale.sale_time < now)
+                .group_by(code, _SKU_CURRENCY)
             )).all()
+            first_sale = await session.scalar(select(func.min(HistoricalSale.sale_time)).where(*scope))
+            # A partly empty earlier window would read "not trading yet" as growth.
+            previous: dict[str, float] = {}
+            if first_sale is not None and first_sale <= previous_start:
+                previous = {row.code: float(row.units or 0) for row in (await session.execute(
+                    select(code, func.sum(HistoricalSale.units_sold).label("units"))
+                    .where(*scope, HistoricalSale.sale_time >= previous_start, HistoricalSale.sale_time < start)
+                    .group_by(code)
+                )).all()}
+            places = await load_locations(session, tenant_id)
+        stored = {place.code: place.name for place in places}
         grouped: dict[str, list[Any]] = {}
         unassigned = 0
         for row in rows:
-            if row.name is None:
+            if row.code is None or row.code in UNASSIGNED_CODES:
                 unassigned += row.records
             else:
-                grouped.setdefault(row.name, []).append(row)
+                grouped.setdefault(row.code, []).append(row)
+        total_units = sum(int(row.units or 0) for group in grouped.values() for row in group)
 
-        def _branch(name: str, group: list[Any]) -> dict[str, Any]:
+        def _branch(location: str, group: list[Any]) -> dict[str, Any]:
             # NULL amounts are unavailable, not zero. Do not present a partial
             # currency total as the full branch revenue either.
-            gross = {row.currency: float(row.gross) for row in group
-                     if row.gross_count == row.records}
+            gross = {row.currency: float(row.gross) for row in group if row.gross_count == row.records}
             currencies = {row.currency for row in group}
             complete = all(row.gross_count == row.records for row in group)
             if not complete:
                 gross = {}
+            units = int(sum(row.units or 0 for row in group))
+            earlier = previous.get(location)
             return {
-                "name": name,
-                "units_sold": int(sum(row.units or 0 for row in group)),
+                "code": location,
+                "name": display_name(location, stored.get(location) or group[0].raw),
+                "units_sold": units,
                 "currency": next(iter(currencies)) if len(currencies) == 1 else None,
                 "gross_revenue": sum(gross.values()) if complete and len(currencies) == 1 else None,
                 "revenue_by_currency": gross,
+                "share": round(units / total_units * 100) if total_units > 0 else None,
+                "change_pct": round((units - earlier) / earlier * 100) if earlier else None,
             }
 
         return {
@@ -516,12 +544,80 @@ async def branch_sales(
             "as_of": now.isoformat(),
             "lookback_days": lookback_days,
             "unassigned_records": unassigned,
-            "branches": [_branch(name, group) for name, group in sorted(grouped.items())],
+            "noun": location_noun(places),
+            "branches": [_branch(location, group) for location, group in sorted(grouped.items())],
         }
 
     return await get_response_cache(request).get_or_set(
-        tenant_id=tenant_id, name="sales:branches",
+        tenant_id=tenant_id, name="sales:branches:v2",
         params={"industry": ctx.code, "lookback_days": lookback_days, "granularity": granularity},
+        ttl_s=get_settings().api_cache_ttl_s, producer=_compute,
+    )
+
+
+@router.get("/branch-skus")
+async def branch_skus(
+    request: Request,
+    ctx: ActiveIndustry,
+    tenant_id: TenantId,
+    location: Annotated[str, Query(min_length=1, max_length=200)],
+    lookback_days: int = 365,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=100)] = 25,
+) -> dict[str, Any]:
+    """Which SKUs one warehouse sold, what they earned, and how each ranks company-wide."""
+    from app.services.forecast_board import company_ranking
+
+    lookback_days = max(1, min(lookback_days, 730))
+    now = datetime.now(UTC)
+    start = now - timedelta(days=lookback_days)
+    where = (HistoricalSale.tenant_id == tenant_id, HistoricalSale.industry == IndustryCode(ctx.code),
+             HistoricalSale.sale_time >= start, HistoricalSale.sale_time < now, *_at_location(location))
+    units = func.sum(HistoricalSale.units_sold)
+
+    async def _compute() -> dict[str, Any]:
+        async with request.app.state.db.session(str(tenant_id)) as session:
+            total = await session.scalar(select(func.count(func.distinct(HistoricalSale.sku_id))).where(*where))
+            rows = (await session.execute(
+                select(
+                    HistoricalSale.sku_id, units.label("units"), func.sum(_GROSS_BEFORE_RETURNS).label("gross"),
+                    func.count(_GROSS_BEFORE_RETURNS).label("gross_count"), func.count().label("records"),
+                    func.sum(HistoricalSale.returns).label("returns"),
+                )
+                .where(*where)
+                .group_by(HistoricalSale.sku_id)
+                .order_by(units.desc(), HistoricalSale.sku_id)
+                .offset(offset).limit(limit)
+            )).all()
+            company = await company_ranking(session, tenant_id=tenant_id, industry=ctx.code, now=now)
+            ids = [row.sku_id for row in rows]
+            currencies = dict((await session.execute(
+                select(Sku.id, Sku.currency).where(Sku.tenant_id == tenant_id, Sku.id.in_(ids))
+            )).all()) if ids else {}
+
+        def _row(row: Any) -> dict[str, Any]:
+            meta = company.meta.get(str(row.sku_id))
+            rank = company.ranking.ranks.get(str(row.sku_id))
+            return {
+                "sku_id": str(row.sku_id),
+                "sku_code": meta.sku_code if meta else "—",
+                "product_name": meta.product_name if meta else "Unknown SKU",
+                "variant": meta.variant if meta else None,
+                "units_sold": int(row.units or 0),
+                # A record without an amount makes the total unavailable, not smaller.
+                "gross_revenue": float(row.gross) if row.gross_count == row.records else None,
+                "currency": currencies.get(row.sku_id),
+                "returns": int(row.returns or 0),
+                "group": rank.group if rank else None,
+            }
+
+        return {"location": location, "total": int(total or 0), "offset": offset, "limit": limit,
+                "skus": [_row(row) for row in rows]}
+
+    return await get_response_cache(request).get_or_set(
+        tenant_id=tenant_id, name="sales:branch-skus",
+        params={"industry": ctx.code, "location": location, "lookback_days": lookback_days,
+                "offset": offset, "limit": limit},
         ttl_s=get_settings().api_cache_ttl_s, producer=_compute,
     )
 
@@ -533,6 +629,7 @@ async def top_products(
     tenant_id: TenantId,
     period: Literal["today", "week", "month", "year", "all"] = "month",
     limit: int = 10,
+    location: LocationParam = None,
 ) -> dict[str, Any]:
     """Best-selling SKUs (with product name) over the selected window."""
     limit = max(1, min(limit, 100))
@@ -547,6 +644,7 @@ async def top_products(
     if period != "all":
         start, _ = _period_bounds(now, period)
         filters.append(HistoricalSale.sale_time >= start)
+    filters.extend(_at_location(location))
 
     async def _compute() -> dict[str, Any]:
         async with db.session(str(tenant_id)) as session:
@@ -566,7 +664,7 @@ async def top_products(
             ).fetchall()
 
             sku_ids = [r.sku_id for r in rows]
-            names: dict[uuid.UUID, tuple[str, str]] = {}
+            names: dict[uuid.UUID, tuple[str, str, str | None]] = {}
             if sku_ids:
                 meta = (
                     await session.execute(
@@ -596,7 +694,7 @@ async def top_products(
     return await cache.get_or_set(
         tenant_id=tenant_id,
         name="sales:top-products",
-        params={"industry": ctx.code, "period": period, "limit": limit},
+        params={"industry": ctx.code, "period": period, "limit": limit, "location": location},
         ttl_s=get_settings().api_cache_ttl_s,
         producer=_compute,
     )
@@ -613,6 +711,7 @@ class SaleIngest(BaseModel):
     returns: int = Field(default=0, ge=0)
     channel: str = "unknown"
     region: str | None = None
+    location: str | None = Field(default=None, max_length=200)
     sale_time: datetime | None = None
 
 
@@ -643,6 +742,7 @@ async def ingest_sale(
         sale_time=sale_time,
         channel=body.channel,
         region=body.region,
+        location=(body.location or "").strip() or None,
         units_sold=body.units_sold,
         gross_revenue=body.gross_revenue,
         net_revenue=body.net_revenue,
@@ -674,6 +774,7 @@ async def ingest_sale(
                         "gross_revenue": float(body.gross_revenue or 0),
                         "net_revenue": float(body.net_revenue or 0),
                         "channel": body.channel,
+                        "location": (body.location or "").strip() or None,
                         "sale_time": sale_time.isoformat(),
                     },
                 )

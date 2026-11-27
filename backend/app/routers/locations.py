@@ -61,7 +61,7 @@ async def list_locations(request: Request, tenant_id: TenantId, ctx: ActiveIndus
         last_stock = dict((await session.execute(select(stock_code, func.max(InventoryLevel.as_of))
             .where(InventoryLevel.tenant_id == tenant_id).group_by(stock_code))).all())
         run = await latest_completed_run(session, tenant_id, IndustryCode(ctx.code))
-        metrics = run.metrics or {} if is_run_fresh(run, datetime.now(UTC)) else {}
+        metrics = run.metrics or {} if run is not None and is_run_fresh(run, datetime.now(UTC)) else {}
     network = _network(locs)
     network.update(unassigned_share=metrics.get("unassigned_share"), degraded=bool(metrics.get("location_degraded")))
     return {"locations": [{**_out(l),

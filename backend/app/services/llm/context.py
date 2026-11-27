@@ -6,7 +6,6 @@ import json
 import re
 from decimal import Decimal
 
-from app.services.llm.errors import AIError
 from app.services.llm.facts import Fact, NarrativeInput, render_narrative
 from app.services.llm.policy import AIContext, PolicyStore
 from app.services.llm.tasks import request_for
@@ -21,8 +20,8 @@ class Ledger:
             value = format(Decimal(str(value)), "f")
             if "." in value:
                 value = value.rstrip("0").rstrip(".")
-        self.rows.append(dict(id=identifier, label=label[:240], value=value, unit=unit, source=source,
-                              kind=kind, period=period))
+        self.rows.append({"id": identifier, "label": label[:240], "value": value,
+                          "unit": unit, "source": source, "kind": kind, "period": period})
 
     def note(self, identifier, text, source, *, kind="advice"):
         self.add(identifier, text, None, "", source, kind=kind)
@@ -38,8 +37,8 @@ async def build_context(db, ctx: AIContext, *, entity_id=None, connector=None, l
     async with db.session(str(ctx.tenant_id)) as session:
         await PolicyStore(db)._rows(session, ctx)
         if ctx.task_name == "onboarding":
-            from app.services import onboarding_readiness
             from app.connectors import get_spec, grouped_catalog
+            from app.services import onboarding_readiness
             report = await onboarding_readiness.readiness(session, tenant_id=ctx.tenant_id, industry=ctx.industry.value)
             for milestone in report["milestones"]:
                 for key, value in milestone["metrics"].items():

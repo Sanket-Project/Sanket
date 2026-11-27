@@ -231,7 +231,7 @@ async def confirm(
         elif schema == SCHEMA_RETURNS:
             results = [await service.post_return_event(session, tenant_id, value) for value in values]
             stats = {"inserted": sum(result["status"] != "skipped" for result in results), "skipped": sum(result["status"] == "skipped" for result in results)}
-            for value, result in zip(values, results):
+            for _value, result in zip(values, results):
                 if result["status"] != "approved":
                     continue
                 await session.execute(

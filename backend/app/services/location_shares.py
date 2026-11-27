@@ -96,12 +96,12 @@ def blend_shares(
 ) -> ShareResult:
     """Shrink SKU shares toward category shares; renormalise to ``1 − unassigned``."""
     n = sku.evidence_weeks if sku else 0.0
-    if n <= 0:
+    if sku is None or n <= 0:
         if not category or not category.shares:
             return ShareResult(shares={})
         return ShareResult(
             shares=dict(category.shares),
-            basis={l: "category_prior" for l in category.shares},
+            basis=dict.fromkeys(category.shares, "category_prior"),
             unassigned=category.unassigned,
             evidence_weeks=0.0,
         )
@@ -120,7 +120,7 @@ def blend_shares(
         label = "sku_history"
     return ShareResult(
         shares={l: v * scale for l, v in raw.items()},
-        basis={l: label for l in raw},
+        basis=dict.fromkeys(raw, label),
         unassigned=sku.unassigned,
         evidence_weeks=n,
     )

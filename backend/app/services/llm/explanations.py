@@ -15,9 +15,11 @@ def project_decision(ledger, rec):
     period = rec.get("created_at")
     for key, label, unit in (("recommended_units", "Recommended order", "units"),
                              ("baseline_units", "Spreadsheet baseline", "units"),
-                             ("confidence", "Decision confidence", "%")):
+                             ("confidence", "Decision data readiness (out of 100)", "points")):
         ledger.add(key, label, rec.get(key), unit, source, period=period)
     inputs = rec.get("inputs") or {}
+    if inputs.get("uncertainty_calibrated") is not True:
+        ledger.note("model_assumptions", "Safety-stock figures assume normal demand and independent weekly errors. Interval coverage and achieved service levels have not been validated; readiness points are not a probability", source, kind="data_gap")
     for key, label, unit in (("days_of_cover", "Stock cover", "days"),
                              ("lead_time_days", "Supplier lead time", "days"),
                              ("demand_p50_over_window", "Forecast median demand over protection window", "units"),
@@ -121,9 +123,9 @@ async def project_context(ledger, session, db, ctx, entity_id, *, connector=None
         industry_advice(ledger, ctx.industry.value, attributes or {})
     elif ctx.task_name == "planning_brief":
         from app.routers.decisions import list_decisions
+        from app.services import data_quality_audit
         from app.services.decision_builder import latest_completed_run
         from app.services.planning_inputs import is_run_fresh
-        from app.services import data_quality_audit
         request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(db=db)))
         report = await list_decisions(request, SimpleNamespace(code=ctx.industry.value), ctx.tenant_id,
                                       status="open", kind=None, limit=20)

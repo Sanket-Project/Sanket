@@ -31,7 +31,7 @@ async def test_analyze_no_writes_confirm_selected_inventory_and_remember(app_rol
     assert table["sheet"] == "Inventory"
     async with app_role_db.session(str(ctx.tenant_id)) as s:
         assert await s.scalar(text("SELECT count(*) FROM skus WHERE tenant_id=:t"), {"t": ctx.tenant_id}) == 0
-    selection = [{"id": table["id"], "mapping": table["mapping"], "include_review_rows": [], "exclude_rows": []}]
+    selection = [{"id": table["id"], "mapping": table["mapping"], "allow_new_skus": True, "include_review_rows": [], "exclude_rows": []}]
     stats = await confirm_import(app_role_db, ctx, SECRET, "a.xlsx", content, "inventory",
                                  result["analysis_token"], selection, remember=True)
     assert stats["inventory_rows"] == 1
@@ -86,7 +86,7 @@ async def test_ambiguous_dates_are_previewed_and_require_confirmed_order(app_rol
     result = await analyze_import(app_role_db, None, ctx, SECRET, "dates.csv", raw, "sales")
     table = result["tables"][0]
     assert table["date_reviews"]["c3"][0]["dmy"] == "2026-02-01"
-    selection = [{"id": table["id"], "mapping": table["mapping"]}]
+    selection = [{"id": table["id"], "mapping": table["mapping"], "allow_new_skus": True}]
     with pytest.raises(ValueError, match="date order"):
         await confirm_import(app_role_db, ctx, SECRET, "dates.csv", raw, "sales", result["analysis_token"], selection)
     selection[0]["date_order"] = "dmy"
@@ -103,7 +103,7 @@ async def test_confirmed_sales_replay_is_success_without_new_rows(app_role_db):
         analysis = await analyze_import(app_role_db, None, ctx, SECRET, "replay.csv", raw, "sales")
         table = analysis["tables"][0]
         stats = await confirm_import(app_role_db, ctx, SECRET, "replay.csv", raw, "sales", analysis["analysis_token"],
-                                     [{"id": table["id"], "mapping": table["mapping"]}], remember=True)
+                                     [{"id": table["id"], "mapping": table["mapping"], "allow_new_skus": True}], remember=True)
         assert stats["rows_inserted"] == (1 if attempt == 0 else 0)
         assert stats["rows_unchanged"] == attempt
 

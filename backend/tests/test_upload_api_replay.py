@@ -41,6 +41,11 @@ async def test_upload_reports_replays_and_accepts_period_identity(client, db_ses
     headers = await _login(client, db_session, test_tenant_id)
     sku = f"REPLAY-{uuid.uuid4().hex[:6]}"
     body = f"sku,date,quantity\n{sku},2026-08-24,10\n{sku},2026-08-31,4\n".encode()
+    catalog = await client.post(
+        "/api/v1/integrations/upload", headers=headers, data={"kind": "products"},
+        files={"file": ("catalog.csv", f"sku,name\n{sku},Replay product\n".encode(), "text/csv")},
+    )
+    assert catalog.status_code == 200, catalog.text
 
     def _post(identity: str):
         return client.post(
@@ -87,6 +92,12 @@ async def test_push_ingest_is_replay_safe(client, db_session, test_tenant_id):
     )
     await db_session.commit()
     sku = f"PUSH-{uuid.uuid4().hex[:6]}"
+    from app.models.enums import IndustryCode
+    from app.services.integrations.file_import import import_rows
+    await import_rows(
+        db=client._transport.app.state.db, tenant_id=test_tenant_id, industry=IndustryCode.fashion,
+        kind="products", headers=["sku", "name"], records=[{"sku": sku, "name": "Explicit push catalogue"}],
+    )
     events = {
         "events": [
             {"order_id": "W-1", "sku": sku, "quantity": 2, "timestamp": "2026-08-24T10:00:00Z"},

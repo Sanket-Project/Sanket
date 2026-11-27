@@ -6,23 +6,24 @@ from dataclasses import dataclass
 import httpx
 
 from app.config import Settings
-from app.services.llm.contracts import MappingOutput, TaskInput, validate_output
-from app.services.llm.errors import AIError, TokenUsage
-from app.services.llm.tasks import as_request
+from app.services.llm.contracts import StrictModel, TaskInput
+from app.services.llm.errors import AIError, Reason, TokenUsage
+from app.services.llm.tasks import TaskRequest, as_request
 
 
 @dataclass(frozen=True)
 class ProviderReply:
-    value: MappingOutput
+    value: StrictModel
     usage: TokenUsage | None
 
 
 def _usage(raw) -> TokenUsage | None:
     if not isinstance(raw, dict):
         return None
-    values = [raw.get("prompt_tokens"), raw.get("completion_tokens")]
-    if all(type(value) is int and 0 <= value <= 100000000 for value in values):
-        return TokenUsage(*values)
+    prompt_tokens, completion_tokens = raw.get("prompt_tokens"), raw.get("completion_tokens")
+    if (type(prompt_tokens) is int and type(completion_tokens) is int
+            and 0 <= prompt_tokens <= 100000000 and 0 <= completion_tokens <= 100000000):
+        return TokenUsage(prompt_tokens, completion_tokens)
     return None
 
 
@@ -37,7 +38,7 @@ class ProviderClient:
     async def aclose(self):
         await self.http.aclose()
 
-    async def complete(self, task: TaskInput, payload: dict, *, system: str,
+    async def complete(self, task: TaskInput | TaskRequest, payload: dict, *, system: str,
                        timeout_s: float | None = None) -> ProviderReply:
         settings = self.settings
         if settings.deepseek_api_key is None or not settings.deepseek_api_key.get_secret_value().strip():
@@ -61,7 +62,7 @@ class ProviderClient:
                                         timeout=timeout_s or settings.llm_deadline_s) as response:
                 if response.status_code != 200:
                     status = response.status_code
-                    code = "provider_auth" if status in {401, 403} else "provider_busy" if status == 429 else "provider_error"
+                    code: Reason = "provider_auth" if status in {401, 403} else "provider_busy" if status == 429 else "provider_error"
                     try:
                         retry_after = min(2.0, max(0.0, float(response.headers.get("retry-after", "0"))))
                     except ValueError:

@@ -37,6 +37,8 @@ from app.models.product import Product, Sku
 from app.models.sales import HistoricalSale
 from app.services import sales_identity as si
 from app.services.industry_context import get_industry_context
+from app.services.integrations.file_limits import bounded_rows, validate_size, validate_workbook
+from app.services.integrations.analytics_readiness import sales_readiness
 
 log = structlog.get_logger(__name__)
 
@@ -261,6 +263,7 @@ def parse_table(filename: str, content: bytes) -> tuple[list[str], list[dict[str
     Raises ValueError on an unsupported type, empty file, or missing header row.
     """
     name = (filename or "").lower()
+    validate_size(content)
     if name.endswith(".xlsx") or name.endswith(".xlsm"):
         return _parse_xlsx(content)
     if name.endswith((".csv", ".tsv", ".txt")):
@@ -269,7 +272,10 @@ def parse_table(filename: str, content: bytes) -> tuple[list[str], list[dict[str
 
 
 def _parse_csv(content: bytes, delimiter: str | None) -> tuple[list[str], list[dict[str, Any]]]:
-    text_data = content.decode("utf-8-sig", errors="replace")
+    try:
+        text_data = content.decode("utf-8-sig", errors="strict")
+    except UnicodeDecodeError as exc:
+        raise ValueError("CSV must use valid UTF-8 encoding") from exc
     sample = text_data[:4096]
     if delimiter is None:
         try:
@@ -277,10 +283,17 @@ def _parse_csv(content: bytes, delimiter: str | None) -> tuple[list[str], list[d
         except csv.Error:
             delimiter = ","
     reader = csv.reader(io.StringIO(text_data), delimiter=delimiter)
-    rows = list(reader)
+    try:
+        rows = list(bounded_rows(reader))
+    except csv.Error as exc:
+        raise ValueError("Invalid CSV file") from exc
     if not rows:
         raise ValueError("File is empty")
     headers = [h.strip() for h in rows[0]]
+    if any(not _norm(header) for header in headers) or len({_norm(h) for h in headers}) != len(headers):
+        raise ValueError("Blank or duplicate headers require the analyzed column-review flow")
+    if any(len(row) > len(headers) for row in rows[1:]):
+        raise ValueError("A data row has more cells than the header; review the delimiter and columns")
     records = [
         {
             headers[i]: (cell.strip() if isinstance(cell, str) else cell)
@@ -301,6 +314,7 @@ def _parse_xlsx(content: bytes) -> tuple[list[str], list[dict[str, Any]]]:
     then pick the best candidate.  This avoids landing on dashboard / summary
     tabs that have no tabular data recognizable by the importer.
     """
+    validate_workbook(content)
     try:
         from openpyxl import load_workbook
     except ImportError as exc:  # pragma: no cover - dependency guard
@@ -336,14 +350,16 @@ def _parse_xlsx(content: bytes) -> tuple[list[str], list[dict[str, Any]]]:
         headers = [
             str(h).strip() if h is not None else f"col{i}" for i, h in enumerate(first)
         ]
+        if any(not _norm(header) for header in headers) or len({_norm(h) for h in headers}) != len(headers):
+            raise ValueError("Blank or duplicate headers require the analyzed column-review flow")
         records: list[dict[str, Any]] = []
-        for row in rows_iter:
+        for row in bounded_rows(rows_iter):
             if row is None or all(c is None for c in row):
                 continue
             records.append({headers[i]: row[i] for i in range(len(headers)) if i < len(row)})
         return headers, records
 
-    wb = load_workbook(io.BytesIO(content), read_only=True, data_only=True)
+    wb = load_workbook(io.BytesIO(content), read_only=True, data_only=True, keep_links=False)
     try:
         sheet_names = wb.sheetnames
         if not sheet_names:
@@ -385,36 +401,68 @@ def _parse_xlsx(content: bytes) -> tuple[list[str], list[dict[str, Any]]]:
 def _to_decimal(value: Any) -> Decimal | None:
     if value is None or value == "":
         return None
-    if isinstance(value, (int, float, Decimal)):
-        return Decimal(str(value))
-    s = str(value).strip()
-    # Remove currency symbols and other non-numeric chars except digits, comma, period, minus
-    s = re.sub(r"[^\d,.-]", "", s)
-    if not s:
+    if isinstance(value, bool):
         return None
-    
+    if isinstance(value, (int, float, Decimal)):
+        number = Decimal(str(value))
+        return number if number.is_finite() else None
+    s = str(value).strip()
+    if not s or len(s) > 128:
+        return None
+    negative = s.startswith("(") and s.endswith(")")
+    if negative:
+        s = s[1:-1].strip()
+    # Only known currency adornments are removable. Never delete signs,
+    # exponent markers, percentages or arbitrary text to invent a number.
+    currency = r"(?:INR|USD|EUR|GBP|JPY|AUD|CAD|AED|SGD|CNY|[₹$€£¥])"
+    s = re.sub(rf"^{currency}\s*|\s*{currency}$", "", s, flags=re.IGNORECASE).strip()
+    if not re.fullmatch(r"[+-]?(?:\d+(?:[.,]\d+)*|[.,]\d+)(?:[eE][+-]?\d+)?", s):
+        return None
+    if negative:
+        if s.startswith(("-", "+")):
+            return None
+        s = "-" + s
+
+    # A single separator followed by three digits can mean either a decimal
+    # or a thousands group. Currency does not establish the source locale.
+    # Require an ungrouped value (or a typed numeric workbook cell) instead of
+    # guessing. Scientific notation has its own dot-decimal syntax.
+    if re.fullmatch(r"[+-]?\d{1,3}[.,]\d{3}", s) or ("," in s and re.search(r"[eE]", s)):
+        return None
+
     # Handle comma as decimal separator
     if "," in s and "." not in s:
         parts = s.split(",")
         if len(parts) == 2 and len(parts[1]) != 3:
             s = s.replace(",", ".")
         else:
+            if not re.fullmatch(r"[+-]?\d{1,3}(?:,\d{3})+", s):
+                return None
             s = s.replace(",", "")
     elif "," in s and "." in s:
         if s.find(",") > s.find("."):
+            if not re.fullmatch(r"[+-]?\d{1,3}(?:\.\d{3})+,\d+", s):
+                return None
             s = s.replace(".", "").replace(",", ".")
         else:
+            if not re.fullmatch(r"[+-]?\d{1,3}(?:,\d{3})+\.\d+", s):
+                return None
             s = s.replace(",", "")
             
     try:
-        return Decimal(s)
+        number = Decimal(s)
+        return number if number.is_finite() else None
     except (InvalidOperation, ValueError):
         return None
 
 
 def _to_int(value: Any) -> int | None:
     d = _to_decimal(value)
-    return int(d) if d is not None else None
+    # historical_sales stores PostgreSQL INTEGER. Fractions are errors, not
+    # truncated sales, and oversize values must fail before entering a write.
+    if d is None or not -2_147_483_648 <= d <= 2_147_483_647 or d != d.to_integral_value():
+        return None
+    return int(d)
 
 
 _DATE_FORMATS = (
@@ -492,6 +540,36 @@ def _to_flag(value: Any, *, field: str, sku: str) -> bool | None:
     raise RowError(f"unreadable {field} value '{value}' for SKU {sku} — use yes or no")
 
 
+def _decimal_field(row: dict, hmap: dict, field: str, sku: str) -> Decimal | None:
+    raw = row.get(hmap.get(field, ""))
+    if raw is None or (isinstance(raw, str) and not raw.strip()):
+        return None
+    value = _to_decimal(raw)
+    if value is None:
+        raise RowError(f"invalid {field} for SKU {sku} — remove ambiguous thousands separators or use a numeric workbook cell")
+    return value
+
+
+def _json_value(value: Any) -> Any:
+    if isinstance(value, (str, int, float, bool)) or value is None:
+        return value
+    if isinstance(value, (date, datetime)):
+        return value.isoformat()
+    if isinstance(value, Decimal):
+        return str(value)
+    return str(value)
+
+
+def _source_columns(row: dict[str, Any], hmap: dict[str, str]) -> dict[str, Any]:
+    """Keep source fields that are not part of the canonical mapping."""
+    mapped_headers = set(hmap.values())
+    return {
+        str(header): _json_value(value)
+        for header, value in row.items()
+        if header not in mapped_headers
+    }
+
+
 def map_sales_row(row: dict[str, Any], hmap: dict[str, str]) -> dict[str, Any]:
     """Map a raw row to a partial historical_sales dict (no tenant/sku_id).
 
@@ -525,6 +603,8 @@ def map_sales_row(row: dict[str, Any], hmap: dict[str, str]) -> dict[str, Any]:
         raise RowError(f"unreadable currency '{currency_raw}' for SKU {sku} — use a code like INR")
     returns_raw = row.get(hmap.get("returns", ""))
     returns = _to_int(returns_raw) if returns_raw not in (None, "") else None
+    if returns_raw not in (None, "") and returns is None:
+        raise RowError(f"invalid returns for SKU {sku} — use a whole number")
     if returns is not None and returns < 0:
         raise RowError(f"returns for SKU {sku} cannot be negative")
     when = _to_datetime(row.get(hmap.get("timestamp", "")))
@@ -533,9 +613,9 @@ def map_sales_row(row: dict[str, Any], hmap: dict[str, str]) -> dict[str, Any]:
     if not (_MIN_SALE_DATE <= when.date() <= _max_sale_date()):
         raise RowError(f"date {when.date()} for SKU {sku} is outside the supported range")
 
-    price = _to_decimal(row.get(hmap.get("price", "")))
-    discount = _to_decimal(row.get(hmap.get("discount", ""))) or Decimal("0")
-    revenue = _to_decimal(row.get(hmap.get("revenue", "")))
+    price = _decimal_field(row, hmap, "price", sku)
+    discount = _decimal_field(row, hmap, "discount", sku) or Decimal("0")
+    revenue = _decimal_field(row, hmap, "revenue", sku)
     if revenue is None and price is not None:
         revenue = price * qty
     net = (revenue - discount) if revenue is not None else None
@@ -559,7 +639,11 @@ def map_sales_row(row: dict[str, Any], hmap: dict[str, str]) -> dict[str, Any]:
         "net_revenue": net,
         "in_stock": in_stock,
         "returns": returns,
-        "metadata_": {"source": SOURCE, "order_id": order_id},
+        "metadata_": {
+            "source": SOURCE,
+            "order_id": order_id,
+            "source_columns": _source_columns(row, hmap),
+        },
     }
 
 
@@ -570,8 +654,8 @@ def map_inventory_row(row: dict[str, Any], hmap: dict[str, str]) -> dict[str, An
     available = _to_decimal(row.get(hmap.get("available", "")))
     if available is None:
         raise RowError(f"missing stock quantity for SKU {sku}")
-    reserved = _to_decimal(row.get(hmap.get("reserved", ""))) or Decimal("0")
-    inbound = _to_decimal(row.get(hmap.get("inbound", ""))) or Decimal("0")
+    reserved = _decimal_field(row, hmap, "reserved", sku) or Decimal("0")
+    inbound = _decimal_field(row, hmap, "inbound", sku) or Decimal("0")
     location = str(row.get(hmap.get("warehouse", ""), "") or "default").strip() or "default"
     return {
         "_sku_code": sku,
@@ -579,6 +663,7 @@ def map_inventory_row(row: dict[str, Any], hmap: dict[str, str]) -> dict[str, An
         "on_hand_units": max(Decimal("0"), available),
         "reserved_units": max(Decimal("0"), reserved),
         "inbound_units": max(Decimal("0"), inbound),
+        "source_columns": _source_columns(row, hmap),
     }
 
 
@@ -605,12 +690,13 @@ def map_product_row(row: dict[str, Any], hmap: dict[str, str]) -> dict[str, Any]
         "category": (str(row.get(hmap.get("category", ""), "") or "").strip() or "Uncategorized"),
         "description": (str(row.get(hmap.get("description", ""), "") or "").strip() or None),
         "gtin": (str(row.get(hmap.get("gtin", ""), "") or "").strip() or None),
-        "unit_price": _to_decimal(row.get(hmap.get("price", ""))),
+        "unit_price": _decimal_field(row, hmap, "price", sku),
         # Variant attributes, validated per industry by the importer (each size
         # is its own SKU; a bad size is a row error, never merged into another).
         "size": (str(row.get(hmap.get("size", ""), "") or "").strip() or None),
         "color": (str(row.get(hmap.get("color", ""), "") or "").strip() or None),
         "currency": _clean_currency(row.get(hmap.get("currency", ""))),
+        "source_columns": _source_columns(row, hmap),
     }
 
 
@@ -664,6 +750,19 @@ async def _load_sku_map(session, tenant_id: uuid.UUID) -> dict[str, uuid.UUID]:
     return dict(rows.all())
 
 
+def _resolve_sku_codes(rows: list[dict], sku_map: dict) -> None:
+    """Match case variants without guessing between existing catalogue collisions."""
+    canonical: dict[str, str] = {}
+    for code in sku_map:
+        folded = code.casefold()
+        if folded in canonical and canonical[folded] != code:
+            raise ValueError("Existing SKU case collision; repair the catalogue before importing")
+        canonical[folded] = code
+    for row in rows:
+        code = row["_sku_code"]
+        row["_sku_code"] = canonical.setdefault(code.casefold(), code)
+
+
 # asyncpg allows at most 32,767 bind parameters per statement; stay well under it.
 _IN_CHUNK = 10_000
 
@@ -709,9 +808,17 @@ async def _get_or_create_sku(
     *,
     unit_price: Decimal | None = None,
     currency: str | None = None,
+    allow_new: bool = False,
 ) -> uuid.UUID:
     if sku_code in sku_map:
         return sku_map[sku_code]
+    if not allow_new:
+        resolved = [{"_sku_code": sku_code}]
+        _resolve_sku_codes(resolved, sku_map)
+        sku_code = resolved[0]["_sku_code"]
+        if sku_code in sku_map:
+            return sku_map[sku_code]
+        raise ValueError("A new SKU requires explicit catalogue creation review")
     values: dict[str, Any] = {
         "tenant_id": tenant_id,
         "product_id": import_product_id,
@@ -728,7 +835,7 @@ async def _get_or_create_sku(
         .values(**values)
         .on_conflict_do_update(
             index_elements=[Sku.tenant_id, Sku.sku_code],
-            set_={"is_active": True},
+            set_={"sku_code": Sku.sku_code},
         )
         .returning(Sku.id)
     )
@@ -867,13 +974,14 @@ async def upsert_sales_rows(
                     "source": source,
                     "order_id": r.get("_order_id"),
                     "line_id": r.get("_line_id"),
+                    "source_columns": r.get("metadata_", {}).get("source_columns", {}),
                     "upload_id": upload_id,
                     "revision": 1,
                 },
                 **sale_fields,
             )
             inserted += 1
-            units_inserted += int(sale_fields["units_sold"])
+            units_inserted += int(r["units_sold"])
             revenue_inserted += float(sale_fields["gross_revenue"] or 0)
         elif len(stored) > 1:
             # Copies left by pre-fix replays: which one a correction belongs to
@@ -886,6 +994,7 @@ async def upsert_sales_rows(
             meta = dict(current.metadata_ or {})
             meta["revision"] = int(meta.get("revision", 1)) + 1
             meta["corrected_by_upload"] = upload_id
+            meta["source_columns"] = r.get("metadata_", {}).get("source_columns", {})
             # The app role cannot UPDATE sales history (append-only ledger);
             # this definer function can only rewrite the sole holder of a key.
             changed = await session.scalar(
@@ -945,6 +1054,7 @@ async def import_rows(
     column_mapping: dict[str, str] | None = None,
     identity: str = "transaction",
     currency: str | None = None,
+    allow_new_skus: bool = False,
 ) -> dict[str, Any]:
     """Map and persist parsed rows for one ``kind`` (sales|inventory|products).
 
@@ -990,6 +1100,11 @@ async def import_rows(
     mapper = {"sales": map_sales_row, "inventory": map_inventory_row, "products": map_product_row}[
         kind
     ]
+    if kind == "sales":
+        # Confirmed review already supplies ISO dates. Direct uploads and
+        # connector rows must not guess the order of ambiguous numeric dates.
+        from app.services.integrations.import_dates import resolve_dates
+        records = resolve_dates(records, hmap["timestamp"], None)
     mapped: list[dict[str, Any]] = []
     errors: list[str] = []
     for idx, row in enumerate(records, start=2):  # row 1 is the header
@@ -1000,6 +1115,12 @@ async def import_rows(
         except RowError as exc:
             if len(errors) < 50:
                 errors.append(f"Row {idx}: {exc}")
+
+    if kind == "sales" and errors:
+        raise ValueError(
+            f"File contains {len(records) - len(mapped)} invalid sales row(s); no sales were imported. "
+            "Review and correct the file before importing. " + "; ".join(errors)
+        )
 
     stats: dict[str, Any] = {
         "rows_total": len(records),
@@ -1013,6 +1134,13 @@ async def import_rows(
         "rows_unchanged": 0,
         "rows_updated": 0,
         "identity_mode": identity if kind == "sales" else None,
+        "source_columns_preserved": sum(
+            bool(row.get("source_columns") or row.get("metadata_", {}).get("source_columns"))
+            for row in mapped
+        ),
+        "analytics_readiness": (
+            sales_readiness(set(hmap), len(mapped)) if kind == "sales" else {}
+        ),
         "warnings": [],
         "errors": errors,
     }
@@ -1021,8 +1149,17 @@ async def import_rows(
 
     upload_id = uuid.uuid4().hex
     async with db.session(str(tenant_id)) as session:
-        import_product_id = await _ensure_import_product(session, tenant_id, industry)
+        # Serialize catalogue lookup and creation, including case variants.
+        await _lock_sales_import(session, tenant_id)
         sku_map = await _load_sku_map(session, tenant_id)
+        _resolve_sku_codes(mapped, sku_map)
+        new_codes = {row["_sku_code"] for row in mapped} - set(sku_map)
+        if kind != "products" and new_codes and not allow_new_skus:
+            raise ValueError(
+                f"{len(new_codes)} new SKU(s) require explicit creation review. "
+                "Analyze and confirm the file, or register these SKUs in the catalogue first."
+            )
+        import_product_id = await _ensure_import_product(session, tenant_id, industry)
         before = set(sku_map)
 
         if kind == "products":
@@ -1044,7 +1181,13 @@ async def import_rows(
                 # gtin lives in attributes (not the column) to avoid tripping the
                 # partial-unique gtin index on dirty catalogs — same choice the
                 # Shopify sync makes for the barcode field.
-                attrs = {"source": SOURCE, "brand": m["brand"], "gtin": m["gtin"], **variant}
+                attrs = {
+                    "source": SOURCE,
+                    "brand": m["brand"],
+                    "gtin": m["gtin"],
+                    "source_columns": m["source_columns"],
+                    **variant,
+                }
                 new_sku_currency = m["currency"] or default_currency
                 # A file that does not supply a value keeps the known one: blank
                 # means "not in this file", not "clear it" (a gross-margin export
@@ -1070,7 +1213,6 @@ async def import_rows(
                             "description": func.coalesce(insert.excluded.description, Sku.description),
                             "unit_price": func.coalesce(insert.excluded.unit_price, Sku.unit_price),
                             "attributes": Sku.attributes.op("||")(cast(supplied, JSONB)),
-                            "is_active": True,
                             # Only an explicit currency column re-prices an existing SKU.
                             **({"currency": m["currency"]} if m["currency"] else {}),
                         },
@@ -1083,7 +1225,8 @@ async def import_rows(
         elif kind == "inventory":
             for m in mapped:
                 sku_id = await _get_or_create_sku(
-                    session, tenant_id, industry, m["_sku_code"], sku_map, import_product_id
+                    session, tenant_id, industry, m["_sku_code"], sku_map, import_product_id,
+                    allow_new=allow_new_skus,
                 )
                 await session.execute(
                     pg_insert(InventoryLevel)
@@ -1096,6 +1239,7 @@ async def import_rows(
                         reserved_units=m["reserved_units"],
                         inbound_units=m["inbound_units"],
                         source=SOURCE,
+                        attributes={"source": SOURCE, "source_columns": m["source_columns"]},
                         as_of=datetime.now(tz=UTC),
                     )
                     .on_conflict_do_update(
@@ -1105,6 +1249,9 @@ async def import_rows(
                             "reserved_units": m["reserved_units"],
                             "inbound_units": m["inbound_units"],
                             "source": SOURCE,
+                            "attributes": InventoryLevel.attributes.op("||")(
+                                cast({"source_columns": m["source_columns"]}, JSONB)
+                            ),
                             "as_of": datetime.now(tz=UTC),
                         },
                     )
@@ -1125,6 +1272,7 @@ async def import_rows(
                 m["sku_id"] = await _get_or_create_sku(
                     session, tenant_id, industry, code, sku_map, import_product_id,
                     currency=m.get("_currency") or default_currency,
+                    allow_new=allow_new_skus,
                 )
             currencies = await _sku_currencies(session, tenant_id, [m["sku_id"] for m in mapped])
             accepted = []
@@ -1134,14 +1282,11 @@ async def import_rows(
                 # row column. Workspace defaults only price newly created SKUs.
                 declared_currency = m.get("_currency") or upload_currency
                 if declared_currency and sku_currency and declared_currency != sku_currency:
-                    stats["rows_skipped"] += 1
-                    if len(stats["errors"]) < 50:
-                        stats["errors"].append(
-                            f"Row {m['_row']}: SKU {m['_sku_code']} is priced in {sku_currency}, "
-                            f"but this row is in {declared_currency} — revenue in different "
-                            "currencies cannot be combined"
-                        )
-                    continue
+                    raise ValueError(
+                        f"Row {m['_row']}: SKU {m['_sku_code']} is priced in {sku_currency}, "
+                        f"but this row is in {declared_currency} — revenue in different "
+                        "currencies cannot be combined. No sales were imported."
+                    )
                 accepted.append(m)
             if created_without_currency:
                 stats["warnings"].append(
@@ -1158,6 +1303,8 @@ async def import_rows(
                 source=SOURCE,
                 upload_id=upload_id,
             )
+            if outcome["rows_rejected"]:
+                raise ValueError("No sales were imported: " + "; ".join(outcome["errors"][:50]))
             stats["rows_inserted"] = outcome["rows_inserted"]
             stats["rows_unchanged"] = outcome["rows_unchanged"]
             stats["rows_updated"] = outcome["rows_updated"]

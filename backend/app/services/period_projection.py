@@ -27,7 +27,7 @@ def period_rate(attributes: dict | None, now: datetime, location: str | None = N
         days = (end - start).days + 1
         age = (now.date() - end).days
         units = data.get("units") if location is None else (data.get("locations") or {}).get(location.strip().lower())
-        if isinstance(units, bool):
+        if units is None or isinstance(units, bool):
             return None
         units = float(units)
         if days < 1 or age < 0 or age > MAX_PERIOD_AGE_DAYS or not math.isfinite(units) or units <= 0 or not data.get("source"):

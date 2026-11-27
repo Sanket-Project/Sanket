@@ -12,6 +12,7 @@ import re
 import uuid
 from datetime import UTC, datetime, time, timedelta
 from decimal import Decimal
+from typing import Any
 
 from sqlalchemy import case, distinct, func, or_, select, text
 
@@ -153,7 +154,7 @@ async def company_trends(
         "end": end.isoformat(),
         "previous_start": previous_start.isoformat(),
     }
-    empty_sales = {
+    empty_sales: dict[str, Any] = {
         "status": "no_history",
         "current_units": None,
         "previous_units": None,

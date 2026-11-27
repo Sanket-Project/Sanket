@@ -111,12 +111,17 @@ async def test_import_sales_creates_skus_and_rows(db, tenant_id):
         {"sku": "SKU-B", "quantity": "2", "selling_price": "500", "timestamp": "2026-06-10"},
         {"sku": "", "quantity": "3", "selling_price": "100", "timestamp": "2026-06-01"},  # skipped
     ]
+    with pytest.raises(ValueError, match="invalid sales row"):
+        await import_rows(
+            db=db, tenant_id=tenant_id, industry=IndustryCode.fashion,
+            kind="sales", headers=headers, records=records, allow_new_skus=True,
+        )
     stats = await import_rows(
         db=db, tenant_id=tenant_id, industry=IndustryCode.fashion,
-        kind="sales", headers=headers, records=records,
+        kind="sales", headers=headers, records=records[:2], allow_new_skus=True,
     )
     assert stats["rows_imported"] == 2
-    assert stats["rows_skipped"] == 1
+    assert stats["rows_skipped"] == 0
     assert stats["skus_created"] == 2
     assert stats["sales_rows"] == 2
 
@@ -133,7 +138,7 @@ async def test_import_inventory_upserts_idempotently(db, tenant_id):
     records = [{"sku": "INV-1", "available_stock": "250", "reserved_stock": "40", "warehouse_id": "WH01"}]
 
     first = await import_rows(db=db, tenant_id=tenant_id, industry=IndustryCode.fashion,
-                              kind="inventory", headers=headers, records=records)
+                              kind="inventory", headers=headers, records=records, allow_new_skus=True)
     assert first["inventory_rows"] == 1
 
     # Re-import with new numbers → same row updated, not duplicated.
@@ -188,6 +193,10 @@ async def test_catalog_endpoint_lists_all_providers(client, db_session, test_ten
 # ── Push ingest (token-authenticated, no JWT) ─────────────────────────────────
 async def test_push_ingest_token_auth_and_sales(client, db_session, test_tenant_id):
     token = "test-push-token-123"
+    await import_rows(
+        db=client._transport.app.state.db, tenant_id=test_tenant_id, industry=IndustryCode.fashion,
+        kind="products", headers=["sku", "name"], records=[{"sku": "PUSH-1", "name": "Explicit push catalogue"}],
+    )
     await db_session.execute(
         text(
             """

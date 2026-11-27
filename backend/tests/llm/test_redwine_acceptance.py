@@ -54,7 +54,7 @@ async def test_exact_redwine_sales_and_inventory_roundtrip(app_role_db, ai_redis
             mapper = map_sales_row if kind == "sales" else map_inventory_row
             expected = [mapper(row, top["mapping"]) for row in table.records]
             stats = await confirm_import(app_role_db, ctx, secret, SOURCE.name, raw, kind, analysis["analysis_token"],
-                                          [{"id": top["id"], "mapping": top["mapping"]}], remember=True)
+                                          [{"id": top["id"], "mapping": top["mapping"], "allow_new_skus": True}], remember=True)
             assert stats["sales_rows" if kind == "sales" else "inventory_rows"] == count
             async with app_role_db.session(str(ctx.tenant_id)) as session:
                 if kind == "sales":

@@ -27,7 +27,7 @@ D-3,GOWN-M,2026-08-31,5,200
 
 async def _import(db, tenant, body=_FILE):
     headers, records = fi.parse_table("s.csv", body.strip().encode())
-    return await fi.import_rows(
+    return await fi.import_rows(allow_new_skus=True,
         db=db, tenant_id=tenant, industry=IndustryCode.fashion, kind="sales",
         headers=headers, records=records,
     )

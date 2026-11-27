@@ -1,5 +1,6 @@
 """Finite display templates. Factual values and source identifiers remain immutable."""
 import re
+
 CATALOG = {
     "Weekly planning summary": {"hi": "साप्ताहिक योजना सारांश", "te": "వారపు ప్రణాళిక సారాంశం", "ta": "வாராந்திர திட்டமிடல் சுருக்கம்"},
     "AI-generated": {"hi": "एआई द्वारा निर्मित", "te": "ఏఐ రూపొందించినది", "ta": "செயற்கை நுண்ணறிவால் உருவாக்கப்பட்டது"},
@@ -181,7 +182,7 @@ def translate(text: str, language: str) -> str:
             return templates[index].format(*match.groups())
     # Source-owned financial bases append a bounded missing-cost or accuracy
     # disclosure. Translate only known pieces, never change the captured facts.
-    for pattern, templates in _TEMPLATES.items():
+    for pattern, _templates in _TEMPLATES.items():
         match = re.search(r" (?=" + pattern + r"$)", text)
         if match:
             return translate(text[:match.start()], language) + " " + translate(text[match.end():], language)

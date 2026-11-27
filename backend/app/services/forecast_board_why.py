@@ -12,7 +12,7 @@ from app.models.enums import IndustryCode
 from app.models.forecast import ForecastRun
 from app.models.location import Location
 from app.services.coverage import coverage
-from app.services.decision_builder import confidence_for, weekly_history
+from app.services.decision_builder import confidence_for, validated_weekly_lineage, weekly_history
 from app.services.decision_engine import DemandBand
 from app.services.forecast_board import (
     SkuMeta,
@@ -68,6 +68,10 @@ async def _facts(session: AsyncSession, run: ForecastRun, decision: DecisionView
         recent = sum(point["units"] for point in history[-4:]) / len(history[-4:])
         expected = sum(point["p50"] for point in forecast[:4]) / len(forecast[:4])
         facts.append(f"You've sold about {recent:.0f} a week recently, and we expect about {expected:.0f}")
+    explanations = validated_weekly_lineage(run.metrics).get("sku_explanations")
+    explanation = explanations.get(str(sku_id)) if isinstance(explanations, dict) else None
+    if forecast and isinstance(explanation, str) and explanation.strip():
+        facts.append(explanation.strip())
     shown = decision.confidence if decision is not None else None
     reasons: list[str] = []
     if forecast:

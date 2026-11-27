@@ -173,6 +173,7 @@ async def send_test(
 
     text = digest_svc.render_text(d)
 
+    recipients: tuple[wa.Recipient, ...]
     if body.to:
         try:
             recipients = (wa.Recipient(phone=wa.normalize_phone(body.to)),)

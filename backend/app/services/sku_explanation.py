@@ -30,16 +30,19 @@ READINESS_SENTENCES = {
 def order_working(inputs: dict, units: int) -> list[dict]:
     """Rows that add up exactly to the order, so the user can check the sum."""
     available = max(0.0, float(inputs.get("on_hand_units", 0)) - float(inputs.get("reserved_units", 0)))
+    buffer = inputs.get("protection_safety_stock_units", inputs.get("safety_stock_units", 0))
     rows: list[dict[str, Any]] = [
         {"label": f"Expected sales in the next {inputs.get('protection_days')} days",
          "units": round(float(inputs.get("demand_p50_over_window", 0)))},
-        {"label": "Extra buffer in case sales run high", "units": round(float(inputs.get("safety_stock_units", 0)))},
+        {"label": "Extra buffer in case sales run high", "units": round(float(buffer))},
         {"label": "Stock you already have", "units": -round(available)},
         {"label": "Stock already on the way", "units": -round(float(inputs.get("inbound_units", 0)))},
     ]
     rounding = units - sum(row["units"] for row in rows)
     moq = int(inputs.get("moq") or 1)
-    if rounding:
+    if rounding < 0 and inputs.get("shelf_life_limited"):
+        rows.append({"label": "Reduced to sell before expiry", "units": rounding})
+    elif rounding:
         label = f"Rounded up to the minimum order of {moq}" if moq > 1 else "Rounded to whole units"
         rows.append({"label": label, "units": rounding})
     rows.append({"label": "Order now", "units": units, "total": True})

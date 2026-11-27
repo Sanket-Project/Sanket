@@ -1,5 +1,4 @@
 """Product cleanup is an evidence-bound proposal, never an automatic merge."""
-import re
 from typing import Literal
 
 from pydantic import Field, field_validator, model_validator

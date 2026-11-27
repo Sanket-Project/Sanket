@@ -6,7 +6,7 @@ import time
 import uuid
 
 from app.config import Settings
-from app.services.llm.contracts import AIResult, TaskInput, validate_output
+from app.services.llm.contracts import AIResult, TaskInput
 from app.services.llm.errors import AIError, TokenUsage
 from app.services.llm.policy import AIContext, Policy, project_input
 from app.services.llm.state import cache_key

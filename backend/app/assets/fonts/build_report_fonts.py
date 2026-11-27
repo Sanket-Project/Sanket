@@ -3,9 +3,10 @@
 Run from backend: uv run --with fonttools==4.67.0 python app/assets/fonts/build_report_fonts.py
 The runtime needs only the generated TTF files, not fontTools.
 """
-from pathlib import Path
 import hashlib
 import json
+from pathlib import Path
+
 import fontTools
 from fontTools.merge import Merger
 

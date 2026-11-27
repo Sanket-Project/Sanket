@@ -12,6 +12,7 @@ import json
 import uuid
 from datetime import UTC, date, datetime, timedelta
 
+import pytest
 from sqlalchemy import text
 
 from app.services.decision_builder import build_decisions, refresh
@@ -84,6 +85,57 @@ async def test_a_stale_forecast_run_produces_no_decisions(app_role_db, make_tena
 
     assert result.decisions == []
     assert "older than 14 days" in result.reason
+
+
+async def test_sku_planning_attributes_reach_live_decisions(app_role_db, make_tenant, db_session):
+    tenant = await make_tenant("fashion")
+    sku = await _sku(db_session, tenant, "RD-PERISHABLE")
+    await _stock(db_session, tenant, sku, 0, NOW - timedelta(days=1))
+    run = await _run(db_session, tenant, [sku], NOW - timedelta(days=1))
+    await db_session.execute(
+        text("UPDATE skus SET attributes = CAST(:attributes AS jsonb), moq = 12 WHERE id = :sku"),
+        {"sku": sku, "attributes": json.dumps({"lead_time_variance_days2": 9, "shelf_life_days": 7})},
+    )
+    await db_session.execute(
+        text("UPDATE forecast_runs SET metrics = metrics || CAST(:lineage AS jsonb) WHERE id = :run"),
+        {"run": run, "lineage": json.dumps({"validation_status": "validated_tenant_hybrid", "model_lineage": {
+            "interval_validation": "held_out_empirical",
+            "sku_explanations": {str(sku): "Regional festival demand raises the forecast."},
+        }})},
+    )
+    await db_session.commit()
+
+    result = await _build(app_role_db, tenant)
+
+    order = next(d for d in result.decisions if d.kind == "purchase_order")
+    assert order.recommended_units == 48
+    assert order.inputs["lead_time_std_days"] == 3
+    assert order.inputs["shelf_life_cap_units"] == 50
+    assert order.inputs["reorder_point_units"] == pytest.approx(100 + order.inputs["safety_stock_units"])
+    assert order.inputs["weekly_interval_validation"] == "held_out_empirical"
+    assert any(reason.code == "shelf_life_limit" for reason in order.reasons)
+    assert next(reason.text for reason in order.reasons if reason.code == "forecast_driver") == (
+        "Regional festival demand raises the forecast."
+    )
+    assert order.baseline_units == 48
+    assert order.economics["revenue_protected"] == 4800
+
+
+async def test_blocked_perishable_order_is_explained_after_refresh(app_role_db, make_tenant, db_session):
+    tenant = await make_tenant("fashion")
+    sku = await _sku(db_session, tenant, "RD-MOQ-CONFLICT")
+    await _stock(db_session, tenant, sku, 0, NOW - timedelta(days=1))
+    await _run(db_session, tenant, [sku], NOW - timedelta(days=1))
+    await db_session.execute(
+        text("UPDATE skus SET attributes = CAST(:attributes AS jsonb), moq = 60 WHERE id = :sku"),
+        {"sku": sku, "attributes": json.dumps({"shelf_life_days": 7})},
+    )
+    await db_session.commit()
+
+    result = await _build(app_role_db, tenant)
+
+    assert all(decision.kind != "purchase_order" for decision in result.decisions)
+    assert any(item["sku_code"] == "RD-MOQ-CONFLICT" and "MOQ" in item["reason"] for item in result.skipped)
 
 
 async def test_sku_without_recorded_stock_is_skipped_not_zeroed(app_role_db, make_tenant, db_session):

@@ -9,11 +9,23 @@ from starlette.concurrency import run_in_threadpool
 
 from app.models.tenant import User
 from app.services import audit
-from app.services.integrations.file_import import import_rows, map_inventory_row, map_product_row, map_sales_row
-from app.services.integrations.import_layout import discover_tables, fields_for, validate_mapping
+from app.services.integrations.file_import import (
+    _load_sku_map,
+    _resolve_sku_codes,
+    import_rows,
+    map_inventory_row,
+    map_product_row,
+    map_sales_row,
+)
 from app.services.integrations.import_dates import date_preview, resolve_dates
-from app.services.integrations.import_profiles import issue_analysis, load_profile, save_profile, verify_analysis
-from app.services.llm.contracts import Column, TaskInput
+from app.services.integrations.import_layout import discover_tables, fields_for, validate_mapping
+from app.services.integrations.import_profiles import (
+    issue_analysis,
+    load_profile,
+    save_profile,
+    verify_analysis,
+)
+from app.services.llm.contracts import TaskInput
 from app.services.llm.policy import AIContext
 
 
@@ -39,6 +51,7 @@ def _compatible(profile, table):
 async def analyze_import(db, ai, ctx: AIContext, secret, filename, content, kind, *, header_overrides=None, suggest_table=None):
     async with db.session(str(ctx.tenant_id)) as session:
         await _member(session, ctx)
+        known_skus = await _load_sku_map(session, ctx.tenant_id)
     tables = await run_in_threadpool(discover_tables, filename, content, kind, header_overrides=header_overrides)
     if suggest_table is not None and suggest_table not in {t.id for t in tables}:
         raise ValueError("Unknown table for mapping suggestions")
@@ -57,8 +70,10 @@ async def analyze_import(db, ai, ctx: AIContext, secret, filename, content, kind
             source = "saved"
             provenance.update({c.id: "saved" if c.id in mapping.values() else "manual" for c in table.columns})
         elif ai is not None and table.id == target_table and any(c.label and c.id not in mapping.values() for c in table.columns):
-            task = TaskInput(columns=[Column(id=c.id, label=c.label or c.display_label, kind=c.kind) for c in table.columns],
-                             allowed_fields=list(fields_for(kind)))
+            task = TaskInput.model_validate({
+                "columns": [{"id": c.id, "label": c.label or c.display_label, "kind": c.kind} for c in table.columns],
+                "allowed_fields": list(fields_for(kind)),
+            })
             result = await ai.run(replace(ctx, task_name="import_mapping"), task, rows=table.records[:3])
             ai_state = result.state
             if result.state == "success":
@@ -74,6 +89,16 @@ async def analyze_import(db, ai, ctx: AIContext, secret, filename, content, kind
                     ai_state=ai_state, profile_revision=revisions[table.id],
                     warning_count=len(table.warnings), warnings=table.warnings[:100])
         item["saved_options"] = profile["options"] if profile and source == "saved" else {}
+        candidates = []
+        for record in table.records:
+            try:
+                candidates.append({"_sku_code": map_product_row(record, mapping)["_sku_code"]})
+            except ValueError:
+                continue
+        _resolve_sku_codes(candidates, known_skus)
+        new_skus = sorted({row["_sku_code"] for row in candidates} - set(known_skus))
+        item["new_skus"] = new_skus[:100]
+        item["new_sku_count"] = len(new_skus)
         if kind == "sales":
             reviews = {c.id: date_preview(table.records, c.id, table.row_numbers) for c in table.columns}
             item["date_reviews"] = {key: values[:50] for key, values in reviews.items() if values}
@@ -118,8 +143,11 @@ async def confirm_import(db, ctx: AIContext, secret, filename, content, kind, to
     validated = []
     mapper = {"sales": map_sales_row, "inventory": map_inventory_row, "products": map_product_row}[kind]
     for selection in selections:
-        if set(selection) - {"id", "mapping", "include_review_rows", "exclude_rows", "date_order"}:
+        if set(selection) - {"id", "mapping", "include_review_rows", "exclude_rows", "date_order", "allow_new_skus"}:
             raise ValueError("Unknown confirmation fields")
+        allow_new_skus = selection.get("allow_new_skus", False)
+        if type(allow_new_skus) is not bool:
+            raise ValueError("New SKU creation requires an explicit true or false choice")
         table = tables[selection["id"]]
         mapping = validate_mapping(kind, selection.get("mapping", {}), [c.id for c in table.columns])
         includes, excludes = selection.get("include_review_rows", []), selection.get("exclude_rows", [])
@@ -136,14 +164,15 @@ async def confirm_import(db, ctx: AIContext, secret, filename, content, kind, to
             raise ValueError("No accepted detail rows selected")
         for record in records:
             mapper(record, mapping)  # All selected tables must validate before opening the write transaction.
-        validated.append((table, mapping, records, selection.get("date_order")))
-    total = {}
+        validated.append((table, mapping, records, selection.get("date_order"), allow_new_skus))
+    total: dict = {}
     async with db.session(str(ctx.tenant_id)) as session:
         await _member(session, ctx, writing=True)
-        for table, mapping, records, date_order in validated:
+        for table, mapping, records, date_order, allow_new_skus in validated:
             stats = await import_rows(db=_BoundDB(session), tenant_id=ctx.tenant_id, industry=ctx.industry,
                                       kind=kind, headers=[c.id for c in table.columns], records=records,
-                                      column_mapping=mapping, identity=identity, currency=currency)
+                                      column_mapping=mapping, identity=identity, currency=currency,
+                                      allow_new_skus=allow_new_skus)
             if stats["rows_imported"] + stats.get("rows_unchanged", 0) <= 0:
                 raise ValueError("No rows accepted; saved format was not trusted")
             if stats["rows_skipped"]:

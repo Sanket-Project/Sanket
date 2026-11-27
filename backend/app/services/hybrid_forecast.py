@@ -120,6 +120,7 @@ async def _fetch_ml_baseline(
         "industry": industry,
         "horizon": horizon_weeks,
         "force_zero_shot": False,
+        "scenario_baseline": True,
     }
     headers = {"Authorization": f"Bearer {settings.ml_service_token_effective}"}
     try:
@@ -163,6 +164,8 @@ async def compute_hybrid_forecast(
     Emits ``forecast.run.progress`` events through ``realtime`` (if provided) so
     the UI can show a live progress bar while the ~60s ML inference runs.
     """
+    if body.include_alerts:
+        raise ValueError("Unvalidated trend scenarios cannot generate operational alerts")
     industry = IndustryCode(industry_code)
     # body.horizon_weeks is normally resolved at the router; guard the worker /
     # direct-call paths so an omitted horizon still falls back to the archetype default.
@@ -324,7 +327,7 @@ async def compute_hybrid_forecast(
     # ── 5. (Optional) shortage alerts ───────────────────────────────────────
     await _emit(
         realtime,
-        _progress_event(tenant_id, industry_code, run_id, "validate", 4, "Scanning for shortages"),
+        _progress_event(tenant_id, industry_code, run_id, "validate", 4, "Preparing scenario summary"),
     )
     alerts_count = 0
     if body.include_alerts:
@@ -517,12 +520,13 @@ async def _persist_accuracy_snapshot(
                     # What accuracy needs to score this run honestly: which
                     # calendar its dates use and where its history ended.
                     metrics={
-                        "mode": "hybrid",
+                        "mode": "scenario",
+                        "validation_status": out.validation_status,
                         "calendar": out.calendar,
                         "history_end": (
                             out.history_end.isoformat()
-                            if hasattr(out.history_end, "isoformat")
-                            else out.history_end
+                            if out.history_end is not None
+                            else None
                         ),
                     },
                 )

@@ -37,17 +37,17 @@ from app.models.enums import IndustryCode
 from app.models.forecast import ForecastResult
 from app.models.inventory import InventoryLevel
 from app.models.product import Sku
-from app.models.tenant import Tenant
 from app.models.sales import HistoricalSale
+from app.models.tenant import Tenant
 from app.services.decision_builder import latest_completed_run, load_policy
 from app.services.decision_engine import DEFAULT_LEAD_TIME_DAYS
+from app.services.period_projection import period_rate, rate_reason
 from app.services.planning_inputs import (
     FORECAST_MAX_AGE_DAYS,
     STALE_STOCK_DAYS,
     is_run_fresh,
     stock_is_stale,
 )
-from app.services.period_projection import period_rate, rate_reason
 
 FORECAST_WEEKS = 4
 TRAILING_WEEKS = 8
@@ -134,7 +134,7 @@ async def coverage(
     location_metrics: dict = {}
     loc_forecast_weekly: dict[tuple[uuid.UUID, str], float] = {}
     run = await latest_completed_run(session, tenant_id, ind)
-    if is_run_fresh(run, now):
+    if run is not None and is_run_fresh(run, now):
         location_metrics = run.metrics or {}
         rows = (
             await session.execute(
@@ -196,11 +196,13 @@ async def coverage(
         by_sku[lvl.sku_id].append(lvl)
         meta[lvl.sku_id] = (code, lead, attrs)
 
-    out = []
+    out: list[dict[str, Any]] = []
     for sku_id, levels in by_sku.items():
         code, lead_raw, attrs = meta[sku_id]
         lead = int(lead_raw) if lead_raw is not None else DEFAULT_LEAD_TIME_DAYS
 
+        weekly: float | None
+        basis: str | None
         if sku_id in forecast_weekly:
             weekly, basis = forecast_weekly[sku_id], "forecast"
             demand_reason = f"Mean P50 of the next {FORECAST_WEEKS} forecast weeks."
@@ -270,7 +272,7 @@ async def coverage(
                 loc_reason = (
                     f"Mean P50 of the next {FORECAST_WEEKS} location forecast weeks."
                     if demand_basis == "forecast" else
-                    rate_reason(local_average) if demand_basis == "period_average" else
+                    rate_reason(local_average) if demand_basis == "period_average" and local_average is not None else
                     f"Location sales: {loc_weekly:g} units a week over {loc_observed} week(s)."
                 )
             locations.append(

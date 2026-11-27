@@ -216,8 +216,10 @@ async def _ai_suggestion(ai, ctx: AIContext, table):
     if ai is None:
         return None, "disabled"
     columns = [Column(id=c.id, label=(c.label or c.display_label)[:512], kind=c.kind) for c in table.columns]
-    task = TaskRequest("import_plan", PlanInput(columns=columns, allowed_fields=list(planner.PLAN_FIELDS),
-                                                row_count=len(table.records)))
+    task = TaskRequest("import_plan", PlanInput.model_validate({
+        "columns": columns, "allowed_fields": list(planner.PLAN_FIELDS),
+        "row_count": len(table.records),
+    }))
     result = await ai.run(replace(ctx, task_name="import_plan"), task, rows=table.records[:3])
     return (result.value.model_dump() if result.state == "success" else None), result.state
 

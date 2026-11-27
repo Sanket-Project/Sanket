@@ -7,10 +7,13 @@ name — "Central DC" is not assumed to be a warehouse.
 
 from __future__ import annotations
 
+import re
 import uuid
+from collections.abc import Iterable
 from dataclasses import dataclass, field
+from typing import Any, cast
 
-from sqlalchemy import select, text
+from sqlalchemy import CursorResult, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.enums import LocationKind
@@ -25,6 +28,21 @@ def normalize_code(raw: str | None) -> str | None:
         return None
     code = raw.strip(" ").lower()
     return None if code in UNASSIGNED_CODES else code
+
+
+def display_name(code: str, name: str | None) -> str:
+    """The stored name, or a tidied code while the name is still the raw code."""
+    if name and name != code:
+        return name
+    return " ".join(part.capitalize() for part in re.split(r"[-_\s]+", code) if part)
+
+
+def location_noun(locations: Iterable[Location]) -> str:
+    """The word pages use: confirmed stores are stores, a mix is a location."""
+    kinds = {str(location.kind) for location in locations if location.is_active}
+    if "store" not in kinds:
+        return "warehouse"
+    return "store" if kinds == {"store"} else "location"
 
 
 _SYNC_SQL = text(
@@ -49,7 +67,7 @@ _SYNC_SQL = text(
 
 async def sync_locations(session: AsyncSession, tenant_id: uuid.UUID) -> int:
     result = await session.execute(_SYNC_SQL, {"t": str(tenant_id)})
-    return int(result.rowcount or 0)
+    return int(cast(CursorResult[Any], result).rowcount or 0)
 
 
 async def load_locations(session: AsyncSession, tenant_id: uuid.UUID) -> list[Location]:

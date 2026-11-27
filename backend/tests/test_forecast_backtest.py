@@ -73,7 +73,7 @@ async def test_cutoff_must_be_in_the_past(client, signed_in_workspace, ml_calls)
 async def test_backtest_is_gated_on_duplicates(client, app_role_db, signed_in_workspace, ml_calls):
     tenant, headers = await signed_in_workspace()
     h, recs = fi.parse_table("s.csv", b"order_id,sku,date,quantity\nB-1,KURTI-M,2026-08-24,3")
-    await fi.import_rows(db=app_role_db, tenant_id=tenant, industry=IndustryCode.fashion,
+    await fi.import_rows(allow_new_skus=True, db=app_role_db, tenant_id=tenant, industry=IndustryCode.fashion,
                          kind="sales", headers=h, records=recs)
     async with app_role_db.session(str(tenant)) as s:
         await s.execute(text(

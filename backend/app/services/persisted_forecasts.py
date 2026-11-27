@@ -7,6 +7,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+import structlog
 from fastapi import HTTPException
 from sqlalchemy import select, text
 
@@ -14,6 +15,8 @@ from app.config import get_settings
 from app.models.enums import IndustryCode
 from app.models.forecast import ForecastRun
 from app.services.decision_builder import latest_completed_run
+
+log = structlog.get_logger(__name__)
 
 
 async def refresh_status(session, tenant_id, industry) -> dict | None:
@@ -68,7 +71,7 @@ async def read_latest(db, tenant_id, industry, *, view='skus', offset=0, limit=6
                 ForecastRun.id == run_id, ForecastRun.tenant_id == tenant_id,
                 ForecastRun.industry == IndustryCode(industry), ForecastRun.status == 'completed',
                 (ForecastRun.metrics['mode'].astext.is_(None)) |
-                (ForecastRun.metrics['mode'].astext != 'backtest'),
+                ForecastRun.metrics['mode'].astext.not_in(('backtest', 'hybrid', 'scenario')),
             ))
             if run is None:
                 raise HTTPException(404, 'Forecast run not found')
@@ -125,6 +128,23 @@ async def read_latest(db, tenant_id, industry, *, view='skus', offset=0, limit=6
                  'p10': float(r.p10), 'p50': float(r.p50), 'p90': float(r.p90)}
                 for r in (await session.execute(text(query), args)).all()]
         meta = run.metrics or {}
+        # Omitted SKUs have no forecast rows, so the lookup above never names them.
+        # Label them here so "SKUs not forecast" lists codes, not database ids.
+        omitted_ids = []
+        for entry in meta.get('omitted', []) or []:
+            raw = entry.get('sku_id') if isinstance(entry, dict) else None
+            if not raw or str(raw) in labels:
+                continue
+            try:
+                omitted_ids.append(str(uuid.UUID(str(raw))))
+            except ValueError:
+                continue
+        if omitted_ids:
+            for r in (await session.execute(text(
+                'SELECT id, sku_code, description FROM skus '
+                'WHERE tenant_id=:t AND id=ANY(CAST(:ids AS uuid[]))'
+            ), {'t': tenant_id, 'ids': omitted_ids})).all():
+                labels[str(r.id)] = {'code': r.sku_code, 'name': r.description or r.sku_code}
         location_ready = bool(meta.get('location_split_completed_at'))
         if not location_ready:
             location_ready = bool(await session.scalar(text(
@@ -148,7 +168,7 @@ async def read_latest(db, tenant_id, industry, *, view='skus', offset=0, limit=6
 
 
 async def request_refresh(db, queue, tenant_id, industry, *, horizon=26, force=False,
-                          force_zero_shot=True) -> dict:
+                          force_zero_shot=False) -> dict:
     """The DB reservation is authoritative; arq deduplication is a second guard."""
     async with db.session(str(tenant_id)) as session:
         await session.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
@@ -212,6 +232,25 @@ async def request_refresh(db, queue, tenant_id, industry, *, horizon=26, force=F
     return {'refresh': row, 'stale': stale}
 
 
+async def refresh_decisions_after_forecast(db, tenant_id: str, industry: str) -> None:
+    """Best effort. A failure leaves the board's "Update advice" prompt, not a failed forecast."""
+    from app.models.tenant import Tenant
+    from app.services import decision_builder
+
+    try:
+        async with db.session(tenant_id) as session:
+            tid = uuid.UUID(tenant_id)
+            tenant = await session.get(Tenant, tid)
+            await decision_builder.refresh(
+                session, tenant_id=tid, industry=industry,
+                tenant_settings=tenant.settings if tenant else None,
+            )
+    except Exception as exc:
+        log.warning(
+            "forecast.decisions_refresh_failed", tenant=tenant_id, error=str(exc)[:200], exc_info=True
+        )
+
+
 async def execute_baseline_refresh(ctx: dict, refresh_id: str, tenant_id: str) -> None:
     """Recover a committed ML result before retrying inference; split that exact run."""
     from app.services.forecast_gate import assert_forecastable
@@ -240,6 +279,7 @@ async def execute_baseline_refresh(ctx: dict, refresh_id: str, tenant_id: str) -
 
     pulse = asyncio.create_task(heartbeat())
     run_id = job['base_run_id'] if job['operation'] == 'split' else None
+    completed = False
     try:
         async with db.session(tenant_id) as session:
             await assert_forecastable(session, tenant_id=tid, industry=job['industry'])
@@ -285,6 +325,7 @@ async def execute_baseline_refresh(ctx: dict, refresh_id: str, tenant_id: str) -
                 UPDATE forecast_refreshes SET status='completed',base_run_id=:run,
                     updated_at=clock_timestamp(),completed_at=clock_timestamp() WHERE id=:r AND tenant_id=:t
             """), {'run': run_id, 'r': rid, 't': tid})
+        completed = True
     except (Exception, asyncio.CancelledError) as exc:
         error = str(exc)[:500] or 'Forecast worker interrupted; retry to recover the saved result.'
         # Keep service errors useful without leaking an internal HTTP URL/token.
@@ -313,3 +354,7 @@ async def execute_baseline_refresh(ctx: dict, refresh_id: str, tenant_id: str) -
         pulse.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await pulse
+    if completed:
+        # Outside the try: the forecast is already committed as completed, so nothing
+        # that happens while refreshing advice, including a cancellation, may mark it failed.
+        await refresh_decisions_after_forecast(db, tenant_id, job['industry'])

@@ -90,6 +90,48 @@ def test_header_map_unit_velocity_alias():
     assert hmap.get("quantity") == "Unit Velocity"
 
 
+def test_sales_mapping_preserves_unmapped_source_columns():
+    row = {
+        "SKU": "SKU-001",
+        "Quantity": "2",
+        "Order Date": "2026-06-15",
+        "Customer Segment": "Wholesale",
+    }
+    mapped = fi.map_sales_row(
+        row,
+        {"sku": "SKU", "quantity": "Quantity", "timestamp": "Order Date"},
+    )
+    assert mapped["metadata_"]["source_columns"] == {"Customer Segment": "Wholesale"}
+
+
+def test_inventory_mapping_preserves_unmapped_source_columns():
+    row = {
+        "SKU": "SKU-001",
+        "Current Stock": "12",
+        "Warehouse": "North",
+        "Supplier": "Acme",
+    }
+    mapped = fi.map_inventory_row(
+        row,
+        {"sku": "SKU", "available": "Current Stock", "warehouse": "Warehouse"},
+    )
+    assert mapped["source_columns"] == {"Supplier": "Acme"}
+
+
+def test_product_mapping_preserves_unmapped_source_columns():
+    row = {
+        "SKU": "SKU-001",
+        "Product Name": "Jacket",
+        "Category": "Outerwear",
+        "Supplier Rating": "A",
+    }
+    mapped = fi.map_product_row(
+        row,
+        {"sku": "SKU", "name": "Product Name", "category": "Category"},
+    )
+    assert mapped["source_columns"] == {"Supplier Rating": "A"}
+
+
 def test_quantity_column_does_not_pollute_available():
     """A column literally named 'Quantity' in a sales file must map ONLY to the
     'quantity' canonical field, not simultaneously to 'available' (inventory).
@@ -198,7 +240,7 @@ def test_parse_xlsx_single_sheet_still_works():
 # ── Value coercion ───────────────────────────────────────────────────────────
 @pytest.mark.parametrize(
     ("raw", "expected"),
-    [("1,200", Decimal("1200")), ("$1200.50", Decimal("1200.50")), ("", None), ("abc", None)],
+    [("1,200", None), ("$1200.50", Decimal("1200.50")), ("", None), ("abc", None)],
 )
 def test_to_decimal(raw, expected):
     assert fi._to_decimal(raw) == expected

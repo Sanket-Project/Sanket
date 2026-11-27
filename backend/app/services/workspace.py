@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import uuid
 
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.enums import IndustryCode, TenantStatus, TenantTier
@@ -71,6 +72,11 @@ async def create_tenant(
         # Seed setup readiness so the SPA routes the first user into the
         # onboarding wizard. Legacy tenants (no key) stay implicitly done.
         settings={"onboarding": default_onboarding_state().model_dump(mode="json")},
+    )
+    # A fresh workspace's generated ID is its RLS scope from its first insert.
+    # The caller does not gain read access to any existing workspace.
+    await session.execute(
+        text("SELECT set_config('app.current_tenant_id',:tid,true)"), {"tid": str(tenant.id)},
     )
     session.add(tenant)
     await session.flush()

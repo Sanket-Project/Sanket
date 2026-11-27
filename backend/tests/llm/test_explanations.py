@@ -28,6 +28,9 @@ def test_decision_facts_preserve_source_quantities_missing_money_and_period():
     data = ledger.finish()
     facts = {f.id: f for f in data.facts}
     assert facts["recommended_units"].value == "60"
+    assert facts["confidence"].unit == "points"
+    assert facts["confidence"].label == "Decision data readiness (out of 100)"
+    assert any(f.id == "model_assumptions" and f.kind == "data_gap" for f in data.facts)
     assert facts["days_of_cover"].value == "4.5"
     assert facts["unit_cost"].value is None
     assert facts["revenue_protected"].value is None

@@ -224,9 +224,9 @@ async def simulate(
         horizon=body.horizon_weeks,
     )
     if body.explain_ai:
+        from app.services.llm.errors import AIError
         from app.services.llm.interactive_service import explain_result
         from app.services.llm.policy import AIContext
-        from app.services.llm.errors import AIError
         try:
             from app.services.notifications.communications import read_preferences
             language = (await read_preferences(db, tenant_id, request.state.user_id)).language

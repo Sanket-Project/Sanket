@@ -44,7 +44,7 @@ _RETAIL = ("retailprice", "mrp", "sellingprice", "saleprice", "price", "unitpric
 
 def rules_mapping(columns) -> dict[str, str]:
     """field → column id from header names alone."""
-    by_label = {}
+    by_label: dict[str, str] = {}
     for column in columns:
         by_label.setdefault(column.label, column.id)
     mapping = {f: by_label[label] for f, label in _build_header_map(list(by_label)).items() if f in PLAN_FIELDS}

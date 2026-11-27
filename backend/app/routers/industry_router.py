@@ -92,6 +92,17 @@ async def current_industry_context(ctx: ActiveIndustry) -> dict:
     }
 
 
+@router.get("/industry/workspace")
+async def current_workspace(request: Request, tenant_id: TenantId) -> dict:
+    """The caller's own workspace name -- the company it was set up for."""
+    db = request.app.state.db
+    async with db.session(str(tenant_id)) as session:
+        tenant = await session.get(Tenant, tenant_id)
+        if tenant is None:
+            raise AuthenticationError()
+        return {"name": tenant.display_name}
+
+
 @router.get("/industry/catalog")
 async def industry_catalog() -> dict:
     """Every industry SANKET supports. Public.

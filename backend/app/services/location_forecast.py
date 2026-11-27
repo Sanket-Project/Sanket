@@ -24,7 +24,12 @@ from app.models.product import Product, Sku
 from app.models.sales import HistoricalSale
 from app.services.decision_engine import DemandBand
 from app.services.location_shares import (
-    WINDOW_WEEKS, ShareResult, WeekObs, blend_shares, shares_from_obs, split_week,
+    WINDOW_WEEKS,
+    ShareResult,
+    WeekObs,
+    blend_shares,
+    shares_from_obs,
+    split_week,
 )
 from app.services.locations import load_locations, sync_locations
 
@@ -62,10 +67,10 @@ async def split_run_by_location(
     for sku_id, d, p10, p50, p90 in fc:
         weekly[sku_id].append((d, float(p10), float(p50), float(p90)))
 
-    category = dict((await session.execute(
+    category: dict[uuid.UUID, str] = dict((await session.execute(
         select(Sku.id, Product.category).join(Product, Product.id == Sku.product_id)
         .where(Sku.tenant_id == tenant_id, Sku.industry == ind)
-    )).all())
+    )).tuples().all())
 
     bucket = week_bucket(HistoricalSale.sale_time).label("week")
     loc_key = func.lower(func.btrim(HistoricalSale.location)).label("loc")
@@ -104,7 +109,9 @@ async def split_run_by_location(
     excluded: list[dict[str, str]] = []
     for sku_id, band in weekly.items():
         own = shares_from_obs(sku_obs.get(sku_id, []), weeks)
-        blended = blend_shares(own, cat_shares.get(category.get(sku_id)))
+        category_name = category.get(sku_id)
+        category_prior = cat_shares.get(category_name) if category_name is not None else None
+        blended = blend_shares(own, category_prior)
         if not blended.shares:
             excluded.append({"sku_id": str(sku_id),
                              "reason": "No sales history for this SKU or its category"})
@@ -198,7 +205,9 @@ async def location_bands(
     acc: dict[tuple[uuid.UUID, uuid.UUID], tuple[list, list, list, list]] = {}
     for sid, loc_id, p10, p50, p90, forecast_date in rows:
         b = acc.setdefault((sid, loc_id), ([], [], [], []))
-        b[0].append(float(p10)); b[1].append(float(p50)); b[2].append(float(p90))
+        b[0].append(float(p10))
+        b[1].append(float(p50))
+        b[2].append(float(p90))
         b[3].append(forecast_date)
     return {k: LocationDemandBand(p10=v[0], p50=v[1], p90=v[2], forecast_dates=v[3])
             for k, v in acc.items()}

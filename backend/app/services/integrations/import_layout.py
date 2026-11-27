@@ -10,9 +10,10 @@ import unicodedata
 import zipfile
 from dataclasses import dataclass, field
 from datetime import date, datetime
-from xml.etree.ElementTree import ParseError, iterparse
+from xml.etree.ElementTree import ParseError
 
 from app.services.integrations.file_import import _build_header_map, _to_datetime, _to_decimal
+from app.services.integrations.file_limits import MAX_CELLS, bounded_rows, validate_workbook
 
 PARSER_VERSION = "1"
 _FIELDS = {
@@ -54,8 +55,9 @@ def _type(value) -> str:
     if isinstance(value, (date, datetime)):
         return "date"
     numeric = isinstance(value, (int, float)) or bool(re.fullmatch(r"[₹$€£¥+\-\s]*\d[\d,.\s]*(?:%|INR|USD|EUR)?", str(value).strip(), re.IGNORECASE))
-    if numeric and _to_decimal(value) is not None:
-        return "integer" if _to_decimal(value) % 1 == 0 else "decimal"
+    parsed = _to_decimal(value) if numeric else None
+    if parsed is not None:
+        return "integer" if parsed % 1 == 0 else "decimal"
     if _to_datetime(value) is not None:
         return "date"
     return "text"
@@ -95,37 +97,23 @@ class ImportTable:
 
 
 def _read(filename: str, content: bytes):
-    if len(content) > 10 * 1024 * 1024:
-        raise ValueError("File exceeds the 10 MiB limit")
+    if len(content) > 20 * 1024 * 1024:
+        raise ValueError("File exceeds the 20 MiB limit")
     if not content:
         raise ValueError("File is empty")
     suffix = filename.rsplit(".", 1)[-1].lower()
     if suffix in {"xlsx", "xlsm"}:
         from openpyxl import load_workbook
         try:
-            with zipfile.ZipFile(io.BytesIO(content)) as archive:
-                if sum(info.file_size for info in archive.infolist()) > 100 * 1024 * 1024:
-                    raise ValueError("Expanded workbook exceeds 100 MiB")
-                sheets = [n for n in archive.namelist() if re.fullmatch(r"xl/worksheets/sheet\d+\.xml", n)]
-                if len(sheets) > 20:
-                    raise ValueError("Workbook exceeds 20 sheets")
-                cells = 0
-                for name in sheets:
-                    with archive.open(name) as source:
-                        for _, element in iterparse(source, events=("end",)):
-                            if element.tag.endswith("}c"):
-                                cells += 1
-                                if cells > 1_000_000:
-                                    raise ValueError("Workbook exceeds 1,000,000 examined cells")
-                            element.clear()
+            validate_workbook(content)
             wb = load_workbook(io.BytesIO(content), data_only=True, keep_links=False)
             formulas = load_workbook(io.BytesIO(content), data_only=False, keep_links=False)
             result = []
             for ws in wb.worksheets:
                 if ws.max_column > 200:
                     raise ValueError("Table exceeds 200 columns")
-                if ws.max_row * ws.max_column > 1_000_000:
-                    raise ValueError("Workbook exceeds 1,000,000 examined cells")
+                if ws.max_row * ws.max_column > MAX_CELLS:
+                    raise ValueError("Workbook exceeds 3,000,000 examined cells")
                 rows = [list(row) for row in ws.iter_rows(values_only=True)]
                 missing = {cell.coordinate for row in formulas[ws.title] for cell in row
                            if cell.data_type == "f" and ws[cell.coordinate].value is None}
@@ -143,12 +131,12 @@ def _read(filename: str, content: bytes):
     except csv.Error:
         delimiter = "\t" if suffix == "tsv" else ","
     rows, cells = [], 0
-    for row in csv.reader(io.StringIO(text), delimiter=delimiter):
+    for row in bounded_rows(csv.reader(io.StringIO(text), delimiter=delimiter)):
         if len(row) > 200:
             raise ValueError("Table exceeds 200 columns")
         cells += len(row)
-        if cells > 1_000_000:
-            raise ValueError("Table exceeds 1,000,000 examined cells")
+        if cells > MAX_CELLS:
+            raise ValueError("Table exceeds 3,000,000 examined cells")
         rows.append([cell.strip() for cell in row])
     return [("CSV", rows, [], set())]
 

@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -60,7 +60,8 @@ class HybridForecastRequest(BaseModel):
     # tenant's IndustryProfile.custom_horizon_weeks override). Resolved in the
     # router before the run row is created so downstream always sees a concrete int.
     horizon_weeks: int | None = Field(default=None, ge=1, le=52)
-    include_alerts: bool = True
+    # Trend uplift is an unvalidated scenario, not an operational demand signal.
+    include_alerts: Literal[False] = False
     inventory_overrides: dict[str, dict] = Field(default_factory=dict)
 
 
@@ -105,6 +106,7 @@ class HybridForecastOut(BaseModel):
     industry: IndustryCode
     horizon_weeks: int
     generated_at: datetime
+    validation_status: Literal["unvalidated_scenario"] = "unvalidated_scenario"
     trend: TrendScoreOut
     explanation: ForecastExplanationOut
     scenarios: dict[str, ScenarioOut]

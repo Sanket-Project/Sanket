@@ -14,10 +14,11 @@ import hashlib
 import json
 import uuid
 from dataclasses import replace
-from decimal import Decimal, ROUND_HALF_UP
-from typing import Any
+from decimal import ROUND_HALF_UP, Decimal
+from typing import Any, cast
 
 from sqlalchemy import text
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.integrations.v2.catalog import ValidationError
@@ -88,7 +89,9 @@ class EventRegistryService:
                 "target": new_target_id,
             },
         )
-        if result.rowcount == 1:
+        # This text statement is an INSERT, whose async execution returns the
+        # DBAPI-backed cursor result (the generic execute annotation is wider).
+        if cast(CursorResult[Any], result).rowcount == 1:
             return False, new_target_id
 
         row = (

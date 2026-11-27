@@ -18,6 +18,8 @@ import io
 import re
 from typing import Any
 
+from app.services.integrations.file_limits import bounded_rows, validate_size
+
 SCHEMA_PRODUCTS = "retail_v2.0.products"
 SCHEMA_SKUS = "retail_v2.0.skus"
 SCHEMA_INVENTORY = "retail_v2.0.inventory"
@@ -234,10 +236,12 @@ def detect_v2_schema(headers: list[str], sample_row: dict[str, Any] | None = Non
 
 def parse_v2_csv(content: bytes) -> tuple[list[str], list[dict[str, Any]]]:
     """Parse CSV bytes into headers and rows with UTF-8 BOM tolerance."""
+    validate_size(content)
     text = content.decode("utf-8-sig")
     reader = csv.reader(io.StringIO(text))
+    rows_iter = bounded_rows(reader)
     try:
-        first = next(reader)
+        first = next(rows_iter)
     except StopIteration as exc:
         raise ValueError("CSV is empty") from exc
 
@@ -248,7 +252,7 @@ def parse_v2_csv(content: bytes) -> tuple[list[str], list[dict[str, Any]]]:
     if len(set(normalized)) != len(normalized):
         raise ValueError("CSV contains duplicate or normalization-colliding headers")
     rows: list[dict[str, Any]] = []
-    for r in reader:
+    for r in rows_iter:
         if not r or all(c.strip() == "" for c in r):
             continue
         if len(r) != len(headers):
