@@ -1,8 +1,7 @@
 """End-to-end hybrid forecaster.
 
 Combines:
-    - a `ForecastQuantiles` produced by the existing historical ML stack
-      (LightGBM / TFT / Chronos / Stacked ensemble — Phase 2)
+    - a `ForecastQuantiles` baseline produced by Chronos-2
     - a list of `SignalRecord` from the trend ingestion pipeline (Phase 6)
 
 Produces:

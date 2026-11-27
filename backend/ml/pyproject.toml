@@ -21,25 +21,13 @@ dependencies = [
     "asyncpg>=0.30",
     "psycopg2-binary>=2.9",
 
-    # statistical / classical
-    "statsforecast>=1.7",
-    "utilsforecast>=0.2",
-
-    # gradient boosting
-    "lightgbm==4.6.0",
-    "mlforecast>=0.13",
-
-    # deep learning forecasters
+    # Chronos-2
     "torch>=2.4",
-    "pytorch-lightning>=2.4",
-    "darts[torch]>=0.31",
-    "neuralforecast==3.1.9",
-
-    # foundation models
     "transformers>=4.45",
     "accelerate>=0.34",
     "chronos-forecasting==2.3.0",
     "huggingface-hub>=0.25",
+    "lightgbm==4.6.0",
 
     # causal inference
     "dowhy>=0.12",
@@ -50,9 +38,6 @@ dependencies = [
     "ray[rllib]>=2.37",
     "gymnasium>=0.29",
 
-    # explainability
-    "shap>=0.46",
-
     # tracking & serving
     "mlflow>=2.16",
     "joblib>=1.4",
@@ -61,6 +46,7 @@ dependencies = [
     "pydantic-settings>=2.5",
     "fastapi>=0.115",
     "uvicorn>=0.30",
+    "arq==0.28.0",
 
     # workflow
     "prefect>=3.0",

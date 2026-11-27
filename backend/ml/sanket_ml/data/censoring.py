@@ -289,3 +289,17 @@ def correct_censored_demand(
     )
     log.info("censoring.done", **report.as_dict())
     return CensoringResult(data=out, report=report)
+
+
+def reconstruct_training_demand(history: pd.DataFrame, settings) -> pd.DataFrame:
+    """Apply the configured stockout policy to rows already bounded by an origin."""
+    if not settings.censoring_enabled:
+        return history
+    return correct_censored_demand(
+        history,
+        availability_threshold=settings.censoring_availability_threshold,
+        heuristic_when_missing=settings.censoring_heuristic_when_missing,
+        local_window=settings.censoring_local_window,
+        seasonal_period=settings.censoring_seasonal_period,
+        min_history=settings.censoring_min_history,
+    ).data

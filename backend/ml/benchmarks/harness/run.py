@@ -15,15 +15,17 @@ import platform
 import subprocess
 import sys
 import time
+from dataclasses import asdict
 from datetime import UTC, datetime
-from importlib.metadata import PackageNotFoundError, version
+from importlib.metadata import PackageNotFoundError, distribution, version
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
+from benchmarks.harness.inventory import InventoryScenario, score_inventory
 from benchmarks.harness.metrics import KEYS, fva, mase_scale, score
-from benchmarks.harness.models import Adapter, build
+from benchmarks.harness.models import TIMESTRAL_CHECKPOINTS, Adapter, build
 from benchmarks.harness.protocol import (
     HORIZON_BUCKETS,
     bucket_of,
@@ -32,7 +34,6 @@ from benchmarks.harness.protocol import (
     short_origins,
 )
 from benchmarks.harness.segments import classify
-from sanket_ml.config import FOUNDATION_CANDIDATES
 
 SEGMENTS = ("velocity", "sb_class", "history")
 AUDIT_DIR = Path(__file__).resolve().parents[4] / "docs" / "audit" / "2026-11-16-fable"
@@ -56,7 +57,13 @@ def _checked(forecast: pd.DataFrame, expected: pd.DataFrame, name: str) -> pd.Da
     return forecast[key + columns]
 
 
-def evaluate(panel: pd.DataFrame, adapters: dict[str, Adapter], origins, horizon: int) -> dict:
+def evaluate(panel: pd.DataFrame, adapters: dict[str, Adapter], origins, horizon: int, *,
+             inventory_scenario: InventoryScenario | None = None) -> dict:
+    actual_columns = ["unique_id", "ds", "y"]
+    if inventory_scenario is not None:
+        if horizon <= inventory_scenario.lead_time_weeks:
+            raise ValueError("inventory forecast horizon must exceed lead time")
+        actual_columns.append("observed")
     panel = panel.assign(unique_id=panel["unique_id"].astype(str), ds=pd.to_datetime(panel["ds"]))
     rows: dict[str, list[pd.DataFrame]] = {name: [] for name in adapters}
     omitted: dict[str, dict[str, int]] = {name: {} for name in adapters}
@@ -84,7 +91,7 @@ def evaluate(panel: pd.DataFrame, adapters: dict[str, Adapter], origins, horizon
                 continue
             seconds[name] += time.perf_counter() - started
             expected = fold.test[fold.test["unique_id"].isin(fold.train["unique_id"].unique())]
-            scored = expected[["unique_id", "ds", "y"]].merge(
+            scored = expected[actual_columns].merge(
                 _checked(forecast, expected, name), on=["unique_id", "ds"], validate="one_to_one")
             scored["origin"] = cutoff
             scored["h"] = ((scored["ds"] - cutoff).dt.days // 7 + 1).astype(int)
@@ -123,8 +130,13 @@ def evaluate(panel: pd.DataFrame, adapters: dict[str, Adapter], origins, horizon
                            for segment in SEGMENTS},
             "omitted": omitted[name],
         }
-    return {"models": models, "shared_points": 0 if shared_keys is None else int(len(shared_keys)),
-            "origins": [str(pd.Timestamp(c).date()) for c in origins], "horizon": horizon}
+        if inventory_scenario is not None:
+            models[name]["inventory"] = score_inventory(mine, inventory_scenario, horizon)
+    result = {"models": models, "shared_points": 0 if shared_keys is None else int(len(shared_keys)),
+              "origins": [str(pd.Timestamp(c).date()) for c in origins], "horizon": horizon}
+    if inventory_scenario is not None:
+        result["inventory_scenario"] = asdict(inventory_scenario)
+    return result
 
 
 # ── reporting ────────────────────────────────────────────────────────────────
@@ -134,15 +146,18 @@ def _fmt(value, digits=1) -> str:
 
 
 def _table(models: dict, which: str) -> list[str]:
-    lines = ["| Model | WAPE % | MASE | Bias % | Pinball P50 | 80% band holds % | Band width % | FVA vs seasonal naive | Series | Points |",
-             "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+    columns = ["Model", "WAPE %", "MASE", "Bias %", "Pinball P10", "Pinball P50", "Pinball P90",
+               "80% band holds %", "At or below P90 %", "Band width %", "FVA vs seasonal naive", "Series", "Points"]
+    lines = ["| " + " | ".join(columns) + " |", "|" + " --- |" * len(columns)]
     for name, m in models.items():
         if m["status"] != "ok":
-            lines.append(f"| {name} | {m['status']}: {m.get('error', '')} | | | | | | | | |")
+            lines.append(f"| {name} | {m['status']}: {m.get('error', '')} |" + " |" * (len(columns) - 2))
             continue
         s = m[which]
-        lines.append(f"| {name} | {_fmt(s['wape'])} | {_fmt(s['mase'], 3)} | {_fmt(s['bias_pct'])} | {_fmt(s['pinball_p50'], 2)} | "
-                     f"{_fmt(s['coverage_p10_p90'])} | {_fmt(s['width_pct'])} | {_fmt(m['fva_vs_seasonal_naive'])} | {s['series']} | {s['points']} |")
+        lines.append(f"| {name} | {_fmt(s['wape'])} | {_fmt(s['mase'], 3)} | {_fmt(s['bias_pct'])} | "
+                     f"{_fmt(s['pinball_p10'], 2)} | {_fmt(s['pinball_p50'], 2)} | {_fmt(s['pinball_p90'], 2)} | "
+                     f"{_fmt(s['coverage_p10_p90'])} | {_fmt(s['at_or_below_p90_pct'])} | {_fmt(s['width_pct'])} | "
+                     f"{_fmt(m['fva_vs_seasonal_naive'])} | {s['series']} | {s['points']} |")
     return lines
 
 
@@ -161,6 +176,31 @@ def _breakdown(models: dict, title: str, pick) -> list[str]:
     return lines
 
 
+def _inventory_table(models: dict, scenario: dict) -> list[str]:
+    lines = ["", "## Simulated replenishment costs on observed sales", "",
+             f"Lead time {scenario['lead_time_weeks']} week(s), opening stock {scenario['opening_stock']:g} units per SKU, "
+             f"holding cost {scenario['holding_cost']:g} per unit-week, stockout cost {scenario['stockout_cost']:g} per missed unit.",
+             "", "The weekly order target uses P50 until delivery and P90 for the delivery week. "
+             "Each SKU-origin starts with an empty pipeline. Overlapping origins are independent scenarios. "
+             "Costs use the supplied scenario units. Observed sales can understate demand during historical stockouts.", "",
+             "| Model | SKU-origin windows | Excluded windows | Lost units | Fill rate % | Holding cost | Stockout cost | Total cost | Cost per SKU-week |",
+             "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+    for name, model in models.items():
+        inventory = model.get("inventory")
+        if inventory is None:
+            continue
+        if inventory["status"] != "ok":
+            status = {"requires_p90": "Needs a P90 forecast",
+                      "no_complete_observed_windows": "No complete observed windows"}[inventory["status"]]
+            lines.append(f"| {name} | {status} | {inventory.get('excluded_windows', '—')} | | | | | | |")
+            continue
+        values = [str(inventory[key]) for key in ("sku_origin_windows", "excluded_windows")]
+        values += [_fmt(inventory[key], 2) for key in ("lost_units", "fill_rate_pct", "holding_cost", "stockout_cost",
+                                                      "total_cost", "cost_per_sku_week")]
+        lines.append("| " + " | ".join([name, *values]) + " |")
+    return lines
+
+
 def render(result: dict) -> str:
     p = result["provenance"]
     lines = [f"# {p['dataset']} — {p['protocol']} protocol, {p['split']} split", "",
@@ -172,13 +212,16 @@ def render(result: dict) -> str:
     lines += _table(result["models"], "shared")
     lines += ["", "## Each model on everything it could forecast", ""]
     lines += _table(result["models"], "full")
+    if "inventory_scenario" in result:
+        lines += _inventory_table(result["models"], result["inventory_scenario"])
     lines += _breakdown(result["models"], "By weeks ahead", lambda m: m["by_horizon"])
     for segment in SEGMENTS:
         lines += _breakdown(result["models"], f"By {segment}", lambda m, s=segment: m["by_segment"][s])
     notes = [f"- `{n}`: {m['note']} ({m['seconds']}s)" for n, m in result["models"].items() if m["status"] == "ok"]
     omitted = [f"- `{n}` left out {m['omitted']} (series × origins)" for n, m in result["models"].items() if m.get("omitted")]
     lines += ["", "## Notes", "", *notes, *omitted,
-              "- MASE scale is the in-sample lag-52 naive error when a series has 104+ training weeks, else lag-1.",
+              "- MASE uses each origin's training scale (lag 52 with 104+ weeks, otherwise lag 1). "
+              "Errors with undefined scale are excluded before averaging by SKU.",
               "- Point-only baselines have no band, so band columns are empty."]
     return "\n".join(lines) + "\n"
 
@@ -189,12 +232,12 @@ def _provenance(args, lock_entry: dict, settings, model_names: set[str]) -> dict
         return subprocess.run(["git", *cmd], capture_output=True, text=True, check=False).stdout.strip()  # noqa: S603, S607
 
     versions = {}
-    for package in ("numpy", "pandas", "torch", "chronos-forecasting", "statsforecast", "neuralforecast",
-                    "lightgbm", "tfc-t0", "tirex-2"):
+    for package in ("numpy", "pandas", "torch", "chronos-forecasting", "transformers", "timestral"):
         try:
             versions[package] = version(package)
         except PackageNotFoundError:
             versions[package] = None
+    direct_url = distribution("timestral").read_text("direct_url.json") if versions["timestral"] else None
     return {
         "dataset": args.dataset, "protocol": args.protocol, "split": args.split, "dataset_lock": lock_entry,
         "git_sha": git("rev-parse", "HEAD"), "git_dirty": bool(git("status", "--porcelain", "--", "backend/ml", ":/backend/ml")),
@@ -202,13 +245,11 @@ def _provenance(args, lock_entry: dict, settings, model_names: set[str]) -> dict
         "python": platform.python_version(), "versions": versions,
         "chronos_repo": getattr(settings, "chronos_repo", None),
         "chronos_revision": getattr(settings, "chronos_revision", None),
-        "candidate_checkpoints": {
-            name: {"repo": repo, "revision": revision}
-            for name, (repo, revision) in FOUNDATION_CANDIDATES.items() if name in model_names
-        },
+        "timestral_source_revision": json.loads(direct_url or "{}").get("vcs_info", {}).get("commit_id"),
+        "timestral_checkpoints": {name: {"repo": repo, "revision": revision}
+                                  for name, (repo, revision) in TIMESTRAL_CHECKPOINTS.items() if name in model_names},
         "torch_num_threads": getattr(settings, "torch_num_threads", None),
         "seed": getattr(settings, "random_seed", None),
-        "num_samples": getattr(settings, "zero_shot_num_samples", None),
         "timestamp": datetime.now(UTC).isoformat(timespec="seconds"),
     }
 
@@ -225,8 +266,27 @@ def main() -> None:
     parser.add_argument("--n-test", type=int, default=3)
     parser.add_argument("--max-validation-origins", type=int, default=6,
                         help="most recent validation origins to run")
+    parser.add_argument("--holding-cost", type=float, help="scenario cost per unit of end-of-week stock")
+    parser.add_argument("--stockout-cost", type=float, help="scenario cost per unit of unmet sales")
+    parser.add_argument("--lead-time-weeks", type=int, help="scenario lead time (default: 1 week)")
+    parser.add_argument("--opening-stock", type=float, help="scenario opening stock per SKU-origin (default: 0)")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
+
+    inventory_scenario = None
+    if any(value is not None for value in (args.holding_cost, args.stockout_cost, args.lead_time_weeks, args.opening_stock)):
+        if args.holding_cost is None or args.stockout_cost is None:
+            parser.error("inventory replay requires both --holding-cost and --stockout-cost")
+        try:
+            inventory_scenario = InventoryScenario(
+                holding_cost=args.holding_cost, stockout_cost=args.stockout_cost,
+                lead_time_weeks=1 if args.lead_time_weeks is None else args.lead_time_weeks,
+                opening_stock=0.0 if args.opening_stock is None else args.opening_stock,
+            )
+        except ValueError as exc:
+            parser.error(str(exc))
+        if args.horizon <= inventory_scenario.lead_time_weeks:
+            parser.error("inventory forecast horizon must exceed lead time")
 
     from benchmarks.harness.datasets import load
 
@@ -234,9 +294,7 @@ def main() -> None:
     names = [n.strip() for n in args.models.split(",") if n.strip()]
     model_names = {part.split(":")[-1] for name in names for part in name.split("+")}
     settings = None
-    from benchmarks.harness.models import FOUNDATION
-
-    if model_names & {"chronos", *FOUNDATION, *FOUNDATION_CANDIDATES}:
+    if model_names & {"chronos", "chronos2", "chronos2_cross", *TIMESTRAL_CHECKPOINTS}:
         import torch
 
         from sanket_ml.config import get_ml_settings
@@ -253,7 +311,7 @@ def main() -> None:
         if not origins:
             raise SystemExit(f"not enough history for a {args.horizon}-week origin")
 
-    result = evaluate(panel, adapters, origins, args.horizon)
+    result = evaluate(panel, adapters, origins, args.horizon, inventory_scenario=inventory_scenario)
     result["provenance"] = _provenance(args, lock_entry, settings, model_names)
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "results.json").write_text(json.dumps(result, indent=2, allow_nan=False), encoding="utf-8")

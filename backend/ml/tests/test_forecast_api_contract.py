@@ -12,7 +12,8 @@ import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
-from datetime import date
+from dataclasses import replace
+from datetime import date, timedelta
 
 import numpy as np
 import pandas as pd
@@ -78,6 +79,9 @@ class _FakeService:
     def find_refresh(self, tenant_id, refresh_id):
         return None
 
+    def active_release_version(self, tenant_id, industry):
+        return None
+
 
 @pytest.fixture
 def client(monkeypatch):
@@ -93,6 +97,63 @@ def client(monkeypatch):
 
 def _body(**extra):
     return {"tenant_id": str(uuid.uuid4()), "industry": "fashion", "horizon": 2, **extra}
+
+
+def test_audit_forecasts_each_origin_without_using_later_sales_or_persisting(client, monkeypatch):
+    calls = []
+
+    def predict(_settings, context, horizon):
+        calls.append(context["S1"].tolist())
+        q = np.full((1, horizon), context["S1"][-1])
+        return q, q, q
+
+    monkeypatch.setattr("sanket_ml.inference.audit.predict_chronos", predict, raising=False)
+    start = date(2026, 1, 5)
+    dates = [(start + timedelta(weeks=i)).isoformat() for i in range(12)]
+    result = client.post("/forecast/audit", json={
+        "tenant_id": str(uuid.uuid4()), "origins": [dates[10], dates[11]], "horizon_weeks": 2,
+        "history": [{"sku_id": "S1", "week": week, "units_sold": i} for i, week in enumerate(dates[:11])],
+    })
+
+    assert result.status_code == 200, result.text
+    assert calls == [list(range(10)), list(range(11))]
+    assert [(f["origin"], f["forecast_date"], f["p50"]) for f in result.json()["forecasts"]] == [
+        (dates[10], dates[10], 9.0), (dates[10], dates[11], 9.0),
+        (dates[11], dates[11], 10.0), (dates[11], "2026-03-30", 10.0),
+    ]
+    assert _FakeService.persisted == []
+
+
+def test_audit_rejects_sales_on_or_after_its_last_origin(client):
+    result = client.post("/forecast/audit", json={
+        "tenant_id": str(uuid.uuid4()), "origins": ["2026-02-02"], "horizon_weeks": 2,
+        "history": [{"sku_id": "S1", "week": "2026-02-02", "units_sold": 99}],
+    })
+    assert result.status_code == 422
+
+
+def test_enabled_standard_route_persists_verified_hybrid_and_keeps_explicit_zero_shot(client, monkeypatch):
+    original_settings = api_module.get_ml_settings()
+    settings = original_settings.model_copy(update={"tenant_hybrid_enabled": True})
+    monkeypatch.setattr(api_module, "get_ml_settings", lambda: settings)
+    fake = _FakeZeroShot(settings)
+
+    def forecast(_settings, tenant, industry, origin, horizon, *, version):
+        return replace(fake.forecast(tenant_id=tenant, industry=industry, horizon=horizon),
+                       source_model="trained", context_source="artifact",
+                       lineage={"interval_validation": "held_out_empirical", "artifact_version": version})
+
+    monkeypatch.setattr(api_module, "tenant_hybrid_forecast", forecast, raising=False)
+    monkeypatch.setattr(_FakeService, "active_release_version", lambda *args: "selected-artifact")
+    new_client = TestClient(api_module.create_app())
+    result = new_client.post("/forecast", json=_body())
+    assert result.status_code == 200
+    assert result.json()["source"] == "trained"
+    assert _FakeService.persisted[0]["run_metadata"]["validation_status"] == "validated_tenant_hybrid"
+    assert _FakeService.persisted[0]["run_metadata"]["model_lineage"]["artifact_version"] == "selected-artifact"
+    result = new_client.post("/forecast/zero-shot", json=_body())
+    assert result.status_code == 200
+    assert result.json()["source"] == "chronos_zero_shot"
 
 
 def test_response_carries_calendar_cutoff_and_omissions(client):
@@ -148,12 +209,26 @@ def test_unsupported_timesfm_cannot_be_selected(client, path, option):
     assert _FakeZeroShot.calls == []
 
 
-def test_cached_unapproved_trained_refresh_is_not_replayed(client, monkeypatch):
+@pytest.mark.parametrize("validation_status", [None, "validated_tenant_hybrid"])
+def test_cached_unapproved_trained_refresh_is_not_replayed(client, monkeypatch, validation_status):
     response = client.post("/forecast", json=_body()).json()
     response["source"] = "trained"
+    response["validation_status"] = validation_status
     monkeypatch.setattr(_FakeService, "find_refresh", lambda *args: response)
     result = client.post("/forecast", json=_body(refresh_id=str(uuid.uuid4())))
     assert result.status_code == 503
+
+
+def test_completed_refresh_can_replay_the_signed_version_it_used(client, monkeypatch):
+    response = client.post("/forecast", json=_body()).json()
+    response |= {"source": "trained", "validation_status": "validated_tenant_hybrid",
+                 "artifact_version": f"2026-08-24-{uuid.uuid4().hex}"}
+    monkeypatch.setattr(_FakeService, "find_refresh", lambda *args: response)
+    _FakeZeroShot.calls.clear()
+    result = client.post("/forecast", json=_body(refresh_id=str(uuid.uuid4())))
+    assert result.status_code == 200
+    assert result.json()["source"] == "trained"
+    assert _FakeZeroShot.calls == []
 
 
 def test_invalid_model_output_is_rejected_before_persistence(client, monkeypatch):

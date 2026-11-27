@@ -43,7 +43,7 @@ def test_zero_shot_context_is_unconstrained(monkeypatch):
 
     captured: dict = {}
 
-    def fake_chronos(context_arrays, horizon, num_samples):
+    def fake_chronos(context_arrays, horizon):
         captured["ctx"] = context_arrays
         n = len(context_arrays)
         z = np.zeros((n, horizon))
@@ -71,7 +71,7 @@ def test_zero_shot_disabled_passes_raw_zero(monkeypatch):
 
     captured: dict = {}
 
-    def fake_chronos(context_arrays, horizon, num_samples):
+    def fake_chronos(context_arrays, horizon):
         captured["ctx"] = context_arrays
         n = len(context_arrays)
         z = np.zeros((n, horizon))

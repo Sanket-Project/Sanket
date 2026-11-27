@@ -34,7 +34,8 @@ def verified_artifact_bytes(directory: Path, name: str, expected_digest: str) ->
     return data
 
 
-def verify_manifest(directory: Path, key: str | None, tenant: str, industry: str) -> dict:
+def verify_manifest(directory: Path, key: str | None, tenant: str, industry: str, *,
+                    required_entry: str = "ensemble.joblib") -> dict:
     if not key:
         raise ValueError("Artifact signing key is not configured")
     path = directory / "manifest.json"
@@ -48,7 +49,7 @@ def verify_manifest(directory: Path, key: str | None, tenant: str, industry: str
     if manifest.get("tenant_id") != tenant or manifest.get("industry") != industry:
         raise ValueError("Artifact manifest tenant or industry mismatch")
     files = manifest.get("files", {})
-    if not isinstance(files, dict) or "ensemble.joblib" not in files:
+    if not isinstance(files, dict) or required_entry not in files:
         raise ValueError("Artifact manifest inventory is invalid")
     if set(files) != {p.name for p in directory.glob("*.joblib")}:
         raise ValueError("Artifact manifest inventory mismatch")

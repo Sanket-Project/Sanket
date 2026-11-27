@@ -16,7 +16,7 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from sanket_ml.config import FOUNDATION_CANDIDATES
+from sanket_ml.models.foundation.timestral import TIMESTRAL_CHECKPOINTS, predict_timestral
 
 WEEK = pd.Timedelta(weeks=1)
 QUANTILE_COLUMNS = ["p10", "p50", "p90"]
@@ -57,7 +57,7 @@ BASELINES: dict[str, Callable[[], Adapter]] = {
 
 
 def _chronos(settings) -> Adapter:
-    """The serving path: same censoring, context length, seed and sampling code."""
+    """Use the serving model's censoring, context and direct quantile predictor."""
     from benchmarks.rolling_origin import chronos_training
     from sanket_ml.inference.zero_shot import ZeroShotForecaster
 
@@ -68,7 +68,7 @@ def _chronos(settings) -> Adapter:
         train = chronos_training(train, settings)
         groups = list(train.sort_values("ds").groupby("unique_id", sort=True))
         arrays = {str(uid): g["y"].to_numpy(dtype=np.float32)[-context_weeks:] for uid, g in groups}
-        p10, p50, p90 = forecaster._chronos_predict(arrays, horizon, settings.zero_shot_num_samples)
+        p10, p50, p90 = forecaster._chronos_predict(arrays, horizon)
         # Same post-processing as ZeroShotForecaster.forecast.
         p10, p50 = np.clip(p10, 0.0, None), np.clip(p50, 0.0, None)
         p90 = np.maximum(p90, p50)
@@ -78,80 +78,28 @@ def _chronos(settings) -> Adapter:
                   for i, (uid, g) in enumerate(groups)]
         return pd.concat(pieces, ignore_index=True)
 
-    note = f"{settings.chronos_repo}, {settings.zero_shot_num_samples} samples, context {context_weeks}w"
+    note = f"{settings.chronos_repo}, direct quantiles, cross-learning={settings.zero_shot_cross_learning}, context {context_weeks}w"
     return Adapter("chronos", predict, int(settings.zero_shot_min_observations), note)
 
 
-#: Newer Chronos releases, pinned to the commits cached on 2026-11-16.
-FOUNDATION: dict[str, tuple[str, str, bool]] = {
-    "chronos_bolt_small": ("amazon/chronos-bolt-small", "772f3d25d38aec6d914c8949dab4462e2d46f5d8", False),
-    "chronos2": ("amazon/chronos-2", "29ec3766d36d6f73f0696f85560a422f50e8498c", False),
-    "chronos2_cross": ("amazon/chronos-2", "29ec3766d36d6f73f0696f85560a422f50e8498c", True),
-}
-
-
-def _foundation(name: str, settings) -> Adapter:
-    """A quantile-native Chronos model on the serving path's inputs (censoring, 104-week context)."""
-    import torch
-    from chronos import BaseChronosPipeline, Chronos2Pipeline
-
+def _timestral(name: str, settings) -> Adapter:
     from benchmarks.rolling_origin import chronos_training
 
-    repo, revision, cross = FOUNDATION[name]
-    pipe = BaseChronosPipeline.from_pretrained(repo, revision=revision, device_map="cpu",
-                                               torch_dtype=torch.float32, cache_dir=str(settings.hf_cache_dir))
+    repo, revision = TIMESTRAL_CHECKPOINTS[name]
     context_weeks = settings.zero_shot_default_context_weeks
+    batch_size = min(settings.zero_shot_batch_size, 32)
 
     def predict(train: pd.DataFrame, horizon: int) -> pd.DataFrame:
         train = chronos_training(train, settings)
         groups = list(train.sort_values("ds").groupby("unique_id", sort=True))
-        ctx = [torch.tensor(g["y"].to_numpy(dtype=np.float32)[-context_weeks:]) for _, g in groups]
-        levels = [0.1, 0.5, 0.9]
-        with torch.no_grad():
-            if isinstance(pipe, Chronos2Pipeline):
-                q, _ = pipe.predict_quantiles(ctx, prediction_length=horizon, quantile_levels=levels,
-                                              cross_learning=cross, batch_size=256)
-                q = np.stack([x[0].numpy() for x in q])
-            else:
-                q = np.concatenate([pipe.predict_quantiles(ctx[i:i + 256], prediction_length=horizon,
-                                                           quantile_levels=levels)[0].numpy()
-                                    for i in range(0, len(ctx), 256)])
-        p10, p50, p90 = (np.clip(q[..., i], 0.0, None) for i in range(3))
-        p90, p10 = np.maximum(p90, p50), np.minimum(p10, p50)
-        pieces = [pd.DataFrame({"unique_id": uid, "ds": _future(g, horizon),
-                                "p10": p10[i], "p50": p50[i], "p90": p90[i]})
-                  for i, (uid, g) in enumerate(groups)]
+        histories = {uid: group["y"].to_numpy(dtype=np.float32)[-context_weeks:] for uid, group in groups}
+        quantiles = dict(zip(QUANTILE_COLUMNS, predict_timestral(name, histories, horizon, batch_size), strict=True))
+        pieces = [pd.DataFrame({"unique_id": uid, "ds": _future(group, horizon),
+                                **{column: values[index] for column, values in quantiles.items()}})
+                  for index, (uid, group) in enumerate(groups)]
         return pd.concat(pieces, ignore_index=True)
 
-    note = f"{repo}@{revision[:8]}{', cross-learning across the tenant' if cross else ''}, context {context_weeks}w"
-    return Adapter(name, predict, int(settings.zero_shot_min_observations), note)
-
-
-def _foundation_candidate(name: str, settings) -> Adapter:
-    from benchmarks.rolling_origin import chronos_training
-    from sanket_ml.models.foundation.candidates import BATCH_SIZE, load_candidate
-
-    predictor = load_candidate(name, settings.hf_cache_dir)
-    context_weeks = settings.zero_shot_default_context_weeks
-
-    def predict(train: pd.DataFrame, horizon: int) -> pd.DataFrame:
-        train = chronos_training(train, settings)
-        groups = list(train.sort_values("ds").groupby("unique_id", sort=True))
-        contexts = [group["y"].to_numpy(dtype=np.float32)[-context_weeks:] for _, group in groups]
-        quantiles = np.asarray(predictor(contexts, horizon))
-        if quantiles.shape != (len(groups), horizon, 3) or not np.isfinite(quantiles).all():
-            raise ValueError(f"{name}: expected three finite quantiles per SKU-week")
-        p10, p50, p90 = np.maximum(quantiles, 0).transpose(2, 0, 1)
-        pieces = [
-            pd.DataFrame({"unique_id": uid, "ds": _future(group, horizon),
-                          "p10": np.minimum(p10[i], p50[i]), "p50": p50[i],
-                          "p90": np.maximum(p90[i], p50[i])})
-            for i, (uid, group) in enumerate(groups)
-        ]
-        return pd.concat(pieces, ignore_index=True)
-
-    repo, revision = FOUNDATION_CANDIDATES[name]
-    note = f"{repo}@{revision}, CPU batch size {BATCH_SIZE}, independent SKU histories, context {context_weeks}w"
+    note = f"{repo}@{revision}, target-only CPU quantiles, context {context_weeks}w, batch size {batch_size}"
     return Adapter(name, predict, int(settings.zero_shot_min_observations), note)
 
 
@@ -230,19 +178,6 @@ def calibrated(base: Adapter, windows: int = 3, step: int = 4) -> Adapter:
     return Adapter(f"cal:{base.name}", predict, base.min_history, note)
 
 
-def _zoo(registry_name: str, min_history: int = 12) -> Adapter:
-    """A registered sanket_ml model, fitted on the training window and asked to predict."""
-    def predict(train: pd.DataFrame, horizon: int) -> pd.DataFrame:
-        from sanket_ml import registry
-
-        model = registry.get(registry_name).factory(horizon=horizon, freq="W")
-        model.fit(train.copy(), static_features=None)
-        forecast = model.predict(horizon=horizon)
-        forecast.validate()
-        return forecast.to_frame()[["unique_id", "ds", "p10", "p50", "p90"]]
-    return Adapter(f"zoo:{registry_name}", predict, min_history, "registered wrapper, default parameters")
-
-
 def build(names: list[str], settings) -> dict[str, Adapter]:
     out: dict[str, Adapter] = {}
     for name in names:
@@ -257,16 +192,17 @@ def build(names: list[str], settings) -> dict[str, Adapter]:
             windows = int(prefix[3:] or 3)
             out[name] = calibrated(build([inner], settings)[inner], windows=windows)
             out[name] = Adapter(name, out[name].predict, out[name].min_history, out[name].note)
-        elif name in FOUNDATION:
-            out[name] = _foundation(name, settings)
-        elif name in FOUNDATION_CANDIDATES:
-            out[name] = _foundation_candidate(name, settings)
         elif name in BASELINES:
             out[name] = BASELINES[name]()
-        elif name == "chronos":
-            out[name] = _chronos(settings)
-        elif name.startswith("zoo:"):
-            out[name] = _zoo(name.split(":", 1)[1])
+        elif name in TIMESTRAL_CHECKPOINTS:
+            out[name] = _timestral(name, settings)
+        elif name in {"chronos", "chronos2", "chronos2_cross"}:
+            if name != "chronos":
+                options = {"zero_shot_cross_learning": name == "chronos2_cross"}
+                adapter = _chronos(settings.model_copy(update=options))
+                out[name] = Adapter(name, adapter.predict, adapter.min_history, adapter.note)
+            else:
+                out[name] = _chronos(settings)
         else:
             raise ValueError(f"unknown model '{name}'")
     return out

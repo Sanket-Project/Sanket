@@ -19,18 +19,6 @@ def panel():
     return pd.concat(frames, ignore_index=True)
 
 
-def test_lightgbm_never_learns_contemporaneous_or_full_frame_features(monkeypatch):
-    from sanket_ml.models.gradient_boost import lightgbm_forecaster as module
-    monkeypatch.setitem(module._DEFAULT_PARAMS, "num_threads", 1)
-    train = panel()
-    model = module.LightGBMForecaster(num_boost_round=3, early_stopping_rounds=1).fit(train)
-    forbidden = {"y_raw", "revenue", "observed", "is_censored", "unknown_numeric", "adi", "cv2", "y_lag_attack"}
-    assert not set(model._feature_cols) & forbidden
-    fc = model.predict(horizon=2)
-    fc.validate()
-    assert min(fc.ds) == train.ds.max() + pd.Timedelta(weeks=1)
-
-
 def test_undefined_accuracy_is_not_zero_error():
     assert _mase(np.array([10.]), np.array([100.]), season_length=52) is None
     empty = ForecastQuantiles([], [], np.array([]), np.array([]), np.array([]), "empty")
@@ -62,9 +50,10 @@ def test_training_pipeline_separates_validation_test_and_refits_latest_history(m
     from types import SimpleNamespace
 
     import joblib
+    import numpy as np
 
     from sanket_ml.data.loader import TimeSeriesPanel
-    from sanket_ml.models.gradient_boost import lightgbm_forecaster as lgb_module
+    from sanket_ml.models.foundation import chronos
     from sanket_ml.training import pipeline as module
 
     raw = panel()
@@ -84,8 +73,11 @@ def test_training_pipeline_separates_validation_test_and_refits_latest_history(m
         monkeypatch.setattr(module.mlflow, name, lambda *a, **kw: None)
     monkeypatch.setattr(module.mlflow, "start_run", lambda **kw: nullcontext())
     pipeline.load_panel = lambda cfg: (TimeSeriesPanel(raw, tenant, "fashion", "W-MON", raw.ds.min(), raw.ds.max()), pd.DataFrame())
-    monkeypatch.setitem(lgb_module._DEFAULT_PARAMS, "num_threads", 1)
-    pipeline.init_models = lambda cfg: [lgb_module.LightGBMForecaster(num_boost_round=3, early_stopping_rounds=1)]
+    def predict(settings, contexts, horizon):
+        median = np.repeat([values[-1:] for values in contexts.values()], horizon, axis=1)
+        return median * 0.8, median, median * 1.2
+
+    monkeypatch.setattr(chronos, "predict_chronos", predict)
     corrected = []
     original_correction = pipeline.correct_demand
     def capture_correction(p):
@@ -106,7 +98,7 @@ def test_training_pipeline_separates_validation_test_and_refits_latest_history(m
     manifest = json.loads((__import__('pathlib').Path(result.artifact_path) / "manifest.json").read_text())
     assert manifest["state"] == "candidate"
     assert manifest["history_end"] == (raw.ds.max() + pd.Timedelta(weeks=1)).date().isoformat()
-    saved = joblib.load(__import__('pathlib').Path(result.artifact_path) / "lightgbm.joblib")
+    saved = joblib.load(__import__('pathlib').Path(result.artifact_path) / "chronos.joblib")
     fc = saved.predict(horizon=4)
     assert min(fc.ds) == raw.ds.max() + pd.Timedelta(weeks=1)
     second = pipeline.run(cfg)
@@ -152,19 +144,6 @@ def test_missing_markdown_inputs_never_produce_invented_economics():
     static = pd.DataFrame({"unique_id": ["A"], "unit_price": [100.], "unit_cost": [50.], "safety_stock": [10]})
     with pytest.raises(ValueError, match="on_hand|elasticity|demand"):
         FashionOrchestrator._recommend_markdowns(static, horizon_weeks=4)
-
-
-def test_lightgbm_published_boosters_fit_all_history_after_early_stopping(monkeypatch):
-    from types import SimpleNamespace
-
-    from sanket_ml.models.gradient_boost import lightgbm_forecaster as module
-    sizes = []
-    def fit(params, data, **kw):
-        sizes.append(len(data.data))
-        return SimpleNamespace(best_iteration=2)
-    monkeypatch.setattr(module.lgb, "train", fit)
-    module.LightGBMForecaster(num_boost_round=3, early_stopping_rounds=1).fit(panel())
-    assert sizes[-1] == 3 * 79
 
 
 def test_required_model_initialization_failure_is_not_silently_skipped(monkeypatch):

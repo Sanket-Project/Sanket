@@ -27,6 +27,7 @@ def test_interval_metrics():
     assert r["width_pct"] == pytest.approx(35.0)    # mean width 7 / mean demand 20
     assert r["pinball_p10"] == pytest.approx(0.55)  # mean(0.1*1, 0.1*10)
     assert r["pinball_p90"] == pytest.approx(1.15)  # mean(0.1*5, 0.9*2)
+    assert r["at_or_below_p90_pct"] == pytest.approx(50.0)
 
 
 def test_zero_demand_is_undefined_not_zero():
@@ -40,6 +41,16 @@ def test_mase_averages_series_and_counts_excluded():
     c = rows(y=[1.0, 1.0], p50=[1.0, 1.0]).assign(unique_id="C")                    # no scale
     r = score(pd.concat([a, b, c]))
     assert r["mase"] == pytest.approx(1.0) and r["mase_series_excluded"] == 1
+
+
+def test_mase_scales_each_error_using_its_own_origin():
+    data = rows(y=[4.0, 4.0, 100.0], p50=[2.0, 2.0, 0.0], scale=[1.0, 4.0, np.nan])
+    data["origin"] = pd.date_range("2026-01-05", periods=3, freq="W-MON")
+
+    result = score(data)
+
+    assert result["mase"] == pytest.approx((2.0 / 1.0 + 2.0 / 4.0) / 2)
+    assert result["mase_series_excluded"] == 0
 
 
 def test_mase_scale_uses_seasonal_lag_only_with_two_seasons():

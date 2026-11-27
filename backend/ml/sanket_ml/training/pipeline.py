@@ -59,7 +59,7 @@ class TrainingPipeline:
 
     Stage 1 — DATA: load + feature engineering + intermittency classification.
     Stage 2 — PRE-TRAIN: load zero-shot foundation models, optionally fine-tune.
-    Stage 3 — DOMAIN FIT: fit deep + GBT specialists per industry.
+    Stage 3 — DOMAIN FIT: prepare the Chronos-2 adapter per industry.
     Stage 4 — STACK: fit weighted ensemble on validation pinball loss.
     Stage 5 — VALIDATE: walk-forward backtest + final holdout report.
     """
@@ -91,7 +91,7 @@ class TrainingPipeline:
                 )
             elif "promo_flag" in df.columns:
                 df["promo_intensity"] = df["promo_flag"].fillna(False).astype(float)
-            # Zero-fraction flag for ADIDA routing
+            # Record intermittency on observed demand before censoring correction.
             if "y" in df.columns:
                 # Intermittency is a property of *true* demand, so classify on the
                 # raw (pre-censoring) series before any unconstraining happens.

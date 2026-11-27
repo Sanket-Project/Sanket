@@ -1,8 +1,9 @@
 import pandas as pd
 import pytest
 
+from benchmarks.harness.inventory import InventoryScenario
 from benchmarks.harness.models import Adapter, build
-from benchmarks.harness.run import evaluate
+from benchmarks.harness.run import evaluate, render
 
 
 def panel(weeks=80, uids=("A", "B")):
@@ -68,3 +69,35 @@ def test_segments_come_from_training_history():
     result = evaluate(p, {"c": constant(10.0)}, [p.ds.iloc[60]], 4)
     assert set(result["models"]["c"]["by_segment"]) == {"velocity", "sb_class", "history"}
     assert result["models"]["c"]["by_segment"]["history"]["26-104w"]["series"] == 2
+
+
+def test_inventory_costs_use_the_paired_complete_observed_windows():
+    p = panel(uids=("A", "B"))
+    origin = p.ds.iloc[60]
+    p.loc[(p["unique_id"] == "B") & (p["ds"] == origin), "observed"] = 0
+
+    def probabilistic(point, high):
+        def predict(train, horizon):
+            assert train["ds"].max() < origin
+            return constant(point).predict(train, horizon).assign(p10=0.0, p90=high)
+
+        return Adapter(str(point), predict)
+
+    scenario = InventoryScenario(holding_cost=1, stockout_cost=5, lead_time_weeks=1, opening_stock=10)
+    adapters = {"covered": probabilistic(10.0, 10.0), "low": probabilistic(3.0, 4.0), "point": constant(10.0)}
+    result = evaluate(p, adapters, [origin], 4, inventory_scenario=scenario)
+    result["provenance"] = {"dataset": "test", "protocol": "short", "split": "validation", "git_sha": "0" * 40,
+                            "git_dirty": False, "command": "test",
+                            "dataset_lock": {"series": 2, "weeks": 80, "sha256": "0" * 64, "note": "fixture"}}
+
+    good, low, point = result["models"].values()
+    assert good["inventory"]["sku_origin_windows"] == low["inventory"]["sku_origin_windows"] == 1
+    assert good["inventory"]["excluded_windows"] == 1
+    assert good["inventory"]["total_cost"] < low["inventory"]["total_cost"]
+    assert point["inventory"]["status"] == "requires_p90"
+    report = render(result)
+    assert "Pinball P10" in report
+    assert "Pinball P90" in report
+    assert "At or below P90" in report
+    assert "observed sales" in report
+    assert "holding cost" in report.lower()

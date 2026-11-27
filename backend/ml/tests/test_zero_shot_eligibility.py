@@ -46,7 +46,7 @@ def _forecaster(monkeypatch, panel, *, max_series=None):
     if max_series is not None:
         monkeypatch.setattr(fc.settings, "zero_shot_max_series", max_series)
 
-    def fake_chronos(context_arrays, horizon, num_samples):
+    def fake_chronos(context_arrays, horizon):
         z = np.ones((len(context_arrays), horizon))
         return z, z, z
 
@@ -90,7 +90,7 @@ def test_a_week_with_no_sales_rows_counts_as_zero_sales(monkeypatch):
     fc = _forecaster(monkeypatch, panel)
     seen = {}
 
-    def fake_chronos(context_arrays, horizon, num_samples):
+    def fake_chronos(context_arrays, horizon):
         seen.update(context_arrays)
         z = np.ones((len(context_arrays), horizon))
         return z, z, z

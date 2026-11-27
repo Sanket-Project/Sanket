@@ -2,7 +2,7 @@
 
 Endpoints:
   GET  /health             — liveness probe + which zero-shot model is preloaded
-  POST /forecast           — Chronos serving; trained candidates remain offline
+  POST /forecast           — approved tenant hybrid or Chronos fallback
   POST /forecast/zero-shot — explicit zero-shot path, never touches artifacts
 
 The Chronos pipeline is preloaded during FastAPI lifespan startup (controlled
@@ -12,6 +12,7 @@ by ML_CHRONOS_PRELOAD_ON_STARTUP) so the first request after boot is fast.
 from __future__ import annotations
 
 import hmac
+import re
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -22,18 +23,22 @@ from typing import Literal
 import structlog
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 from pydantic import BaseModel, Field, field_validator
 
 from sanket_ml.config import MLSettings, get_ml_settings
 from sanket_ml.data.calendar import current_week_start
+from sanket_ml.inference.audit import AuditForecastRequest, audit_forecasts
 from sanket_ml.inference.guard import TenantInferenceBusyError
 from sanket_ml.inference.service import InferenceService
+from sanket_ml.inference.tenant_artifact import VERSION_PATTERN, load_tenant_hybrid
+from sanket_ml.inference.tenant_forecast import tenant_hybrid_forecast
 from sanket_ml.inference.throttle import ThrottleRejectionError, build_throttle
 from sanket_ml.inference.zero_shot import (
     ZeroShotForecaster,
     get_chronos_pipeline,
 )
+from sanket_ml.training.release_evidence import release_evidence
 
 log = structlog.get_logger(__name__)
 
@@ -58,6 +63,7 @@ class ForecastRequest(BaseModel):
     # Optional in-request context: { sku_id: [historical values, oldest → newest] }.
     # If omitted, zero-shot pulls history from historical_sales via RLS-scoped query.
     series_context: dict[str, list[float]] | None = None
+    # Accepted for compatibility with callers that sent a sampling budget.
     num_samples: int | None = Field(default=None, ge=20, le=500)
     # The baseline of a hybrid scenario. Saved as mode "hybrid", so it can never
     # become the forecast planners act on or take their advice away.
@@ -86,6 +92,7 @@ class ZeroShotForecastRequest(BaseModel):
     horizon: int = Field(ge=1, le=104)
     model: Literal["chronos"] = "chronos"
     series_context: dict[str, list[float]] | None = None
+    # Accepted for compatibility with callers that sent a sampling budget.
     num_samples: int | None = Field(default=None, ge=20, le=500)
 
 
@@ -111,6 +118,13 @@ class ForecastResponse(BaseModel):
     first_forecast_week: date | None = None
     #: Active SKUs that were not forecast, with the reason.
     omitted: list[dict] = Field(default_factory=list)
+
+
+class ReleaseVerificationRequest(BaseModel):
+    tenant_id: uuid.UUID
+    industry: Literal["fashion", "electronics", "pharma", "agrocenter", "hardware"]
+    version: str = Field(pattern=VERSION_PATTERN, min_length=43, max_length=43)
+    horizon_weeks: int = Field(ge=1, le=26)
 
 
 # ──────────────────────────────────────────────────────────────────────────
@@ -201,7 +215,7 @@ def create_app() -> FastAPI:
                 app.state.chronos_ready = True
                 log.info("startup.chronos.preloaded")
             except Exception as exc:
-                log.warning("startup.chronos.preload_failed", error=str(exc))
+                log.warning("startup.chronos.preload_failed", error_type=type(exc).__name__)
         else:
             log.info("startup.chronos.preload_skipped")
         yield
@@ -215,6 +229,7 @@ def create_app() -> FastAPI:
 
     require_service_token = make_require_service_token(settings)
     auth = [Depends(require_service_token)]
+    release_auth = make_require_service_token(settings.model_copy(update={"require_auth": True}))
 
     def _reject(exc: ThrottleRejectionError) -> HTTPException:
         """Translate an admission-control rejection into HTTP 429 + Retry-After."""
@@ -235,6 +250,25 @@ def create_app() -> FastAPI:
             "device": settings.device,
             "throttle": throttle.stats(),
         }
+
+    @app.get("/ready")
+    async def ready() -> JSONResponse:
+        ready_now = not settings.chronos_preload_on_startup or getattr(app.state, "chronos_ready", False)
+        return JSONResponse(status_code=200 if ready_now else 503,
+                            content={"status": "ready" if ready_now else "chronos_unavailable"})
+
+    @app.post("/internal/releases/verify", dependencies=[Depends(release_auth)])
+    def verify_candidate(req: ReleaseVerificationRequest) -> dict:
+        if not settings.tenant_hybrid_enabled:
+            raise HTTPException(status_code=409, detail="Tenant model releases are disabled in this runtime")
+        try:
+            candidate = load_tenant_hybrid(settings, req.tenant_id, req.industry, current_week_start(),
+                                           req.horizon_weeks, version=req.version)
+        except Exception as exc:
+            log.warning("model_release.candidate_rejected", error_type=type(exc).__name__)
+            raise HTTPException(status_code=409, detail="Candidate is unavailable or does not satisfy the release gate") from exc
+        return {"version": req.version, "trained_through": candidate.trained_through.isoformat(),
+                "horizon_weeks": candidate.horizon, "report": release_evidence(candidate)}
 
     # ── Prometheus metrics ──────────────────────────────────────────────────
     # Hand-rendered text exposition (no extra dependency). Exposes admission-
@@ -272,14 +306,19 @@ def create_app() -> FastAPI:
         except ThrottleRejectionError as exc:
             raise _reject(exc) from exc
 
-    def _guarded(req, compute) -> ForecastResponse:
+    def _guarded(req, compute):
         try:
             with service.tenant_slot(req.tenant_id):
                 refresh_id = getattr(req, "refresh_id", None)
                 if refresh_id is not None:
                     saved = service.find_refresh(req.tenant_id, refresh_id)
                     if saved is not None:
-                        if saved.get("source") != "chronos_zero_shot":
+                        persisted_version = saved.get("artifact_version")
+                        approved = (saved.get("source") == "trained"
+                                    and saved.get("validation_status") == "validated_tenant_hybrid"
+                                    and isinstance(persisted_version, str)
+                                    and re.fullmatch(VERSION_PATTERN, persisted_version) is not None)
+                        if saved.get("source") != "chronos_zero_shot" and not approved:
                             raise HTTPException(status_code=503, detail="Saved model is not approved for serving")
                         expected = getattr(req, "history_end", None) or current_week_start()
                         if saved.get("first_forecast_week") != expected.isoformat():
@@ -290,28 +329,26 @@ def create_app() -> FastAPI:
             raise HTTPException(status_code=409, detail=str(exc), headers={"Retry-After": "5"}) from exc
 
     def _forecast_inner(req: ForecastRequest) -> ForecastResponse:
-        # Trained artifacts have no approved promotion contract yet. A request
-        # flag or pickle appearing on disk must never enable candidate serving.
-        log.info(
-            "forecast.zero_shot.fallback",
-            tenant=str(req.tenant_id),
-            industry=req.industry,
-            horizon=req.horizon,
-            model=req.zero_shot_model,
-            reason=(
-                "backtest" if req.history_end else "forced" if req.force_zero_shot else "no_artifact"
-            ),
-        )
+        origin = req.history_end or current_week_start()
+        zs = None
+        if (settings.tenant_hybrid_enabled and not req.history_end and not req.force_zero_shot
+                and not req.scenario_baseline and req.series_context is None):
+            try:
+                active = service.active_release_version(req.tenant_id, req.industry)
+                if active:
+                    zs = tenant_hybrid_forecast(settings, req.tenant_id, req.industry, origin, req.horizon, version=active)
+            except Exception as exc:
+                log.warning("forecast.tenant_hybrid.unavailable", tenant=str(req.tenant_id), error_type=type(exc).__name__)
         try:
-            zs = zero_shot.forecast(
-                tenant_id=req.tenant_id,
-                industry=req.industry,
-                horizon=req.horizon,
-                model=req.zero_shot_model,
-                series_context=None if req.history_end else req.series_context,
-                num_samples=req.num_samples,
-                history_end=req.history_end,
-            )
+            if zs is None:
+                zs = zero_shot.forecast(
+                    tenant_id=req.tenant_id,
+                    industry=req.industry,
+                    horizon=req.horizon,
+                    model=req.zero_shot_model,
+                    series_context=None if req.history_end else req.series_context,
+                    history_end=req.history_end,
+                )
         except ValueError as exc:
             # No history at all → genuinely cannot forecast. 422 surfaces in UI cleanly.
             raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -323,16 +360,18 @@ def create_app() -> FastAPI:
             raise HTTPException(status_code=500, detail="internal forecast error") from exc
 
         # Persist alongside trained runs for audit parity
-        _validate_model_output(zs, req.history_end or current_week_start())
+        _validate_model_output(zs, origin)
+        trained = zs.source_model == "trained"
+        mode = "backtest" if req.history_end else "hybrid" if req.scenario_baseline else "trained" if trained else "zero_shot"
         try:
             run_id = service.persist_forecast(
                 tenant_id=req.tenant_id,
                 industry=req.industry,
                 fc=zs.forecast,
                 horizon=req.horizon,
-                model_stack=[zs.source_model],
+                model_stack=["tenant_hybrid" if trained else zs.source_model],
                 run_metadata={
-                    "mode": "backtest" if req.history_end else "hybrid" if req.scenario_baseline else "zero_shot",
+                    "mode": mode,
                     **({"refresh_id": str(req.refresh_id)} if req.refresh_id else {}),
                     "model": zs.source_model,
                     "context_source": zs.context_source,
@@ -364,7 +403,6 @@ def create_app() -> FastAPI:
                 horizon=req.horizon,
                 model=req.model,
                 series_context=req.series_context,
-                num_samples=req.num_samples,
             )
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -396,6 +434,23 @@ def create_app() -> FastAPI:
 
         return _zero_shot_response(run_id, zs)
 
+    @app.post("/forecast/audit", dependencies=auth)
+    async def forecast_audit(req: AuditForecastRequest) -> dict:
+        try:
+            async with throttle.slot(str(req.tenant_id)):
+                return await run_in_threadpool(_guarded, req, _audit_inner)
+        except ThrottleRejectionError as exc:
+            raise _reject(exc) from exc
+
+    def _audit_inner(req: AuditForecastRequest) -> dict:
+        try:
+            return audit_forecasts(req, settings)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except Exception as exc:
+            log.warning("forecast.audit.failed", error_type=type(exc).__name__)
+            raise HTTPException(status_code=503, detail="Audit forecast is unavailable") from exc
+
     return app
 
 
@@ -417,7 +472,7 @@ def _calendar_metadata(zs) -> dict:
     """What a later accuracy check needs to know about this run."""
     return {
         "model_lineage": zs.lineage,
-        "validation_status": "unvalidated",
+        "validation_status": "validated_tenant_hybrid" if zs.source_model == "trained" else "unvalidated",
         "calendar": zs.calendar if zs.history_end else None,
         "history_end": zs.history_end.isoformat() if zs.history_end else None,
         "first_forecast_week": (

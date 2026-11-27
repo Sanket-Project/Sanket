@@ -70,36 +70,6 @@ def test_walk_forward_validation_windows_do_not_overlap():
     assert all(s.val_end - s.val_start == pd.Timedelta(weeks=7) for s in splits)
 
 
-@pytest.mark.parametrize(("wrapper", "prefix"), [("tft", "TFT"), ("nhits", "NHITS"), ("deepar", "DeepAR")])
-def test_deep_wrappers_select_distinct_installed_quantiles(wrapper, prefix):
-    from importlib import import_module
-    module = import_module("sanket_ml.models.deep." + wrapper)
-    cls = {"tft": "TFTForecaster", "nhits": "NHITSForecaster", "deepar": "DeepARForecaster"}[wrapper]
-    cls = getattr(module, cls)
-    frame = pd.DataFrame({"unique_id": ["A"], "ds": [pd.Timestamp("2026-10-26")],
-                          prefix+"-lo-80.0": [2.], prefix+"-median": [5.], prefix+"-hi-80.0": [9.]})
-    model = object.__new__(cls)
-    model._fitted = True
-    model._nf = SimpleNamespace(predict=lambda **kw: frame)
-    fc = model.predict(horizon=1)
-    assert (fc.p10[0], fc.p50[0], fc.p90[0]) == (2., 5., 9.)
-    model._nf = SimpleNamespace(predict=lambda **kw: frame.drop(columns=[prefix+"-hi-80.0"]))
-    with pytest.raises(ValueError, match="quantile"):
-        model.predict(horizon=1)
-
-
-@pytest.mark.parametrize(("wrapper", "name"), [("tft", "TFTForecaster"), ("nhits", "NHITSForecaster")])
-def test_deep_training_has_a_time_ordered_early_stopping_window(monkeypatch, wrapper, name):
-    from importlib import import_module
-    module = import_module("sanket_ml.models.deep." + wrapper)
-    model = getattr(module, name)(horizon=2, input_size=8, max_steps=2)
-    assert model._model.early_stop_patience_steps > 0
-    calls = []
-    monkeypatch.setattr(module, "NeuralForecast", lambda **kw: SimpleNamespace(fit=lambda **args: calls.append(args)))
-    model.fit(pd.DataFrame({"unique_id": "A", "ds": pd.date_range("2026-01-05", periods=24, freq="W-MON"), "y": 10.}))
-    assert calls[0]["val_size"] == 2
-
-
 def test_artifacts_are_verified_before_any_pickle_is_opened(monkeypatch, tmp_path):
     import uuid
 

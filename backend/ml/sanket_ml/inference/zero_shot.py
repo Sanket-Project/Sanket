@@ -1,12 +1,4 @@
-"""Zero-shot forecasting fallback.
-
-Used by the inference API whenever a tenant has no trained artifact yet —
-typically on first signup, or during onboarding while the first training
-run is still queued. We use Amazon Chronos as the primary zero-shot model
-because it is the smallest, fastest-to-load, and most consistently
-calibrated of the foundation models we support. TimesFM is exposed as
-an opt-in alternative for callers that want decoder-only behavior.
-"""
+"""Zero-shot forecasting with Chronos-2."""
 
 from __future__ import annotations
 
@@ -38,10 +30,8 @@ log = structlog.get_logger(__name__)
 # ──────────────────────────────────────────────────────────────────────────
 
 _CHRONOS_PIPELINE = None
-_TIMESFM_PIPELINE = None
 _CHRONOS_CACHE_KEY = None
 _CHRONOS_LOAD_LOCK = threading.Lock()
-_CHRONOS_SAMPLING_LOCK = threading.Lock()
 
 
 def _resolve_device(settings: MLSettings) -> str:
@@ -64,7 +54,7 @@ def get_chronos_pipeline(settings: MLSettings | None = None):
     global _CHRONOS_PIPELINE, _CHRONOS_CACHE_KEY
     settings = settings or get_ml_settings()
     try:
-        from chronos import BaseChronosPipeline  # type: ignore
+        from chronos import Chronos2Pipeline  # type: ignore
     except ImportError as exc:
         raise RuntimeError(
             "chronos-forecasting is not installed in this venv. "
@@ -78,44 +68,13 @@ def get_chronos_pipeline(settings: MLSettings | None = None):
         if _CHRONOS_PIPELINE is not None and _CHRONOS_CACHE_KEY == key:
             return _CHRONOS_PIPELINE
         log.info("chronos.pipeline.loading", repo=settings.chronos_repo, device=device)
-        # BaseChronosPipeline picks the class from the checkpoint: t5 (sampled),
-        # Bolt or Chronos-2 (direct quantiles).
-        _CHRONOS_PIPELINE = BaseChronosPipeline.from_pretrained(
+        _CHRONOS_PIPELINE = Chronos2Pipeline.from_pretrained(
             settings.chronos_repo, device_map=device, torch_dtype=dtype,
             revision=settings.chronos_revision, cache_dir=str(settings.hf_cache_dir),
         )
         _CHRONOS_CACHE_KEY = key
         log.info("chronos.pipeline.ready", repo=settings.chronos_repo, device=device)
         return _CHRONOS_PIPELINE
-
-
-def get_timesfm_pipeline(settings: MLSettings | None = None):
-    """Return a process-wide TimesFM pipeline (optional, larger than Chronos)."""
-    global _TIMESFM_PIPELINE
-    if _TIMESFM_PIPELINE is not None:
-        return _TIMESFM_PIPELINE
-    settings = settings or get_ml_settings()
-    try:
-        import timesfm  # type: ignore
-    except ImportError as exc:
-        raise RuntimeError(
-            "timesfm is not installed in this venv. "
-            "Run `pip install timesfm`."
-        ) from exc
-    backend = "gpu" if (torch.cuda.is_available() and settings.device != "cpu") else "cpu"
-    log.info("timesfm.pipeline.loading", repo=settings.timesfm_repo, backend=backend)
-    _TIMESFM_PIPELINE = timesfm.TimesFm(
-        hparams=timesfm.TimesFmHparams(
-            backend=backend,
-            per_core_batch_size=32,
-            horizon_len=128,
-            context_len=512,
-            num_layers=20,
-        ),
-        checkpoint=timesfm.TimesFmCheckpoint(huggingface_repo_id=settings.timesfm_repo),
-    )
-    log.info("timesfm.pipeline.ready")
-    return _TIMESFM_PIPELINE
 
 
 # ──────────────────────────────────────────────────────────────────────────
@@ -126,7 +85,7 @@ def get_timesfm_pipeline(settings: MLSettings | None = None):
 @dataclass(frozen=True, slots=True)
 class ZeroShotResult:
     forecast: ForecastQuantiles
-    source_model: str           # "chronos_zero_shot" | "timesfm_zero_shot"
+    source_model: str           # "chronos_zero_shot"
     context_source: str         # "request" | "database"
     n_series: int
     used_observations: int
@@ -139,8 +98,7 @@ class ZeroShotResult:
     lineage: dict = field(default_factory=dict)
 
 
-# Frequency string → industry-default season length tokens for foundation models.
-# Chronos doesn't take a freq arg, but TimesFM does (0=daily, 1=weekly, 2=monthly).
+# Industry-default frequency for constructing forecast dates.
 _INDUSTRY_FREQ = {
     "fashion": "W",
     "electronics": "W",
@@ -168,10 +126,10 @@ class ZeroShotForecaster:
         tenant_id: uuid.UUID,
         industry: str,
         horizon: int,
-        model: Literal["chronos", "timesfm"] = "chronos",
+        model: Literal["chronos"] = "chronos",
         series_context: dict[str, list[float]] | None = None,
         freq: str | None = None,
-        num_samples: int | None = None,
+
         history_end: date | None = None,
     ) -> ZeroShotResult:
         """Forecast every eligible SKU and report the ones that were not.
@@ -181,7 +139,6 @@ class ZeroShotForecaster:
         every complete week up to now.
         """
         freq = freq or _INDUSTRY_FREQ.get(industry, "W")
-        num_samples = num_samples or self.settings.zero_shot_num_samples
         min_obs = self.settings.zero_shot_min_observations
         if history_end is not None and history_end.weekday() != 0:
             raise ValueError(f"history_end must be a Monday (week start); got {history_end}")
@@ -260,20 +217,10 @@ class ZeroShotForecaster:
             offset = pd.tseries.frequencies.to_offset(freq)
             future_dates = pd.date_range(last_week + offset, periods=horizon, freq=freq)
 
-        # ── 3. Dispatch to model ──────────────────────────────────────────
-        quantile_method = "sampled"
-        if model == "chronos":
-            quantiles = self._chronos_predict(context_arrays, horizon, num_samples)
-            source = "chronos_zero_shot"
-            if _predicts_quantiles(get_chronos_pipeline(self.settings)):
-                quantile_method, num_samples = "direct", None
-        elif model == "timesfm":
-            quantiles = self._timesfm_predict(context_arrays, horizon, freq)
-            source = "timesfm_zero_shot"
-        else:
+        if model != "chronos":
             raise ValueError(f"Unknown zero-shot model: {model}")
-
-        p10, p50, p90 = quantiles  # each shape (N, H)
+        p10, p50, p90 = self._chronos_predict(context_arrays, horizon)
+        source = "chronos_zero_shot"
 
         # ── 4. Assemble ForecastQuantiles ─────────────────────────────────
         sku_ids = list(context_arrays.keys())
@@ -333,8 +280,8 @@ class ZeroShotForecaster:
             lineage={
                 "repo": self.settings.chronos_repo,
                 "weights_revision": self.settings.chronos_revision,
-                "seed": self.settings.random_seed, "num_samples": num_samples,
-                "quantile_method": quantile_method,
+                "seed": self.settings.random_seed, "num_samples": None,
+                "quantile_method": "direct",
                 "library_versions": versions, "input_digest": digest.hexdigest(),
                 "zero_filled_weeks": zero_filled_weeks,
                 "interval_nominal_level": .8, "interval_validation": "unvalidated",
@@ -346,108 +293,30 @@ class ZeroShotForecaster:
         self,
         context_arrays: dict[str, np.ndarray],
         horizon: int,
-        num_samples: int,
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-        return predict_chronos(self.settings, context_arrays, horizon, num_samples)
-
-    def _timesfm_predict(
-        self,
-        context_arrays: dict[str, np.ndarray],
-        horizon: int,
-        freq: str,
-    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-        pipeline = get_timesfm_pipeline(self.settings)
-        inputs = [v[-512:].astype(np.float32) for v in context_arrays.values()]
-        freq_token = {"D": 0, "W": 1, "M": 2}.get(freq, 1)
-        point_fc, quantile_fc = pipeline.forecast(
-            inputs,
-            freq=[freq_token] * len(inputs),
-        )
-        # quantile_fc shape: (N, horizon_internal, 10) — indices 0..9 → q 0.1..1.0
-        h = min(horizon, point_fc.shape[1])
-        p10 = quantile_fc[:, :h, 0] if quantile_fc.shape[2] > 0 else point_fc[:, :h]
-        p50 = quantile_fc[:, :h, 4] if quantile_fc.shape[2] > 4 else point_fc[:, :h]
-        p90 = quantile_fc[:, :h, 8] if quantile_fc.shape[2] > 8 else point_fc[:, :h]
-        # Pad if internal horizon < requested
-        if h < horizon:
-            pad = horizon - h
-            p10 = np.pad(p10, ((0, 0), (0, pad)), mode="edge")
-            p50 = np.pad(p50, ((0, 0), (0, pad)), mode="edge")
-            p90 = np.pad(p90, ((0, 0), (0, pad)), mode="edge")
-        return p10, p50, p90
-
-
-# ──────────────────────────────────────────────────────────────────────────
-# helpers
-# ──────────────────────────────────────────────────────────────────────────
-
-
-def _predicts_quantiles(pipeline) -> bool:
-    """True for Bolt / Chronos-2, which output quantiles; t5 Chronos samples paths."""
-    from chronos import ChronosPipeline  # type: ignore
-
-    return hasattr(pipeline, "predict_quantiles") and not isinstance(pipeline, ChronosPipeline)
+        return predict_chronos(self.settings, context_arrays, horizon)
 
 
 def predict_chronos(
     settings: MLSettings,
     context_arrays: dict[str, np.ndarray],
     horizon: int,
-    num_samples: int,
-    **sampling_options: float | int,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Return P10, P50 and P90 in input order using bounded model batches."""
     pipeline = get_chronos_pipeline(settings)
     contexts = [torch.tensor(values, dtype=torch.float32) for values in context_arrays.values()]
     batch_size = max(1, int(settings.zero_shot_batch_size))
-    if _predicts_quantiles(pipeline):
-        return _chronos_quantiles(pipeline, contexts, horizon, batch_size, settings)
-
-    max_series = max(1, int(settings.zero_shot_max_sample_paths) // max(1, num_samples))
-    # PyTorch sampling uses process RNG state. Serialize this section and restore
-    # the state so concurrent requests cannot change one another's forecasts.
-    with _CHRONOS_SAMPLING_LOCK, torch.random.fork_rng(devices=list(range(torch.cuda.device_count()))):
-        torch.manual_seed(settings.random_seed)
-        return _sample_chronos(
-            pipeline, contexts, horizon, num_samples, min(batch_size, max_series), sampling_options,
-        )
-
-
-def _chronos_quantiles(pipeline, contexts, horizon, batch_size, settings):
-    from chronos import Chronos2Pipeline  # type: ignore
-
-    kwargs = {}
-    if isinstance(pipeline, Chronos2Pipeline):
-        kwargs["cross_learning"] = bool(settings.zero_shot_cross_learning)
     parts: list[np.ndarray] = []
     with torch.no_grad():
         for start in range(0, len(contexts), batch_size):
             q, _ = pipeline.predict_quantiles(
                 contexts[start : start + batch_size], prediction_length=horizon,
-                quantile_levels=[0.1, 0.5, 0.9], **kwargs,
+                quantile_levels=[0.1, 0.5, 0.9],
+                cross_learning=settings.zero_shot_cross_learning,
             )
-            if isinstance(q, list | tuple):  # Chronos-2 returns (variates, horizon, quantiles) per series.
-                q = torch.stack([series[0] for series in q])
-            parts.append(np.asarray(q.cpu().numpy() if isinstance(q, torch.Tensor) else q, dtype=np.float32))
+            parts.append(torch.stack([series[0] for series in q]).float().cpu().numpy())
     q = np.concatenate(parts, axis=0)
     return q[..., 0], q[..., 1], q[..., 2]
-
-
-def _sample_chronos(pipeline, contexts, horizon, num_samples, batch_size, sampling_options):
-    parts: list[np.ndarray] = []
-    for start in range(0, len(contexts), batch_size):
-        forecast = pipeline.predict(
-            contexts[start : start + batch_size],
-            prediction_length=horizon,
-            num_samples=num_samples,
-            **sampling_options,
-        )
-        samples = forecast.cpu().numpy() if isinstance(forecast, torch.Tensor) else np.asarray(forecast)
-        # Reduce each batch before retaining it to keep decoded sample memory bounded.
-        parts.append(np.quantile(samples, [0.1, 0.5, 0.9], axis=1))
-        del samples, forecast
-    p10, p50, p90 = np.concatenate(parts, axis=1)
-    return p10, p50, p90
 
 
 def _omissions(panel: TimeSeriesPanel, min_obs: int, forecast_ids: set[str]) -> list[dict]:

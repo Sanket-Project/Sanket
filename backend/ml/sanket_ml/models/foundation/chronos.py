@@ -5,7 +5,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from sanket_ml.config import MLSettings, get_ml_settings
+from sanket_ml.config import get_ml_settings
 from sanket_ml.data.calendar import anchored_freq
 from sanket_ml.inference.zero_shot import predict_chronos
 from sanket_ml.models.base import BaseForecaster, ForecastQuantiles
@@ -21,25 +21,11 @@ class ChronosForecaster(BaseForecaster):
 
     def __init__(
         self,
-        repo: str | None = None,
-        num_samples: int = 100,
-        temperature: float = 1.0,
-        top_k: int = 50,
-        top_p: float = 1.0,
         freq: str = "W",
         context_len: int = 512,
         **kwargs: Any,
     ) -> None:
-        super().__init__(
-            repo=repo, num_samples=num_samples, temperature=temperature,
-            top_k=top_k, top_p=top_p, freq=freq, context_len=context_len, **kwargs,
-        )
-        settings = get_ml_settings()
-        self._repo = repo or settings.chronos_repo
-        self._num_samples = num_samples
-        self._temperature = temperature
-        self._top_k = top_k
-        self._top_p = top_p
+        super().__init__(freq=freq, context_len=context_len, **kwargs)
         self._freq = freq
         self._context_len = context_len
         self._history: pd.DataFrame | None = None
@@ -59,19 +45,11 @@ class ChronosForecaster(BaseForecaster):
         self._require_fitted()
         assert self._history is not None
         settings = get_ml_settings()
-        if self._repo != settings.chronos_repo:
-            settings = MLSettings.model_validate({
-                **settings.model_dump(), "chronos_repo": self._repo, "chronos_revision": "",
-            })
-
         context = {
             str(uid): series.sort_values("ds")["y"].to_numpy(dtype=np.float32)[-self._context_len:]
             for uid, series in self._history.groupby("unique_id", sort=False)
         }
-        p10, p50, p90 = predict_chronos(
-            settings, context, horizon, self._num_samples,
-            temperature=self._temperature, top_k=self._top_k, top_p=self._top_p,
-        )
+        p10, p50, p90 = predict_chronos(settings, context, horizon)
 
         max_ds = self._history["ds"].max()
         # Continue the history's own weekday (Monday buckets), not pandas' Sunday "W".

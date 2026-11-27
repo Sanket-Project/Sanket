@@ -34,7 +34,7 @@ def mase_scale(history: np.ndarray, season: int = 52) -> tuple[float, int]:
 def score(rows: pd.DataFrame) -> dict:
     out: dict = dict.fromkeys(
         ["wape", "bias_pct", "mase", "pinball_p10", "pinball_p50", "pinball_p90",
-         "coverage_p10_p90", "width_pct"]
+         "coverage_p10_p90", "at_or_below_p90_pct", "width_pct"]
     )
     out.update(points=len(rows), series=int(rows["unique_id"].nunique()) if len(rows) else 0,
                mase_series_excluded=0)
@@ -50,17 +50,21 @@ def score(rows: pd.DataFrame) -> dict:
         out["bias_pct"] = float((p50 - y).sum() / total * 100)
     out["pinball_p50"] = _pinball(y, p50, 0.5)
     if "scale" in rows:
-        err = rows.assign(_e=np.abs(p50 - y)).groupby("unique_id").agg(e=("_e", "mean"), s=("scale", "first"))
-        ok = err[np.isfinite(err.s) & (err.s > 1e-9)]
-        out["mase_series_excluded"] = int(len(err) - len(ok))
-        if len(ok):
-            out["mase"] = float((ok.e / ok.s).mean())
+        scales = rows["scale"].to_numpy(dtype=float)
+        valid = np.isfinite(scales) & (scales > 1e-9)
+        scaled = np.abs(p50[valid] - y[valid]) / scales[valid]
+        by_series = rows.loc[valid, "unique_id"].to_frame().assign(error=scaled)
+        series_errors = by_series.groupby("unique_id")["error"].mean()
+        out["mase_series_excluded"] = out["series"] - len(series_errors)
+        if not series_errors.empty:
+            out["mase"] = float(series_errors.mean())
     if {"p10", "p90"} <= set(rows.columns) and rows[["p10", "p90"]].notna().all().all():
         p10 = rows["p10"].to_numpy(dtype=float)
         p90 = rows["p90"].to_numpy(dtype=float)
         out["pinball_p10"] = _pinball(y, p10, 0.1)
         out["pinball_p90"] = _pinball(y, p90, 0.9)
         out["coverage_p10_p90"] = float(((y >= p10) & (y <= p90)).mean() * 100)
+        out["at_or_below_p90_pct"] = float((y <= p90).mean() * 100)
         if y.mean() > 0:
             out["width_pct"] = float((p90 - p10).mean() / y.mean() * 100)
     return out

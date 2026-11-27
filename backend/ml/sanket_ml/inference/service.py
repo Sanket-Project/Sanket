@@ -43,6 +43,15 @@ class InferenceService:
     def tenant_slot(self, tenant_id: uuid.UUID):
         return tenant_inference_slot(self._engine, tenant_id)
 
+    def active_release_version(self, tenant_id: uuid.UUID, industry: str) -> str | None:
+        with self._engine.begin() as conn:
+            scope = {"tenant_id": str(tenant_id), "industry": industry}
+            conn.execute(text("SELECT set_config('app.current_tenant_id', :tenant_id, true)"), scope)
+            return conn.execute(text("""
+                SELECT active_version FROM model_release_state
+                WHERE tenant_id = :tenant_id AND industry = CAST(:industry AS industry_code)
+            """), scope).scalar_one_or_none()
+
     def assert_tenant_isolation(self) -> None:
         """The ML service must fail closed on privileged or legacy RLS roles too."""
         try:
@@ -94,6 +103,7 @@ class InferenceService:
                 GROUP BY sku_id, forecast_date ORDER BY sku_id, forecast_date
             """), {"tenant_id": str(tenant_id), "run_id": str(run["id"])}).mappings().all()
         meta = run["metrics"] or {}
+        lineage = meta.get("model_lineage")
         source = meta.get("model")
         if source not in ("chronos_zero_shot", "timesfm_zero_shot"):
             stack = run["model_stack"] or []
@@ -109,6 +119,8 @@ class InferenceService:
             "calendar": meta.get("calendar"), "history_end": meta.get("history_end"),
             "first_forecast_week": meta.get("first_forecast_week"),
             "omitted": meta.get("omitted", []),
+            "validation_status": meta.get("validation_status"),
+            "artifact_version": lineage.get("artifact_version") if isinstance(lineage, dict) else None,
         }
 
     def load_artifacts(self, artifact_dir: Path, tenant_id: uuid.UUID, industry: str) -> tuple[list[BaseForecaster], StackedEnsemble]:

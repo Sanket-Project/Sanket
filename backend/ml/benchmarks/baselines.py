@@ -1,10 +1,7 @@
 """Dependency-free baseline forecasters (numpy/pandas only).
 
-The registered ``seasonal_naive`` model depends on ``statsforecast``; these
-baselines depend on nothing beyond numpy/pandas so a benchmark — and the
-"is the fancy model better than naive?" question — can always be answered, even
-in a minimal install. They implement the real ``BaseForecaster`` interface, so
-they flow through the production ``walk_forward_backtest`` unchanged.
+These comparison rules implement the ``BaseForecaster`` interface so the
+benchmark can measure them with the shared ``walk_forward_backtest`` function.
 
 Point methods:
   * naive          — repeat the last observed value.

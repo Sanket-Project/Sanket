@@ -9,11 +9,7 @@ from typing import Literal
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-FOUNDATION_CANDIDATES = {
-    "t0_gamma": ("theforecastingcompany/t0-gamma", "fef67abad3eed4f227c7b536a6e8ee4e9ab1080d"),
-    "tirex2_fevbench": ("NX-AI/TiRex-2-fevbench", "acd6153b8ee2179f38cfd3cc4fd64a3c045a424f"),
-}
-
+CHRONOS_REVISION = "29ec3766d36d6f73f0696f85560a422f50e8498c"
 
 def _default_hf_cache_dir() -> Path:
     if explicit := os.environ.get("HF_HUB_CACHE"):
@@ -52,6 +48,10 @@ class MLSettings(BaseSettings):
     # Artifact storage
     artifact_root: Path = Field(default=Path("artifacts"))
     artifact_signing_key: SecretStr | None = Field(default=None, min_length=32)
+    tenant_hybrid_enabled: bool = False
+    tenant_hybrid_timestral_enabled: bool = False
+    tenant_hybrid_max_age_days: int = Field(default=42, ge=7, le=180)
+    release_redis_url: SecretStr | None = None
     model_registry_uri: str = Field(default="file:./mlruns")
     experiment_name: str = "sanket-forecasting"
 
@@ -68,34 +68,14 @@ class MLSettings(BaseSettings):
     n_jobs: int = -1
     torch_num_threads: int = 4
 
-    # Foundation models — Hugging Face repo IDs
-    timesfm_repo: str = "google/timesfm-1.0-200m-pytorch"
-    # Chronos-2 replaced chronos-t5 after the 2026-11-16 audit: lower WAPE and
-    # pinball loss on every validation set, an 80% band that holds ~80% (t5-small
-    # held ~65%), direct quantiles instead of sampled paths, ~15x faster on CPU.
-    chronos_repo: str = "amazon/chronos-2"
-    moirai_repo: str = "Salesforce/moirai-1.1-R-large"
-    lag_llama_repo: str = "time-series-foundation-models/Lag-Llama"
-
-    # Pinned Hugging Face revisions (supply-chain hardening, CWE-494).
-    # Downloads MUST pass an explicit revision so a mutated upstream branch can
-    # never silently swap model weights underneath us. These default to the
-    # upstream release branch but SHOULD be pinned to an immutable commit SHA in
-    # production via the matching env vars (e.g. ML_CHRONOS_REVISION=<sha>).
-    timesfm_revision: str = Field(default="main")  # ML_TIMESFM_REVISION
-    chronos_revision: str = Field(default="")  # resolved to an immutable commit below
-    moirai_revision: str = Field(default="main")  # ML_MOIRAI_REVISION
-    lag_llama_revision: str = Field(default="main")  # ML_LAG_LLAMA_REVISION
+    # Serving uses Chronos-2, with an immutable checkpoint revision.
+    chronos_repo: Literal["amazon/chronos-2"] = "amazon/chronos-2"
+    chronos_revision: str = CHRONOS_REVISION
 
     @model_validator(mode="after")
-    def pinned_chronos_revision(self):
+    def validate_chronos_revision(self):
         if not self.chronos_revision:
-            self.chronos_revision = {
-                "amazon/chronos-t5-small": "a971ba21945c4f1796b17a91fe69214b5f4ad472",
-                "amazon/chronos-t5-large": "0e46c9c7e2e9f74b53db0617fdfcfe42a413e54a",
-                "amazon/chronos-bolt-small": "772f3d25d38aec6d914c8949dab4462e2d46f5d8",
-                "amazon/chronos-2": "29ec3766d36d6f73f0696f85560a422f50e8498c",
-            }.get(self.chronos_repo, "")
+            self.chronos_revision = CHRONOS_REVISION
         if not re.fullmatch(r"[0-9a-f]{40}", self.chronos_revision):
             raise ValueError("chronos_revision must be an immutable 40-character model commit")
         return self
@@ -122,7 +102,6 @@ class MLSettings(BaseSettings):
     # Zero-shot fallback (used when no trained artifacts exist for a tenant)
     chronos_preload_on_startup: bool = True
     zero_shot_default_context_weeks: int = 104
-    zero_shot_num_samples: int = 100
     zero_shot_min_observations: int = 8
     #: Chronos-2 only: let the series of one request (one tenant) inform each
     #: other's forecast. Never mixes tenants: a request carries one tenant.
@@ -130,11 +109,6 @@ class MLSettings(BaseSettings):
     # Guard on total series; batches below bound memory per prediction call.
     zero_shot_max_series: int = 30000
     zero_shot_batch_size: int = 256
-    #: Cap on series x num_samples decoded in one Chronos call. Memory scales with
-    #: this product: 209 series x 20 samples crashed a 16 GB CPU host (access
-    #: violation), 32 x 20 = 640 ran at 3.2 GB peak.
-    zero_shot_max_sample_paths: int = 640
-
     # ── Inference DoS protection / admission control ─────────────────────────
     # Forecasting is CPU-heavy and can take tens of seconds. Without bounds a
     # handful of large requests saturate every ML replica and starve everyone

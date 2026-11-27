@@ -41,7 +41,7 @@ def _forecaster(monkeypatch, panel: TimeSeriesPanel) -> ZeroShotForecaster:
     fc = ZeroShotForecaster()
     monkeypatch.setattr(fc.loader, "load", lambda **kw: panel)
 
-    def fake_chronos(context_arrays, horizon, num_samples):
+    def fake_chronos(context_arrays, horizon):
         z = np.ones((len(context_arrays), horizon))
         return z, z * 2, z * 3
 
