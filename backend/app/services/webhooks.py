@@ -198,6 +198,15 @@ async def retry_worker_tick(session: AsyncSession, batch_size: int = 50) -> int:
 
 
 # Convenience to dispatch from a RealtimeEvent
+async def retry_all_tenants(db) -> int:
+    """Scheduler returns IDs; every retry transaction still runs under RLS."""
+    processed = 0
+    for tenant_id in await db.worker_tenant_ids("webhook_retry"):
+        async with db.session(str(tenant_id)) as session:
+            processed += await retry_worker_tick(session)
+    return processed
+
+
 async def dispatch_event(session: AsyncSession, event: RealtimeEvent) -> int:
     try:
         event_type = WebhookEventType(event.type)

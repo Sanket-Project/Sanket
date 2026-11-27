@@ -116,7 +116,15 @@ async def session(request: Request, settings: SettingsDep) -> SessionInfo:
         raise TokenInvalidError()
 
     db = request.app.state.db
-    async with db.session_no_rls() as db_session:
+    resolved_tenant = None
+    for kind, key in (("uid", uid), ("user_id", str(puid) if puid else None), ("email", email)):
+        if key:
+            resolved_tenant = await db.lookup_tenant(kind, key)
+            if resolved_tenant is not None:
+                break
+    if resolved_tenant is None and email and not settings.is_production and settings.public_signup_enabled:
+        resolved_tenant = await db.lookup_tenant("slug", "sanket-dev")
+    async with db.session(str(resolved_tenant) if resolved_tenant else None) as db_session:
         # Resolve the user: Firebase UID first, then SANKET id (dev token), then
         # email (first-login backfill before the UID is linked).
         user_row: User | None = None
@@ -270,7 +278,8 @@ async def dev_login(
             )
 
     db = request.app.state.db
-    async with db.session_no_rls() as db_session:
+    resolved_tenant = await db.lookup_tenant("slug", body.tenant_slug)
+    async with db.session(str(resolved_tenant) if resolved_tenant else None) as db_session:
         tenant_row = await db_session.scalar(select(Tenant).where(Tenant.slug == body.tenant_slug))
         if tenant_row is None:
             await record_failure(attempt_key, redis_client)
@@ -351,7 +360,8 @@ async def sandbox_session(request: Request, settings: SettingsDep) -> SandboxSes
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
 
     db = request.app.state.db
-    async with db.session_no_rls() as db_session:
+    resolved_tenant = await db.lookup_tenant("slug", settings.sandbox_tenant_slug)
+    async with db.session(str(resolved_tenant) if resolved_tenant else None) as db_session:
         tenant_row = await db_session.scalar(
             select(Tenant).where(Tenant.slug == settings.sandbox_tenant_slug)
         )
@@ -492,10 +502,10 @@ async def signup(body: SignUpRequest, request: Request, settings: SettingsDep) -
     if not settings.public_signup_enabled:
         raise HTTPException(status_code=403, detail="Access is by invitation. Contact your SANKET administrator.")
     db = request.app.state.db
-    async with db.session_no_rls() as db_session:
+    async with db.session() as db_session:
         # Check if user email already exists
-        existing_user = await db_session.scalar(select(User).where(User.email == body.email))
-        if existing_user is not None:
+        existing_user = await db.email_registered(body.email)
+        if existing_user:
             raise ConflictError(f"Email '{body.email}' is already registered")
 
         # Create a NEW tenant only. Self-service signup must never let a caller
@@ -503,9 +513,7 @@ async def signup(body: SignUpRequest, request: Request, settings: SettingsDep) -
         # access control (unauthorized entry into another customer's workspace).
         # Adding users to an existing tenant goes through an authenticated,
         # owner/admin-driven invite flow, not this public endpoint.
-        existing_tenant = await db_session.scalar(
-            select(Tenant).where(Tenant.slug == body.tenant_slug)
-        )
+        existing_tenant = await db.lookup_tenant("slug", body.tenant_slug)
         if existing_tenant is not None:
             raise ConflictError(f"Workspace '{body.tenant_slug}' is not available")
 
@@ -612,16 +620,14 @@ async def google_signup(
         raise TokenInvalidError()
 
     db = request.app.state.db
-    async with db.session_no_rls() as db_session:
+    async with db.session() as db_session:
         # Guard: email already registered (e.g. user signed up with password before).
-        existing_user = await db_session.scalar(select(User).where(User.email == email))
-        if existing_user is not None:
+        existing_user = await db.email_registered(email)
+        if existing_user:
             raise ConflictError(f"An account for '{email}' already exists. Please sign in instead.")
 
         # Guard: workspace slug already taken.
-        existing_tenant = await db_session.scalar(
-            select(Tenant).where(Tenant.slug == body.workspace_slug)
-        )
+        existing_tenant = await db.lookup_tenant("slug", body.workspace_slug)
         if existing_tenant is not None:
             raise ConflictError(f"Workspace '{body.workspace_slug}' is not available")
 
@@ -724,7 +730,8 @@ async def accept_invite(
     token_hash = hashlib.sha256(body.token.encode("utf-8")).hexdigest()
 
     db = request.app.state.db
-    async with db.session_no_rls() as db_session:
+    resolved_tenant = await db.lookup_tenant("invite", token_hash)
+    async with db.session(str(resolved_tenant) if resolved_tenant else None) as db_session:
         # Locked for the transaction: without it two concurrent redemptions of
         # the same link both see `pending`, and the loser dies on
         # uq_users_tenant_email as an unhandled 500 rather than the 404 the
@@ -756,10 +763,8 @@ async def accept_invite(
         # redeem it with a password of their choosing. `users.firebase_uid` is
         # globally unique, so one identity maps to at most one SANKET user and
         # there was never a legitimate case for adopting an existing account.
-        existing = await db_session.scalar(
-            select(User).where(User.email == invite.email)
-        )
-        if existing is not None:
+        existing = await db.email_registered(invite.email)
+        if existing:
             raise ConflictError(
                 f"An account for '{invite.email}' already exists. Sign in instead."
             )

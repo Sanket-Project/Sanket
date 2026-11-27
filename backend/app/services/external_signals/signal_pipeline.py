@@ -173,8 +173,7 @@ class SignalIngestionPipeline:
         return out
 
     async def _persist(self, samples: list[SignalSample]) -> None:
-        """Insert as global signals (tenant_id NULL). RLS is bypassed for the
-        ingest worker via session_no_rls()."""
+        """Insert global signals (tenant_id NULL) under their explicit RLS policy."""
         from app.models.enums import (
             IndustryCode,
             TrendSignalKind,
@@ -182,7 +181,7 @@ class SignalIngestionPipeline:
         )
         from app.models.trend import TrendSignal
 
-        async with self.db.session_no_rls() as session:
+        async with self.db.session() as session:
             for s in samples:
                 try:
                     row = TrendSignal(

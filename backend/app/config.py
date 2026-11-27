@@ -47,6 +47,9 @@ class Settings(BaseSettings):
     database_url: str = Field(
         default="postgresql+asyncpg://sanket_app:changeme@localhost:5432/sanket"
     )
+    # Discovery only: a separate LOGIN NOBYPASSRLS role with EXECUTE on
+    # sanket_worker_tenants(text), no access to customer tables.
+    scheduler_database_url: str | None = None
     db_pool_size: int = Field(default=20, ge=1, le=100)
     db_max_overflow: int = Field(default=10, ge=0, le=50)
     db_pool_timeout: int = Field(default=30, ge=5)
@@ -276,6 +279,9 @@ class Settings(BaseSettings):
     # buzzing because a deployment happened.
     whatsapp_digest_worker_enabled: bool = False
     whatsapp_digest_tick_s: int = Field(default=900, ge=60, le=3600)
+
+    buying_sheet_send_worker_enabled: bool = False
+    buying_sheet_send_tick_s: int = Field(default=900, ge=60, le=3600)
 
     # ── Webhook delivery ─────────────────────────────────────────────────────
     webhook_retry_worker_enabled: bool = True

@@ -46,8 +46,12 @@ async def tick(db, app_settings, http_client=None) -> int:
     """One pass over every tenant. Returns the number of digests transmitted."""
     sent = 0
 
-    async with db.session_no_rls() as session:
-        tenants = list((await session.execute(select(Tenant))).scalars().all())
+    tenants = []
+    for tenant_id in await db.worker_tenant_ids("whatsapp"):
+        async with db.session(str(tenant_id)) as session:
+            tenant = await session.scalar(select(Tenant).where(Tenant.id == tenant_id))
+            if tenant is not None:
+                tenants.append(tenant)
 
     for tenant in tenants:
         config = wa.load_tenant_config(tenant.settings)

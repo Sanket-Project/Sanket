@@ -37,10 +37,10 @@ async def _init_redis(redis_url: str | None):
 
         client = aioredis.from_url(redis_url, decode_responses=True)
         await client.ping()
-        log.info("startup.redis.connected", url=redis_url)
+        log.info("startup.redis.connected")
         return client
     except Exception as exc:
-        log.warning("startup.redis.unavailable", error=str(exc))
+        log.warning("startup.redis.unavailable", error_type=type(exc).__name__)
         return None
 
 
@@ -93,7 +93,7 @@ async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
             arq_pool = await create_pool(RedisSettings.from_dsn(settings.redis_url))
             log.info("startup.arq.connected")
         except Exception as exc:
-            log.warning("startup.arq.unavailable", error=str(exc))
+            log.warning("startup.arq.unavailable", error_type=type(exc).__name__)
     else:
         log.warning(
             "startup.arq.disabled",
@@ -156,11 +156,11 @@ async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
             # hold the lease we keep ticking; losing the lease ends the loop and
             # `run_as_leader` releases + re-contends.
             last_digest_tick = 0.0
+            last_buying_sheet_tick = 0.0
             while True:
                 if settings.webhook_retry_worker_enabled:
                     try:
-                        async with db.session_no_rls() as session:
-                            await wh.retry_worker_tick(session)
+                        await wh.retry_all_tenants(db)
                     except Exception as exc:
                         log.error("webhook.retry_loop.error", error=str(exc))
 
@@ -179,6 +179,17 @@ async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
                             )
                         except Exception as exc:
                             log.error("whatsapp.digest_loop.error", error=str(exc))
+
+                if settings.buying_sheet_send_worker_enabled:
+                    now = asyncio.get_running_loop().time()
+                    if now - last_buying_sheet_tick >= settings.buying_sheet_send_tick_s:
+                        last_buying_sheet_tick = now
+                        try:
+                            from app.workers import buying_sheet_send
+
+                            await buying_sheet_send.tick(db, settings)
+                        except Exception as exc:
+                            log.error("buying_sheet.send_loop.error", error=str(exc))
 
                 await asyncio.sleep(settings.webhook_retry_interval_s)
         finally:
@@ -402,6 +413,7 @@ def create_app() -> FastAPI:
     from app.routers.export import router as export_router
     from app.routers.financial import router as financial_router
     from app.routers.forecast_accuracy import router as forecast_accuracy_router
+    from app.routers.forecast_board import router as forecast_board_router
     from app.routers.forecasts import router as forecasts_router
     from app.routers.hybrid_forecast import router as hybrid_forecast_router
     from app.routers.industries.agrocenter import router as agrocenter_router
@@ -413,12 +425,13 @@ def create_app() -> FastAPI:
     from app.routers.integrations import router as integrations_router
     from app.routers.integrations_hub import router as integrations_hub_router
     from app.routers.inventory import router as inventory_router
-    from app.routers.locations import router as locations_router
     from app.routers.invites import router as invites_router
+    from app.routers.locations import router as locations_router
     from app.routers.notifications import router as notifications_router
     from app.routers.onboarding import router as onboarding_router
     from app.routers.planning import router as planning_router
     from app.routers.products import router as products_router
+    from app.routers.release_admin import router as release_admin_router
     from app.routers.roi import router as roi_router
     from app.routers.sales_analytics import router as sales_analytics_router
     from app.routers.scenarios import router as scenarios_router
@@ -457,12 +470,14 @@ def create_app() -> FastAPI:
     # setup and import a catalogue, and see none of it.
     gated = [require_active_subscription()]
 
-    from app.routers.ai import settings_router as ai_settings_router, router as ai_business_router
+    from app.routers.ai import router as ai_business_router
+    from app.routers.ai import settings_router as ai_settings_router
     app.include_router(ai_settings_router, prefix=api_prefix)
     app.include_router(ai_business_router, prefix=api_prefix, dependencies=gated)
     from app.routers.ai_interactive import router as ai_interactive_router
     app.include_router(ai_interactive_router, prefix=api_prefix, dependencies=gated)
-    from app.routers.communications import preferences_router, router as communications_router
+    from app.routers.communications import preferences_router
+    from app.routers.communications import router as communications_router
     from app.routers.management_reports import router as management_reports_router
     app.include_router(preferences_router, prefix=api_prefix)
     app.include_router(communications_router, prefix=api_prefix, dependencies=gated)
@@ -517,11 +532,16 @@ def create_app() -> FastAPI:
     app.include_router(sales_analytics_router, prefix=api_prefix, dependencies=gated)
     app.include_router(export_router, prefix=api_prefix, dependencies=gated)
     app.include_router(forecast_accuracy_router, prefix=api_prefix, dependencies=gated)
+    app.include_router(forecast_board_router, prefix=api_prefix, dependencies=gated)
     app.include_router(forecasts_router, prefix=api_prefix, dependencies=gated)
     # Decision engine, digital twin and the ROI ledger built on top of them.
+    from app.routers.buying_sheet import router as buying_sheet_router
+
+    app.include_router(buying_sheet_router, prefix=api_prefix, dependencies=gated)
     app.include_router(decisions_router, prefix=api_prefix, dependencies=gated)
     app.include_router(scenarios_router, prefix=api_prefix, dependencies=gated)
     app.include_router(roi_router, prefix=api_prefix, dependencies=gated)
+    app.include_router(release_admin_router, prefix=api_prefix, dependencies=gated)
     # Data quality is gated with the rest: it reads the tenant's ingested data.
     # Onboarding's own readiness view lives on the ungated onboarding router,
     # so a tenant that has not paid can still see why their import is failing.

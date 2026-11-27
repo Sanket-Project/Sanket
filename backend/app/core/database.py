@@ -10,9 +10,9 @@ work end-to-end.
 Every RLS policy in sql/003_rls_policies.sql + sql/006_*.sql reads that
 setting, so per-tenant isolation is enforced at the DB layer for free.
 
-`Database.session_no_rls()` opens a transaction without setting the tenant
-GUC — used by background workers (signal ingest, webhook retry) that need
-to write across tenants.
+Pre-tenant lookups use narrow identifier-only capabilities. Background jobs
+discover eligible tenant IDs with a separate scheduler credential, then use
+normal tenant-scoped sessions for every read and write.
 """
 
 from __future__ import annotations
@@ -66,6 +66,18 @@ class Database:
             expire_on_commit=False,
             autoflush=False,
         )
+        # Discovery shares the API's route to PostgreSQL (in production, the
+        # transaction pooler), so it needs the same prepared-statement settings.
+        self._scheduler_engine = (
+            create_async_engine(
+                settings.scheduler_database_url,
+                pool_pre_ping=True,
+                pool_size=1,
+                max_overflow=0,
+                connect_args=connect_args,
+            )
+            if settings.scheduler_database_url else None
+        )
 
     @asynccontextmanager
     async def session(self, tenant_id: str | None = None) -> AsyncIterator[AsyncSession]:
@@ -91,18 +103,53 @@ class Database:
 
     @asynccontextmanager
     async def session_no_rls(self) -> AsyncIterator[AsyncSession]:
-        """Open a session WITHOUT setting the tenant GUC, but with RLS bypassed.
+        """Deprecated compatibility alias; this session does NOT bypass RLS.
 
-        Used for cross-tenant background work (signal ingest, retry workers,
-        seeding, login). Sets the local `app.bypass_rls` GUC to 'true'.
+        Global public tables (plans, demo leads and global signals) need no
+        tenant context. Tenant tables remain invisible without one.
         """
-        async with self._sessionmaker() as session:
-            try:
-                async with session.begin():
-                    await session.execute(text("SELECT set_config('app.bypass_rls', 'true', true)"))
-                    yield session
-            except Exception:
-                raise
+        async with self.session() as session:
+            yield session
+
+    async def lookup_tenant(self, kind: str, key: str | None):
+        """Resolve one exact pre-tenant identifier, never credentials or rows.
+
+        The caller must verify the bearer identity, invite/push token or provider
+        signature before using this tenant to authorize an action. An ambiguous
+        identity returns None rather than selecting an arbitrary tenant.
+        """
+        async with self.session() as session:
+            return await session.scalar(
+                text("SELECT public.sanket_resolve_tenant(:kind,:key)"),
+                {"kind": kind, "key": key},
+            )
+
+    async def worker_tenant_ids(self, purpose: str):
+        """IDs only; discovery credentials cannot read any customer table."""
+        if self._settings.is_production and self._scheduler_engine is None:
+            raise RuntimeError("SCHEDULER_DATABASE_URL is required for background tenant discovery")
+        engine = self._scheduler_engine or self._engine
+        async with engine.begin() as conn:
+            role = (await conn.execute(text("""SELECT r.rolsuper,r.rolbypassrls,
+                EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+                    WHERE n.nspname='public' AND c.relrowsecurity
+                      AND (has_table_privilege(current_user,c.oid,'SELECT,INSERT,UPDATE,DELETE')
+                           OR has_any_column_privilege(current_user,c.oid,'SELECT,INSERT,UPDATE'))),
+                pg_has_role(current_user,'sanket_app','MEMBER'),
+                pg_has_role(current_user,'sanket_identity_lookup','MEMBER')
+                FROM pg_roles r WHERE r.rolname=current_user"""))).first()
+            if role is None or any(value is not False for value in role):
+                raise RuntimeError("Unsafe scheduler role: use a dedicated NOSUPERUSER NOBYPASSRLS discovery-only connection")
+            return list((await conn.execute(
+                text("SELECT * FROM public.sanket_worker_tenants(:purpose)"), {"purpose": purpose},
+            )).scalars())
+
+    async def email_registered(self, email: str | None) -> bool:
+        """Existence is distinct from unambiguous identity resolution."""
+        async with self.session() as session:
+            return bool(await session.scalar(
+                text("SELECT public.sanket_email_registered(:email)"), {"email": email},
+            ))
 
     async def healthcheck(self) -> bool:
         try:
@@ -142,6 +189,18 @@ class Database:
                         "WHERE oid = 'public.tenants'::regclass"
                     )
                 )
+                # A NOSUPERUSER role can still bypass old policies if they
+                # trust this custom setting. Probe inside this connection's
+                # transaction; connection close rolls the LOCAL value back.
+                await conn.execute(text("SELECT set_config('app.bypass_rls','true',true)"))
+                policy_bypass = await conn.scalar(text("SELECT public.bypass_rls()"))
+                capability_access = await conn.scalar(text("""
+                    SELECT pg_has_role(current_user,'sanket_identity_lookup','MEMBER')
+                        OR pg_has_role(current_user,'sanket_scheduler','MEMBER')
+                        OR EXISTS (SELECT 1 FROM pg_class c
+                            WHERE c.relrowsecurity AND c.relowner=(
+                                SELECT oid FROM pg_roles WHERE rolname=current_user))
+                """))
         except Exception as exc:
             if strict:
                 raise RuntimeError(
@@ -160,6 +219,10 @@ class Database:
             problems.append("the role is a SUPERUSER (bypasses RLS)")
         if is_bypass:
             problems.append("the role has BYPASSRLS (bypasses RLS)")
+        if policy_bypass is not False:
+            problems.append("RLS policies permit or could not rule out a caller-controlled bypass; apply migration 0040")
+        if capability_access is not False:
+            problems.append("runtime capability membership or customer-table ownership permits cross-tenant access")
         if forced is None:
             problems.append("the 'tenants' table's FORCE RLS setting could not be verified")
         elif forced is False:
@@ -250,6 +313,9 @@ class Database:
 
     async def close(self) -> None:
         await self._engine.dispose()
+        scheduler = getattr(self, "_scheduler_engine", None)
+        if scheduler is not None:
+            await scheduler.dispose()
         log.info("database.engine.disposed")
 
 
@@ -277,14 +343,15 @@ async def seed_database_if_empty() -> None:
     db = Database(settings)
 
     try:
-        async with db.session_no_rls() as session:
+        seed_id = await db.lookup_tenant("slug", "sanket-dev") or uuid.uuid4()
+        async with db.session(str(seed_id)) as session:
             existing = await session.scalar(select(Tenant).where(Tenant.slug == "sanket-dev"))
             if existing is not None:
                 tenant_id = existing.id
                 log.info("database.seed.tenant_exists", slug="sanket-dev")
             else:
                 log.info("database.seed.start")
-                tenant_id = uuid.uuid4()
+                tenant_id = seed_id
                 tenant = Tenant(
                     id=tenant_id,
                     slug="sanket-dev",

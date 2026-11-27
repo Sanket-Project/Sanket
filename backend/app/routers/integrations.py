@@ -377,7 +377,8 @@ async def shopify_webhook(request: Request) -> dict:
         raise HTTPException(status_code=400, detail="Missing shop domain")
 
     db = request.app.state.db
-    async with db.session_no_rls() as session:
+    resolved_tenant = await db.lookup_tenant("shopify", shop)
+    async with db.session(str(resolved_tenant) if resolved_tenant else None) as session:
         conn = await session.scalar(
             select(IntegrationConnection).where(
                 IntegrationConnection.provider == PROVIDER,

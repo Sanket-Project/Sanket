@@ -87,7 +87,7 @@ async def billing_config(settings: SettingsDep) -> dict[str, Any]:
 @router.get("/plans")
 async def list_plans(request: Request) -> list[dict[str, Any]]:
     db = request.app.state.db
-    async with db.session_no_rls() as session:
+    async with db.session() as session:
         result = await session.execute(
             select(Plan).where(Plan.is_active.is_(True)).order_by(Plan.base_price_cents)
         )
@@ -430,7 +430,12 @@ async def razorpay_webhook(request: Request, settings: SettingsDep) -> dict[str,
 
     db = request.app.state.db
     mgr = SubscriptionManager(client)
-    async with db.session_no_rls() as session:
+    payload = event.get("payload", {})
+    subscription = payload.get("subscription", {}).get("entity", {}) or {}
+    payment = payload.get("payment", {}).get("entity", {}) or {}
+    sub_id = subscription.get("id") or payment.get("subscription_id")
+    resolved_tenant = await db.lookup_tenant("subscription", sub_id)
+    async with db.session(str(resolved_tenant) if resolved_tenant else None) as session:
         await mgr.handle_razorpay_event(session, event)
     await mgr.flush_notifications()
     return {"received": "ok"}

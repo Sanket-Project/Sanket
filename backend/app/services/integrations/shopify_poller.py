@@ -81,16 +81,17 @@ class ShopifySalesPoller:
 
     async def run_once(self) -> int:
         """Poll every connected Shopify integration once. Returns #connections."""
-        async with self.db.session_no_rls() as session:
-            conns = (
-                await session.scalars(
+        conns: list[IntegrationConnection] = []
+        for tenant_id in await self.db.worker_tenant_ids("shopify"):
+            async with self.db.session(str(tenant_id)) as session:
+                conns.extend((await session.scalars(
                     select(IntegrationConnection).where(
+                        IntegrationConnection.tenant_id == tenant_id,
                         IntegrationConnection.provider == "shopify",
                         IntegrationConnection.status.in_(("connected", "syncing")),
                         IntegrationConnection.access_token_encrypted.isnot(None),
                     )
-                )
-            ).all()
+                )).all())
 
         done = 0
         for conn in conns:
