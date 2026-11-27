@@ -24,11 +24,20 @@ from pathlib import Path
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
+from hypothesis import HealthCheck, settings
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 SQL_DIR = BACKEND_DIR / "sql"
+
+# Property tests here draw a few floats per example (100 examples in ~0.2 s),
+# yet full runs failed HealthCheck.too_slow twice when one first draw stalled
+# ~1.5 s while Docker builds or the ML service loaded the machine. That check
+# measures the machine, not the code; every other health check and the
+# per-example deadline still apply.
+settings.register_profile("sanket", suppress_health_check=[HealthCheck.too_slow])
+settings.load_profile("sanket")
 
 # The app lifespan starts background loops that call third-party services
 # (Google Trends, Reddit, FRED, Shopify, WhatsApp). A test run must never do
