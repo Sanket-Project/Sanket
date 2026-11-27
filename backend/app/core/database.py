@@ -78,6 +78,23 @@ class Database:
             )
             if settings.scheduler_database_url else None
         )
+        # Cross-tenant platform reads (spec 2026-11-27 §5.4). Connects as
+        # sanket_platform_read, which may only EXECUTE sanket_platform_* functions.
+        self._platform_engine = (
+            create_async_engine(
+                settings.platform_database_url,
+                pool_pre_ping=True,
+                pool_size=2,
+                max_overflow=0,
+                connect_args=connect_args,
+            )
+            if settings.platform_database_url else None
+        )
+
+    @property
+    def platform_engine(self) -> AsyncEngine | None:
+        """Only app.services.admin.platform_read may use this (spec §5.4)."""
+        return self._platform_engine
 
     @asynccontextmanager
     async def session(self, tenant_id: str | None = None) -> AsyncIterator[AsyncSession]:
@@ -316,6 +333,9 @@ class Database:
         scheduler = getattr(self, "_scheduler_engine", None)
         if scheduler is not None:
             await scheduler.dispose()
+        platform = getattr(self, "_platform_engine", None)
+        if platform is not None:
+            await platform.dispose()
         log.info("database.engine.disposed")
 
 
