@@ -2,14 +2,16 @@ import {
   Activity, BarChart3, Boxes, CircleDollarSign, CreditCard, Database, LayoutDashboard, LineChart,
   Settings, ShieldCheck, ShoppingBag, Target, User, Warehouse, Webhook, type AppIcon,
 } from "@/components/ui/icons";
-import type { IndustryCode } from "@/types/api";
+import type { IndustryCode, UserRole } from "@/types/api";
 
 export interface NavLeaf { id: string; label: string; to: string; exact?: boolean; keywords?: string[]; longLabel?: string }
-export interface NavEntry extends NavLeaf { icon: AppIcon; badge?: "decisions" | "risk"; children?: NavLeaf[]; tabs?: NavLeaf[]; industries?: IndustryCode[] }
+export interface NavEntry extends NavLeaf { icon: AppIcon; badge?: "decisions" | "risk"; children?: NavLeaf[]; tabs?: NavLeaf[]; industries?: IndustryCode[]; roles?: UserRole[] }
 export interface NavGroup { id: string; label: string | null; placement: "main" | "footer"; entries: NavEntry[] }
 export interface HiddenRoute extends NavLeaf { group: string; parent?: string; icon: AppIcon }
 export interface Crumb { label: string; href?: string }
 export interface Destination { id: string; label: string; to: string; groupLabel: string; icon: AppIcon; keywords: string[] }
+
+export const RELEASE_ADMIN_ROLES: UserRole[] = ["owner", "admin"];
 
 /** The one source for the sidebar, breadcrumbs and quick actions (spec §5.1). Forecasting leads: it is what customers buy. */
 export const NAV_GROUPS: NavGroup[] = [
@@ -47,6 +49,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { id: "whatsapp", label: "WhatsApp digest", to: "/workspace/notifications", keywords: ["notifications"] },
     ] },
     { id: "settings", label: "Settings", to: "/workspace/settings", icon: Settings },
+    { id: "release-admin", label: "Release admin", to: "/workspace/admin", icon: ShieldCheck, roles: RELEASE_ADMIN_ROLES, keywords: ["models", "jobs", "release", "audits"] },
   ] },
 ];
 
@@ -66,9 +69,11 @@ export function leafActive(leaf: Pick<NavLeaf, "to" | "exact">, pathname: string
   return leaf.exact ? path === leaf.to : path === leaf.to || path.startsWith(`${leaf.to}/`);
 }
 
-export function navForIndustry(industry: IndustryCode): NavGroup[] {
+export function navForIndustry(industry: IndustryCode, role: UserRole | null = null): NavGroup[] {
   return NAV_GROUPS
-    .map((group) => ({ ...group, entries: group.entries.filter((entry) => !entry.industries || entry.industries.includes(industry)) }))
+    .map((group) => ({ ...group, entries: group.entries.filter((entry) =>
+      (!entry.industries || entry.industries.includes(industry)) && (!entry.roles || (role !== null && entry.roles.includes(role))),
+    ) }))
     .filter((group) => group.entries.length > 0);
 }
 
@@ -103,9 +108,9 @@ export function breadcrumbsFor(pathname: string): Crumb[] {
   return [...crumbs.slice(0, -1), { label: last.label }];
 }
 
-export function allDestinations(industry: IndustryCode): Destination[] {
+export function allDestinations(industry: IndustryCode, role: UserRole | null = null): Destination[] {
   const out: Destination[] = [];
-  for (const group of navForIndustry(industry)) {
+  for (const group of navForIndustry(industry, role)) {
     for (const entry of group.entries) {
       const groupLabel = group.label ?? entry.label;
       if (entry.children) {

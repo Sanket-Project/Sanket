@@ -12,6 +12,8 @@ import { LoadingState, QueryBoundary, UnavailableState } from "@/components/ui/S
 import { useWorkspaceIndustry } from "@/hooks/useWorkspaceIndustry";
 import { getErrorMessage } from "@/utils/errors";
 import { notificationsApi, type WhatsAppConfig, type WhatsAppRecipient } from "@/api/notifications";
+import { buyingSheetApi, type BuyingSheetSendInput } from "@/api/buyingSheet";
+import { useAuthStore } from "@/stores/auth";
 
 const HOURS = Array.from({ length: 24 }, (_, i) => i);
 
@@ -23,7 +25,7 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
  * renders the exact body from live data, which is the only way to tune the
  * thresholds without spamming a real phone.
  */
-export const NotificationsPage = () => {
+const WhatsAppDigest = () => {
   const industry = useWorkspaceIndustry();
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<WhatsAppConfig | null>(null);
@@ -309,4 +311,105 @@ export const NotificationsPage = () => {
       </div>
     </div>
   );
+};
+
+const emailStateLabel = (state: string) => ({
+  sent: "Sent", sending: "Sending — delivery is not yet confirmed", failed: "Not delivered",
+  unavailable: "Email is not configured", ambiguous: "Delivery is uncertain; check before sending again",
+  pending: "Pending — delivery is not yet confirmed",
+}[state] ?? state);
+
+const BuyingSheetEmail = ({ tenantId, userId }: { tenantId: string | null; userId: string | null }) => {
+  const queryClient = useQueryClient();
+  const queryKey = ["buying-sheet-send", tenantId, userId];
+  const config = useQuery({ queryKey, queryFn: buyingSheetApi.getSend });
+  const [draft, setDraft] = useState<BuyingSheetSendInput | null>(null);
+  const [recipients, setRecipients] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const [testStatus, setTestStatus] = useState("");
+  const save = useMutation({
+    mutationFn: buyingSheetApi.updateSend,
+    onSuccess: (res) => {
+      queryClient.setQueryData(queryKey, res);
+      setDraft(null);
+      setRecipients(null);
+      setError("");
+      toast.success("Email settings saved");
+    },
+    onError: (e) => setError(getErrorMessage(e)),
+  });
+  const test = useMutation({
+    mutationFn: buyingSheetApi.sendTest,
+    onSuccess: (res) => setTestStatus(res.state === "sent"
+      ? "Test email sent to your own account address."
+      : `Test email was not confirmed sent. ${emailStateLabel(res.state)}.`),
+    onError: (e) => setTestStatus(`Test email was not confirmed sent. ${getErrorMessage(e)}`),
+  });
+
+  const data = config.data;
+  const current = draft ?? data?.config;
+  const set = <K extends keyof BuyingSheetSendInput>(key: K, value: BuyingSheetSendInput[K]) => {
+    if (current) setDraft({ enabled: current.enabled, recipients: current.recipients,
+      send_hour: current.send_hour, timezone: current.timezone, [key]: value });
+  };
+  const submit = () => {
+    if (!current) return;
+    const addresses = (recipients ?? current.recipients.join(", ")).split(",").map(v => v.trim()).filter(Boolean);
+    if (addresses.length > 5) { setError("Add at most 5 email addresses."); return; }
+    if (addresses.some(v => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v))) {
+      setError("Enter valid email addresses separated by commas."); return;
+    }
+    try { new Intl.DateTimeFormat("en", { timeZone: current.timezone }); }
+    catch { setError("Enter a valid timezone, such as Asia/Kolkata."); return; }
+    setError("");
+    save.mutate({ enabled: current.enabled, recipients: addresses,
+      send_hour: current.send_hour, timezone: current.timezone });
+  };
+  const status = data?.config.last_status;
+  return (
+    <Card title="Buying sheet email" description="Send procurement today's Excel sheet. If it cannot be built, the email explains why.">
+      <QueryBoundary query={config} loading={<LoadingState label="Loading email settings" />} errorTitle="Couldn't load email settings" retryLabel="Retry email settings">
+        {() => data && current ? (
+          <div className="space-y-5">
+            {!data.delivery.configured && <p role="status" className="text-sm text-content-muted">{data.delivery.detail}</p>}
+            {!data.worker_enabled && <p className="text-sm text-content-muted">Scheduled email is switched off on the server. Ask your operator to enable it after setup.</p>}
+            <label className="flex items-center justify-between gap-4 text-sm font-medium text-content">
+              Send the daily buying sheet
+              <input type="checkbox" checked={current.enabled} onChange={e => set("enabled", e.target.checked)} className="h-5 w-5 accent-[var(--accent)]" />
+            </label>
+            <Input label="Email recipients" name="buying-sheet-recipients" value={recipients ?? current.recipients.join(", ")} onChange={e => setRecipients(e.target.value)} hint="Up to 5 addresses, separated by commas." />
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Select label="Email send hour" value={String(current.send_hour)} onChange={e => set("send_hour", Number(e.target.value))} options={HOURS.map(h => ({ value: String(h), label: `${String(h).padStart(2, "0")}:00` }))} />
+              <Input label="Email timezone" name="buying-sheet-timezone" value={current.timezone} onChange={e => set("timezone", e.target.value)} hint="For example, Asia/Kolkata or Europe/London." />
+            </div>
+            <p className="text-xs text-content-subtle">One attempt each day, at or after this local hour. Failed sends are not retried automatically.</p>
+            {error && <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">{error}</p>}
+            <div className="flex flex-wrap gap-2">
+              <Button loading={save.isPending} onClick={submit}>Save email settings</Button>
+              <Button variant="secondary" icon={<Send size={15} />} loading={test.isPending} onClick={() => { setTestStatus(""); test.mutate(); }}>Send test email</Button>
+            </div>
+            <p className="text-xs text-content-subtle">Send test email sends today's sheet only to your own account address.</p>
+            {testStatus && <p role="status" className="text-sm text-content">{testStatus}</p>}
+            <div className="space-y-1 border-t border-line pt-4 text-sm text-content-muted" aria-live="polite">
+              <p>Last attempt: {data.config.last_attempt_on ?? "No attempt yet"}</p>
+              <p>Last successful send: {data.config.last_sent_on ?? "None confirmed"}</p>
+              <p>{status ? emailStateLabel(typeof status === "string" ? status : status.state) : "No send status yet."}</p>
+              {status && typeof status !== "string" && <>
+                {status.detail && <p>{status.detail}</p>}
+                {status.recipients.map((r, i) => <p key={`${r.recipient}-${i}`} className="break-words">{r.recipient}: {emailStateLabel(r.state)}</p>)}
+              </>}
+            </div>
+          </div>
+        ) : null}
+      </QueryBoundary>
+    </Card>
+  );
+};
+
+export const NotificationsPage = () => {
+  const { role, tenantId, userId } = useAuthStore();
+  return <div className="space-y-6">
+    <WhatsAppDigest />
+    {(role === "owner" || role === "admin") && <BuyingSheetEmail key={`${tenantId}-${userId}`} tenantId={tenantId} userId={userId} />}
+  </div>;
 };

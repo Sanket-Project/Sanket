@@ -19,6 +19,7 @@ const dailySales = { industry: "fashion", granularity: "day", lookback_days: 90,
   series: [...dailySeries, { bucket: "2026-10-26", units_sold: 40, transactions: 13, gross_revenue: 36000, net_revenue: 35200, revenue_by_currency: { INR: 36000 } }] };
 
 const now = "2026-10-26T08:00:00Z";
+const boardCard = (i: number) => ({ sku_id: codes[i], sku_code: codes[i], product_name: `Review SKU ${i + 1}`, variant: null, group: ["good", "mid", "low"][i], speed: { units_per_week: 50 - i * 10, units_90: 600, faster_than_pct: 90 - i * 40 }, trend_pct: [12, 0, -18][i], history: weekly.slice(0, 8).map((units, w) => ({ week: date(w), units: Math.round(units / 30) })), forecast: Array.from({ length: 8 }, (_, w) => ({ week: date(8 + w), p10: 30, p50: 45, p90: 62 })), cover_days: 20, advice: { state: i === 0 ? "act" : "none", kind: i === 0 ? "purchase_order" : null, text: i === 0 ? "Order 140 units this week" : "No action needed", note: "Stock lasts 20 days", urgency: i === 0 ? "high" : null, more_actions: 0, decision_id: null } });
 const products = [
   { id: "review-product-1", tenant_id: "review", industry: "fashion", external_id: "RV-P1", name: "Review linen shirt", brand: "Review brand", category: "Shirts", subcategory: "Linen", status: "active", attributes: { fabric: "Linen" }, created_at: now, updated_at: now },
   { id: "review-product-2", tenant_id: "review", industry: "fashion", external_id: "RV-P2", name: "Review cotton kurta", brand: null, category: "Kurtas", subcategory: null, status: "seasonal", attributes: {}, created_at: now, updated_at: now },
@@ -58,15 +59,44 @@ const plans = [{ id: "review-growth", display_name: "Review Growth", tier: "grow
 const industryOverview = { industry: "fashion", kpis: { active_skus: 5, validated_signals: 2, active_weather_signals: 1, validated_regulatory_signals: 0, active_price_signals: 3, validated_supply_signals: 1, logistics_disruption_signals: 7, competitor_price_signals: 2, batches_total: 40, batches_released: 30, batches_in_quarantine: 6, batches_non_conforming: 4, batches_expiring_in_90_days: 2, batches_expiring_critical_30_days: 1, active_regulatory_signals: 1 }, top_categories: [{ category: "Shirts", count: 3 }, { category: "Kurtas", count: 2 }], forecast_horizon_weeks: 12, active_models: ["Chronos"] };
 const batches = [{ id: "review-batch-1", sku_id: "REVIEW-001", lot_number: "LOT-REVIEW-1", ndc_code: "00000-000-01", expiry_date: "2026-11-20", quantity_remaining: 1200, cold_chain_required: true }, { id: "review-batch-2", sku_id: "REVIEW-002", lot_number: "LOT-REVIEW-2", ndc_code: null, expiry_date: "2027-01-10", quantity_remaining: 300, cold_chain_required: false }];
 
+const reviewScenario = (name: string, label: string, horizon_total: number) => ({ name, label, horizon_total, weekly_path: [], narrative: "Synthetic review scenario", drivers: [] });
+const savedHybridRun = { run_id: "synthetic-review", horizon_weeks: 12, completed_at: now, series_count: 3, result: {
+  industry: "fashion", horizon_weeks: 12, generated_at: now, validation_status: "unvalidated_scenario", alerts_generated: 0, data_source: "chronos_zero_shot",
+  trend: { industry: "fashion", score: 0.2, volatility: 0.1, sample_count: 12, by_kind: {}, drivers: [], horizon_days: 84, as_of: now },
+  explanation: { median_shift_pct: 0.007, band_change_pct: 0.1, baseline_band_mean: 20, adjusted_band_mean: 22,
+    drivers: [{ source: "google_trends", kind: "search_interest", series_key: "google:kurta", contribution_pct: 0.007, signal_score: 0.5 }] },
+  scenarios: { pessimistic: reviewScenario("pessimistic", "Pessimistic", 980), base: reviewScenario("base", "Base", 1200), optimistic: reviewScenario("optimistic", "Optimistic", 1420) },
+} };
+
+const reviewWhy = { title: "Why order 140 units?", sku_code: "REVIEW-001", product_name: "Synthetic review SKU", variant: null, group: "good",
+  lead: "You'll run out in about 9 days, but new stock takes 14 days to arrive.", speed: "Sells about 28 a week, faster than 85% of your SKUs.",
+  working: [{ label: "Expected sales in the next 42 days", units: 180 }, { label: "Stock you already have", units: -40 }, { label: "Order now", units: 140, total: true }],
+  facts: ["Sales rose 12% over the last 4 weeks"], readiness_reasons: [],
+  warehouses: stores.map((name, i) => ({ name, available_units: 20, weekly_units: 10, cover_days: 14, status: i ? "low" : "healthy" })), other_actions: [], flags: [], decision_id: null, run_id: "synthetic-review",
+  hybrid: { shift_pct: 0.7, message: "Trend signals moved every SKU by the same +0.7%. This has not been proven to improve accuracy.", drivers: savedHybridRun.result.explanation.drivers } };
+
 export function installPlanningFixture() {
   apiClient.defaults.adapter = async config => {
     const url = config.url ?? "";
     let data: unknown;
-    if (/\/skus\/[^/]+$/.test(url)) data = skus.find((s) => url.endsWith(`/${s.id}`)) ?? skus[0];
+    if (url.endsWith("/why")) data = reviewWhy;
+    // Quick actions search. Must come before the /products/:id branch, which would swallow /products/search.
+    else if (url.includes("/products/search")) {
+      const q = String(config.params?.q ?? "").toLowerCase();
+      const productName = (id: string) => products.find((p) => p.id === id)?.name ?? "";
+      data = {
+        skus: skus.filter((s) => s.sku_code.toLowerCase().includes(q) || productName(s.product_id).toLowerCase().includes(q)).slice(0, 5)
+          .map((s) => ({ id: s.id, sku_code: s.sku_code, product_id: s.product_id, product_name: productName(s.product_id), is_active: true })),
+        products: products.filter((p) => p.name.toLowerCase().includes(q)).slice(0, 5)
+          .map((p) => ({ id: p.id, name: p.name, external_id: p.external_id, category: p.category, sku_count: skus.filter((s) => s.product_id === p.id).length })),
+      };
+    }
+    else if (/\/skus\/[^/]+$/.test(url)) data = skus.find((s) => url.endsWith(`/${s.id}`)) ?? skus[0];
     else if (/\/products\/[^/]+$/.test(url)) data = products.find((p) => url.endsWith(`/${p.id}`)) ?? products[0];
     else if (url.includes("/skus")) data = skus;
     else if (url.includes("/products")) data = products;
     else if (url.includes("/inventory/overview")) data = overview;
+    else if (url.includes("/inventory/warehouses")) data = { warehouses: stores.map((name, i) => ({ code: name.toLowerCase(), name, raw_names: [name], kind: "unconfirmed", available_units: 300 - i * 100, inbound_units: 5, sku_count: 5, needs_stock: 2, overstocked: 1, unknown: i, as_of: "2026-10-26T00:00:00Z" })) };
     else if (url.includes("/inventory/cost-analysis")) data = costAnalysis;
     else if (url.includes("/financial/impact")) data = financialImpact;
     else if (url.includes("/roi/summary")) data = roi;
@@ -74,10 +104,37 @@ export function installPlanningFixture() {
     else if (url.includes("/trends/company")) data = trends;
     else if (url.includes("/forecasts/generate")) data = { rows: forecast.rows.map((r) => ({ ...r, sku_id: "REVIEW-001", p10: Math.round(r.p10 / 10), p50: Math.round(r.p50 / 10), p90: Math.round(r.p90 / 10) })) };
     else if (url.includes("/alerts/rules")) data = rules;
-    else if (url.includes("/decisions")) data = decisionScreens.has(screen) ? decisions : emptyDecisions;
+    else if (url.includes("/buying-sheet")) data = { generated_at: now, forecast_run_id: "synthetic-review", forecast_completed_at: now, state: "ready", reason: null,
+      coverage: { sheet_skus: 5, forecast_skus: 5, stock_skipped: 0, missing_variant: 0 }, settings: { winning_count: 2, moderate_count: 3 }, horizon: 45, sample_data: false,
+      winning: [], moderate: [], in_production: [], slow_moving: [],
+      summary: { units_to_make: 640, demand: 1200, from_stock: 460, from_on_order: 100, surplus: 0, articles_to_make: 3, colours_to_make: 5, sold_out_sizes: 2, low_sizes: 1,
+        unknown_sizes: 0, cost: null, cost_currency: null, sizes_missing_cost: 4, cost_reason: "missing_cost" } };
+    else if (url.includes("/decisions")) data = decisionScreens.has(screen) || new URLSearchParams(location.search).get("decisions") === "open" ? decisions : emptyDecisions;
+    else if (url.includes("/forecast/hybrid/runs/latest")) data = { run: new URLSearchParams(location.search).has("saved") ? savedHybridRun : null };
+    else if (url.includes("/forecasts/average-sales")) data = { status: "unavailable", limitations: [], rows: [] };
+    else if (url.includes("/forecasts/board")) data = { state: "ready", reason: null, run: { id: "synthetic-review", completed_at: now, horizon_weeks: 12, source: "chronos_zero_shot" }, advice: { updated_at: now, current: true, blocked_reason: null, forecast_too_old: false }, summary: { order: 1, move: 0, excess: 1, needs_check: 1 }, groups: { good: { count: 1, cards: [boardCard(0)] }, mid: { count: 1, cards: [boardCard(1)] }, low: { count: 1, cards: [boardCard(2)] }, new: { count: 0, cards: [] } }, hidden_no_stock_no_sales: 0 };
     else if (url.includes("/forecasts/latest")) data = { forecast, refresh: null, stale: false };
     else if (url.includes("/forecasts/confidence")) data = { run_id: "synthetic-review", portfolio_confidence: 35, scored: 5, skus: codes.map((code, i) => ({ sku_id: code, sku_code: code, confidence: [28, 42, 38, 71, 63][i], band: i < 3 ? "low" : "moderate", actionable: false, reasons: ["Synthetic review fixture"], deductions: [] })) };
+    else if (url.includes("/analytics/sales/client-reports")) data = { status: "unavailable", report: null };
+    else if (url.includes("/analytics/sales/summary")) {
+      const bucket = { units_sold: 80, gross_revenue: 48000, net_revenue: 48000, transactions: 20, returns: 0, period_start: "2026-07-01", currency: "INR", revenue_by_currency: { INR: 48000 }, revenue_delta: null, units_delta: null };
+      const current = { ...bucket, units_sold: 10, gross_revenue: 6000, net_revenue: 6000, transactions: 2, period_start: "2026-10-01", revenue_by_currency: { INR: 6000 } };
+      data = { industry: "fashion", as_of: now, currency: "INR", currencies: ["INR"], today: current, week: current, month: current, year: bucket };
+    }
+    else if (url.includes("/analytics/sales/branch-skus")) data = { location: "review-north", total: 1, offset: 0, limit: 25, skus: [{ sku_id: "REVIEW-001", sku_code: "REVIEW-001", product_name: "Review linen shirt", variant: null, units_sold: 40, gross_revenue: 24000, currency: "INR", returns: 1, group: "good" }] };
+    else if (url.includes("/analytics/sales/branches")) data = { noun: "warehouse", branches: [
+      { code: "review-north", name: "Review North", gross_revenue: 24000, units_sold: 40, currency: "INR", revenue_by_currency: { INR: 24000 }, share: 50, change_pct: 8 },
+      { code: "review-south", name: "Review South", gross_revenue: 14400, units_sold: 24, currency: "INR", revenue_by_currency: { INR: 14400 }, share: 30, change_pct: -4 },
+      { code: "review-west", name: "Review West", gross_revenue: 9600, units_sold: 16, currency: "INR", revenue_by_currency: { INR: 9600 }, share: 20, change_pct: null },
+    ], unassigned_records: 0 };
+    else if (screen === "SalesAnalytics" && url.includes("/analytics/sales/timeseries") && config.params?.granularity === "month") data = { granularity: "month", current_bucket: "2026-10-01", currency: "INR", currencies: ["INR"], series: [
+      { bucket: "2026-07-01", gross_revenue: 10000, units_sold: 17, transactions: 4 },
+      { bucket: "2026-08-01", gross_revenue: 14000, units_sold: 23, transactions: 6 },
+      { bucket: "2026-09-01", gross_revenue: 18000, units_sold: 30, transactions: 8 },
+      { bucket: "2026-10-01", gross_revenue: 6000, units_sold: 10, transactions: 2 },
+    ] };
     else if (url.includes("/analytics/sales/timeseries")) data = config.params?.granularity === "day" ? dailySales : { granularity: "week", current_bucket: "2026-10-26", currency: "INR", currencies: ["INR"], series: weekly.map((units, i) => ({ bucket: date(i), units_sold: units })) };
+    else if (screen === "SalesAnalytics" && url.includes("/analytics/sales/top-products")) data = { industry: "fashion", period: config.params?.period ?? "year", products: codes.map((code, i) => ({ sku_id: code, sku_code: code, product_name: i < 3 ? "Review linen shirt" : "Review cotton kurta", units_sold: [30, 20, 15, 10, 5][i], gross_revenue: [18000, 12000, 9000, 6000, 3000][i], currency: "INR", returns: 0 })) };
     else if (url.includes("/analytics/sales/top-products")) data = { industry: "fashion", period: config.params?.period ?? "month", products: codes.map((code, i) => ({ sku_id: code, sku_code: code, product_name: i < 3 ? "Review linen shirt" : "Review cotton kurta", units_sold: 900 - i * 140, gross_revenue: 810000 - i * 126000, currency: "INR", returns: i === 1 ? 4 : 0 })) };
     else if (url.includes("/inventory/coverage")) data = coverage;
     else if (url.includes("/data-quality/report")) data = dataQuality;

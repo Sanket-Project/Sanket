@@ -1,5 +1,7 @@
 import { apiClient } from "@/api/client";
 
+const AUDIT_TIMEOUT_MS = 130_000;
+
 export type RoiTier = "opportunity" | "estimated_at_approval" | "observed";
 
 /**
@@ -45,7 +47,65 @@ export interface RoiSummary {
   caveat: string;
 }
 
+interface AuditServiceResult {
+  unmet_units: number;
+  stockout_weeks: number;
+  fill_rate_pct: number | null;
+}
+
+interface AuditInventoryValue {
+  average_inventory_value: number | null;
+  holding_cost: number | null;
+  stockout_cost: number | null;
+}
+
+export interface WorkingCapitalAuditResult {
+  provenance: "simulated";
+  forecast_model: string;
+  first_week: string;
+  last_week: string;
+  sku_count: number;
+  weeks: number;
+  assumptions: {
+    demand_source: "recorded_sales";
+    baseline_source: "uploaded_orders";
+    opening_pipeline: "empty_for_both";
+    holding_cost_rate: number;
+    lead_time_rounding: "ceil_days_to_weeks";
+    review_period_days: number;
+  };
+  baseline: AuditServiceResult;
+  sanket: AuditServiceResult;
+  savings: {
+    unmet_units_avoided: number;
+    stockout_weeks_avoided: number;
+    fill_rate_delta_pct: number | null;
+  };
+  currencies: Array<{
+    currency: string;
+    sku_count: number;
+    missing_unit_cost_skus: number;
+    missing_stockout_cost_skus: number;
+    baseline: AuditInventoryValue;
+    sanket: AuditInventoryValue;
+    savings: {
+      working_capital_released: number | null;
+      holding_cost_saved: number | null;
+      stockout_cost_saved: number | null;
+    };
+  }>;
+  warnings: Array<{ code: string; message: string }>;
+}
+
 export const roiApi = {
   summary: (windowDays = 90): Promise<RoiSummary> =>
     apiClient.get("/roi/summary", { params: { window_days: windowDays } }).then((r) => r.data),
+  workingCapitalAudit: (file: File): Promise<WorkingCapitalAuditResult> => {
+    const data = new FormData();
+    data.append("file", file);
+    return apiClient.post<WorkingCapitalAuditResult>("/roi/working-capital-audit", data, {
+      headers: { "Content-Type": "multipart/form-data" },
+      timeout: AUDIT_TIMEOUT_MS,
+    }).then((r) => r.data);
+  },
 };

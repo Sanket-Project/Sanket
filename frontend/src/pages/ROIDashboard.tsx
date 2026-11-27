@@ -14,6 +14,8 @@ import { useFormattedCurrency } from "@/hooks/useFormattedCurrency";
 import { useWorkspaceIndustry } from "@/hooks/useWorkspaceIndustry";
 import { roiApi, type RoiLine, type RoiTier } from "@/api/roi";
 import { ManagementReport } from "@/components/ai/ManagementReport";
+import { WorkingCapitalAudit } from "@/components/roi/WorkingCapitalAudit";
+import { useAuthStore } from "@/stores/auth";
 
 const WINDOWS = [30, 90, 180, 365];
 const TIER_ORDER: RoiTier[] = ["opportunity", "estimated_at_approval", "observed"];
@@ -36,6 +38,8 @@ type EvidenceRow = Record<string, unknown> & { __i: string };
  */
 export const ROIDashboardPage = () => {
   const industry = useWorkspaceIndustry();
+  const auditScope = useAuthStore((state) => `${state.tenantId}:${state.userId}`);
+  const auditReadOnly = useAuthStore((state) => state.role === "viewer");
   const [windowDays, setWindowDays] = useState(90);
   const [open, setOpen] = useState<string | null>(null);
   const { formatPrice } = useFormattedCurrency();
@@ -55,11 +59,13 @@ export const ROIDashboardPage = () => {
     />
   );
 
-  if (isLoading) return <div className="space-y-6">{header}<LoadingState variant="card" label="Loading ROI ledger" /></div>;
+  const audit = <WorkingCapitalAudit key={`${auditScope}:${auditReadOnly}`} readOnly={auditReadOnly} />;
+  if (isLoading) return <div className="space-y-6">{header}{audit}<LoadingState variant="card" label="Loading ROI ledger" /></div>;
   if (isError || !data) {
     return (
       <div className="space-y-6">
         {header}
+        {audit}
         <div className="rounded-2xl surface-glass">
           <ErrorState title="The ROI ledger could not be loaded" retryLabel="Retry ledger" onRetry={() => void refetch()} />
         </div>
@@ -134,6 +140,7 @@ export const ROIDashboardPage = () => {
   return (
     <div className="space-y-6">
       {header}
+      {audit}
       <ManagementReport windowDays={windowDays} />
       {nothingYet ? (
         <div className="rounded-2xl surface-glass">

@@ -25,13 +25,21 @@ beforeEach(() => { vi.clearAllMocks(); vi.mocked(buyingSheetApi.get).mockResolve
 
 it('states the 45-day buy plan and links to the Buying sheet', async () => {
   mount();
-  const plan = screen.getByRole('group', { name: 'Buy plan' });
+  const plan = screen.getByRole('region', { name: 'Buy plan' });
   expect(await screen.findByText(/units to make/)).toBeInTheDocument();
-  expect(plan).toHaveTextContent('Buy plan · next 45 days');
+  expect(plan).toHaveTextContent('What to make in the next 45 days');
   expect(plan).toHaveTextContent('8,837 units to make across 42 articles');
   expect(plan).toHaveTextContent('25 sizes sold out and still selling');
   expect(screen.getByRole('link', { name: 'Open buying sheet' })).toHaveAttribute('href', '/workspace/buying-sheet');
   expect(buyingSheetApi.get).toHaveBeenCalledWith(45);
+});
+
+it('shows where the expected demand is covered from', async () => {
+  mount();
+  const split = await screen.findByRole('list', { name: 'Where expected demand is covered from' });
+  expect(screen.getByRole('region', { name: 'Buy plan' })).toHaveTextContent('Demand over the next 45 days: 23,963 units');
+  expect([...split.querySelectorAll('li')].map(item => item.textContent))
+    .toEqual(['Covered by stock 14,094', 'Already on order 1,032', 'To make 8,837']);
 });
 
 it('says stock covers the plan when nothing needs making', async () => {
@@ -65,12 +73,12 @@ it('gives the reason when the sheet is not ready', async () => {
   vi.mocked(buyingSheetApi.get).mockResolvedValue({ ...sheet, state: 'no_forecast', reason: 'Generate a forecast first.', summary: null });
   mount();
   expect(await screen.findByText('Generate a forecast first.')).toBeInTheDocument();
-  expect(screen.getByRole('group', { name: 'Buy plan' })).toHaveTextContent('Buy plan not ready');
+  expect(screen.getByRole('region', { name: 'Buy plan' })).toHaveTextContent('Buy plan not ready');
 });
 
 it('says the plan is unavailable when it fails, never zero', async () => {
   vi.mocked(buyingSheetApi.get).mockRejectedValue(new Error('503'));
   mount();
   expect(await screen.findByText('Buy plan unavailable')).toBeInTheDocument();
-  expect(screen.getByRole('group', { name: 'Buy plan' })).not.toHaveTextContent(/\b0\b/);
+  expect(screen.getByRole('region', { name: 'Buy plan' })).not.toHaveTextContent(/\b0\b/);
 });

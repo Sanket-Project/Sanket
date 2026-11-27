@@ -31,11 +31,9 @@ const ProductsPage = lazy(() =>
 const SkusPage = lazy(() =>
   import("@/pages/Skus").then((m) => ({ default: m.SkusPage }))
 );
-const ForecastsPage = lazy(() =>
-  import("@/pages/Forecasts").then((m) => ({ default: m.ForecastsPage }))
-);
-const HybridForecastsPage = lazy(() =>
-  import("@/pages/HybridForecasts").then((m) => ({ default: m.HybridForecastsPage }))
+// Forecasts and Hybrid are one area with two tabs (forecast-first redesign, 16 Nov 2026).
+const ForecastsArea = lazy(() =>
+  import("@/pages/ForecastsArea").then((m) => ({ default: m.ForecastsArea }))
 );
 const SettingsPage = lazy(() =>
   import("@/pages/Settings").then((m) => ({ default: m.SettingsPage }))
@@ -97,6 +95,9 @@ const OnboardingPage = lazy(() =>
 const DecisionsPage = lazy(() =>
   import("@/pages/Decisions").then((m) => ({ default: m.DecisionsPage }))
 );
+const BuyingSheetPage = lazy(() =>
+  import('@/pages/BuyingSheet').then((m) => ({ default: m.BuyingSheetPage }))
+);
 const ROIDashboardPage = lazy(() =>
   import("@/pages/ROIDashboard").then((m) => ({ default: m.ROIDashboardPage }))
 );
@@ -105,6 +106,9 @@ const DataQualityPage = lazy(() =>
 );
 const NotificationsPage = lazy(() =>
   import("@/pages/Notifications").then((m) => ({ default: m.NotificationsPage }))
+);
+const ReleaseAdminPage = lazy(() =>
+  import("@/pages/ReleaseAdmin").then((m) => ({ default: m.ReleaseAdminPage }))
 );
 
 /** Consistent loading fallback for all lazy-loaded pages */
@@ -234,12 +238,13 @@ export default function App() {
             <Route path="skus/:id" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><SkuDetailPage /></Suspense></ErrorBoundary>} />
             <Route path="inventory" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><InventoryPage /></Suspense></ErrorBoundary>} />
             <Route path="trends" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><TrendAnalysisPage /></Suspense></ErrorBoundary>} />
-            <Route path="forecasts" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><ForecastsPage /></Suspense></ErrorBoundary>} />
-            <Route path="forecasts/hybrid" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><HybridForecastsPage /></Suspense></ErrorBoundary>} />
+            <Route path="forecasts" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><ForecastsArea tab="standard" /></Suspense></ErrorBoundary>} />
+            <Route path="forecasts/hybrid" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><ForecastsArea tab="hybrid" /></Suspense></ErrorBoundary>} />
             <Route path="alerts" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><ShortageAlertsPage /></Suspense></ErrorBoundary>} />
             <Route path="sales-analytics" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><SalesAnalyticsPage /></Suspense></ErrorBoundary>} />
             <Route path="live-sales" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><LiveSalesPage /></Suspense></ErrorBoundary>} />
             <Route path="financial" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><FinancialImpactPage /></Suspense></ErrorBoundary>} />
+            <Route path="buying-sheet" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><BuyingSheetPage /></Suspense></ErrorBoundary>} />
             <Route path="decisions" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><DecisionsPage /></Suspense></ErrorBoundary>} />
             <Route path="roi" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><ROIDashboardPage /></Suspense></ErrorBoundary>} />
             <Route path="data-quality" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><DataQualityPage /></Suspense></ErrorBoundary>} />
@@ -252,6 +257,7 @@ export default function App() {
             <Route path="webhooks" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><WebhooksPage /></Suspense></ErrorBoundary>} />
             <Route path="integrations" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><IntegrationsPage /></Suspense></ErrorBoundary>} />
             <Route path="settings" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><SettingsPage /></Suspense></ErrorBoundary>} />
+            <Route path="admin" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><ReleaseAdminPage /></Suspense></ErrorBoundary>} />
             <Route path="profile" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><ProfilePage /></Suspense></ErrorBoundary>} />
           </Route>
           {/* 404 — show a proper page instead of silently redirecting */}
