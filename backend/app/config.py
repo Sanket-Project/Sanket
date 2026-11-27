@@ -50,6 +50,16 @@ class Settings(BaseSettings):
     # Discovery only: a separate LOGIN NOBYPASSRLS role with EXECUTE on
     # sanket_worker_tenants(text), no access to customer tables.
     scheduler_database_url: str | None = None
+    # ── Platform admin console (docs/superpowers/specs/2026-11-27-…) ───────
+    # The one operator workspace's slug; signup may never claim it.
+    platform_operator_tenant_slug: str = "sanket-platform"
+    # sanket_platform_read login role. It may only EXECUTE the reviewed
+    # sanket_platform_* functions. Required in production.
+    platform_database_url: str | None = None
+    # Unset means required in production, off elsewhere. Production refuses false.
+    platform_admin_require_mfa: bool | None = None
+    platform_support_session_max_minutes: int = Field(default=120, ge=1, le=120)
+    platform_api_metrics_retention_days: int = Field(default=14, ge=1, le=90)
     db_pool_size: int = Field(default=20, ge=1, le=100)
     db_max_overflow: int = Field(default=10, ge=0, le=50)
     db_pool_timeout: int = Field(default=30, ge=5)
@@ -436,6 +446,16 @@ class Settings(BaseSettings):
         )
         return self
 
+    @model_validator(mode="after")
+    def require_platform_mfa_in_production(self) -> Settings:
+        """Platform operators can reach every customer's metadata: no opt-out."""
+        if self.app_env == "production" and self.platform_admin_require_mfa is False:
+            raise ValueError(
+                "PLATFORM_ADMIN_REQUIRE_MFA=false is not allowed in production; "
+                "platform operators must sign in with a second factor"
+            )
+        return self
+
     @property
     def firebase_enabled(self) -> bool:
         """True when real Firebase credentials are configured.
@@ -459,6 +479,12 @@ class Settings(BaseSettings):
     @property
     def is_development(self) -> bool:
         return self.app_env == "development"
+
+    @property
+    def platform_mfa_required(self) -> bool:
+        if self.platform_admin_require_mfa is None:
+            return self.is_production
+        return self.platform_admin_require_mfa
 
 
 @lru_cache(maxsize=1)
