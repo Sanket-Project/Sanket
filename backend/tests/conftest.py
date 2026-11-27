@@ -38,6 +38,7 @@ SQL_DIR = BACKEND_DIR / "sql"
 os.environ["SIGNAL_PIPELINE_ENABLED"] = "false"
 os.environ["SHOPIFY_POLL_ENABLED"] = "false"
 os.environ["WHATSAPP_DIGEST_WORKER_ENABLED"] = "false"
+os.environ["BUYING_SHEET_SEND_WORKER_ENABLED"] = "false"
 # Never let a test reach a real ML service: a developer's (or an audit's)
 # inference API on the default 127.0.0.1:8001 writes into its own database.
 # Port 9 (discard) refuses connections, so any un-mocked call fails loudly.
@@ -46,6 +47,10 @@ os.environ["ML_API_URL"] = "http://127.0.0.1:9"
 # against "Redis unreachable" anyway (plus ~11 s of arq retries per lifespan);
 # empty means in-process only, and a live developer Redis is never written to.
 os.environ["REDIS_URL"] = ""
+# And for tenant discovery: backend/.env may carry a real sanket_scheduler login
+# for the developer's database. Empty falls back to the test container's own
+# connection; tests that need the discovery role build its URL themselves.
+os.environ["SCHEDULER_DATABASE_URL"] = ""
 
 
 @pytest.fixture(scope="session", autouse=True)
