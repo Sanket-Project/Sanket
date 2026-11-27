@@ -170,8 +170,37 @@ def commit_repo(tmp_path):
     _git(repo, "init", "-q")
     (repo / "app.py").write_text("print('v1')\n")
     _git(repo, "add", "app.py")
-    _git(repo, "-c", "user.name=t", "-c", "user.email=t@example.test", "commit", "-q", "-m", "v1")
+    _git(repo, "-c", "user.name=t", "-c", "user.email=t@example.test", "-c", "commit.gpgsign=false",
+         "commit", "-q", "-m", "v1")
     return repo
+
+
+def _status_calls(monkeypatch, *, timeout=False):
+    """Record the git status argv; optionally make that call time out."""
+    calls, real_run = [], module.subprocess.run
+
+    def run(argv, *args, **kwargs):
+        if "status" in argv:
+            calls.append(argv)
+            if timeout:
+                raise subprocess.TimeoutExpired(argv, kwargs.get("timeout"))
+        return real_run(argv, *args, **kwargs)
+
+    monkeypatch.setattr(module.subprocess, "run", run)
+    return calls
+
+
+def test_a_slow_status_still_reports_the_commit_but_never_as_clean(commit_repo, monkeypatch):
+    _status_calls(monkeypatch, timeout=True)
+    assert module.git_revision(commit_repo) == _git(commit_repo, "rev-parse", "--short", "HEAD") + "-dirty"
+
+
+def test_the_status_probe_never_takes_the_index_lock(commit_repo, monkeypatch):
+    # The developer may be running git in this checkout while the launcher starts.
+    calls = _status_calls(monkeypatch)
+    module.git_revision(commit_repo)
+    assert calls
+    assert "--no-optional-locks" in calls[0]
 
 
 def test_clean_checkout_reports_its_short_commit(commit_repo):

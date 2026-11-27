@@ -117,7 +117,9 @@ def git_revision(repo: Path) -> str | None:
     """Short commit of ``repo``, with ``-dirty`` when its files differ from it.
 
     Uncommitted edits and new untracked files both count: either way the running
-    code is not exactly that commit. Returns None outside a checkout or without git.
+    code is not exactly that commit. If the status check cannot finish, the commit
+    is still reported but never as clean. Returns None outside a checkout or
+    without git.
     """
     git = shutil.which("git")
     if not git:
@@ -127,12 +129,17 @@ def git_revision(repo: Path) -> str | None:
             [git, "-C", str(repo), "rev-parse", "--short", "HEAD"],
             capture_output=True, text=True, check=True, timeout=15,
         ).stdout.strip()
-        changes = subprocess.run(  # noqa: S603 — installed git, fixed read-only arguments
-            [git, "-C", str(repo), "status", "--porcelain"],
-            capture_output=True, text=True, check=True, timeout=30,
-        ).stdout
     except (OSError, subprocess.SubprocessError):
         return None
+    try:
+        # Read-only probe: no index refresh/lock while the developer uses git, and
+        # bytes, because only emptiness matters (paths may not decode).
+        changes = subprocess.run(  # noqa: S603 — installed git, fixed read-only arguments
+            [git, "--no-optional-locks", "-C", str(repo), "status", "--porcelain"],
+            capture_output=True, check=True, timeout=30,
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return f"{commit}-dirty"
     return f"{commit}-dirty" if changes.strip() else commit
 
 
