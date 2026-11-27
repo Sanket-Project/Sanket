@@ -27,6 +27,7 @@ import {
   type AppIcon,
 } from "@/components/ui/icons";
 import toast from "react-hot-toast";
+import { useRouteIntent } from "@/hooks/useRouteIntent";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { FilterBar } from "@/components/ui/FilterBar";
@@ -90,8 +91,8 @@ const OFFICIAL_LOGOS: Record<string, string> = {
   netsuite: "https://www.google.com/s2/favicons?domain=oracle.com&sz=128",
   odoo: connectorAsset("odoo"),
   tally_prime: "https://www.google.com/s2/favicons?domain=tallysolutions.com&sz=128",
-  zoho_books: "https://www.google.com/s2/favicons?domain=zoho.com&sz=128",
-  zoho_inventory: "https://www.google.com/s2/favicons?domain=zoho.com&sz=128",
+  zoho_books: connectorAsset("zoho"),
+  zoho_inventory: connectorAsset("zoho"),
   busy_accounting: "https://www.google.com/s2/favicons?domain=busy.in&sz=128",
   marg_erp: "https://www.google.com/s2/favicons?domain=margcompusoft.com&sz=128",
   vyapar: "https://www.google.com/s2/favicons?domain=vyaparapp.in&sz=128",
@@ -100,6 +101,14 @@ const OFFICIAL_LOGOS: Record<string, string> = {
   stripe: connectorAsset("stripe"),
   quickbooks: connectorAsset("quickbooks"),
   xero: connectorAsset("xero"),
+  kafka: connectorAsset("kafka"),
+  rabbitmq: connectorAsset("rabbitmq"),
+  pubsub: connectorAsset("pubsub"),
+  snowflake: connectorAsset("snowflake"),
+  databricks: connectorAsset("databricks"),
+  bigquery: connectorAsset("bigquery"),
+  postgres: connectorAsset("postgres"),
+  mysql: connectorAsset("mysql"),
 };
 
 function ConnectorLogo({ connector }: { connector: Connector }) {
@@ -147,7 +156,7 @@ function ConnectorCard({ c, onOpen }: { c: Connector; onOpen: (c: Connector) => 
     <button
       type="button"
       onClick={() => onOpen(c)}
-      className="focus-ring text-left group rounded-2xl border border-line bg-surface hover:border-accent/40 transition-colors duration-fast ease-standard p-4 flex flex-col gap-3"
+      className="focus-ring text-left group rounded-2xl surface-glass hover:border-accent/40 transition-colors duration-fast ease-standard p-4 flex flex-col gap-3"
     >
       <div className="flex items-start justify-between gap-2">
         <ConnectorLogo connector={c} />
@@ -487,6 +496,15 @@ export const IntegrationsPage = () => {
     queryFn: integrationsApi.catalog,
   });
   const { data } = catalog;
+
+  // Quick actions → "Upload sales data" opens the file connector once the catalogue is known.
+  useRouteIntent<string>("openConnector", (key) => {
+    // A failed catalogue is not an empty one: say which happened.
+    if (catalog.isError) { toast.error("The connector list could not be loaded, so the file upload could not be opened. Use Retry catalogue."); return; }
+    const connector = catalog.data?.groups.flatMap((group) => group.connectors).find((item) => item.key === key);
+    if (connector) setSelected(connector);
+    else toast.error("File upload isn't available in this workspace's connector list.");
+  }, catalog.isSuccess || catalog.isError);
 
   const closeAndRefresh = () => {
     qc.invalidateQueries({ queryKey: ["integration", "catalog"] });

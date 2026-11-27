@@ -4,3 +4,4 @@ export { useCurrencyTick } from "./useCurrencyTick";
 export { ChartTooltip, type TooltipSeries } from "./ChartTooltip";
 export { ChartLegend } from "./ChartLegend";
 export { ChartFrame } from "./ChartFrame";
+export { ChartStats, type ChartStat } from "./ChartStats";

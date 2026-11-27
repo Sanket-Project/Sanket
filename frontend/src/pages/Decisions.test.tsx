@@ -53,9 +53,28 @@ it("labels readiness as points and service levels as unvalidated targets", async
   renderPage();
   expect(await screen.findByText("72/100 readiness")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", {name:/show working/i}));
-  expect(screen.getByText(/target, not a measured guarantee/)).toBeInTheDocument();
+  expect(screen.getByText(/planning-window service level is a model target/i)).toBeInTheDocument();
   expect(screen.getByText(/independent weekly errors/)).toBeInTheDocument();
   expect(screen.queryByText(/lets you hit the same/)).not.toBeInTheDocument();
+});
+
+it("shows the reorder point, purchase buffer and shelf-life limit in the saved working", async () => {
+  const item = decision();
+  item.inputs = {
+    ...item.inputs, reorder_point_units: 34, protection_safety_stock_units: 12,
+    lead_time_std_days: 2.4, shelf_life_days: 21, shelf_life_cap_units: 52,
+    weekly_interval_validation: "held_out_empirical",
+  };
+  api.list.mockResolvedValue(listOf([item]));
+  renderPage();
+
+  fireEvent.click(await screen.findByRole("button", { name: /show working/i }));
+
+  expect(screen.getByText("Reorder point").nextElementSibling).toHaveTextContent("34 units");
+  expect(screen.getByText("Protection-window buffer").nextElementSibling).toHaveTextContent("12 units");
+  expect(screen.getByText("Lead-time standard deviation").nextElementSibling).toHaveTextContent("2.4 days");
+  expect(screen.getByText("Shelf-life cap").nextElementSibling).toHaveTextContent("52 units");
+  expect(screen.getByText(/weekly interval coverage was checked on held-out data/i)).toBeInTheDocument();
 });
 
 it("keeps accepted-order details usable when frozen planning inputs are incomplete", async () => {

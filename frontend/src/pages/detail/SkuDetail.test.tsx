@@ -43,7 +43,7 @@ it("marks every key figure's provenance and leaves an unknown lead time neutral"
 
 it("uses the model-interval chart contract and invents no growth percentage from a zero start", async () => {
   show();
-  expect((await screen.findAllByText("80% model interval")).length).toBeGreaterThan(0);
+  expect((await screen.findAllByText("Model estimate range")).length).toBeGreaterThan(0);
   expect(screen.queryByText(/over horizon/)).not.toBeInTheDocument();
   expect(screen.queryByText(/Optimistic|Conservative/)).not.toBeInTheDocument();
   expect(screen.getByRole("radiogroup", { name: "Forecast horizon" })).toBeInTheDocument();

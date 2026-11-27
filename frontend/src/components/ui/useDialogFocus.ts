@@ -8,7 +8,7 @@ const openStack: symbol[] = [];
 let overflowBeforeLock = "";
 
 /** Escape, Tab trap, scroll lock, initial focus and focus restore for modal surfaces. */
-export function useDialogFocus(open: boolean, onClose: () => void, ref: RefObject<HTMLElement>) {
+export function useDialogFocus(open: boolean, onClose: () => void, ref: RefObject<HTMLElement | null>) {
   const onCloseRef = useRef(onClose);
   useEffect(() => { onCloseRef.current = onClose; });
   useEffect(() => {

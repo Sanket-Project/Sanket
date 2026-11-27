@@ -2,6 +2,7 @@ import { format, parseISO } from "date-fns";
 import type { ForecastRow } from "@/types/api";
 import { fmtNumber } from "@/utils/format";
 import type { TooltipSeries } from "@/components/charts/kit";
+import { percentFromAverage } from "@/components/charts/chartInsights";
 
 /** One history bucket. `actual: null` means no records, not zero sales. */
 export interface HistoryPoint {
@@ -43,16 +44,41 @@ export function chartSummary(rows: ForecastRow[], history: HistoryPoint[]): stri
   return parts.join(" ");
 }
 
+export interface ForecastInsights {
+  first: ForecastRow;
+  expectedTotal: number;
+  recentAverage: number | null;
+  headline: string;
+}
+
+/** Weeks behind the "recent" average. Short enough to reflect current demand. */
+const RECENT_WEEKS = 4;
+
+/**
+ * Names the first forecast week by date, because a stale forecast's first week
+ * may not be next week. Only P50 is totalled: bounds do not add across weeks.
+ */
+export function forecastInsights(rows: ForecastRow[], history: HistoryPoint[]): ForecastInsights | null {
+  if (!rows.length) return null;
+  const ordered = [...rows].sort((a, b) => a.forecast_date.localeCompare(b.forecast_date));
+  const first = ordered[0];
+  const recent = [...history].sort((a, b) => a.date.localeCompare(b.date))
+    .filter((point) => point.actual !== null && point.date.slice(0, 10) < first.forecast_date).slice(-RECENT_WEEKS);
+  const recentAverage = recent.length ? recent.reduce((sum, point) => sum + point.actual!, 0) / recent.length : null;
+  const change = recentAverage === null ? null : percentFromAverage(first.p50, recentAverage);
+  const rounded = change === null ? null : Math.round(change);
+  const comparison = rounded === null ? "" : rounded === 0 ? ", about the same as the recent weekly average"
+    : `, ${Math.abs(rounded)}% ${rounded > 0 ? "more" : "less"} than the recent weekly average`;
+  return {
+    first, recentAverage,
+    expectedTotal: rows.reduce((sum, row) => sum + row.p50, 0),
+    headline: `In the week of ${format(parseISO(first.forecast_date), "d MMM")}, we expect about ${fmtNumber(first.p50)} units${comparison}.`,
+  };
+}
+
 /** Tooltip rows for ForecastChart: actual, expected, then the P10–P90 band as one range. */
 export const FORECAST_TOOLTIP_SERIES: TooltipSeries[] = [
   { key: "actual", label: "Actual", kind: "actual" },
   { key: "p50", label: "Expected", kind: "expected" },
   { key: "band", label: "80% model interval", kind: "range" },
-];
-
-/** Tooltip rows for ScenarioBands. */
-export const SCENARIO_TOOLTIP_SERIES: TooltipSeries[] = [
-  { key: "p50", label: "Scenario demand", kind: "expected" },
-  { key: "baseline", label: "Baseline", kind: "other" },
-  { key: "band", label: "Scenario range (P10–P90)", kind: "range" },
 ];

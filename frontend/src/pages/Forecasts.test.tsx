@@ -200,7 +200,7 @@ it("lets the board refresh the forecast from this page", async () => {
   const user = userEvent.setup();
   await user.click(await screen.findByRole("button", { name: "Refresh from the board" }));
   expect(api.refresh).toHaveBeenCalledTimes(1);
-  expect(api.refresh).toHaveBeenCalledWith({ horizon: 12, force: true, force_zero_shot: true });
+  expect(api.refresh).toHaveBeenCalledWith({ horizon: 12, force: true, force_zero_shot: false });
 });
 
 it("shows the board instead of the old SKU grid", async () => {

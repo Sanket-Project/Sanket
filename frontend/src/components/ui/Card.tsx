@@ -1,11 +1,15 @@
 import clsx from "clsx";
-import type { HTMLAttributes, ReactNode } from "react";
+import { useId, type HTMLAttributes, type ReactNode } from "react";
 
-interface Props extends Omit<HTMLAttributes<HTMLDivElement>, "title"> {
+interface Props extends Omit<HTMLAttributes<HTMLElement>, "title"> {
   title?: ReactNode;
   description?: ReactNode;
   action?: ReactNode;
   padding?: "none" | "sm" | "md" | "lg";
+  /** `section` makes the card a landmark region named by its title (or by an explicit aria-label). */
+  as?: "div" | "section";
+  /** 2 when the card sits directly under the page's h1, so the outline does not skip a level. */
+  headingLevel?: 2 | 3;
   children: ReactNode;
 }
 
@@ -14,17 +18,24 @@ export const Card = ({
   description,
   action,
   padding = "md",
+  as: Element = "div",
+  headingLevel = 3,
   className,
   children,
   ...rest
 }: Props) => {
   const padCls = { none: "p-0", sm: "p-4", md: "p-5", lg: "p-6" }[padding];
+  const titleId = useId();
+  const Heading = headingLevel === 2 ? "h2" : "h3";
+  // aria-labelledby would override an explicit aria-label, so only name by title when no label is given.
+  const labelledBy = Element === "section" && title && !rest["aria-label"] && !rest["aria-labelledby"] ? titleId : undefined;
 
   return (
-    <div
+    <Element
+      aria-labelledby={labelledBy}
       {...rest}
       className={clsx(
-        "min-w-0 rounded-2xl bg-surface border border-line shadow-sm",
+        "min-w-0 rounded-2xl surface-glass",
         padCls,
         className,
       )}
@@ -38,9 +49,9 @@ export const Card = ({
         >
           <div className="min-w-0">
             {title && (
-              <h3 className="font-heading text-[15px] font-semibold text-content tracking-tight">
+              <Heading id={titleId} className="font-heading text-[15px] font-semibold text-content tracking-tight">
                 {title}
-              </h3>
+              </Heading>
             )}
             {description && (
               <p className="text-xs text-content-subtle mt-1 leading-relaxed">{description}</p>
@@ -50,6 +61,6 @@ export const Card = ({
         </div>
       )}
       {children}
-    </div>
+    </Element>
   );
 };

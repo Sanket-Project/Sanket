@@ -67,7 +67,7 @@ const GoogleIcon = () => (
 const NARRATIVE = ["Plan, not guess", "Signals that move demand", "Built for the enterprise"];
 
 const NarrativePanel = ({ isSignUp, reduceMotion }: { isSignUp: boolean; reduceMotion: boolean }) => (
-  <aside className="relative hidden min-h-screen overflow-hidden bg-[rgb(var(--teal-900))] px-12 py-10 text-white lg:flex lg:flex-col xl:px-16 xl:py-12">
+  <aside className="relative hidden min-h-screen overflow-hidden bg-[rgb(var(--graphite-900))] px-12 py-10 text-white lg:flex lg:flex-col xl:px-16 xl:py-12">
     <div
       aria-hidden
       className="pointer-events-none absolute inset-0 opacity-[0.045]"
@@ -81,8 +81,8 @@ const NarrativePanel = ({ isSignUp, reduceMotion }: { isSignUp: boolean; reduceM
     <BrandLogo height={48} surface className="relative" />
 
     <div className="relative my-auto max-w-xl py-12">
-      <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-white/10 bg-surface/[0.06] px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-[rgb(var(--mint-50))]">
-        <span className="h-1.5 w-1.5 rounded-full bg-[rgb(var(--mint-50))]" />
+      <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-white/10 bg-surface/[0.06] px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-[rgb(var(--cobalt-50))]">
+        <span className="h-1.5 w-1.5 rounded-full bg-[rgb(var(--cobalt-50))]" />
         Secure planning access
       </div>
       <AnimatePresence mode="wait">
@@ -107,23 +107,23 @@ const NarrativePanel = ({ isSignUp, reduceMotion }: { isSignUp: boolean; reduceM
       <div className="mt-10 rounded-[24px] border border-white/10 bg-surface/[0.055] p-5 shadow-2xl shadow-black/10 backdrop-blur-sm">
         <div className="flex items-center justify-between border-b border-white/10 pb-4">
           <div>
-            <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[rgb(var(--mint-50))]/60">Planning flow</div>
+            <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[rgb(var(--cobalt-50))]/60">Planning flow</div>
             <div className="mt-1 text-sm font-semibold text-white">From signal to accountable action</div>
           </div>
-          <Workflow size={20} className="text-[rgb(var(--mint-50))]" aria-hidden="true" />
+          <Workflow size={20} className="text-[rgb(var(--cobalt-50))]" aria-hidden="true" />
         </div>
         <div className="grid grid-cols-[1fr_auto_1fr_auto_1fr] items-center gap-2 py-5 text-center">
           {["Signals", "Forecast", "Decision"].map((label, index) => (
             <div key={label} className="contents">
               <div className="rounded-xl border border-white/10 bg-black/10 px-2 py-3 text-xs font-semibold text-white/80">{label}</div>
-              {index < 2 && <ArrowRight size={15} className="text-[rgb(var(--mint-50))]/55" aria-hidden="true" />}
+              {index < 2 && <ArrowRight size={15} className="text-[rgb(var(--cobalt-50))]/55" aria-hidden="true" />}
             </div>
           ))}
         </div>
         <div className="flex flex-wrap gap-x-5 gap-y-2 border-t border-white/10 pt-4 text-xs text-white/55">
           {NARRATIVE.map((item) => (
             <span key={item} className="inline-flex items-center gap-1.5">
-              <CheckCircle2 size={13} className="text-[rgb(var(--mint-50))]" aria-hidden="true" />
+              <CheckCircle2 size={13} className="text-[rgb(var(--cobalt-50))]" aria-hidden="true" />
               {item}
             </span>
           ))}

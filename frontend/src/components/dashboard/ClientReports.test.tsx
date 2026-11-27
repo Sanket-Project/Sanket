@@ -31,8 +31,8 @@ describe("ClientReports", () => {
     ] } }} />);
     const branches = screen.getByRole("region", { name: "Sales by branch" });
     expect(branches.textContent!.indexOf("North")).toBeLessThan(branches.textContent!.indexOf("South"));
-    expect(screen.getByText("75% of branch sales")).toBeInTheDocument();
-    expect(screen.getByText(/North has the highest sales/)).toBeInTheDocument();
+    expect(screen.getByText("75% of branch sales amount")).toBeInTheDocument();
+    expect(screen.getByText("North accounts for 75% of sales amount.")).toBeInTheDocument();
   });
 
   it("omits branch sections when the source has no named branches", () => {

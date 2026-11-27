@@ -10,6 +10,9 @@ import type {
 export const industryApi = {
   context: () =>
     apiClient.get<IndustryContext>("/industry/context").then((r) => r.data),
+  /** The caller's own workspace (company) name. */
+  workspace: () =>
+    apiClient.get<{ name: string }>("/industry/workspace").then((r) => r.data),
   /**
    * Every industry the platform supports. Public — the signup form needs it
    * before anyone holds a token, and prospects may browse all verticals.

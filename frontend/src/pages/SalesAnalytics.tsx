@@ -1,6 +1,5 @@
-import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { format, parseISO } from "date-fns";
 import { Maximize2 } from "@/components/ui/icons";
@@ -15,10 +14,16 @@ import { MetricTile } from "@/components/ui/MetricTile";
 import { Modal } from "@/components/ui/Modal";
 import { Table, type Column } from "@/components/ui/Table";
 import { ErrorState, LoadingState, UnavailableState } from "@/components/ui/StateViews";
-import { ChartFrame, ChartTooltip, AXIS_PROPS, GRID_PROPS } from "@/components/charts/kit";
+import { ChartFrame, ChartStats, type ChartStat } from "@/components/charts/kit";
+import { seriesStats } from "@/components/charts/chartInsights";
+import { ChartTypeSelect } from "@/components/charts/ChartTypeSelect";
+import { useChartType, TREND_TYPES } from "@/components/charts/useChartType";
 import { BranchSales } from "@/components/charts/BranchSales";
 import { DateRangePill } from "@/components/sales/DateRangePill";
 import { KpiTrendCard } from "@/components/sales/KpiTrendCard";
+import { SalesTrendPlot } from "@/components/sales/SalesTrendPlot";
+import { WarehouseSalesTable } from "@/components/sales/WarehouseSalesTable";
+import { WarehouseSelector } from "@/components/sales/WarehouseSelector";
 import { LiveIndicator } from "@/components/realtime/LiveIndicator";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { useWorkspaceIndustry } from "@/hooks/useWorkspaceIndustry";
@@ -48,24 +53,32 @@ export const SalesAnalyticsPage = () => {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const deletion = useMutation({ mutationFn: salesAnalyticsApi.deleteAll, onSuccess: async () => {
     setConfirmDelete(false);
-    await Promise.all(["client-reports", "sales-summary", "sales-timeseries", "sales-top-products", "sales-branches"].map(key => cache.invalidateQueries({ queryKey: [key] })));
+    await Promise.all(["client-reports", "sales-summary", "sales-timeseries", "sales-top-products", "sales-branches", "sales-branch-skus"].map(key => cache.invalidateQueries({ queryKey: [key] })));
   }});
   const { formatPrice } = useFormattedCurrency();
-  const gradientId = `sales-area-${useId().replace(/:/g, "")}`;
   const [granularity, setGranularity] = useState<Granularity>("month");
   const [dateRange, setDateRange] = useState<DateRange>("365");
   const [topPeriod, setTopPeriod] = useState<TopProductPeriod>("year");
+  const [warehouse, setWarehouse] = useState("");
   const [metric, setMetric] = useState<"revenue" | "units">("revenue");
   const [expanded, setExpanded] = useState(false);
+  const [chartType, setChartType] = useChartType("sales-trend", TREND_TYPES, "area");
   const reports = useQuery({
     queryKey: ["client-reports", industry],
     queryFn: async () => (await apiClient.get<{ status: string; report: ClientReportData | null }>("/analytics/sales/client-reports")).data,
   });
   const transactionsEnabled = reports.isSuccess && !reports.data?.report;
-  const summaryQuery = useQuery({ queryKey: ["sales-summary", industry], queryFn: () => salesAnalyticsApi.summary(), enabled: transactionsEnabled, refetchInterval: 60_000 });
-  const seriesQuery = useQuery({ queryKey: ["sales-timeseries", industry, granularity, dateRange], queryFn: () => salesAnalyticsApi.timeseries(granularity, Number(dateRange)), enabled: transactionsEnabled, refetchInterval: 60_000 });
-  const topQuery = useQuery({ queryKey: ["sales-top-products", industry, topPeriod], queryFn: () => salesAnalyticsApi.topProducts(topPeriod, 10), enabled: transactionsEnabled, refetchInterval: 60_000 });
+  const location = warehouse || undefined;
+  const summaryQuery = useQuery({ queryKey: ["sales-summary", industry, warehouse], queryFn: () => salesAnalyticsApi.summary(location), enabled: transactionsEnabled, refetchInterval: 60_000, placeholderData: keepPreviousData });
+  const seriesQuery = useQuery({ queryKey: ["sales-timeseries", industry, granularity, dateRange, warehouse], queryFn: () => salesAnalyticsApi.timeseries(granularity, Number(dateRange), location), enabled: transactionsEnabled, refetchInterval: 60_000 });
+  const topQuery = useQuery({ queryKey: ["sales-top-products", industry, topPeriod, warehouse], queryFn: () => salesAnalyticsApi.topProducts(topPeriod, 10, location), enabled: transactionsEnabled, refetchInterval: 60_000 });
   const branchesQuery = useQuery({ queryKey: ["sales-branches", industry, dateRange, granularity], queryFn: () => salesAnalyticsApi.branches(Number(dateRange), granularity), enabled: transactionsEnabled, refetchInterval: 60_000 });
+
+  // A shorter date range can drop the chosen warehouse, and with it the only way to clear the filter.
+  const branchRows = branchesQuery.data?.branches;
+  useEffect(() => {
+    if (warehouse && branchRows && (branchRows.length < 2 || !branchRows.some(row => row.code === warehouse))) setWarehouse("");
+  }, [warehouse, branchRows]);
 
   useEffect(() => {
     let timer: number | undefined;
@@ -73,7 +86,7 @@ export const SalesAnalyticsPage = () => {
       if (event.type !== "sale.created" || (event.industry && event.industry !== industry)) return;
       window.clearTimeout(timer);
       timer = window.setTimeout(() => {
-        for (const key of ["sales-summary", "sales-timeseries", "sales-top-products", "sales-branches"]) {
+        for (const key of ["sales-summary", "sales-timeseries", "sales-top-products", "sales-branches", "sales-branch-skus"]) {
           void cache.invalidateQueries({ queryKey: [key, industry] });
         }
       }, 500);
@@ -82,7 +95,8 @@ export const SalesAnalyticsPage = () => {
   }, [subscribe, cache, industry]);
 
   const series = seriesQuery.data;
-  const chartData = useMemo(() => (series?.series ?? []).map(point => ({ bucket: point.bucket, revenue: point.gross_revenue, units: point.units_sold })), [series]);
+  const chartData = useMemo(() => (series?.series ?? []).filter(point => point.bucket !== series?.current_bucket).map(point => ({ bucket: point.bucket, revenue: point.gross_revenue, units: point.units_sold })), [series]);
+  const partial = series?.series.find(point => point.bucket === series.current_bucket);
   const observed = (series?.series ?? []).filter(point => point.units_sold != null);
   const mixed = (series?.currencies.length ?? 0) > 1;
   const chartMetric = mixed ? "units" : metric;
@@ -95,10 +109,11 @@ export const SalesAnalyticsPage = () => {
   }).join(" · ") : formatPrice(periodRevenue, series?.currency);
   const month = summaryQuery.data?.month;
   const completed = series?.current_bucket ? series.series.filter(point => point.bucket < series.current_bucket!).slice(-2) : [];
-  const [earlier, latest] = completed;
+  const latest = completed.at(-1);
+  const earlier = completed.length > 1 ? completed[0] : undefined;
   const before = chartMetric === "revenue" ? earlier?.gross_revenue : earlier?.units_sold;
   const after = chartMetric === "revenue" ? latest?.gross_revenue : latest?.units_sold;
-  const trend = before != null && after != null && before > 0
+  const trend = earlier && latest && before != null && after != null && before > 0
     ? `${chartMetric === "revenue" ? "Sales" : "Items sold"} ${after === before ? "stayed the same" : `${after > before ? "rose" : "fell"} ${(Math.abs(after - before) / before * 100).toFixed(1)}%`} in ${format(parseISO(latest.bucket), granularity === "month" ? "MMM yyyy" : "'the period starting' d MMM yyyy")} compared with ${format(parseISO(earlier.bucket), granularity === "month" ? "MMM yyyy" : "d MMM yyyy")}.`
     : null;
   const money = (value: number) => chartMetric === "revenue" ? formatPrice(value, series?.currency) : fmtNumber(value);
@@ -146,30 +161,40 @@ export const SalesAnalyticsPage = () => {
   if (summaryQuery.isError || !summaryQuery.data) return page(<ErrorState title="Sales unavailable" message="We couldn't load these numbers. Try again." retryLabel="Retry sales" onRetry={() => void summaryQuery.refetch()} />);
   const summary = summaryQuery.data;
 
-  const chartState = seriesQuery.isLoading ? "loading" : seriesQuery.isError ? "error" : !observed.length ? "empty" : "ready";
-  const emptyTitle = "No sales history for this date range";
-  const emptyReason = <>Try another period, or connect a sales source and import your history. <span className="mt-3 block">{connectSource}</span></>;
-  const plot = (height: number, suffix: string) => <div role="img" aria-label={`${chartMetric === "revenue" ? "Sales amount" : "Items sold"} by ${granularity}. Exact values are in the sales history table below.`}>
-    <ResponsiveContainer width="100%" height={height}>
-      <AreaChart data={chartData} margin={{ top: 15, right: 16, left: 8, bottom: 10 }}>
-        <defs>
-          <linearGradient id={`${gradientId}-${suffix}`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="var(--chart-area)" stopOpacity={0.3} />
-            <stop offset="100%" stopColor="var(--chart-area)" stopOpacity={0.03} />
-          </linearGradient>
-        </defs>
-        <CartesianGrid {...GRID_PROPS} />
-        <XAxis dataKey="bucket" {...AXIS_PROPS} tickFormatter={value => format(parseISO(value), granularity === "month" ? "MMM yy" : "d MMM")} minTickGap={32} />
-        <YAxis {...AXIS_PROPS} width={76} tickFormatter={value => chartMetric === "revenue" ? formatPrice(value as number, series?.currency, { compact: true }) : fmtNumber(value as number)} />
-        <Tooltip content={<ChartTooltip labelFormatter={dateLabel} series={[{ key: chartMetric, label: chartMetric === "revenue" ? "Sales before returns" : "Items sold", kind: "actual", format: money }]} />} cursor={{ stroke: "var(--border-strong)", strokeWidth: 1 }} />
-        <Area type="linear" dataKey={chartMetric} stroke="var(--accent)" strokeWidth={2.5} fill={`url(#${gradientId}-${suffix})`}
-          dot={chartData.length < 16 ? { r: 3.5, fill: "var(--accent)", strokeWidth: 0 } : false} activeDot={{ r: 5 }} connectNulls={false} isAnimationActive={false} />
-      </AreaChart>
-    </ResponsiveContainer>
+  const chartState = seriesQuery.isLoading ? "loading" : seriesQuery.isError ? "error" : !chartData.some(point => point[chartMetric] != null) ? "empty" : "ready";
+  const emptyTitle = partial ? "No completed periods to chart yet" : "No sales history for this date range";
+  const emptyReason = <>{partial ? "The current period is still being recorded. It is shown above, not drawn as a completed period." : "Try another period, or connect a sales source and import your history."} <span className="mt-3 block">{connectSource}</span></>;
+  const partialValue = chartMetric === "revenue" ? partial?.gross_revenue : partial?.units_sold;
+  const trendPoints = chartData.map(point => ({ key: point.bucket, value: point[chartMetric] }));
+  const trendStats = seriesStats(trendPoints);
+  const periodTotal = chartMetric === "revenue" ? periodRevenue : periodUnits;
+  const fallbackHeadline = chartMetric === "revenue" ? `${money(periodTotal)} in sales for this period.` : `${money(periodTotal)} items sold in this period.`;
+  const summaryStats: ChartStat[] = [
+    ...(seriesReady ? [{ label: chartMetric === "revenue" ? "Total sales" : "Total items sold", value: money(periodTotal) }] : []),
+    ...(trendStats ? [{ label: `Average per ${granularity}`, value: money(trendStats.average) }] : []),
+    ...(trendStats?.highest ? [{ label: `Best ${granularity}`, value: money(trendStats.highest.value), note: dateLabel(trendStats.highest.key) }] : []),
+    { label: latest ? `Latest completed ${granularity} · ${dateLabel(latest.bucket)}` : "Completed-period comparison unavailable", value: after == null ? "Unavailable" : money(after) },
+    ...(partial ? [{ label: `Current ${granularity} · incomplete`, value: partialValue == null ? "Unavailable" : money(partialValue), note: "Still being recorded; excluded from the trend comparison." }] : []),
+  ];
+  const chartSummary = <div className="rounded-xl bg-surface-2 p-4">
+    {(trend || seriesReady) && <p className="text-sm font-semibold leading-relaxed text-content">{trend ?? fallbackHeadline}</p>}
+    <p className="mt-1 text-xs text-content-muted">{chartMetric === "revenue" ? "Sales before returns" : "Items sold"} · {period}</p>
+    <div className="mt-3"><ChartStats items={summaryStats} /></div>
   </div>;
-  const hasLocations = (branchesQuery.data?.branches ?? []).some(row => row.name.trim());
+  const plot = (height: number) => <SalesTrendPlot chartType={chartType} points={trendPoints} height={height}
+    partial={partial && partialValue != null ? { key: partial.bucket, value: partialValue } : null}
+    seriesLabel={chartMetric === "revenue" ? "Sales before returns" : "Items sold"}
+    ariaLabel={`${chartType} chart: ${chartMetric === "revenue" ? "Sales amount" : "Items sold"} by ${granularity}. Exact values are in the sales history table below.`}
+    formatValue={money} formatDate={dateLabel}
+    formatAxisValue={value => chartMetric === "revenue" ? formatPrice(value, series?.currency, { compact: true }) : fmtNumber(value)}
+    formatTick={value => format(parseISO(value), granularity === "month" ? "MMM yy" : "d MMM")} />;
+  const namedBranches = (branchesQuery.data?.branches ?? []).filter(row => row.name.trim());
+  const hasLocations = namedBranches.length > 0;
+  const noun = branchesQuery.data?.noun ?? "warehouse";
+  const branchPeriod = branchesQuery.data?.period_start ? `${dateLabel(branchesQuery.data.period_start)} – ${dateLabel(branchesQuery.data.as_of)}` : period;
 
   return page(<>
+    {namedBranches.length > 1 && <WarehouseSelector rows={namedBranches} value={warehouse} onChange={setWarehouse} noun={noun} />}
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <KpiTrendCard label="Sales (before returns)" value={cardValue(periodMoney)} points={revenuePoints}
         change={mixed || !seriesReady ? null : percentChange(periodRevenue, prior?.gross_revenue ?? null)} changeLabel="vs previous period"
@@ -186,19 +211,19 @@ export const SalesAnalyticsPage = () => {
     </div>
 
     <div className="min-w-0 space-y-3">
-      <ChartFrame title="Sales over time" description={`${GROUPING.find(group => group.value === granularity)!.label} sales trend`} height={300}
+      <ChartFrame title="Sales over time" description={`${GROUPING.find(group => group.value === granularity)!.label} sales trend`} height={320} summary={chartSummary}
         controls={<>
+          <ChartTypeSelect label="Sales chart type" value={chartType} onChange={setChartType} types={TREND_TYPES} />
           <SegmentedControl label="Chart grouping" size="sm" value={granularity} onChange={setGranularity} options={GROUPING} />
           {!mixed && <Select size="sm" aria-label="Chart measure" value={metric} onChange={event => setMetric(event.target.value as typeof metric)} options={[{ value: "revenue", label: "Sales amount" }, { value: "units", label: "Items sold" }]} />}
           <button type="button" aria-label="Expand chart" onClick={() => setExpanded(true)} className="focus-ring grid h-8 w-8 place-items-center rounded-lg border border-line text-content-muted transition-colors duration-fast ease-standard hover:border-line-strong hover:text-content"><Maximize2 size={15} aria-hidden="true" /></button>
         </>}
         state={chartState} emptyTitle={emptyTitle} emptyReason={emptyReason} onRetry={() => void seriesQuery.refetch()}>
-        {plot(300, "card")}
+        {plot(320)}
       </ChartFrame>
       {seriesQuery.isSuccess && observed.length > 0 && <>
-        {trend && <p className="t-body font-medium text-content">{trend}</p>}
         {mixed && <p className="text-sm text-content-muted">Amounts use different currencies. This chart compares items sold instead.</p>}
-        <p className="text-xs text-content-muted">The latest {granularity} is still in progress. A zero means no sales were recorded after trading began; a gap means no history is available.</p>
+        <p className="text-xs text-content-muted">{partial ? `The faded ${granularity} is still being recorded, so it is left out of the average and the trend.` : "The chart uses recorded periods."} A zero means no sales were recorded after trading began; a gap means no history is available.</p>
         <details className="border-t border-line pt-3">
           <summary className="focus-ring cursor-pointer rounded py-2 text-sm font-medium text-content">See exact sales history</summary>
           <Table data={series?.series ?? []} rowKey={p => p.bucket} columns={historyColumns} caption="Sales history, before returns" density="compact" maxHeight={320} />
@@ -206,14 +231,16 @@ export const SalesAnalyticsPage = () => {
       </>}
     </div>
     <Modal open={expanded} onClose={() => setExpanded(false)} title="Sales over time" size="wide">
+      <div className="mb-4 flex justify-end"><ChartTypeSelect label="Sales chart type" value={chartType} onChange={setChartType} types={TREND_TYPES} /></div>
+      {(chartState === "ready" || chartState === "empty") && <div className="mb-4">{chartSummary}</div>}
       {chartState === "loading" ? <LoadingState variant="chart" label="Loading chart" />
         : chartState === "error" ? <ErrorState onRetry={() => void seriesQuery.refetch()} />
         : chartState === "empty" ? <UnavailableState title={emptyTitle} reason="Try another period." />
-        : plot(480, "wide")}
+        : plot(480)}
     </Modal>
 
     <div className={hasLocations || branchesQuery.isError ? "grid items-start gap-6 lg:grid-cols-2" : undefined}>
-      {branchesQuery.isError ? <ErrorState title="Location comparison unavailable" retryLabel="Retry locations" onRetry={() => void branchesQuery.refetch()} /> : <BranchSales variant="compact" grouping="location" period={branchesQuery.data?.period_start ? `${dateLabel(branchesQuery.data.period_start)} – ${dateLabel(branchesQuery.data.as_of)}` : period} rows={(branchesQuery.data?.branches ?? []).map(row => ({ name: row.name, amount: row.gross_revenue, units: row.units_sold, currency: row.currency, revenue_by_currency: row.revenue_by_currency }))} unassigned={branchesQuery.data?.unassigned_records} />}
+      {branchesQuery.isError ? <ErrorState title="Location comparison unavailable" retryLabel="Retry locations" onRetry={() => void branchesQuery.refetch()} /> : <BranchSales variant="compact" grouping="location" period={branchPeriod} rows={(branchesQuery.data?.branches ?? []).map(row => ({ name: row.name, amount: row.gross_revenue, units: row.units_sold, currency: row.currency, revenue_by_currency: row.revenue_by_currency }))} unassigned={branchesQuery.data?.unassigned_records} />}
 
       <Card title="Top selling products" description="Choose a period to see rankings"
         action={<Select size="sm" aria-label="Product sales period" value={topPeriod} onChange={event => setTopPeriod(event.target.value as TopProductPeriod)} options={TOP_PERIODS} />}>
@@ -223,6 +250,7 @@ export const SalesAnalyticsPage = () => {
           : <Table data={topQuery.data.products.map((p, i) => ({ ...p, rank: i + 1 }))} rowKey={p => p.sku_id} columns={productColumns} caption="Best-selling products" density="compact" mobile="cards" maxHeight={440} />}
       </Card>
     </div>
+    {namedBranches.length > 1 && <WarehouseSalesTable rows={namedBranches} lookbackDays={Number(dateRange)} period={branchPeriod} unassigned={branchesQuery.data?.unassigned_records ?? 0} noun={noun} />}
 
     <Section title="Today · live feed" description={`Recorded totals · updated ${format(parseISO(summary.as_of), "d MMM, HH:mm")} · times shown in your local timezone`} actions={<LiveIndicator />}>
       <div className="grid gap-4 sm:grid-cols-3">
@@ -232,7 +260,7 @@ export const SalesAnalyticsPage = () => {
       </div>
     </Section>
 
-    <details className="rounded-2xl border border-line bg-surface p-6">
+    <details className="rounded-2xl surface-glass p-6">
       <summary className="focus-ring cursor-pointer rounded py-1 font-medium text-content">Calendar totals & comparisons</summary>
       <p className="mt-3 text-sm text-content-muted">Comparisons use the same elapsed time in the previous calendar period. Sales amounts are before returns. Sales records may contain multiple items.</p>
       <div className="mt-5 grid gap-4 sm:grid-cols-3">{([["This year", summary.year, "the same elapsed period last year"], ["This month", summary.month, "the same elapsed period last month"], ["This week", summary.week, "the same elapsed period last week"]] as const).map(([label, b, baseline]) =>

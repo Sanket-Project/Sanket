@@ -1,13 +1,14 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
+import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { IntegrationsPage, UploadPanel } from "./Integrations";
 
-const api = vi.hoisted(() => ({ analyze: vi.fn(), upload: vi.fn(), success: vi.fn(), catalog: vi.fn(), disconnect: vi.fn() }));
+const api = vi.hoisted(() => ({ analyze: vi.fn(), upload: vi.fn(), success: vi.fn(), error: vi.fn(), catalog: vi.fn(), disconnect: vi.fn() }));
 vi.mock("@/api/integrations", () => ({ integrationsApi: api }));
-vi.mock("react-hot-toast", () => ({ default: { success: api.success, error: vi.fn() } }));
+vi.mock("react-hot-toast", () => ({ default: { success: api.success, error: api.error } }));
 vi.mock("@/hooks/useWorkspaceIndustry", () => ({ useWorkspaceIndustry: () => "fashion" }));
 
 /**
@@ -60,7 +61,12 @@ describe("integrations", () => {
 });
 
 const tally = { key: "tally_prime", name: "Tally", category: "erp", availability: "live", summary: "Accounts", feeds: ["sales"], auth_fields: [], icon: "plug", accent: "teal", status: "connected", connected: true, supports_sync: false };
-const renderHub = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><IntegrationsPage /></QueryClientProvider>);
+const renderHub = (state?: Record<string, unknown>) => render(
+  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <MemoryRouter initialEntries={[{ pathname: "/workspace/integrations", state }]}><IntegrationsPage /></MemoryRouter>
+  </QueryClientProvider>,
+);
+const csvUpload = { key: "csv_upload", name: "CSV / Excel upload", category: "files", availability: "live", summary: "Upload a file", feeds: ["sales"], auth_fields: [], icon: "upload", accent: "teal", status: "available", connected: false, supports_sync: false };
 
 describe("integrations hub", () => {
   it("shows a failed catalogue as a failure, not as zero sources", async () => {
@@ -89,6 +95,29 @@ describe("integrations hub", () => {
     expect(screen.getByText("No connectors match these filters")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Clear filters (1)" }));
     expect(screen.getByRole("radio", { name: "All" })).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("opens the file upload when quick actions asks for it", async () => {
+    api.catalog.mockResolvedValue({ total: 2, live: 2, connected: 1, groups: [
+      { category: "erp", label: "ERP", connectors: [tally] }, { category: "files", label: "Files", connectors: [csvUpload] }] });
+    renderHub({ openConnector: "csv_upload" });
+    expect(await screen.findByRole("dialog", { name: "CSV / Excel upload" })).toBeInTheDocument();
+  });
+
+  it("says plainly when the upload connector is not listed", async () => {
+    api.error.mockClear();
+    api.catalog.mockResolvedValue({ total: 1, live: 1, connected: 1, groups: [{ category: "erp", label: "ERP", connectors: [tally] }] });
+    renderHub({ openConnector: "csv_upload" });
+    await waitFor(() => expect(api.error).toHaveBeenCalledWith("File upload isn't available in this workspace's connector list."));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("says the connector list failed, not that upload is unavailable, when the catalogue cannot load", async () => {
+    api.error.mockClear(); // the spy is shared across tests in this file
+    api.catalog.mockRejectedValue(new Error("down"));
+    renderHub({ openConnector: "csv_upload" });
+    await waitFor(() => expect(api.error).toHaveBeenCalledWith("The connector list could not be loaded, so the file upload could not be opened. Use Retry catalogue."));
+    expect(api.error).not.toHaveBeenCalledWith(expect.stringMatching(/isn't available/));
   });
 
   it("uses no off-palette classes", () => {

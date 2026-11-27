@@ -59,4 +59,16 @@ describe("navigation config", () => {
     expect(labels).not.toContain("GxP batches");
     expect(allDestinations("pharma").map((d) => d.label)).toContain("GxP batches");
   });
+
+  it("lists Release admin in navigation and search only for workspace owners and admins", () => {
+    for (const role of ["owner", "admin"] as const) {
+      expect(navForIndustry("fashion", role).flatMap((g) => g.entries).map((e) => e.to)).toContain("/workspace/admin");
+      expect(allDestinations("fashion", role).map((e) => e.to)).toContain("/workspace/admin");
+    }
+    for (const role of ["analyst", "viewer", "api_service", null] as const) {
+      expect(navForIndustry("fashion", role).flatMap((g) => g.entries).map((e) => e.to)).not.toContain("/workspace/admin");
+      expect(allDestinations("fashion", role).map((e) => e.to)).not.toContain("/workspace/admin");
+    }
+    expect(breadcrumbsFor("/workspace/admin")).toEqual([{ label: "Release admin" }]);
+  });
 });

@@ -1,9 +1,9 @@
 /* The landing page root shares the same three typography roles as the product
    so the transition from marketing to signup to the portal remains seamless. */
 .landing-root {
-  --lc-font-display: "Space Grotesk", "IBM Plex Sans", system-ui, sans-serif;
-  --lc-font-body: "IBM Plex Sans", system-ui, sans-serif;
-  --lc-font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --lc-font-display: "DM Serif Display", Georgia, serif;
+  --lc-font-body: "DM Sans", system-ui, sans-serif;
+  --lc-font-mono: "DM Mono", ui-monospace, monospace;
   font-family: var(--lc-font-body);
 }
 
@@ -32,9 +32,9 @@
   --lc-ease: cubic-bezier(0.16, 1, 0.3, 1);
 
   /* The same three type roles are applied identically in every section. */
-  --lc-font-display: "Space Grotesk", "IBM Plex Sans", system-ui, sans-serif;
-  --lc-font-body: "IBM Plex Sans", system-ui, sans-serif;
-  --lc-font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --lc-font-display: "DM Serif Display", Georgia, serif;
+  --lc-font-body: "DM Sans", system-ui, sans-serif;
+  --lc-font-mono: "DM Mono", ui-monospace, monospace;
 
   background: var(--lc-bg);
   color: var(--lc-body);

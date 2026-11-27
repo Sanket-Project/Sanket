@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import { SmartImport } from "./SmartImport";
@@ -105,9 +105,10 @@ it("shows labelled mappings, searches beyond 60 codes and filters unresolved cod
   expect(screen.getByRole('combobox', { name: 'Size for code 2X' })).toHaveValue('XXL');
   expect(screen.getByRole('combobox', { name: 'Size for code CODE64' })).toBeInTheDocument();
   expect(screen.getAllByText('Rows using it').length).toBe(66);
-  await userEvent.type(screen.getByRole('searchbox', { name: 'Search size codes' }), 'CODE64');
+  const search = screen.getByRole('searchbox', { name: 'Search size codes' });
+  fireEvent.change(search, { target: { value: 'CODE64' } });
   expect(screen.queryByRole('combobox', { name: 'Size for code 2X' })).not.toBeInTheDocument();
-  await userEvent.clear(screen.getByRole('searchbox', { name: 'Search size codes' }));
+  fireEvent.change(search, { target: { value: '' } });
   await userEvent.click(screen.getByRole('checkbox', { name: 'Needs review only' }));
   expect(screen.queryByRole('combobox', { name: 'Size for code 2X' })).not.toBeInTheDocument();
   await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Size for code CODE64' }), 'M');

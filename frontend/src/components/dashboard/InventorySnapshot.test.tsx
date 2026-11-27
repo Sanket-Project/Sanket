@@ -19,6 +19,14 @@ it("shows only source-backed risks and keeps missing confidence unknown", () => 
   expect(screen.getByRole("link", { name: "SKU-excess" })).toBeInTheDocument();
 });
 
+it("says each SKU's cover in words under its code, in three columns that fit the narrow column", () => {
+  const unknown = { ...sku("low"), sku_id: "unknown", sku_code: "SKU-unknown", sku_wide: { ...sku("low").sku_wide, cover_days: null } };
+  render(<MemoryRouter><InventorySnapshot skus={[sku("critical"), unknown]} /></MemoryRouter>);
+  expect(screen.getAllByRole("columnheader").map(header => header.textContent)).toEqual(["SKU", "Stock risk", "Confidence"]);
+  expect(screen.getByRole("row", { name: /SKU-critical/ })).toHaveTextContent("14 days of cover");
+  expect(screen.getByRole("row", { name: /SKU-unknown/ })).toHaveTextContent("Cover unknown");
+});
+
 it("keeps an unavailable source distinct from a verified empty risk list", () => {
   render(<MemoryRouter><InventorySnapshot unavailable /></MemoryRouter>);
   expect(screen.getByText(/Stock coverage unavailable/)).toBeInTheDocument();

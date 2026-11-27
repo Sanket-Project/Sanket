@@ -30,7 +30,7 @@ export function usePersistedForecast({ horizon, view = "skus", offset = 0, limit
     refetchInterval: (q) => active(q.state.data?.refresh?.status) ? 3000 : false,
   });
   const refresh = useMutation({
-    mutationFn: (force: boolean) => forecastsApi.refresh({ horizon, force, force_zero_shot: true }),
+    mutationFn: (force: boolean) => forecastsApi.refresh({ horizon, force, force_zero_shot: false }),
     onSuccess: (result, force) => {
       if (result.refresh?.industry && result.refresh.industry !== industry && active(result.refresh.status)) {
         deferredRequest.current = { force: force || Boolean(deferredRequest.current?.force) };
@@ -85,7 +85,7 @@ export function usePersistedForecast({ horizon, view = "skus", offset = 0, limit
 
   // The SKU board lives under its own query key, so a finished refresh does not reach it by itself.
   // Only a job seen running and then completed counts: that is when the forecast and its advice changed.
-  const watchedJob = useRef<string | undefined>();
+  const watchedJob = useRef<string | undefined>(undefined);
   const jobId = saved?.refresh?.id;
   const jobStatus = saved?.refresh?.status;
   useEffect(() => {

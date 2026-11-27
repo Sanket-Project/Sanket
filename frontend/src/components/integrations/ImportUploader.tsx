@@ -33,7 +33,7 @@ export function ImportUploader({ kind, onImported, mode = "onboarding" }: {
   const role = useAuthStore((s) => s.role);
   const identityId = useId();
   const version = useRef(0);
-  const headerOverrides = useRef<Record<string, [number, number]>>();
+  const headerOverrides = useRef<Record<string, [number, number]> | undefined>(undefined);
   const activeScope = useRef(scope);
   const activeKind = useRef(kind);
   activeScope.current = scope;
@@ -178,7 +178,7 @@ export function ImportUploader({ kind, onImported, mode = "onboarding" }: {
       )}</ul>}
     </section>}
     {v2Result && <p role="status" className="t-card">V2 import complete: {String(v2Result.rows ?? 0)} rows, {String(v2Result.inserted ?? 0)} inserted, {String(v2Result.skipped ?? 0)} skipped.</p>}
-    <FileDropzone file={file} onFile={(selected) => void analyze(selected)} accept=".csv,.tsv,.xlsx,.xlsm" hint="CSV or Excel · up to 10 MB" disabled={busy} />
+    <FileDropzone file={file} onFile={(selected) => void analyze(selected)} accept=".csv,.tsv,.xlsx,.xlsm" hint="CSV or Excel · up to 20 MB" disabled={busy} />
     {pending && <p role="status">Analyzing file layout…</p>}
     {v2Preview && <section className="space-y-2 rounded-xl border border-line bg-surface-2 p-3" aria-label="V2 preview">
       <p className="font-medium">{v2Preview.schema} · {v2Preview.row_count} rows</p>

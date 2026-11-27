@@ -33,9 +33,9 @@ describe("KpiTrendCard", () => {
     expect(group).not.toHaveTextContent("vs previous period");
   });
 
-  it("draws a sparkline only when at least two points were recorded", () => {
+  it("keeps comparison text without an unexplained sparkline", () => {
     const { rerender } = card({ points: [4, 9, 6] });
-    expect(screen.getByTestId("sparkline")).toHaveAttribute("aria-hidden", "true");
+    expect(screen.queryByTestId("sparkline")).not.toBeInTheDocument();
     rerender(<KpiTrendCard label="Items sold" value="40,821" changeLabel="vs previous period" points={[4]} />);
     expect(screen.queryByTestId("sparkline")).not.toBeInTheDocument();
     rerender(<KpiTrendCard label="Items sold" value="40,821" changeLabel="vs previous period" />);

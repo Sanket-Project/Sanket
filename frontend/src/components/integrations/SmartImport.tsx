@@ -155,7 +155,7 @@ export function SmartImport({ onImported }: { onImported?: () => void }) {
       className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border border-dashed border-line-strong bg-surface-2 px-4 py-6 text-center">
       <UploadCloud size={22} className="text-accent" aria-hidden="true" />
       <span className="font-medium text-content">Drop up to {MAX_FILES} report files, or click to browse</span>
-      <span className="text-xs text-content-subtle">CSV or Excel · up to 10 MB each · each file is planned on its own</span>
+      <span className="text-xs text-content-subtle">CSV or Excel · up to 20 MB each · each file is planned on its own</span>
       <input id={inputId} ref={input} type="file" multiple accept=".csv,.tsv,.xlsx,.xlsm" className="sr-only"
         disabled={planning} onChange={(e) => { void plan(Array.from(e.target.files ?? [])); e.target.value = ""; }} />
     </label>

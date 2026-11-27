@@ -6,9 +6,9 @@ import { fmtNumber } from "@/utils/format";
 import { percentChange } from "@/utils/salesComparison";
 
 /**
- * Sales, items and sales records for the chosen range, each against the equal-length
+ * Sales and items for the chosen range, each against the equal-length
  * range before it. Sparklines use finished days only: today is still filling up and
- * would read as a fall. `children` is the row's trailing card.
+ * would read as a fall. `children` supplies the current planning metrics.
  */
 export function SalesKpiRow({ series, loading, failed, children }: {
   series?: SalesTimeseriesResponse; loading: boolean; failed: boolean; children?: ReactNode;
@@ -22,8 +22,6 @@ export function SalesKpiRow({ series, loading, failed, children }: {
 
   const units = observed.reduce((sum, point) => sum + (point.units_sold ?? 0), 0);
   const revenue = observed.reduce((sum, point) => sum + (point.gross_revenue ?? 0), 0);
-  const recordsCounted = ready && observed.every(point => point.transactions != null);
-  const records = observed.reduce((sum, point) => sum + (point.transactions ?? 0), 0);
   const money = mixed
     ? (series?.currencies ?? []).map(code => formatPrice(observed.reduce((sum, point) => sum + (point.revenue_by_currency?.[code] ?? 0), 0), code)).join(" · ")
     : formatPrice(revenue, series?.currency);
@@ -46,10 +44,6 @@ export function SalesKpiRow({ series, loading, failed, children }: {
         points={settled.map(point => point.units_sold)}
         change={ready ? percentChange(units, prior?.units_sold ?? null) : null} changeLabel="vs previous period"
         unavailable={noComparison(prior?.units_sold, false)} />
-      <KpiTrendCard label="Sales records" value={value(recordsCounted ? fmtNumber(records) : "Not counted yet")} note="Orders, not items"
-        points={recordsCounted ? settled.map(point => point.transactions ?? null) : undefined}
-        change={recordsCounted ? percentChange(records, prior?.transactions ?? null) : null} changeLabel="vs previous period"
-        unavailable={ready && !recordsCounted ? "Sales records are not counted yet" : noComparison(prior?.transactions, false)} />
       {children}
     </section>
   );

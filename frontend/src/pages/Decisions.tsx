@@ -500,14 +500,26 @@ function Working({ decision: d }: { decision: Decision }) {
     ["Pessimistic demand (p90) over window", `${i.demand_p90_over_window?.toLocaleString()} units`],
     ["Demand σ over window", `${i.sigma_over_window?.toLocaleString()} units`],
     ["Service-level target", `${(i.service_level * 100).toFixed(0)}% (z = ${i.z})`],
-    ["Safety stock", `${Math.round(i.safety_stock_units).toLocaleString()} units`],
-    ["Order-up-to level", `${Math.round(i.order_up_to).toLocaleString()} units`],
+    ["Safety stock", `${i.safety_stock_units.toLocaleString()} units`],
+    ["Order-up-to level", `${i.order_up_to.toLocaleString()} units`],
     ["On hand", `${Math.round(i.on_hand_units).toLocaleString()} units`],
     ["Reserved", `${Math.round(i.reserved_units).toLocaleString()} units`],
     ["Inbound", `${Math.round(i.inbound_units).toLocaleString()} units`],
     ["Stock position", `${Math.round(i.position_units).toLocaleString()} units`],
     ["Supplier MOQ", i.moq.toLocaleString()],
   ];
+  if (i.reorder_point_units != null) rows.push(["Reorder point", `${i.reorder_point_units.toLocaleString()} units`]);
+  if (i.protection_safety_stock_units != null) {
+    rows.push(["Protection-window buffer", `${i.protection_safety_stock_units.toLocaleString()} units`]);
+  }
+  if (i.lead_time_std_days !== undefined) {
+    rows.push(["Lead-time standard deviation", i.lead_time_std_days == null ? "Unavailable" : `${i.lead_time_std_days.toLocaleString()} days`]);
+  }
+  if (i.shelf_life_days != null) rows.push(["Shelf life", `${i.shelf_life_days.toLocaleString()} days`]);
+  if (i.shelf_life_cap_units != null) rows.push(["Shelf-life cap", `${i.shelf_life_cap_units.toLocaleString()} units`]);
+  if (i.stockout_cost_per_unit != null) {
+    rows.push(["Cost per missed unit", `${d.currency} ${i.stockout_cost_per_unit.toLocaleString()}`]);
+  }
 
   return (
     <div className="border-t border-line bg-surface-2/60 px-5 py-4">
@@ -527,7 +539,9 @@ function Working({ decision: d }: { decision: Decision }) {
         covering p90 demand across the whole window would order{" "}
         <strong>{d.baseline_units.toLocaleString()}</strong> units. Assuming normal demand and independent weekly errors across the{" "}
         {i.protection_days} days, the model recommends <strong>{d.recommended_units.toLocaleString()}</strong> units for a {(i.service_level * 100).toFixed(0)}% target.
-        Interval coverage has not been validated. Service level is a target, not a measured guarantee.
+        {i.shelf_life_cap_units != null && <> Both quantities use the recorded shelf-life limit.</>}{" "}
+        {i.weekly_interval_validation === "held_out_empirical" && <>Weekly interval coverage was checked on held-out data. </>}
+        The planning-window service level is a model target.
       </p>
     </div>
   );

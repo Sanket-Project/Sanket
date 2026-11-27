@@ -1,33 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { NavLink } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import clsx from "clsx";
 import { BrandLogo, LogoMark } from "../ui/Logo";
-import { WorkspaceIndustryBadge } from "./WorkspaceIndustryBadge";
-import {
-  LayoutDashboard,
-  Package,
-  Boxes,
-  LineChart,
-  Layers,
-  Settings as SettingsIcon,
-  ShieldCheck,
-  TrendingUp,
-  AlertOctagon,
-  Warehouse,
-  Plug,
-  BarChart3,
-  Target,
-  Award,
-  Stethoscope,
-  MessageCircle,
-  ChevronLeft,
-  ChevronRight,
-  Search,
-  X,
-  type AppIcon,
-} from "@/components/ui/icons";
+import { ChevronDown, ChevronLeft, ChevronRight, X, type AppIcon } from "@/components/ui/icons";
+import { leafActive, navForIndustry, type NavEntry, type NavLeaf } from "@/config/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { useWorkspaceIndustry } from "@/hooks/useWorkspaceIndustry";
+import { useAuthStore } from "@/stores/auth";
 import { useSidebarStore } from "@/stores/sidebar";
 import { buildApi, shortSha } from "@/api/build";
 import { decisionsApi } from "@/api/decisions";
@@ -85,116 +64,135 @@ function useIsDesktop() {
   return desktop;
 }
 
-const isApplePlatform = () =>
-  typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
-
-interface NavEntry {
-  to: string;
-  label: string;
-  icon: AppIcon;
-  exact?: boolean;
+const OPEN_KEY = "sanket.nav.open";
+function readOpenGroups(): string[] {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(OPEN_KEY) ?? "[]");
+    return Array.isArray(parsed) ? parsed.filter((value): value is string => typeof value === "string") : [];
+  } catch { return []; }
+}
+function writeOpenGroups(ids: string[]) {
+  try { localStorage.setItem(OPEN_KEY, JSON.stringify(ids)); } catch { /* storage blocked: this session still works */ }
 }
 
-const NAV_PLAN: NavEntry[] = [
-  { to: "/workspace", label: "Dashboard", icon: LayoutDashboard, exact: true },
-  { to: "/workspace/decisions", label: "Decisions", icon: Target },
-  { to: "/workspace/forecasts", label: "Forecasts", icon: LineChart, exact: true },
-  { to: "/workspace/forecasts/hybrid", label: "Hybrid Forecasts", icon: Layers },
-];
+/** The visible count is decorative; screen readers hear the exact count and what it counts. */
+const CountBadge = ({ count, noun }: { count: number; noun: string }) => (
+  <>
+    <span aria-hidden="true" className="min-w-5 rounded-full bg-rose-600 px-1.5 py-0.5 text-center font-mono text-[10px] font-bold leading-none text-white">
+      {count > 99 ? "99+" : count}
+    </span>
+    <span className="sr-only"> {count} {noun}</span>
+  </>
+);
+const BADGE_NOUN = { decisions: "open", risk: "at risk" } as const;
+const railName = (label: string, badge?: number, noun?: string) => (badge && noun ? `${label}, ${badge} ${noun}` : label);
 
-const NAV_STOCK: NavEntry[] = [
-  { to: "/workspace/products", label: "Products", icon: Package },
-  { to: "/workspace/skus", label: "SKUs", icon: Boxes },
-  { to: "/workspace/inventory", label: "Inventory", icon: Warehouse },
-  { to: "/workspace/alerts", label: "Shortage Alerts", icon: AlertOctagon },
-];
-
-const NAV_MEASURE: NavEntry[] = [
-  { to: "/workspace/trends", label: "Trend Analysis", icon: TrendingUp },
-  { to: "/workspace/sales-analytics", label: "Sales Analytics", icon: BarChart3 },
-  { to: "/workspace/roi", label: "ROI Dashboard", icon: Award },
-];
-
-const NAV_DATA: NavEntry[] = [
-  { to: "/workspace/data-quality", label: "Data Quality", icon: Stethoscope },
-  { to: "/workspace/integrations", label: "Integrations", icon: Plug },
-  { to: "/workspace/notifications", label: "WhatsApp Digest", icon: MessageCircle },
-];
-
-function NavItem({
-  entry,
-  collapsed,
-  onNavigate,
-  badge,
-}: {
-  entry: NavEntry;
-  collapsed: boolean;
-  onNavigate?: () => void;
-  badge?: number;
+function NavLeafLink({ leaf, icon: Icon, collapsed = false, nested = false, pathname, badge, noun, onNavigate }: {
+  leaf: NavLeaf; icon?: AppIcon; collapsed?: boolean; nested?: boolean; pathname: string; badge?: number; noun?: string; onNavigate?: () => void;
 }) {
-  const { to, label, icon: Icon, exact } = entry;
+  const active = leafActive(leaf, pathname);
   return (
-    <NavLink
-      to={to}
-      end={exact}
+    <Link
+      to={leaf.to}
       onClick={onNavigate}
-      aria-label={collapsed ? label : undefined}
-      className={({ isActive }) =>
-        clsx(
-          "group relative flex items-center rounded-xl text-sm font-medium transition-all duration-200 tactile-press",
-          collapsed ? "justify-center h-10 w-10 mx-auto" : "gap-3 px-3 py-2.5 w-full",
-          isActive
-            ? "text-[var(--accent)] bg-[var(--accent-soft)] font-semibold shadow-sm"
-            : "text-content-muted hover:text-content hover:bg-surface-3",
-        )
-      }
-    >
-      {({ isActive }) => (
-        <>
-          {isActive && !collapsed && (
-            <span className="absolute left-0 top-1/2 -translate-y-1/2 h-5 w-[3px] rounded-r-full bg-accent" aria-hidden="true" />
-          )}
-          <Icon
-            size={18}
-            aria-hidden="true"
-            className={clsx("shrink-0 transition-transform duration-150 group-hover:scale-105")}
-          />
-          {!collapsed && <span className="min-w-0 flex-1 truncate">{label}</span>}
-          {!collapsed && badge != null && badge > 0 && (
-            <span className="min-w-5 rounded-full bg-rose-500 px-1.5 py-0.5 text-center font-mono text-[10px] font-bold leading-none text-white" aria-label={`${badge} pending`}>
-              {badge > 99 ? "99+" : badge}
-            </span>
-          )}
-          {collapsed && (
-            <span className="pointer-events-none absolute left-14 z-50 whitespace-nowrap rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs font-semibold text-content opacity-0 shadow-md transition-all duration-150 group-hover:translate-x-1 group-hover:opacity-100" aria-hidden="true">
-              {label}
-            </span>
-          )}
-        </>
+      aria-current={active ? "page" : undefined}
+      aria-label={collapsed ? railName(leaf.label, badge, noun) : undefined}
+      className={clsx(
+        "group relative flex items-center rounded-xl text-sm font-medium transition-colors duration-fast ease-standard",
+        collapsed ? "mx-auto h-10 w-10 justify-center" : nested ? "w-full gap-2 px-3 py-2" : "w-full gap-3 px-3 py-2.5",
+        active ? "bg-accent-soft font-semibold text-accent" : "text-content-muted hover:bg-surface-3/70 hover:text-content",
       )}
-    </NavLink>
+    >
+      {active && !collapsed && !nested && <span aria-hidden="true" className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-accent" />}
+      {Icon && <Icon size={18} aria-hidden="true" className="shrink-0" />}
+      {!collapsed && <span className="min-w-0 flex-1 truncate">{leaf.label}</span>}
+      {!collapsed && badge && noun ? <CountBadge count={badge} noun={noun} /> : null}
+      {collapsed && badge ? <span aria-hidden="true" className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-rose-600" /> : null}
+      {collapsed && (
+        <span aria-hidden="true" className="pointer-events-none absolute left-14 z-50 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-semibold text-content opacity-0 transition-all duration-150 surface-glass-strong group-hover:translate-x-1 group-hover:opacity-100">
+          {leaf.label}
+        </span>
+      )}
+    </Link>
   );
 }
 
-function SectionLabel({ children, collapsed }: { children: string; collapsed: boolean }) {
-  if (collapsed) return <div className="my-2.5 mx-2 border-t border-line" />;
+/** Collapsed rail: a folded group's pages in a small frosted pop-out, on hover and on keyboard focus. */
+function RailFlyout({ entry, pathname, badge, noun, onNavigate }: { entry: NavEntry; pathname: string; badge?: number; noun?: string; onNavigate?: () => void }) {
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  // Focus that Escape hands back to the trigger must not reopen the pop-out it just closed.
+  const returningFocus = useRef(false);
+  const Icon = entry.icon;
+  const children = entry.children ?? [];
+  const active = children.some((child) => leafActive(child, pathname));
   return (
-    <p className="px-4 mb-2 mt-5 text-[10px] font-bold uppercase tracking-widest text-content-subtle">
-      {children}
-    </p>
+    <div
+      className="relative"
+      onMouseEnter={() => setOpen(true)}
+      onMouseLeave={() => setOpen(false)}
+      onFocus={() => { if (returningFocus.current) { returningFocus.current = false; return; } setOpen(true); }}
+      onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpen(false); }}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || !open) return;
+        event.stopPropagation();
+        setOpen(false);
+        if (trigger.current && document.activeElement !== trigger.current) { returningFocus.current = true; trigger.current.focus(); }
+      }}
+    >
+      {/* Hover or focus has usually opened it already, so a click (or a tap, or Enter) only ever opens. */}
+      <button ref={trigger} type="button" aria-label={railName(entry.label, badge, noun)} aria-expanded={open} aria-controls={`rail-${entry.id}`} onClick={() => setOpen(true)}
+        className={clsx("relative mx-auto grid h-10 w-10 place-items-center rounded-xl transition-colors duration-fast ease-standard",
+          active ? "bg-accent-soft text-accent" : "text-content-muted hover:bg-surface-3/70 hover:text-content")}>
+        <Icon size={18} aria-hidden="true" />
+        {badge ? <span aria-hidden="true" className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-rose-600" /> : null}
+      </button>
+      {open && (
+        // The padding, not a margin, makes the 12px gap part of the pop-out, so moving the pointer across it keeps it open.
+        <div className="absolute left-full top-0 z-50 pl-3">
+          <div id={`rail-${entry.id}`} className="surface-glass-strong w-52 rounded-xl p-2">
+            <p className="px-2 pb-1 text-[11px] font-semibold text-content-subtle">{entry.label}</p>
+            {children.map((child) => <NavLeafLink key={child.id} leaf={child} nested pathname={pathname} onNavigate={onNavigate} />)}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A folded group: opens like an accordion, and stays open while you are on one of its pages. */
+function NavParent({ entry, collapsed, pathname, badge, noun, open, onToggle, onNavigate }: {
+  entry: NavEntry; collapsed: boolean; pathname: string; badge?: number; noun?: string; open: boolean; onToggle: () => void; onNavigate?: () => void;
+}) {
+  if (collapsed) return <RailFlyout entry={entry} pathname={pathname} badge={badge} noun={noun} onNavigate={onNavigate} />;
+  const Icon = entry.icon;
+  const children = entry.children ?? [];
+  const childActive = children.some((child) => leafActive(child, pathname));
+  const expanded = childActive || open;
+  return (
+    <div>
+      <button type="button" aria-expanded={expanded} aria-controls={`nav-${entry.id}`} onClick={() => { if (!childActive) onToggle(); }}
+        className={clsx("flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors duration-fast ease-standard",
+          childActive ? "font-semibold text-content" : "text-content-muted hover:bg-surface-3/70 hover:text-content")}>
+        <Icon size={18} aria-hidden="true" className="shrink-0" />
+        <span className="min-w-0 flex-1 truncate text-left">{entry.label}</span>
+        {badge && noun ? <CountBadge count={badge} noun={noun} /> : null}
+        <ChevronDown size={14} aria-hidden="true" className={clsx("shrink-0 text-content-subtle transition-transform duration-base ease-standard", !expanded && "-rotate-90")} />
+      </button>
+      <div id={`nav-${entry.id}`} hidden={!expanded} className="ml-[1.375rem] mt-0.5 space-y-0.5 border-l border-line pl-2.5">
+        {children.map((child) => <NavLeafLink key={child.id} leaf={child} nested pathname={pathname} onNavigate={onNavigate} />)}
+      </div>
+    </div>
   );
 }
 
 export const Sidebar = () => {
   const industry = useWorkspaceIndustry();
-  const { collapsed, toggle, setCollapsed, mobileOpen, setMobileOpen } = useSidebarStore();
-  const [search, setSearch] = useState("");
-  const searchRef = useRef<HTMLInputElement>(null);
+  const { collapsed, toggle, mobileOpen, setMobileOpen } = useSidebarStore();
   const asideRef = useRef<HTMLElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
   const isDesktop = useIsDesktop();
   const drawerOpen = !isDesktop && mobileOpen;
-  const isPharma = industry === "pharma";
   const closeMobile = () => setMobileOpen(false);
   // Rail collapse is a desktop concept; the mobile drawer always shows full nav.
   const c = collapsed && !mobileOpen;
@@ -211,17 +209,19 @@ export const Sidebar = () => {
     return decision.urgency === "critical" || decision.urgency === "high" ||
       (typeof cover === "number" && typeof decision.inputs.lead_time_days === "number" && cover <= decision.inputs.lead_time_days);
   }).length ?? 0;
-  const badgeFor = (to: string) => to.endsWith("/decisions") ? openDecisionCount : to.endsWith("/alerts") ? riskCount : undefined;
-  const normalizedSearch = search.trim().toLowerCase();
-  const filterEntries = (entries: NavEntry[]) => normalizedSearch
-    ? entries.filter((entry) => entry.label.toLowerCase().includes(normalizedSearch))
-    : entries;
-  const visibleSections = [
-    { label: "Plan", entries: filterEntries(NAV_PLAN) },
-    { label: "Stock", entries: filterEntries(NAV_STOCK) },
-    { label: "Measure", entries: filterEntries(NAV_MEASURE) },
-    { label: "Data", entries: filterEntries(NAV_DATA) },
-  ];
+  const { pathname } = useLocation();
+  const role = useAuthStore((s) => s.role);
+  const groups = navForIndustry(industry, role);
+  const [openGroups, setOpenGroups] = useState<string[]>(readOpenGroups);
+  const toggleGroup = (id: string) => setOpenGroups((ids) => {
+    const next = ids.includes(id) ? ids.filter((value) => value !== id) : [...ids, id];
+    writeOpenGroups(next);
+    return next;
+  });
+  const badgeFor = (entry: NavEntry) => entry.badge === "decisions" ? openDecisionCount : entry.badge === "risk" ? riskCount : undefined;
+  const renderEntry = (entry: NavEntry) => entry.children
+    ? <NavParent key={entry.id} entry={entry} collapsed={c} pathname={pathname} badge={badgeFor(entry)} noun={entry.badge && BADGE_NOUN[entry.badge]} open={openGroups.includes(entry.id)} onToggle={() => toggleGroup(entry.id)} onNavigate={closeMobile} />
+    : <NavLeafLink key={entry.id} leaf={entry} icon={entry.icon} collapsed={c} pathname={pathname} badge={badgeFor(entry)} noun={entry.badge && BADGE_NOUN[entry.badge]} onNavigate={closeMobile} />;
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -229,16 +229,11 @@ export const Sidebar = () => {
         e.preventDefault();
         toggle();
       }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        setCollapsed(false);
-        window.setTimeout(() => searchRef.current?.focus(), 50);
-      }
       if (e.key === "Escape") setMobileOpen(false);
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [toggle, setCollapsed, setMobileOpen]);
+  }, [toggle, setMobileOpen]);
 
   // Accessible drawer (deep audit F11): on open, remember the opener and move
   // focus inside; the page behind becomes inert. On close, restore focus. A
@@ -257,7 +252,9 @@ export const Sidebar = () => {
       aside?.removeAttribute("inert");
       aside?.removeAttribute("aria-hidden");
       main?.setAttribute("inert", "");
-      window.setTimeout(() => searchRef.current?.focus(), 0);
+      // Nothing in the drawer is a text field now: focus the drawer itself so
+      // the focus trap and Escape/Tab handling start from inside it.
+      window.setTimeout(() => asideRef.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus(), 0);
       return;
     }
     aside?.setAttribute("inert", "");
@@ -325,21 +322,21 @@ export const Sidebar = () => {
         aria-label="Main navigation"
         onKeyDown={trapFocus}
         className={clsx(
-          "flex flex-col shrink-0 transition-all duration-300 ease-in-out",
-          // Mobile drawer mode
-          "fixed inset-y-0 left-0 z-50 w-[264px] h-screen border-r border-line sanket-sidebar",
-          mobileOpen ? "translate-x-0 shadow-lg" : "-translate-x-full",
-          // Desktop floating panel mode
-          "lg:relative lg:translate-x-0 lg:z-20 lg:w-[var(--sb-w)] lg:h-full",
-          "lg:border-r"
+          "flex shrink-0 flex-col transition-all duration-300 ease-in-out",
+          // Mobile drawer: stronger glass over the page.
+          "fixed inset-y-0 left-0 z-50 h-screen w-[264px] surface-glass-strong",
+          mobileOpen ? "translate-x-0" : "-translate-x-full",
+          // Desktop: a floating frosted panel with a 10px inset (spec 5.2).
+          "lg:relative lg:z-20 lg:my-2.5 lg:ml-2.5 lg:h-[calc(100%-1.25rem)] lg:w-[var(--sb-w)] lg:translate-x-0 lg:rounded-2xl lg:surface-glass",
         )}
         style={{ ["--sb-w" as string]: collapsed ? "72px" : "244px" }}
       >
-      {/* Logo */}
+      {/* Logo. Same height as the floating top bar (h-14), and the same px-4
+          gutter as the cards below. */}
       <div
         className={clsx(
-          "flex items-center border-b border-line py-5 transition-all duration-300",
-          c ? "px-3 justify-center" : "px-5 gap-3",
+          "flex h-14 shrink-0 items-center border-b border-line transition-all duration-300",
+          c ? "px-3 justify-center" : "px-4 gap-3",
         )}
       >
         {c ? (
@@ -349,7 +346,9 @@ export const Sidebar = () => {
             className="shrink-0 rounded-xl shadow-md"
           />
         ) : (
-          <BrandLogo height={48} className="animate-slide-in" />
+          // The wordmark PNG carries ~2px of transparent margin on its left at
+          // this height; pull it back so the "S" sits on the card's left edge.
+          <BrandLogo height={48} className="-ml-0.5 animate-slide-in" />
         )}
         {drawerOpen && (
           <button
@@ -363,56 +362,21 @@ export const Sidebar = () => {
         )}
       </div>
 
-      {!c && (
-        <div className="px-4 pt-4">
-          <div className="mb-3 rounded-xl border border-line p-3 shadow-sm"><WorkspaceIndustryBadge /></div>
-          <label className="relative block">
-            <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-content-subtle" aria-hidden="true" />
-            {/* Semantic tokens on the light mobile drawer; the teal-on-dark
-                treatment applies only to the desktop rail (deep audit F10). */}
-            <input
-              ref={searchRef}
-              type="search"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Find a page…"
-              aria-label="Search navigation"
-              className="h-9 w-full rounded-xl border border-line bg-surface-2 pl-9 pr-14 text-xs text-content outline-none placeholder:text-content-muted focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
-            />
-            <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-line px-1.5 py-0.5 font-mono text-[9px] text-content-subtle" aria-hidden="true">{isApplePlatform() ? "⌘K" : "Ctrl K"}</span>
-          </label>
-        </div>
-      )}
-
-      {/* Navigation */}
-      <nav className="flex-1 px-3 py-3 space-y-1 overflow-y-auto overflow-x-hidden">
-        {visibleSections.map((section) => section.entries.length > 0 && (
-          <div key={section.label}>
-            <SectionLabel collapsed={c}>{section.label}</SectionLabel>
-            {section.entries.map((entry) => (
-              <NavItem key={entry.to} entry={entry} collapsed={c} onNavigate={closeMobile} badge={badgeFor(entry.to)} />
-            ))}
+      {/* Navigation: groups from src/config/navigation.ts, forecasting first */}
+      <nav className={clsx("flex-1 px-3 py-2", c ? "overflow-visible" : "overflow-y-auto overflow-x-hidden")}>
+        {groups.filter((group) => group.placement === "main").map((group) => (
+          <div key={group.id} className="space-y-0.5">
+            {group.label && (c
+              ? <div aria-hidden="true" className="mx-2 my-2.5 border-t border-line" />
+              : <p className="px-3 pb-1.5 pt-4 text-[11px] font-semibold text-content-subtle">{group.label}</p>)}
+            {group.entries.map(renderEntry)}
           </div>
         ))}
-        {!c && search.trim() && visibleSections.every((section) => section.entries.length === 0) && (
-          <p className="px-4 py-6 text-center text-xs text-content-subtle">No page matches “{search}”.</p>
-        )}
-
-        {isPharma && (
-          <>
-            <SectionLabel collapsed={c}>Compliance</SectionLabel>
-            <NavItem
-              entry={{ to: "/workspace/pharma/batches", label: "GxP Batches", icon: ShieldCheck }}
-              collapsed={c}
-              onNavigate={closeMobile}
-            />
-          </>
-        )}
       </nav>
 
-      {/* Footer */}
-      <div className="p-4 border-t border-line flex flex-col gap-1.5">
-        <NavItem entry={{ to: "/workspace/settings", label: "Settings", icon: SettingsIcon }} collapsed={c} onNavigate={closeMobile} />
+      {/* Footer: data and settings, then Collapse */}
+      <div className="flex flex-col gap-0.5 border-t border-line p-3">
+        {groups.filter((group) => group.placement === "footer").flatMap((group) => group.entries).map(renderEntry)}
 
         <button
           onClick={toggle}

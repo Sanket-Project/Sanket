@@ -8,9 +8,9 @@ const html = readFileSync("index.html", "utf8");
 
 describe("landing typography", () => {
   it("declares the three type roles as tokens", () => {
-    expect(css).toContain('--lc-font-display: "Space Grotesk"');
-    expect(css).toContain('--lc-font-body: "IBM Plex Sans"');
-    expect(css).toContain('--lc-font-mono: "IBM Plex Mono"');
+    expect(css).toContain('--lc-font-display: "DM Serif Display"');
+    expect(css).toContain('--lc-font-body: "DM Sans"');
+    expect(css).toContain('--lc-font-mono: "DM Mono"');
   });
 
   it("names no font family outside those tokens", () => {

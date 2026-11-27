@@ -12,6 +12,7 @@ const api = vi.hoisted(() => ({
   timeseries: vi.fn(),
   topProducts: vi.fn(),
   branches: vi.fn(),
+  branchSkus: vi.fn(),
   deleteAll: vi.fn(),
 }));
 const reports = vi.hoisted(() => vi.fn());
@@ -49,6 +50,8 @@ const summary = (b: SalesBucket, currency: string | null, currencies: string[]):
   currencies,
 });
 
+const trend = () => ({ industry: "fashion", granularity: "month", lookback_days: 365, currency: "INR", currencies: ["INR"], previous_period: null, series: [] });
+
 const renderPage = () =>
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -59,13 +62,48 @@ const renderPage = () =>
   );
 
 describe("Sales analytics currency (audit F03)", () => {
+  it("shows the latest value with one completed period without inventing a comparison", async () => {
+    api.summary.mockResolvedValue(summary(bucket({}), "INR", ["INR"]));
+    api.topProducts.mockResolvedValue({ products: [] });
+    api.timeseries.mockResolvedValue({ currencies: ["INR"], currency: "INR", current_bucket: "2026-10-01", series: [{ bucket: "2026-09-01", gross_revenue: 1500, units_sold: 3 }, { bucket: "2026-10-01", gross_revenue: 200, units_sold: 2 }] });
+    renderPage();
+    const chart = await screen.findByRole("figure", { name: "Sales over time" });
+    expect(await within(chart).findByText("Latest completed month · 1 Sep 2026")).toBeVisible();
+    expect(chart).toHaveTextContent("₹1,500");
+    expect(chart).not.toHaveTextContent(/Sales rose|Sales fell/);
+  });
+  it("shows an unfinished period without inventing a completed trend", async () => {
+    api.summary.mockResolvedValue(summary(bucket({}), "INR", ["INR"]));
+    api.topProducts.mockResolvedValue({ products: [] });
+    api.timeseries.mockResolvedValue({ currencies: ["INR"], currency: "INR", current_bucket: "2026-10-01", series: [{ bucket: "2026-10-01", gross_revenue: 200, units_sold: 2 }] });
+    renderPage();
+    const chart = await screen.findByRole("figure", { name: "Sales over time" });
+    expect(await within(chart).findByText("No completed periods to chart yet")).toBeVisible();
+    expect(chart).toHaveTextContent("Current month · incomplete");
+    expect(chart).toHaveTextContent("₹200");
+  });
   beforeEach(() => {
+    localStorage.clear();
     vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
     api.branches.mockResolvedValue({ branches: [], unassigned_records: 0 });
     reports.mockResolvedValue({ data: { status: "unavailable", report: null } });
     act(() => useCurrencyStore.setState({ display: "INR", manualRate: null }));
     api.timeseries.mockResolvedValue({ industry: "fashion", granularity: "month", lookback_days: 365,
       currency: "INR", currencies: ["INR"], series: [] });
+  });
+
+  it("remembers sales chart type and shares it with the expanded view", async () => {
+    api.summary.mockResolvedValue(summary(bucket({}), "INR", ["INR"]));
+    api.topProducts.mockResolvedValue({ products: [] });
+    api.timeseries.mockResolvedValue({ currency: "INR", currencies: ["INR"], series: [{ bucket: "2026-10-01", gross_revenue: 200, units_sold: 3 }] });
+    const view = renderPage();
+    const select = await screen.findByRole("combobox", { name: "Sales chart type" });
+    fireEvent.change(select, { target: { value: "bar" } });
+    fireEvent.click(screen.getByRole("button", { name: "Expand chart" }));
+    expect(within(screen.getByRole("dialog")).getByRole("img")).toHaveAccessibleName(/bar chart/i);
+    view.unmount();
+    renderPage();
+    expect(await screen.findByRole("combobox", { name: "Sales chart type" })).toHaveValue("bar");
   });
 
   it("shows an INR total as the same INR total, not 83x larger", async () => {
@@ -123,10 +161,60 @@ describe("Sales analytics currency (audit F03)", () => {
     expect(await screen.findByRole("heading", { name: "Sales Analytics" })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Sales performance overview" })).toBeInTheDocument();
     fireEvent.click(await screen.findByRole("radio", { name: "Daily" }));
-    expect(api.timeseries).toHaveBeenLastCalledWith("day", 365);
+    expect(api.timeseries).toHaveBeenLastCalledWith("day", 365, undefined);
     fireEvent.change(screen.getByLabelText("Sales date range"), { target: { value: "90" } });
     expect(await screen.findByText("Last 90 days", { selector: "option" })).toBeInTheDocument();
     expect(api.branches).toHaveBeenLastCalledWith(90, "day");
+  });
+
+  const place = (code: string, name: string, units: number) => ({ code, name, gross_revenue: units * 100, units_sold: units, currency: "INR", revenue_by_currency: { INR: units * 100 }, share: 50, change_pct: 5 });
+
+  it("filters the whole page when a warehouse is chosen", async () => {
+    api.summary.mockResolvedValue(summary(bucket({}), "INR", ["INR"]));
+    api.topProducts.mockResolvedValue({ products: [] });
+    api.timeseries.mockResolvedValue(trend());
+    api.branches.mockResolvedValue({ noun: "warehouse", unassigned_records: 0, branches: [place("delhi", "Delhi", 40), place("pune", "Pune", 30)] });
+    renderPage();
+    const group = await screen.findByRole("radiogroup", { name: "Show sales for" });
+    fireEvent.click(within(group).getByRole("radio", { name: "Delhi" }));
+    await waitFor(() => expect(api.summary).toHaveBeenLastCalledWith("delhi"));
+    expect(api.timeseries).toHaveBeenLastCalledWith("month", 365, "delhi");
+    expect(api.topProducts).toHaveBeenLastCalledWith("year", 10, "delhi");
+  });
+
+  it("shows the warehouse table below the existing location chart", async () => {
+    api.summary.mockResolvedValue(summary(bucket({}), "INR", ["INR"]));
+    api.topProducts.mockResolvedValue({ products: [] });
+    api.timeseries.mockResolvedValue(trend());
+    api.branches.mockResolvedValue({ noun: "warehouse", unassigned_records: 0, branches: [place("delhi", "Delhi", 40), place("pune", "Pune", 30)] });
+    renderPage();
+    expect(await screen.findByRole("region", { name: "Sales by location" })).toBeInTheDocument();
+    expect(await screen.findByRole("table", { name: "Sales by warehouse" })).toBeInTheDocument();
+  });
+
+  it("keeps today's page when fewer than two warehouses are named", async () => {
+    api.summary.mockResolvedValue(summary(bucket({}), "INR", ["INR"]));
+    api.topProducts.mockResolvedValue({ products: [] });
+    api.timeseries.mockResolvedValue(trend());
+    api.branches.mockResolvedValue({ noun: "warehouse", unassigned_records: 0, branches: [place("delhi", "Delhi", 40)] });
+    renderPage();
+    await screen.findByRole("region", { name: "Sales by location" });
+    expect(screen.queryByRole("radiogroup", { name: "Show sales for" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("table", { name: "Sales by warehouse" })).not.toBeInTheDocument();
+  });
+
+  it.each(["Delhi", "Pune"])("never strands the page on %s once the selector has gone", async (name) => {
+    api.summary.mockResolvedValue(summary(bucket({}), "INR", ["INR"]));
+    api.topProducts.mockResolvedValue({ products: [] });
+    api.timeseries.mockResolvedValue(trend());
+    api.branches.mockImplementation(async (days: number) => ({ noun: "warehouse", unassigned_records: 0,
+      branches: days === 365 ? [place("delhi", "Delhi", 40), place("pune", "Pune", 30)] : [place("pune", "Pune", 30)] }));
+    renderPage();
+    fireEvent.click(within(await screen.findByRole("radiogroup", { name: "Show sales for" })).getByRole("radio", { name }));
+    await waitFor(() => expect(api.summary).toHaveBeenLastCalledWith(name.toLowerCase()));
+    fireEvent.change(screen.getByLabelText("Sales date range"), { target: { value: "90" } });
+    await waitFor(() => expect(api.summary).toHaveBeenLastCalledWith(undefined));
+    expect(api.timeseries).toHaveBeenLastCalledWith("month", 90, undefined);
   });
 
   it("labels transaction locations as locations, not verified branches", async () => {
@@ -182,6 +270,11 @@ describe("Sales analytics currency (audit F03)", () => {
     ] });
     renderPage();
     expect(await screen.findByText(/Sales rose 50.0% in Sep 2026 compared with Aug 2026/)).toBeInTheDocument();
+    const chart = screen.getByRole("figure", { name: "Sales over time" });
+    expect(chart).toHaveTextContent("Sales rose 50.0% in Sep 2026 compared with Aug 2026");
+    expect(chart).toHaveTextContent("Latest completed month · 1 Sep 2026");
+    expect(chart).toHaveTextContent("Current month · incomplete");
+    expect(chart).toHaveTextContent("₹1,500");
   });
 });
 
@@ -285,6 +378,39 @@ describe("Sales Analytics overview", () => {
     await screen.findByRole("heading", { name: "Sales over time" });
     expect(screen.queryByRole("switch", { name: /forecast/i })).not.toBeInTheDocument();
     expect(screen.queryByText(/forecast range/i)).not.toBeInTheDocument();
+  });
+
+  it("explains the trend with total, average, best and latest figures", async () => {
+    api.timeseries.mockResolvedValue(trend({ series: [
+      { bucket: "2026-07-01", units_sold: 1, gross_revenue: 500, transactions: 1 },
+      { bucket: "2026-08-01", units_sold: 2, gross_revenue: 1000, transactions: 1 },
+      { bucket: "2026-09-01", units_sold: 3, gross_revenue: 1500, transactions: 2 },
+      { bucket: "2026-10-01", units_sold: 1, gross_revenue: 100, transactions: 1 },
+    ] }));
+    renderPage();
+    const chart = await screen.findByRole("figure", { name: "Sales over time" });
+    expect(await within(chart).findByText("Total sales")).toBeVisible();
+    expect(within(chart).getByText("₹3,100")).toBeVisible();
+    expect(within(chart).getByText("Average per month")).toBeVisible();
+    expect(within(chart).getByText("₹1,000")).toBeVisible();
+    expect(within(chart).getByText("Best month")).toBeVisible();
+    expect(within(chart).getByText("1 Sep 2026")).toBeVisible();
+  });
+
+  it("falls back to the period total when there is no change to report", async () => {
+    api.timeseries.mockResolvedValue(trend({ current_bucket: "2026-10-01", series: [
+      { bucket: "2026-09-01", units_sold: 3, gross_revenue: 1500, transactions: 2 },
+      { bucket: "2026-10-01", units_sold: 1, gross_revenue: 100, transactions: 1 },
+    ] }));
+    renderPage();
+    const chart = await screen.findByRole("figure", { name: "Sales over time" });
+    expect(await within(chart).findByText("₹1,600 in sales for this period.")).toBeVisible();
+  });
+
+  it("says the unfinished period is drawn faded and left out of the trend", async () => {
+    api.timeseries.mockResolvedValue(trend());
+    renderPage();
+    expect(await screen.findByText(/The faded month is still being recorded/)).toBeInTheDocument();
   });
 
   it("lists the top locations with their share and opens the rest on request", async () => {

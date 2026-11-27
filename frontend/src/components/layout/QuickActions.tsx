@@ -51,7 +51,7 @@ function QuickActionsDialog({ onClose }: { onClose: () => void }) {
   useDialogFocus(true, onClose, panel);
   const navigate = useNavigate();
   const industry = useWorkspaceIndustry();
-  const { logout } = useAuthStore();
+  const { logout, role } = useAuthStore();
   const dark = useTheme((s) => s.dark);
   const collapsed = useSidebarStore((s) => s.collapsed);
   const [query, setQuery] = useState("");
@@ -73,7 +73,7 @@ function QuickActionsDialog({ onClose }: { onClose: () => void }) {
     { id: "action:rail", label: collapsed ? "Expand navigation" : "Collapse navigation", icon: collapsed ? ChevronRight : ChevronLeft, keywords: ["sidebar"], run: () => useSidebarStore.getState().toggle() },
     { id: "action:sign-out", label: "Sign out", icon: LogOut, keywords: ["log out", "logout"], run: () => { navigate("/login", { replace: true }); void logout(); } },
   ];
-  const pages: QuickItem[] = allDestinations(industry).map((d) => ({ id: `page:${d.id}`, label: d.label, meta: d.groupLabel, icon: d.icon, keywords: d.keywords, run: go(d.to) }));
+  const pages: QuickItem[] = allDestinations(industry, role).map((d) => ({ id: `page:${d.id}`, label: d.label, meta: d.groupLabel, icon: d.icon, keywords: d.keywords, run: go(d.to) }));
   const named = (item: QuickItem) => item.label.toLowerCase().includes(q);
   const matches = (item: QuickItem) => !q || named(item) || (item.keywords ?? []).some((k) => k.toLowerCase().includes(q));
   // An item whose own name contains the query outranks one that only lists it as a keyword.
