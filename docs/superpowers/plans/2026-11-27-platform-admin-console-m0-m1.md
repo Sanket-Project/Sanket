@@ -2386,14 +2386,14 @@ worker's own source, so a renamed report key fails here:
 def test_models_reads_keys_the_release_worker_writes():
     from pathlib import Path
 
-    worker = (Path(__file__).resolve().parents[1] / "ml/sanket_ml/inference/release_worker.py").read_text(encoding="utf-8")
+    worker = (Path(__file__).resolve().parents[1] / "ml/sanket_ml/training/release_evidence.py").read_text(encoding="utf-8")
     for key in ('"cohort_size"', '"nominal_coverage"', '"calibrated"', '"coverage"', '"pinball"', '"promotable"',
                 '"gate"', '"requirement"', '"passed"'):
         assert key in worker, key
 ```
 
 Run it. If it fails, find the key the worker actually writes with
-`grep -n "coverage\|pinball\|cohort" backend/ml/sanket_ml/inference/release_worker.py`.
+`grep -n "coverage\|pinball\|cohort" backend/ml/sanket_ml/training/release_evidence.py`.
 Fix the function's JSON path in the migration, not the test.
 
 - [ ] **Step 6: Commit**

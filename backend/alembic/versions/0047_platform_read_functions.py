@@ -193,6 +193,139 @@ DIRECTORY_FUNCTIONS = {
 }
 
 
+ACTIVITY_FUNCTIONS = {
+    "sanket_platform_jobs(timestamptz,integer)": f"""CREATE FUNCTION
+        public.sanket_platform_jobs(p_since timestamptz, p_limit integer)
+        RETURNS TABLE(job_id uuid, tenant_id uuid, kind text, status text, created_at timestamptz,
+                      started_at timestamptz, updated_at timestamptz, completed_at timestamptz,
+                      attempt integer, horizon_weeks integer, error_code text, trigger_source text,
+                      stale boolean)
+        LANGUAGE sql {_DEFINER} AS $$
+        WITH jobs AS (
+            SELECT f.id AS job_id, f.tenant_id AS tenant_id, 'forecast'::text AS kind,
+                   f.status::text AS status, f.created_at AS created_at, f.started_at AS started_at,
+                   NULL::timestamptz AS updated_at, f.completed_at AS completed_at, NULL::integer AS attempt,
+                   f.horizon_weeks::integer AS horizon_weeks, f.error_code AS error_code,
+                   NULL::text AS trigger_source,
+                   (f.status::text = 'pending' AND f.created_at < now() - interval '15 minutes')
+                   OR (f.status::text = 'running'
+                       AND COALESCE(f.started_at, f.created_at) < now() - interval '20 minutes') AS stale
+            FROM public.forecast_runs f
+            WHERE f.created_at >= p_since OR f.status::text IN ('pending', 'running')
+            UNION ALL
+            SELECT h.id, h.tenant_id, 'hybrid', h.status, h.created_at, NULL, NULL, h.completed_at, NULL,
+                   h.horizon_weeks, h.error_code, h.trigger_source,
+                   (h.status = 'pending' AND h.created_at < now() - interval '15 minutes')
+                   OR (h.status = 'running' AND h.created_at < now() - interval '20 minutes')
+            FROM public.hybrid_forecast_runs h
+            WHERE h.created_at >= p_since OR h.status IN ('pending', 'running')
+            UNION ALL
+            SELECT j.id, j.tenant_id, 'model_' || j.kind, j.status, j.created_at, NULL, j.updated_at,
+                   CASE WHEN j.status IN ('succeeded', 'failed') THEN j.updated_at END, j.attempt,
+                   j.horizon_weeks, j.error_code, NULL,
+                   (j.status = 'running' AND j.lease_expires_at <= now())
+                   OR (j.status = 'queued' AND j.created_at < now() - interval '15 minutes')
+            FROM public.model_release_jobs j
+            WHERE j.created_at >= p_since OR j.status IN ('queued', 'running')
+        )
+        SELECT jb.job_id, jb.tenant_id, jb.kind, jb.status, jb.created_at, jb.started_at, jb.updated_at,
+               jb.completed_at, jb.attempt, jb.horizon_weeks, jb.error_code, jb.trigger_source, jb.stale
+        FROM jobs jb JOIN public.tenants t ON t.id = jb.tenant_id
+        WHERE {_NOT_OPERATOR}
+        ORDER BY jb.created_at DESC, jb.job_id
+        LIMIT least(greatest(p_limit, 1), 500) $$""",
+    "sanket_platform_models()": f"""CREATE FUNCTION public.sanket_platform_models()
+        RETURNS TABLE(tenant_id uuid, industry text, active_version text, previous_version text,
+                      release_updated_at timestamptz, last_evaluated_at timestamptz, evaluated_kind text,
+                      cohort_size integer, nominal_coverage numeric, coverage numeric, pinball numeric,
+                      promotable boolean, failed_requirements text[], last_forecast_at timestamptz,
+                      forecast_source text, checkpoint_revision text, served_artifact_version text)
+        LANGUAGE sql {_DEFINER} AS $$
+        SELECT t.id, t.industry::text, st.active_version, st.previous_version, st.updated_at,
+               ev.updated_at, ev.kind,
+               public.sanket_platform_jnum(ev.report->'cohort_size')::integer,
+               public.sanket_platform_jnum(ev.report->'nominal_coverage'),
+               public.sanket_platform_jnum(ev.report->'calibrated'->'coverage'),
+               public.sanket_platform_jnum(ev.report->'calibrated'->'pinball'),
+               public.sanket_platform_jbool(ev.report->'promotable'),
+               ARRAY(SELECT g->>'requirement'
+                     FROM jsonb_array_elements(CASE WHEN jsonb_typeof(ev.report->'gate') = 'array'
+                                                    THEN ev.report->'gate' ELSE '[]'::jsonb END) g
+                     WHERE public.sanket_platform_jbool(g->'passed') IS FALSE),
+               fr.completed_at, COALESCE(fr.metrics->>'source', fr.metrics->>'model'),
+               fr.metrics->'model_lineage'->>'weights_revision',
+               fr.metrics->'model_lineage'->>'artifact_version'
+        FROM public.tenants t
+        LEFT JOIN public.model_release_state st ON st.tenant_id = t.id AND st.industry = t.industry
+        LEFT JOIN LATERAL (
+            SELECT j.updated_at, j.kind, j.report FROM public.model_release_jobs j
+            WHERE j.tenant_id = t.id AND j.industry = t.industry AND j.status = 'succeeded'
+              AND j.report IS NOT NULL
+            ORDER BY j.updated_at DESC, j.id DESC LIMIT 1) ev ON true
+        LEFT JOIN LATERAL (
+            SELECT f.completed_at, f.metrics FROM public.forecast_runs f
+            WHERE f.tenant_id = t.id AND f.status::text = 'completed'
+            ORDER BY f.completed_at DESC NULLS LAST, f.id DESC LIMIT 1) fr ON true
+        WHERE {_NOT_OPERATOR} $$""",
+    "sanket_platform_usage()": f"""CREATE FUNCTION public.sanket_platform_usage()
+        RETURNS TABLE(tenant_id uuid, period_start timestamptz, api_requests numeric,
+                      api_first_recorded_at timestamptz, forecast_runs_30d integer, hybrid_runs_30d integer,
+                      imports_30d integer, signal_rows_30d integer)
+        LANGUAGE sql {_DEFINER} AS $$
+        SELECT t.id, ps.period_start,
+            (SELECT COALESCE(sum(e.quantity), 0) FROM public.usage_events e
+              WHERE e.tenant_id = t.id AND e.meter = 'api_request' AND e.occurred_at >= ps.period_start),
+            (SELECT min(e.occurred_at) FROM public.usage_events e
+              WHERE e.tenant_id = t.id AND e.meter = 'api_request'),
+            (SELECT count(*)::integer FROM public.forecast_runs f
+              WHERE f.tenant_id = t.id AND f.created_at >= now() - interval '30 days'),
+            (SELECT count(*)::integer FROM public.hybrid_forecast_runs h
+              WHERE h.tenant_id = t.id AND h.created_at >= now() - interval '30 days'),
+            (SELECT count(*)::integer FROM public.audit_log a
+              WHERE a.tenant_id = t.id AND a.occurred_at >= now() - interval '30 days'
+                AND a.action IN {_IMPORT_ACTIONS}),
+            (SELECT count(*)::integer FROM public.external_signals s
+              WHERE s.tenant_id = t.id AND s.created_at >= now() - interval '30 days')
+        FROM public.tenants t
+        CROSS JOIN LATERAL (
+            SELECT COALESCE(
+                (SELECT s.current_period_start FROM public.subscriptions s WHERE s.tenant_id = t.id
+                 ORDER BY s.created_at DESC, s.id DESC LIMIT 1),
+                date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC') AS period_start) ps
+        WHERE {_NOT_OPERATOR} $$""",
+    "sanket_platform_module_usage(integer)": f"""CREATE FUNCTION
+        public.sanket_platform_module_usage(p_days integer)
+        RETURNS TABLE(tenant_id uuid, module text, requests numeric, last_seen_at timestamptz)
+        LANGUAGE sql {_DEFINER} AS $$
+        SELECT e.tenant_id, e.metadata->>'module', sum(e.quantity), max(e.occurred_at)
+        FROM public.usage_events e JOIN public.tenants t ON t.id = e.tenant_id
+        WHERE {_NOT_OPERATOR} AND e.meter = 'api_request' AND e.metadata ? 'module'
+          AND e.occurred_at >= now() - make_interval(days => least(greatest(p_days, 1), 90))
+        GROUP BY e.tenant_id, e.metadata->>'module' $$""",
+    "sanket_platform_api_metrics(timestamptz,timestamptz)": f"""CREATE FUNCTION
+        public.sanket_platform_api_metrics(p_from timestamptz, p_to timestamptz)
+        RETURNS TABLE(minute timestamptz, route_group text, instances integer, requests bigint,
+                      errors_4xx bigint, errors_5xx bigint, latency_buckets bigint[])
+        LANGUAGE sql {_DEFINER} AS $$
+        WITH picked AS (
+            SELECT m.minute, m.instance_id, m.route_group, m.requests, m.errors_4xx, m.errors_5xx,
+                   m.latency_buckets
+            FROM public.platform_api_minute_metrics m
+            WHERE m.minute >= p_from AND m.minute < p_to AND p_to - p_from <= interval '8 days'),
+        buckets AS (
+            SELECT p.minute, p.route_group, b.ord, sum(b.value)::bigint AS value
+            FROM picked p, unnest(p.latency_buckets) WITH ORDINALITY AS b(value, ord)
+            GROUP BY p.minute, p.route_group, b.ord)
+        SELECT p.minute, p.route_group, count(DISTINCT p.instance_id)::integer, sum(p.requests)::bigint,
+               sum(p.errors_4xx)::bigint, sum(p.errors_5xx)::bigint,
+               (SELECT array_agg(bk.value ORDER BY bk.ord) FROM buckets bk
+                WHERE bk.minute = p.minute AND bk.route_group = p.route_group)
+        FROM picked p
+        GROUP BY p.minute, p.route_group
+        ORDER BY p.minute, p.route_group $$""",
+}
+
+
 def _grants_up() -> None:
     for table, columns in READER_COLUMNS.items():
         op.execute(f"GRANT SELECT ({columns}) ON public.{table} TO sanket_platform_reader")
@@ -228,9 +361,11 @@ def upgrade() -> None:
     _grants_up()
     _create(HELPERS, executable=False)
     _create(DIRECTORY_FUNCTIONS, executable=True)
+    _create(ACTIVITY_FUNCTIONS, executable=True)
 
 
 def downgrade() -> None:
+    _drop(ACTIVITY_FUNCTIONS)
     _drop(DIRECTORY_FUNCTIONS)
     _drop(HELPERS)
     _grants_down()

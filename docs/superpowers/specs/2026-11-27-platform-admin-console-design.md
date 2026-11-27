@@ -312,7 +312,7 @@ Definitions used inside the functions:
     element whose `passed` is false.
   - The forecast is the newest `forecast_runs` row with status `completed`.
   - A contract test pins these keys to the release worker's report schema
-    (`backend/ml/sanket_ml/inference/release_worker.py`).
+    (`backend/ml/sanket_ml/training/release_evidence.py`, which builds the report the release worker stores).
 - **`imports_30d` and `last_import_at`** count `audit_log` rows whose action is
   in (`integration.upload`, `import.confirmed`, `import.plan_confirmed`). These
   are the writers found on 2026-11-27. A test fails if a new `import.*` action
