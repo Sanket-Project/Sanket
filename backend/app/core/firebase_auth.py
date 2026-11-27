@@ -260,6 +260,12 @@ class FirebaseVerifier:
             raise TokenVerificationError(
                 "token missing required identity claims (uid/puid/tid/role/ind)"
             )
+        # Firebase records the second factor used at sign-in (for example
+        # "totp"); the platform console requires one (spec 2026-11-27 §4.4).
+        firebase_claims = decoded.get("firebase")
+        second_factor = (
+            firebase_claims.get("sign_in_second_factor") if isinstance(firebase_claims, dict) else None
+        )
         identity = NormalizedIdentity(
             uid=str(uid),
             puid=str(puid),
@@ -268,6 +274,7 @@ class FirebaseVerifier:
             role=str(role),
             ind=str(ind),
             source=source,
+            second_factor=str(second_factor) if second_factor else None,
         )
         # A plural `industries` claim is deliberately NOT surfaced, even when an
         # older token still carries one. It existed so the middleware could

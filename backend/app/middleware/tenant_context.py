@@ -82,6 +82,7 @@ class TenantContextMiddleware(BaseHTTPMiddleware):
         request.state.role = None
         request.state.industry_code = None
         request.state.firebase_uid = None
+        request.state.auth_second_factor = None
 
         if self._is_public(request):
             response = await call_next(request)
@@ -162,6 +163,7 @@ class TenantContextMiddleware(BaseHTTPMiddleware):
         request.state.role = role
         request.state.industry_code = industry_code
         request.state.firebase_uid = identity.get("uid")
+        request.state.auth_second_factor = identity.get("second_factor")
 
         structlog.contextvars.bind_contextvars(
             user_id=str(user_id),
