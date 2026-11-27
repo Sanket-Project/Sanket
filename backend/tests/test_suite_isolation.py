@@ -40,9 +40,9 @@ async def test_app_lifespan_does_not_poll_live_signal_sources(setup_schema, monk
 def test_suite_never_discovers_tenants_through_the_developer_scheduler_login():
     """backend/.env may hold a real discovery login for the local dev database.
 
-    Tests that need one build it against the test container themselves (see
-    test_rls_capabilities); everything else must fall back to the container's
-    own connection, never the developer's database.
+    Tests that need one set a password on the test container's sanket_scheduler
+    role and build the URL themselves; everything else must fall back to the
+    container's own connection, never the developer's database.
     """
     from app.config import get_settings
 

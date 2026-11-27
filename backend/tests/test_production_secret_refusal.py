@@ -1,11 +1,14 @@
 """Production refuses to start with the secrets that quietly ship as defaults."""
 
 import pytest
+from structlog.testing import capture_logs
 
 from app.config import Settings
 
 STRONG = {
     "app_env": "production",
+    # Pinned so an exported METRICS_ENABLED=false cannot hide the token check.
+    "metrics_enabled": True,
     "database_url": "postgresql+asyncpg://sanket_app:unit-strong-password@pooler:5432/sanket",
     "jwt_secret": "unit-jwt-secret-that-is-long-enough-for-production-use-0001",
     "ml_service_token": "unit-ml-service-token",
@@ -41,5 +44,10 @@ def test_production_refuses_each_weak_secret(override, named):
 
 
 def test_development_only_warns_so_local_stacks_keep_working():
-    settings = Settings(_env_file=None, **{**STRONG, "app_env": "development", "metrics_token": None})
+    with capture_logs() as logs:
+        settings = Settings(_env_file=None, **{**STRONG, "app_env": "development", "metrics_token": None})
     assert not settings.is_production
+    warnings = [entry for entry in logs if entry["event"] == "config.secrets.weak"]
+    assert len(warnings) == 1
+    assert warnings[0]["log_level"] == "warning"
+    assert "METRICS_TOKEN" in warnings[0]["detail"]
