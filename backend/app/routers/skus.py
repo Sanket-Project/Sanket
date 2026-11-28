@@ -518,8 +518,14 @@ async def update_sku(
             "is_active": sku.is_active,
         }
         updates = body.model_dump(exclude_none=True)
-        if "attributes" in updates:
-            updates["attributes"] = _checked_attributes(ctx, updates["attributes"])
+        if body.attributes is not None:
+            # The edit form sends only what it shows (colour, size). Merge, so the
+            # import's source, source_columns and size_label survive; null removes a key.
+            # Read body.attributes, not `updates`: exclude_none may already have
+            # dropped the nulls that mean "remove this key".
+            merged = {**(sku.attributes or {}), **body.attributes}
+            merged = {k: v for k, v in merged.items() if v is not None}
+            updates["attributes"] = _checked_attributes(ctx, merged)
         for field, value in updates.items():
             setattr(sku, field, value)
         # updated_at is set by the database on write; load it while the session
