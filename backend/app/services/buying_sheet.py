@@ -465,7 +465,7 @@ def build_sheet(
     ):
         state, reason = (
             "no_styles",
-            "Styles are not set up. Organize imported items into products in Integrations.",
+            "Your items aren't grouped into styles yet.",
         )
 
     settings = {"winning_count": winning_count, "moderate_count": moderate_count}

@@ -223,6 +223,15 @@ def test_sheet_states(state, change):
     result = build_sheet(inputs(**change), winning_count=35, moderate_count=100, now=NOW)
     assert result.state == state
     assert result.reason
+
+
+def test_no_styles_reason_says_what_is_wrong_in_plain_words():
+    result = build_sheet(
+        inputs(skus=tuple(sku(i, product_id="imported", category="Imported") for i in range(12))),
+        winning_count=35, moderate_count=100, now=NOW,
+    )
+    assert result.state == "no_styles"
+    assert result.reason == "Your items aren't grouped into styles yet."
     assert not result.winning
     assert not result.moderate
 
