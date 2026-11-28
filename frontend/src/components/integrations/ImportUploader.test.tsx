@@ -7,6 +7,7 @@ import { useAuthStore } from "@/stores/auth";
 const api = vi.hoisted(() => ({ analyze: vi.fn(), upload: vi.fn(), v2Preview: vi.fn(), v2Confirm: vi.fn() }));
 vi.mock("@/api/integrations", () => ({ integrationsApi: api }));
 vi.mock("react-hot-toast", () => ({ default: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("@/hooks/useWorkspaceIndustry", () => ({ useWorkspaceIndustry: () => "fashion" }));
 
 const analysis = {
   analysis_token: "bound-token", fields: ["sku", "quantity", "timestamp", "price"],
@@ -201,4 +202,25 @@ it("opens source warnings and excluded rows in drawers", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Close" }));
   await userEvent.click(screen.getByRole("button", { name: "Review 1 excluded row" }));
   expect(within(await screen.findByRole("dialog", { name: "Sales: excluded rows" })).getByText("Row 4: Total row")).toBeInTheDocument();
+});
+
+it("previews the styles a catalogue file will create and hides it once the mapping changes", async () => {
+  useAuthStore.setState({ role: "admin" });
+  api.analyze.mockResolvedValue({
+    ...analysis, fields: ["sku", "name", "style", "size", "color", "unit_cost"],
+    tables: [{ ...analysis.tables[0], sheet: "Catalog",
+      columns: [{ id: "c1", label: "SKU", display_label: "SKU", kind: "text" },
+        { id: "c2", label: "Name", display_label: "Name", kind: "text" },
+        { id: "c3", label: "Cost", display_label: "Cost", kind: "number" }],
+      mapping: { sku: "c1", name: "c2", unit_cost: "c3" },
+      style_preview: { styles: 5, variants: 25, ungrouped: 1, sample: [{ name: "Kora Draped Linen Blazer", variants: 6 }] } }],
+  });
+  const { container } = render(<ImportUploader kind="products" />);
+  await userEvent.upload(container.querySelector('input[type="file"]')!, new File(["x"], "catalog.csv", { type: "text/csv" }));
+  expect(await screen.findByText("25 variants in 5 styles")).toBeInTheDocument();
+  expect(screen.getByText(/1 row without a style or name stays in Imported items/)).toBeInTheDocument();
+  expect(screen.getByText("Kora Draped Linen Blazer · 6")).toBeInTheDocument();
+  expect(screen.getByLabelText("Catalog: unit_cost")).toBeInTheDocument();
+  await userEvent.selectOptions(screen.getByLabelText("Catalog: name"), "");
+  expect(screen.queryByText("25 variants in 5 styles")).not.toBeInTheDocument();
 });

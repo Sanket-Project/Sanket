@@ -7,6 +7,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 const api = vi.hoisted(() => ({ analyze: vi.fn(), upload: vi.fn(), success: vi.fn() }));
 vi.mock("@/api/integrations", () => ({ integrationsApi: api }));
 vi.mock("react-hot-toast", () => ({ default: { success: api.success, error: vi.fn() } }));
+vi.mock("@/hooks/useWorkspaceIndustry", () => ({ useWorkspaceIndustry: () => "fashion" }));
 vi.mock("@/components/ui/FileDropzone", () => ({
   FileDropzone: ({ onFile }: { onFile: (f: File) => void }) =>
     <button onClick={() => onFile(new File(["sku,quantity,date"], "sales.csv"))}>Choose file</button>,

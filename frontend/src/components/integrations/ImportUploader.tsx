@@ -6,7 +6,9 @@ import { Drawer } from "@/components/ui/Drawer";
 import { FileDropzone } from "@/components/ui/FileDropzone";
 import { Select } from "@/components/ui/Select";
 import { DataTable } from "@/components/ui/Table";
+import { useWorkspaceIndustry } from "@/hooks/useWorkspaceIndustry";
 import { useAuthStore } from "@/stores/auth";
+import { styleNoun } from "@/utils/catalog";
 import { getErrorMessage } from "@/utils/errors";
 import { describeUploadResult } from "@/utils/uploadSummary";
 
@@ -14,8 +16,11 @@ type Kind = "sales" | "inventory" | "products";
 const LEGACY_FIELDS: Record<Kind, string[]> = {
   sales: ["sku", "name", "quantity", "timestamp", "price", "revenue", "discount", "channel", "region", "order_id", "line_id", "warehouse", "returns", "in_stock", "stockout", "currency"],
   inventory: ["sku", "available", "reserved", "inbound", "warehouse"],
-  products: ["sku", "name", "brand", "category", "description", "gtin", "price", "size", "color", "currency"],
+  products: ["sku", "name", "style", "brand", "category", "description", "gtin", "price", "unit_cost", "lead_time_days", "moq", "safety_stock", "reorder_point", "size", "color", "currency"],
 };
+
+/** Fields the style preview was computed from; changing any of them makes it stale. */
+const STYLE_FIELDS = ["style", "name", "size", "color"] as const;
 
 function mappingError(kind: Kind, mapping: Record<string, string>): string | null {
   const active = Object.entries(mapping).filter(([, v]) => v);
@@ -31,6 +36,7 @@ export function ImportUploader({ kind, onImported, mode = "onboarding" }: {
 }) {
   const scope = useAuthStore((s) => `${s.tenantId}:${s.userId}`);
   const role = useAuthStore((s) => s.role);
+  const industry = useWorkspaceIndustry();
   const identityId = useId();
   const version = useRef(0);
   const headerOverrides = useRef<Record<string, [number, number]> | undefined>(undefined);
@@ -173,6 +179,10 @@ export function ImportUploader({ kind, onImported, mode = "onboarding" }: {
     {result && <section role="status" aria-label="Import result" className="space-y-1 rounded-xl border border-line p-3 text-xs">
       <p className="t-card">{describeUploadResult(result)}</p>
       {!!result.source_columns_preserved && <p>{result.source_columns_preserved} row(s) include preserved source fields that SANKET does not currently analyze.</p>}
+      {kind === "products" && (result.skus_in_styles ?? 0) + (result.skus_ungrouped ?? 0) > 0 && <p>
+        {result.skus_in_styles ?? 0} item{result.skus_in_styles === 1 ? "" : "s"} placed in {styleNoun(industry, true)}{result.products_created ? ` (${result.products_created} new)` : ""}.
+        {(result.skus_ungrouped ?? 0) > 0 && ` ${result.skus_ungrouped} still in Imported items.`}
+      </p>}
       {result.analytics_readiness && <ul>{Object.values(result.analytics_readiness).map((metric) =>
         <li key={metric.label}>{metric.label}: {metric.status === "available" ? "ready" : metric.reason || "unavailable"}</li>
       )}</ul>}
@@ -205,6 +215,23 @@ export function ImportUploader({ kind, onImported, mode = "onboarding" }: {
         {table.ai_state !== "success" && table.ai_state !== "disabled" && <p role="status" className="text-xs">AI suggestions unavailable. Manual mapping is available.</p>}
         {selected && <>
           <Button size="sm" variant="ghost" onClick={() => void analyze(file, undefined, table.id)}>Suggest mapping for this table</Button>
+          {kind === "products" && table.style_preview && STYLE_FIELDS.every((f) => (selected.mapping[f] || "") === (table.mapping[f] || "")) && (
+            <div role="status" className="space-y-1 rounded-xl border border-line bg-surface p-3 text-xs">
+              <p className="font-medium text-content">
+                {table.style_preview.variants} variants in {table.style_preview.styles} {styleNoun(industry, table.style_preview.styles !== 1)}
+              </p>
+              {table.style_preview.ungrouped > 0 && (
+                <p className="text-content-muted">
+                  {table.style_preview.ungrouped} row{table.style_preview.ungrouped === 1 ? " without a style or name stays" : "s without a style or name stay"} in Imported items. You can group {table.style_preview.ungrouped === 1 ? "it" : "them"} on the Products page.
+                </p>
+              )}
+              {table.style_preview.sample.length > 0 && (
+                <details><summary>See {styleNoun(industry, true)}</summary>
+                  <ul className="mt-1 max-h-40 overflow-y-auto">{table.style_preview.sample.map((s) => <li key={s.name}>{s.name} · {s.variants}</li>)}</ul>
+                </details>
+              )}
+            </div>
+          )}
           {kind !== "products" && ((table.new_sku_count || 0) > 0 || selected.mapping.sku !== table.mapping.sku || selected.mapping.name !== table.mapping.name) && <fieldset className="space-y-2 rounded-xl border border-line p-3 text-xs">
             <legend>New SKU review</legend>
             <p>{table.new_sku_count || 0} new SKU codes detected in the suggested mapping. Check for spelling differences before creating items.</p>
