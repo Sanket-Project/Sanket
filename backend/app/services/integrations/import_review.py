@@ -9,6 +9,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.models.tenant import User
 from app.services import audit
+from app.services.catalog_styles import style_preview
 from app.services.integrations.file_import import (
     _load_sku_map,
     _resolve_sku_codes,
@@ -89,12 +90,16 @@ async def analyze_import(db, ai, ctx: AIContext, secret, filename, content, kind
                     ai_state=ai_state, profile_revision=revisions[table.id],
                     warning_count=len(table.warnings), warnings=table.warnings[:100])
         item["saved_options"] = profile["options"] if profile and source == "saved" else {}
-        candidates = []
+        candidates, product_rows = [], []
         for record in table.records:
             try:
-                candidates.append({"_sku_code": map_product_row(record, mapping)["_sku_code"]})
+                mapped_row = map_product_row(record, mapping)
             except ValueError:
                 continue
+            candidates.append({"_sku_code": mapped_row["_sku_code"]})
+            product_rows.append(mapped_row)
+        if kind == "products":
+            item["style_preview"] = style_preview(product_rows)
         _resolve_sku_codes(candidates, known_skus)
         new_skus = sorted({row["_sku_code"] for row in candidates} - set(known_skus))
         item["new_skus"] = new_skus[:100]
