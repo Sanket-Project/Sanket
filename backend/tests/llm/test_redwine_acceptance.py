@@ -20,7 +20,7 @@ from app.services.llm.telemetry import Telemetry
 from test_config import settings
 from test_rls import seed_workspace
 
-SOURCE = Path(__file__).resolve().parents[3] / "_to_delete/qa_artifacts/Redwine_Label_Fashion_Sales_and_Inventory_Record (1).xlsx"
+SOURCE = Path(__file__).resolve().parent / "fixtures/Redwine_Label_Fashion_Sales_and_Inventory_Record (1).xlsx"
 
 
 @pytest.mark.skipif(not SOURCE.exists(), reason="Exact private Redwine workbook is a local opt-in fixture")
