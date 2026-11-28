@@ -5,7 +5,7 @@ from typing import Annotated, Any
 
 import structlog
 from fastapi import APIRouter, HTTPException, Query, Request
-from sqlalchemy import case, func, or_, select
+from sqlalchemy import case, exists, func, or_, select
 
 from app.core.exceptions import ConflictError, NotFoundError
 from app.core.ids import parse_id_or_404
@@ -16,12 +16,17 @@ from app.schemas.product import (
     CatalogSearchOut,
     CatalogSearchProduct,
     CatalogSearchSku,
+    OrganizeRequest,
+    OrganizeResultOut,
+    OrganizeSuggestionsOut,
+    OrganizeSummaryOut,
     ProductBulkDelete,
     ProductCreate,
     ProductOut,
     ProductUpdate,
 )
-from app.services import audit
+from app.services import audit, catalog_organize
+from app.services.catalog_styles import CATCH_ALL_EXTERNAL_ID
 
 log = structlog.get_logger(__name__)
 router = APIRouter(prefix="/products", tags=["products"])
@@ -197,7 +202,17 @@ async def list_products(
     async with db.session(str(tenant_id)) as session:
         rows = await session.execute(
             select(Product)
-            .where(Product.tenant_id == tenant_id, Product.industry == industry)
+            .where(
+                Product.tenant_id == tenant_id,
+                Product.industry == industry,
+                # "Imported items" is a holding area, not a product: once every
+                # SKU has been organized out of it, it is not listed.
+                or_(
+                    Product.external_id.is_(None),
+                    Product.external_id != CATCH_ALL_EXTERNAL_ID,
+                    exists(select(Sku.id).where(Sku.tenant_id == tenant_id, Sku.product_id == Product.id)),
+                ),
+            )
             .order_by(Product.created_at.desc(), Product.id.desc())
             .limit(min(limit, 200))
             .offset(offset)
@@ -299,6 +314,33 @@ async def search_catalog(
             for r in product_rows
         ],
     )
+
+
+@router.get("/organize/summary", response_model=OrganizeSummaryOut)
+async def organize_summary(request: Request, ctx: ActiveIndustry, tenant_id: TenantId) -> Any:
+    """How many SKUs still sit in "Imported items" — drives the Products banner."""
+    async with request.app.state.db.session(str(tenant_id)) as session:
+        return {"ungrouped_count": await catalog_organize.ungrouped_count(session, tenant_id)}
+
+
+@router.get("/organize/suggestions", response_model=OrganizeSuggestionsOut)
+async def organize_suggestions(request: Request, ctx: ActiveIndustry, tenant_id: TenantId) -> Any:
+    async with request.app.state.db.session(str(tenant_id)) as session:
+        return await catalog_organize.suggestions(session, tenant_id)
+
+
+@router.post("/organize", response_model=OrganizeResultOut)
+async def organize(
+    body: OrganizeRequest, request: Request, ctx: ActiveIndustry, tenant_id: TenantId, user_id: UserId
+) -> Any:
+    """Move SKUs into existing or new styles in one transaction (all or nothing)."""
+    from app.models.enums import IndustryCode
+
+    async with request.app.state.db.session(str(tenant_id)) as session:
+        return await catalog_organize.apply(
+            session, tenant_id=tenant_id, industry=IndustryCode(ctx.code), user_id=user_id,
+            groups=body.groups, request_id=getattr(request.state, "request_id", None),
+        )
 
 
 @router.post("", response_model=ProductOut, status_code=201)

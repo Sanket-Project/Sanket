@@ -155,3 +155,47 @@ class CatalogSearchOut(BaseModel):
 
     skus: list[CatalogSearchSku]
     products: list[CatalogSearchProduct]
+
+
+# ── Organize: move SKUs out of "Imported items" into styles ──────────────────
+class OrganizeGroupIn(BaseModel):
+    product_id: uuid.UUID | None = None
+    name: str | None = Field(None, max_length=500)
+    category: str | None = Field(None, max_length=200)
+    brand: str | None = Field(None, max_length=200)
+    sku_ids: list[uuid.UUID] = Field(min_length=1, max_length=5000)
+
+
+class OrganizeRequest(BaseModel):
+    groups: list[OrganizeGroupIn] = Field(min_length=1, max_length=500)
+
+
+class OrganizeSkuOut(BaseModel):
+    id: uuid.UUID
+    sku_code: str
+    color: str | None
+    size: str | None
+    description: str | None
+
+
+class OrganizeSuggestionOut(BaseModel):
+    key: str
+    name: str
+    category: str | None
+    brand: str | None
+    skus: list[OrganizeSkuOut]
+
+
+class OrganizeSuggestionsOut(BaseModel):
+    ungrouped_count: int
+    groups: list[OrganizeSuggestionOut]
+    leftovers: list[OrganizeSkuOut]
+
+
+class OrganizeSummaryOut(BaseModel):
+    ungrouped_count: int
+
+
+class OrganizeResultOut(BaseModel):
+    styles_created: int
+    skus_moved: int

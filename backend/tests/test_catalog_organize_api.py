@@ -130,3 +130,35 @@ async def test_another_workspaces_ids_are_not_found_and_nothing_changes(app_role
                                              user_id=None, groups=groups)
     assert await placement(app_role_db, mine.tenant) == before_mine
     assert await placement(app_role_db, theirs.tenant) == before_theirs
+
+
+async def test_organize_api_round_trip_and_empty_catch_all_is_hidden(client, signed_in_workspace, app_role_db):
+    tenant, headers = await signed_in_workspace("fashion")
+    seeded = await seed_catch_all(app_role_db, tenant)
+    summary = await client.get("/api/v1/products/organize/summary", headers=headers)
+    assert summary.status_code == 200, summary.text
+    assert summary.json() == {"ungrouped_count": 4}
+    sugg = (await client.get("/api/v1/products/organize/suggestions", headers=headers)).json()
+    body = {"groups": [
+        {"name": g["name"], "category": "Tops", "brand": g["brand"], "sku_ids": [x["id"] for x in g["skus"]]}
+        for g in sugg["groups"]] + [{"name": "Loose Edit", "category": "Misc", "sku_ids": [str(seeded.skus["LOOSE-1"])]}]}
+    r = await client.post("/api/v1/products/organize", headers=headers, json=body)
+    assert r.status_code == 200, r.text
+    assert r.json() == {"styles_created": 3, "skus_moved": 4}
+    names = [p["name"] for p in (await client.get("/api/v1/products", headers=headers)).json()]
+    assert "Imported items" not in names
+    assert sorted(names) == ["Free Flow Kaftan", "Kora Tee", "Loose Edit"]
+
+
+async def test_organize_api_answers_404_and_422(client, signed_in_workspace, app_role_db, make_tenant):
+    tenant, headers = await signed_in_workspace("fashion")
+    mine = await seed_catch_all(app_role_db, tenant)
+    theirs = await seed_catch_all(app_role_db, await make_tenant())
+    foreign = await client.post("/api/v1/products/organize", headers=headers, json={"groups": [
+        {"name": "X", "sku_ids": [str(theirs.skus["AK-TEE-BLK-M"])]}]})
+    assert foreign.status_code == 404
+    dup = await client.post("/api/v1/products/organize", headers=headers, json={"groups": [
+        {"name": "A", "sku_ids": [str(mine.skus["LOOSE-1"])]}, {"name": "B", "sku_ids": [str(mine.skus["LOOSE-1"])]}]})
+    assert dup.status_code == 422
+    empty = await client.post("/api/v1/products/organize", headers=headers, json={"groups": []})
+    assert empty.status_code == 422
