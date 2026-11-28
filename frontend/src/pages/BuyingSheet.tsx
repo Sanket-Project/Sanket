@@ -25,6 +25,13 @@ import { getErrorMessage } from '@/utils/errors';
 type TabName = 'winning' | 'moderate' | 'production' | 'slow';
 const tabNames: TabName[] = ['winning', 'moderate', 'production', 'slow'];
 
+/** Where to fix each "not ready" reason: [route, link text]. */
+const UNREADY_LINKS: Record<Exclude<BuyingSheet['state'], 'ready'>, [string, string]> = {
+  no_forecast: ['/workspace/forecasts', 'Go to Forecasts'],
+  no_sales: ['/workspace/integrations', 'Go to Integrations'],
+  no_styles: ['/workspace/products/organize', 'Organize items'],
+};
+
 export function BuyingSheetPage() {
   const industry = useWorkspaceIndustry();
   const [horizon, setHorizon] = useState<Horizon>(BUY_PLAN_HORIZON);
@@ -163,8 +170,8 @@ function SheetContent({ sheet, industry, horizon, onHorizon, loading }: ContentP
           onHorizon={onHorizon} onShowSoldOut={showSoldOut} />
       : <div className="flex justify-end"><HorizonToggle value={horizon} onChange={onHorizon} /></div>}
     {sheet.state !== 'ready' ? <UnavailableState title="Buying sheet is not ready" reason={sheet.reason}
-      action={<Link className="focus-ring rounded text-sm text-accent underline" to={sheet.state === 'no_forecast' ? '/workspace/forecasts' : '/workspace/integrations'}>
-        {sheet.state === 'no_forecast' ? 'Go to Forecasts' : 'Go to Integrations'}</Link>} /> : <>
+      action={<Link className="focus-ring rounded text-sm text-accent underline" to={UNREADY_LINKS[sheet.state][0]}>
+        {UNREADY_LINKS[sheet.state][1]}</Link>} /> : <>
       {skipped > 0 && (!sheet.summary || sheet.summary.demand === 0) && <p role="status" className="rounded-xl border border-line bg-surface-2 p-4 text-sm">
         {skipped} sizes could not be calculated. They show the reason here and are left out of the export, so they are not “nothing to buy”.</p>}
       {sheet.coverage.forecast_skus < sheet.coverage.sheet_skus && <p role="status" className="rounded-xl border border-line bg-surface-2 p-4 text-sm">

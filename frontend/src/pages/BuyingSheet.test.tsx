@@ -139,7 +139,12 @@ it.each(['no_forecast', 'no_sales', 'no_styles'] as const)('shows the %s reason 
   expect(await screen.findByText('Recorded reason')).toBeInTheDocument();
   expect(screen.queryByRole('table')).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: exportName })).toBeDisabled();
-  expect(screen.getByRole('link')).toHaveAttribute('href', state === 'no_forecast' ? '/workspace/forecasts' : '/workspace/integrations');
+  const links: Record<typeof state, [string, string]> = {
+    no_forecast: ['/workspace/forecasts', 'Go to Forecasts'],
+    no_sales: ['/workspace/integrations', 'Go to Integrations'],
+    no_styles: ['/workspace/products/organize', 'Organize items'],
+  };
+  expect(screen.getByRole('link', { name: links[state][1] })).toHaveAttribute('href', links[state][0]);
 });
 
 it('keeps locks reachable when the sheet is not ready', async () => {
