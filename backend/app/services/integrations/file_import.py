@@ -116,9 +116,6 @@ _ALIASES: dict[str, set[str]] = {
         "amount",
         "rate",
         "retailprice",
-        "costprice",
-        "unitcost",
-        "cost",
     },
     "revenue": {
         "revenue",
@@ -204,13 +201,12 @@ _ALIASES: dict[str, set[str]] = {
     "reorder_point": {
         "reorderpoint",
         "reorderthreshold",
-        "safetystock",
-        "safetylevel",
-        "safetythreshold",
-        "reorderqty",
+        "reorderlevel",
+        "rop",
         "minstock",
         "minimumstock",
     },
+    "safety_stock": {"safetystock", "safetylevel", "safetythreshold", "bufferstock", "safetystockunits"},
     "warehouse": {
         "warehouseid",
         "warehouse",
@@ -242,6 +238,21 @@ _ALIASES: dict[str, set[str]] = {
     "currency": {"currency", "currencycode", "cur", "ccy"},
     "description": {"description", "desc", "variant", "option"},
     "gtin": {"gtin", "barcode", "ean", "upc"},
+    # A style (product family) groups colour/size variants into one product.
+    # "productcode" is deliberately absent: in many exports it is the SKU itself.
+    "style": {
+        "style", "stylecode", "styleno", "stylenumber", "stylename", "styleid",
+        "parentsku", "parentcode", "parent", "parentid",
+        "article", "articleno", "articlenumber", "modelno", "modelnumber",
+    },
+    # What the business pays for one unit. Never an alias of selling price:
+    # reading cost as price silently corrupts revenue.
+    "unit_cost": {
+        "unitcost", "costprice", "cost", "landedcost", "purchaseprice",
+        "buyprice", "buyingprice", "costperunit",
+    },
+    "lead_time_days": {"leadtime", "leadtimedays", "leaddays", "leadtimeindays", "supplierleadtime"},
+    "moq": {"moq", "minorderqty", "minorderquantity", "minimumorderqty", "minimumorderquantity", "minqty"},
 }
 
 
@@ -550,6 +561,33 @@ def _decimal_field(row: dict, hmap: dict, field: str, sku: str) -> Decimal | Non
     return value
 
 
+#: SKU buying parameters a catalogue file may carry. Blank keeps the stored value.
+BUYING_FIELDS: tuple[str, ...] = ("unit_cost", "lead_time_days", "moq", "safety_stock", "reorder_point")
+
+#: Fields only a catalogue import reads. Sales/inventory files keep these columns
+#: as preserved source fields instead of silently dropping them.
+_PRODUCT_ONLY_FIELDS = frozenset({"style", "unit_cost", "lead_time_days", "moq", "safety_stock"})
+
+
+def hmap_for_kind(hmap: dict[str, str], kind: str) -> dict[str, str]:
+    if kind == "products":
+        return hmap
+    return {field: header for field, header in hmap.items() if field not in _PRODUCT_ONLY_FIELDS}
+
+
+def _whole_field(
+    row: dict, hmap: dict, field: str, sku: str, *, label: str, minimum: int, maximum: int | None = None
+) -> int | None:
+    raw = row.get(hmap.get(field, ""))
+    if raw is None or (isinstance(raw, str) and not raw.strip()):
+        return None
+    value = _to_int(raw)
+    if value is None or value < minimum or (maximum is not None and value > maximum):
+        bound = f"{minimum}–{maximum}" if maximum is not None else f"{minimum} or more"
+        raise RowError(f"invalid {label} for SKU {sku} — use a whole number, {bound}")
+    return value
+
+
 def _json_value(value: Any) -> Any:
     if isinstance(value, (str, int, float, bool)) or value is None:
         return value
@@ -670,6 +708,7 @@ def map_inventory_row(row: dict[str, Any], hmap: dict[str, str]) -> dict[str, An
 def map_product_row(row: dict[str, Any], hmap: dict[str, str]) -> dict[str, Any]:
     sku = str(row.get(hmap.get("sku", ""), "") or "").strip()
     name = str(row.get(hmap.get("name", ""), "") or "").strip()
+    given_name = name or None
     if not sku and not name:
         raise RowError("missing SKU or product name")
     if not sku:
@@ -683,14 +722,27 @@ def map_product_row(row: dict[str, Any], hmap: dict[str, str]) -> dict[str, Any]
         digest = hashlib.sha1(name.encode("utf-8")).hexdigest()[:6]
         sku = f"{_slugify(name)}-{digest}"
     name = name or sku
+    unit_cost = _decimal_field(row, hmap, "unit_cost", sku)
+    if unit_cost is not None and unit_cost < 0:
+        raise RowError(f"unit cost for SKU {sku} cannot be negative")
     return {
         "_sku_code": sku,
         "name": name,
+        # The name exactly as the file gave it; None when the row had only a SKU
+        # code, so such a row is never grouped under a style named after itself.
+        "_style_name": given_name,
+        "style": (str(row.get(hmap.get("style", ""), "") or "").strip() or None),
         "brand": (str(row.get(hmap.get("brand", ""), "") or "").strip() or None),
         "category": (str(row.get(hmap.get("category", ""), "") or "").strip() or "Uncategorized"),
         "description": (str(row.get(hmap.get("description", ""), "") or "").strip() or None),
         "gtin": (str(row.get(hmap.get("gtin", ""), "") or "").strip() or None),
         "unit_price": _decimal_field(row, hmap, "price", sku),
+        "unit_cost": unit_cost,
+        "lead_time_days": _whole_field(row, hmap, "lead_time_days", sku,
+                                       label="lead time (days)", minimum=0, maximum=730),
+        "moq": _whole_field(row, hmap, "moq", sku, label="MOQ", minimum=1),
+        "safety_stock": _whole_field(row, hmap, "safety_stock", sku, label="safety stock", minimum=0),
+        "reorder_point": _whole_field(row, hmap, "reorder_point", sku, label="reorder point", minimum=0),
         # Variant attributes, validated per industry by the importer (each size
         # is its own SKU; a bad size is a row error, never merged into another).
         "size": (str(row.get(hmap.get("size", ""), "") or "").strip() or None),
@@ -1096,6 +1148,7 @@ async def import_rows(
         if missing:
             pretty = ", ".join(sorted(missing))
             raise ValueError(f"File is missing required column(s) for {kind}: {pretty}")
+    hmap = hmap_for_kind(hmap, kind)
 
     mapper = {"sales": map_sales_row, "inventory": map_inventory_row, "products": map_product_row}[
         kind

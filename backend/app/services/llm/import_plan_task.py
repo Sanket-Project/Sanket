@@ -18,6 +18,7 @@ PlanField = Literal[
     "region", "order_id", "line_id", "in_stock", "stockout", "returns", "warehouse",
     "available", "reserved", "inbound", "brand", "category", "description", "gtin",
     "size", "color", "currency", "style", "cogs",
+    "unit_cost", "lead_time_days", "moq", "safety_stock", "reorder_point",
 ]
 Destination = Literal["products", "inventory", "sales", "period_sales"]
 UnusableReason = Literal["no_item_column", "no_quantity_or_catalogue", "summary_only"]

@@ -9,9 +9,10 @@ from app.services.integrations.file_import import _build_header_map, _norm
 
 DESTINATIONS = ("products", "inventory", "sales", "period_sales")
 
-#: Fields each destination reads. ``style`` and ``cogs`` exist only for the planner.
+#: Fields each destination reads. ``cogs`` exists only for the planner.
 DESTINATION_FIELDS: dict[str, tuple[str, ...]] = {
-    "products": ("sku", "name", "brand", "category", "description", "gtin", "price", "size", "color", "currency"),
+    "products": ("sku", "name", "style", "brand", "category", "description", "gtin", "price", "unit_cost",
+                 "lead_time_days", "moq", "safety_stock", "reorder_point", "size", "color", "currency"),
     "inventory": ("sku", "available", "reserved", "inbound", "warehouse"),
     "sales": ("sku", "name", "quantity", "timestamp", "price", "revenue", "discount", "channel", "region",
               "order_id", "line_id", "in_stock", "stockout", "returns", "warehouse", "currency"),

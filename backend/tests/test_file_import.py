@@ -378,3 +378,78 @@ async def test_import_rows_custom_mapping():
             records=[],
             column_mapping={"sku": "a"}
         )
+
+
+# ── Style, cost and buying fields (fashion catalog, sub-project A) ───────────
+def test_header_map_reads_style_cost_and_buying_columns():
+    hmap = fi._build_header_map([
+        "Style Code", "Product Name", "SKU", "Unit Cost", "Selling Price",
+        "Lead Time (days)", "MOQ", "Safety Stock", "Reorder Level",
+    ])
+    assert hmap["style"] == "Style Code"
+    assert hmap["unit_cost"] == "Unit Cost"
+    assert hmap["price"] == "Selling Price"
+    assert hmap["lead_time_days"] == "Lead Time (days)"
+    assert hmap["moq"] == "MOQ"
+    assert hmap["safety_stock"] == "Safety Stock"
+    assert hmap["reorder_point"] == "Reorder Level"
+
+
+@pytest.mark.parametrize("header", ["Cost", "Cost Price", "Unit Cost", "unit_cost", "Landed Cost"])
+def test_cost_headers_are_unit_cost_never_selling_price(header):
+    hmap = fi._build_header_map(["SKU", header])
+    assert hmap.get("unit_cost") == header
+    assert "price" not in hmap
+
+
+def test_sales_files_keep_a_cost_column_as_a_source_field():
+    hmap = fi.hmap_for_kind(fi._build_header_map(["SKU", "Qty", "Date", "Cost"]), "sales")
+    assert "unit_cost" not in hmap and "price" not in hmap
+    row = fi.map_sales_row({"SKU": "A", "Qty": "2", "Date": "2026-01-05", "Cost": "40"}, hmap)
+    assert row["gross_revenue"] is None
+    assert row["metadata_"]["source_columns"] == {"Cost": "40"}
+
+
+def test_product_row_carries_style_name_and_buying_fields():
+    hmap = {"sku": "SKU", "name": "Name", "style": "Style", "unit_cost": "Cost",
+            "lead_time_days": "Lead", "moq": "MOQ", "safety_stock": "SS", "reorder_point": "ROP"}
+    row = fi.map_product_row({"SKU": "AK-1", "Name": "Kora Tee Black M", "Style": "AK-TEE",
+                              "Cost": "450.50", "Lead": "21.0", "MOQ": "12", "SS": "4", "ROP": "9"}, hmap)
+    assert row["style"] == "AK-TEE"
+    assert row["_style_name"] == "Kora Tee Black M"
+    assert row["unit_cost"] == Decimal("450.50")
+    assert (row["lead_time_days"], row["moq"], row["safety_stock"], row["reorder_point"]) == (21, 12, 4, 9)
+
+
+def test_product_row_without_a_name_has_no_style_name_and_blank_buying_fields():
+    row = fi.map_product_row({"SKU": "AK-1", "Cost": ""}, {"sku": "SKU", "unit_cost": "Cost"})
+    assert row["_style_name"] is None
+    assert row["name"] == "AK-1"
+    assert row["unit_cost"] is None
+    assert row["lead_time_days"] is None
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    [
+        ("lead_time_days", "12.5", "lead time"),
+        ("lead_time_days", "731", "lead time"),
+        ("lead_time_days", "-1", "lead time"),
+        ("moq", "0", "MOQ"),
+        ("safety_stock", "-3", "safety stock"),
+        ("reorder_point", "two", "reorder point"),
+        ("unit_cost", "-5", "unit cost"),
+        ("unit_cost", "abc", "unit_cost"),
+    ],
+)
+def test_bad_buying_values_are_row_errors_naming_the_sku(field, value, message):
+    with pytest.raises(fi.RowError, match=f"(?i){message}.*AK-1"):
+        fi.map_product_row({"SKU": "AK-1", "V": value}, {"sku": "SKU", field: "V"})
+
+
+def test_layout_and_planner_offer_the_new_product_fields():
+    from app.services.integrations import import_layout, import_plan
+    for field in ("style", "unit_cost", "lead_time_days", "moq", "safety_stock", "reorder_point"):
+        assert field in import_layout.fields_for("products")
+        assert field in import_plan.DESTINATION_FIELDS["products"]
+    assert "unit_cost" not in import_layout.fields_for("sales")

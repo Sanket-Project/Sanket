@@ -11,6 +11,8 @@ CanonicalField = Literal[
     "region", "order_id", "line_id", "in_stock", "stockout", "returns", "warehouse",
     "available", "reserved", "inbound", "brand", "category", "description", "gtin",
     "size", "color", "currency",
+    # Catalogue buying fields (fashion catalog, sub-project A).
+    "style", "unit_cost", "lead_time_days", "moq", "safety_stock", "reorder_point",
 ]
 
 

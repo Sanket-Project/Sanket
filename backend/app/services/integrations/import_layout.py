@@ -20,7 +20,8 @@ _FIELDS = {
     "sales": ("sku", "name", "quantity", "timestamp", "price", "revenue", "discount", "channel", "region",
               "order_id", "line_id", "in_stock", "stockout", "returns", "warehouse", "currency"),
     "inventory": ("sku", "available", "reserved", "inbound", "warehouse"),
-    "products": ("sku", "name", "brand", "category", "description", "gtin", "price", "size", "color", "currency"),
+    "products": ("sku", "name", "style", "brand", "category", "description", "gtin", "price", "unit_cost",
+                 "lead_time_days", "moq", "safety_stock", "reorder_point", "size", "color", "currency"),
 }
 _REQUIRED = {"sales": ({"sku", "name"}, {"quantity"}, {"timestamp"}),
              "inventory": ({"sku"}, {"available"}), "products": ({"sku", "name"},)}
