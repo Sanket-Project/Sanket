@@ -62,3 +62,12 @@ it("shows SKU counts as unavailable when the SKU list fails, not as zero", async
   expect(screen.getAllByText("—", { selector: "td *, td" }).length).toBeGreaterThan(0);
   spy.mockRestore();
 });
+
+it("marks the Single Product form's required fields with an asterisk", async () => {
+  show();
+  fireEvent.click(await screen.findByRole("button", { name: "New Product" }));
+  const dialog = await screen.findByRole("dialog");
+  expect(within(dialog).getByLabelText("Product Name")).toBeRequired();
+  expect(within(dialog).getByLabelText("Category")).toBeRequired();
+  expect(within(dialog).getAllByText("*", { selector: "span[aria-hidden='true']" }).length).toBeGreaterThanOrEqual(2);
+});

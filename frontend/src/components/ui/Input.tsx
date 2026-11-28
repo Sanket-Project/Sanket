@@ -9,10 +9,12 @@ interface Props extends InputHTMLAttributes<HTMLInputElement> {
   hint?: string;
   icon?: ReactNode;
   showPasswordToggle?: boolean;
+  /** Show a visual "*" after the label. Screen readers rely on `required`, so it stays outside the label. */
+  requiredMark?: boolean;
 }
 
 export const Input = forwardRef<HTMLInputElement, Props>(
-  ({ label, error, hint, icon, className, id, type, showPasswordToggle = true, "aria-describedby": externalDescription, ...rest }, ref) => {
+  ({ label, error, hint, icon, className, id, type, showPasswordToggle = true, requiredMark = false, "aria-describedby": externalDescription, ...rest }, ref) => {
     const [showPassword, setShowPassword] = useState(false);
     const generatedId = useId();
 
@@ -29,7 +31,15 @@ export const Input = forwardRef<HTMLInputElement, Props>(
 
     return (
       <div className="w-full">
-        {label && (
+        {label && requiredMark && (
+          <div className="flex items-baseline gap-0.5">
+            <label htmlFor={inputId} className="label">
+              {label}
+            </label>
+            <span aria-hidden="true" className="text-rose-600 dark:text-rose-400">*</span>
+          </div>
+        )}
+        {label && !requiredMark && (
           <label htmlFor={inputId} className="label">
             {label}
           </label>

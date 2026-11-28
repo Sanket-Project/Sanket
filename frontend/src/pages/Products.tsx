@@ -449,7 +449,7 @@ export const ProductsPage = () => {
                 </div>
               </div>
 
-              <Input name="name" label="Product Name" required placeholder="e.g. My Product" />
+              <Input name="name" label="Product Name" required requiredMark placeholder="e.g. My Product" />
               
               <div className="grid grid-cols-2 gap-3">
                 <Input name="brand" label="Brand" placeholder="e.g. Apex Tech" />
@@ -458,8 +458,12 @@ export const ProductsPage = () => {
               
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="label">Category</label>
+                  <div className="flex items-baseline gap-0.5">
+                    <label htmlFor="create-product-category" className="label">Category</label>
+                    <span aria-hidden="true" className="text-rose-600 dark:text-rose-400">*</span>
+                  </div>
                   <select
+                    id="create-product-category"
                     name="category"
                     required
                     className="input w-full bg-surface dark:bg-surface/50"
