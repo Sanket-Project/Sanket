@@ -1,6 +1,6 @@
 import { apiClient } from "@/api/client";
 import { cataloguePages } from "@/api/cataloguePagination";
-import type { Product } from "@/types/api";
+import type { OrganizeGroupBody, OrganizeResult, OrganizeSuggestions, Product } from "@/types/api";
 import type { ParsedRow } from "@/utils/csvImport";
 
 export interface ProductCreateBody {
@@ -46,6 +46,12 @@ export const productsApi = {
     apiClient
       .delete<{ deleted: number; cascaded_skus: number }>("/products/all")
       .then((r) => r.data),
+  organizeSummary: () =>
+    apiClient.get<{ ungrouped_count: number }>("/products/organize/summary").then((r) => r.data),
+  organizeSuggestions: () =>
+    apiClient.get<OrganizeSuggestions>("/products/organize/suggestions").then((r) => r.data),
+  organize: (groups: OrganizeGroupBody[]) =>
+    apiClient.post<OrganizeResult>("/products/organize", { groups }).then((r) => r.data),
 
   bulkCreate: async (
     rows: ParsedRow[],

@@ -104,6 +104,9 @@ export interface UploadResult {
   rows_skipped: number;
   products_created: number;
   skus_created: number;
+  /** Catalogue imports: SKUs placed in a real style vs. left in "Imported items". */
+  skus_in_styles?: number;
+  skus_ungrouped?: number;
   inventory_rows: number;
   sales_rows: number;
   /** Sales replay accounting: new rows, rows already present, corrected rows. */
@@ -140,9 +143,18 @@ export interface UploadOptions {
   rememberMapping?: boolean;
 }
 
+/** What a catalogue import will create, computed from the suggested mapping. */
+export interface StylePreview {
+  styles: number;
+  variants: number;
+  ungrouped: number;
+  sample: { name: string; variants: number }[];
+}
+
 export interface ImportTable {
   new_skus?: string[];
   new_sku_count?: number;
+  style_preview?: StylePreview;
   id: string;
   sheet: string;
   header_start: number;

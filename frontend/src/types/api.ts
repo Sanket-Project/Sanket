@@ -474,3 +474,35 @@ export interface AlertRule {
   notify_webhook: boolean;
   notify_websocket: boolean;
 }
+
+// ── Catalog organize (sub-project A) ─────────────────────────────────────────
+export interface OrganizeSku {
+  id: string;
+  sku_code: string;
+  color: string | null;
+  size: string | null;
+  description: string | null;
+}
+export interface OrganizeSuggestion {
+  key: string;
+  name: string;
+  category: string | null;
+  brand: string | null;
+  skus: OrganizeSku[];
+}
+export interface OrganizeSuggestions {
+  ungrouped_count: number;
+  groups: OrganizeSuggestion[];
+  leftovers: OrganizeSku[];
+}
+export interface OrganizeGroupBody {
+  product_id?: string;
+  name?: string;
+  category?: string;
+  brand?: string | null;
+  sku_ids: string[];
+}
+export interface OrganizeResult {
+  styles_created: number;
+  skus_moved: number;
+}
