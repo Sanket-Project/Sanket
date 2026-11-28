@@ -35,6 +35,11 @@ import { marginPct } from "@/utils/skuMetrics";
 import type { ForecastRow, IndustryCode } from "@/types/api";
 import { useProductImagesStore, getProductImage } from "@/stores/productImages";
 import { useFormattedCurrency } from "@/hooks/useFormattedCurrency";
+import { productsApi } from "@/api/products";
+import { useAuthStore } from "@/stores/auth";
+import { styleNoun } from "@/utils/catalog";
+import { SkuBuyingDetails } from "@/components/products/SkuBuyingDetails";
+import { StylePickerModal } from "@/components/products/StylePickerModal";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Horizon presets (reuse from Forecasts page pattern)
@@ -68,6 +73,13 @@ export const SkuDetailPage = () => {
     queryKey: ["sku", id],
     queryFn: () => skusApi.get(id),
     enabled: !!id,
+  });
+  const readOnly = useAuthStore((s) => s.role === "viewer");
+  const [changingStyle, setChangingStyle] = useState(false);
+  const parent = useQuery({
+    queryKey: ["product", sku?.product_id],
+    queryFn: () => productsApi.get(sku!.product_id),
+    enabled: !!sku?.product_id,
   });
 
   const toggle = useMutation({
@@ -219,6 +231,17 @@ export const SkuDetailPage = () => {
           <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-xs text-content-subtle">
             {sku.gtin && <div><dt className="inline">GTIN </dt><dd className="inline font-mono text-content-muted">{sku.gtin}</dd></div>}
             {sku.external_id && <div><dt className="inline">External ID </dt><dd className="inline font-mono text-content-muted">{sku.external_id}</dd></div>}
+            <div>
+              <dt className="inline capitalize">{styleNoun(industry)} </dt>
+              <dd className="inline">
+                {parent.data
+                  ? <Link to={`/workspace/products/${parent.data.id}`} className="text-accent underline">{parent.data.name}</Link>
+                  : "—"}
+                {!readOnly && (
+                  <button type="button" className="focus-ring ml-2 rounded text-accent underline" onClick={() => setChangingStyle(true)}>Change…</button>
+                )}
+              </dd>
+            </div>
             <div><dt className="inline">Created </dt><dd className="inline text-content-muted">{fmtDate(sku.created_at)}</dd></div>
             <div><dt className="inline">Updated </dt><dd className="inline text-content-muted">{fmtDate(sku.updated_at)}</dd></div>
           </dl>
@@ -236,6 +259,11 @@ export const SkuDetailPage = () => {
           <MetricTile label="Reorder point" provenance="recorded" value={sku.reorder_point == null ? null : fmtNumber(sku.reorder_point)} unit="units" unavailableReason="Not set" icon={<RefreshCw size={16} aria-hidden="true" />} />
         </div>
       </Section>
+
+      <SkuBuyingDetails sku={sku} readOnly={readOnly} />
+      {changingStyle && (
+        <StylePickerModal skuId={sku.id} currentProductId={sku.product_id} open onClose={() => setChangingStyle(false)} />
+      )}
 
       <Section
         title="Demand forecast for this SKU"
