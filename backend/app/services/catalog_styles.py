@@ -9,10 +9,18 @@ has no style, and only the row's *own* colour and size are cut from its name.
 from __future__ import annotations
 
 import re
+import uuid
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
+
+from sqlalchemy import func, or_, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.enums import IndustryCode, ProductStatus
+from app.models.product import Product
 
 CATCH_ALL_EXTERNAL_ID = "__imported__"
 STYLE_PREFIX = "style:"
@@ -111,3 +119,75 @@ def style_preview(rows: Iterable[dict[str, Any]], *, sample: int = 20) -> dict[s
         entry["variants"] += 1
     return {"styles": len(styles), "variants": variants, "ungrouped": ungrouped,
             "sample": list(styles.values())[:sample]}
+
+
+async def ensure_style_product(
+    session: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    industry: IndustryCode,
+    identity: StyleIdentity,
+    category: str | None = None,
+    brand: str | None = None,
+    source: str = "upload",
+) -> tuple[uuid.UUID, bool]:
+    """The product behind a style: by style key, else by name, else a new one.
+
+    Returns ``(product_id, created)``. A same-named product someone made by hand
+    is reused rather than duplicated; it gains the style key only if it had no
+    external id. The catch-all is never a match.
+    """
+    external_id = STYLE_PREFIX + identity.key
+    found = await session.scalar(
+        select(Product.id).where(Product.tenant_id == tenant_id, Product.external_id == external_id)
+    )
+    if found is not None:
+        return found, False
+
+    by_name = (
+        await session.execute(
+            select(Product.id, Product.external_id)
+            .where(
+                Product.tenant_id == tenant_id,
+                Product.industry == industry,
+                func.lower(Product.name) == identity.name.lower(),
+                or_(Product.external_id.is_(None), Product.external_id != CATCH_ALL_EXTERNAL_ID),
+            )
+            .order_by(Product.created_at, Product.id)
+            .limit(1)
+        )
+    ).first()
+    if by_name is not None:
+        if by_name.external_id is None:
+            await session.execute(
+                update(Product)
+                .where(Product.tenant_id == tenant_id, Product.id == by_name.id)
+                .values(external_id=external_id)
+            )
+        return by_name.id, False
+
+    stmt = (
+        pg_insert(Product)
+        .values(
+            tenant_id=tenant_id,
+            industry=industry,
+            external_id=external_id,
+            name=identity.name[:500],
+            category=category or "Uncategorized",
+            brand=brand,
+            status=ProductStatus.active,
+            attributes={"source": source, "style_code": identity.style_code},
+        )
+        .on_conflict_do_nothing(
+            index_elements=[Product.tenant_id, Product.external_id],
+            index_where=Product.external_id.isnot(None),
+        )
+        .returning(Product.id)
+    )
+    created_id = (await session.execute(stmt)).scalar_one_or_none()
+    if created_id is None:  # a concurrent import created it first
+        raced = await session.scalar(
+            select(Product.id).where(Product.tenant_id == tenant_id, Product.external_id == external_id)
+        )
+        return raced, False
+    return created_id, True
