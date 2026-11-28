@@ -50,6 +50,9 @@ const PharmaBatchesPage = lazy(() =>
 const ProductDetailPage = lazy(() =>
   import("@/pages/detail/ProductDetail").then((m) => ({ default: m.ProductDetailPage }))
 );
+const ProductsOrganizePage = lazy(() =>
+  import("@/pages/ProductsOrganize").then((m) => ({ default: m.ProductsOrganizePage }))
+);
 const SkuDetailPage = lazy(() =>
   import("@/pages/detail/SkuDetail").then((m) => ({ default: m.SkuDetailPage }))
 );
@@ -233,6 +236,7 @@ export default function App() {
           >
             <Route index element={<ErrorBoundary><Suspense fallback={<PageFallback />}><Dashboard /></Suspense></ErrorBoundary>} />
             <Route path="products" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><ProductsPage /></Suspense></ErrorBoundary>} />
+            <Route path="products/organize" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><ProductsOrganizePage /></Suspense></ErrorBoundary>} />
             <Route path="products/:id" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><ProductDetailPage /></Suspense></ErrorBoundary>} />
             <Route path="skus" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><SkusPage /></Suspense></ErrorBoundary>} />
             <Route path="skus/:id" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><SkuDetailPage /></Suspense></ErrorBoundary>} />
