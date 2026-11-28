@@ -3,7 +3,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
 
-const api = vi.hoisted(() => ({ list: vi.fn(), listAll: vi.fn() }));
+const api = vi.hoisted(() => ({ list: vi.fn(), listAll: vi.fn(), organizeSummary: vi.fn() }));
 vi.mock("@/api/products", () => ({ productsApi: api }));
 vi.mock("@/api/skus", () => ({ skusApi: { list: async () => [], listAll: async () => [] } }));
 vi.mock("@/components/products/ProductCleanup", () => ({ ProductCleanup: () => null }));
@@ -16,7 +16,27 @@ const rows = Array.from({ length: 160 }, (_, i) => ({ id: String(i), name: `Prod
 const show = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: {
   queries: { retry: false, retryDelay: 0 },
 } })}><MemoryRouter><ProductsPage /></MemoryRouter></QueryClientProvider>);
-beforeEach(() => { vi.clearAllMocks(); api.list.mockResolvedValue(rows.slice(0, 100)); api.listAll.mockResolvedValue(rows); });
+beforeEach(() => {
+  vi.clearAllMocks();
+  api.list.mockResolvedValue(rows.slice(0, 100));
+  api.listAll.mockResolvedValue(rows);
+  api.organizeSummary.mockResolvedValue({ ungrouped_count: 0 });
+});
+
+it("invites the owner to organize items that aren't in a style yet", async () => {
+  api.organizeSummary.mockResolvedValue({ ungrouped_count: 25 });
+  show();
+  const banner = await screen.findByRole("region", { name: "Items not in a style" });
+  expect(within(banner).getByText("25 items aren't in a style yet. The Buying Sheet needs styles to plan buys.")).toBeInTheDocument();
+  expect(within(banner).getByRole("link", { name: "Organize into styles" })).toHaveAttribute("href", "/workspace/products/organize");
+  expect(within(banner).getByText("Or re-upload your catalog file. We'll group it for you.")).toBeInTheDocument();
+});
+
+it("shows no banner when every item is in a style", async () => {
+  show();
+  await screen.findByText("Product 0");
+  expect(screen.queryByRole("region", { name: "Items not in a style" })).not.toBeInTheDocument();
+});
 
 it("counts every product and lets users page and search the entire catalogue", async () => {
   show();

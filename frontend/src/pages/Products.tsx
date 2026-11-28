@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Plus,
@@ -47,6 +47,7 @@ import { useProductImagesStore, getProductImage } from "@/stores/productImages";
 import { useWorkspaceIndustry } from "@/hooks/useWorkspaceIndustry";
 import { useAuthStore } from "@/stores/auth";
 import { industryDisplay } from "@/utils/colors";
+import { styleNoun } from "@/utils/catalog";
 import {
   parseFile,
   validateProductRows,
@@ -253,6 +254,14 @@ export const ProductsPage = () => {
   const categories_count = new Set(products.map((p) => p.category)).size;
   const prelaunchCount = products.filter((p) => p.status === "pre_launch").length;
 
+  // SKUs still parked in "Imported items" — the Buying Sheet needs them in styles.
+  const { data: organize } = useQuery({
+    queryKey: ["products", "organize", "summary", tenantId],
+    queryFn: productsApi.organizeSummary,
+    staleTime: 30_000,
+  });
+  const ungrouped = organize?.ungrouped_count ?? 0;
+
   // Real SKU counts per product, grouped from the live SKU list.
   const { data: liveSkus, isError: skusFailed } = useQuery({
     queryKey: ["skus", "counts-by-product", tenantId, industry],
@@ -301,6 +310,19 @@ export const ProductsPage = () => {
     <div className="space-y-6" data-industry={industry}>
       <ProductCleanup skus={liveSkus || []} />
       {header}
+      {ungrouped > 0 && (
+        <section aria-label={`Items not in a ${styleNoun(industry)}`} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4">
+          <div className="min-w-0">
+            <p className="text-sm font-medium text-content">
+              {ungrouped} item{ungrouped === 1 ? " isn't" : "s aren't"} in a {styleNoun(industry)} yet. The Buying Sheet needs {styleNoun(industry, true)} to plan buys.
+            </p>
+            <p className="mt-0.5 text-xs text-content-muted">Or re-upload your catalog file. We'll group it for you.</p>
+          </div>
+          <Link to="/workspace/products/organize" className="focus-ring inline-flex items-center rounded-lg bg-accent px-3 py-2 text-sm font-medium text-white">
+            Organize into {styleNoun(industry, true)}
+          </Link>
+        </section>
+      )}
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <MetricTile label="Total products" provenance="recorded" value={products.length} hint="In this catalogue" icon={<Package size={16} aria-hidden="true" />} />
