@@ -41,6 +41,11 @@ import { useFormattedCurrency } from "@/hooks/useFormattedCurrency";
 import { getErrorMessage } from "@/utils/errors";
 import { industryDisplay } from "@/utils/colors";
 import { averageMargin, marginPct } from "@/utils/skuMetrics";
+import { isCatchAll, styleNoun } from "@/utils/catalog";
+import { useAuthStore } from "@/stores/auth";
+import { useWorkspaceIndustry } from "@/hooks/useWorkspaceIndustry";
+import { ProductEditModal } from "@/components/products/ProductEditModal";
+import { AddVariantModal } from "@/components/products/AddVariantModal";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Status config
@@ -72,6 +77,10 @@ export const ProductDetailPage = () => {
   const qc = useQueryClient();
   const { formatPrice } = useFormattedCurrency();
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const readOnly = useAuthStore((s) => s.role === "viewer");
+  const industry = useWorkspaceIndustry();
 
   const { data: product, isLoading, isError, refetch } = useQuery({
     queryKey: ["product", id],
@@ -126,6 +135,8 @@ export const ProductDetailPage = () => {
   const displayName = industryDisplay[product.industry];
   const status = STATUS_CONFIG[product.status];
   const industryIcon = INDUSTRY_ICONS[product.industry];
+  // "Imported items" is a holding area, not a product: it is organized, not edited.
+  const holding = isCatchAll(product);
 
   // Aggregates over SKUs that carry each value; a missing value is excluded, never counted as zero.
   const leads = skus.map((s) => s.lead_time_days).filter((d): d is number => d != null);
@@ -148,8 +159,25 @@ export const ProductDetailPage = () => {
         <Link to="/workspace/products" className="focus-ring inline-flex items-center gap-2 rounded text-sm font-medium text-content-muted hover:text-content">
           <ArrowLeft size={14} aria-hidden="true" /> Back to Products
         </Link>
-        <Button variant="danger" size="sm" icon={<Trash2 size={13} aria-hidden="true" />} onClick={() => setConfirmDelete(true)}>Delete</Button>
+        <div className="flex items-center gap-2">
+          {!readOnly && !holding && <>
+            <Button variant="secondary" size="sm" onClick={() => setEditing(true)}>Edit</Button>
+            <Button variant="secondary" size="sm" onClick={() => setAdding(true)}>Add variant</Button>
+          </>}
+          <Button variant="danger" size="sm" icon={<Trash2 size={13} aria-hidden="true" />} onClick={() => setConfirmDelete(true)}>Delete</Button>
+        </div>
       </div>
+
+      {holding && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm">
+          <p>This holds items that aren't in a {styleNoun(industry)} yet.</p>
+          <Link to="/workspace/products/organize" className="focus-ring rounded font-medium text-accent underline">
+            Organize into {styleNoun(industry, true)}
+          </Link>
+        </div>
+      )}
+      {editing && <ProductEditModal product={product} open onClose={() => setEditing(false)} />}
+      {adding && <AddVariantModal productId={product.id} open onClose={() => setAdding(false)} />}
 
       <ConfirmDialog
         open={confirmDelete}
