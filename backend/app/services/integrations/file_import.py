@@ -27,7 +27,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 
 import structlog
-from sqlalchemy import cast, func, select, text
+from sqlalchemy import case, cast, func, select, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
@@ -36,6 +36,7 @@ from app.models.inventory import InventoryLevel
 from app.models.product import Product, Sku
 from app.models.sales import HistoricalSale
 from app.services import sales_identity as si
+from app.services.catalog_styles import StyleIdentity, ensure_style_product, most_common, style_identity
 from app.services.industry_context import get_industry_context
 from app.services.integrations.file_limits import bounded_rows, validate_size, validate_workbook
 from app.services.integrations.analytics_readiness import sales_readiness
@@ -1095,6 +1096,47 @@ async def upsert_sales_rows(
     }
 
 
+async def _place_styles(
+    session,
+    tenant_id: uuid.UUID,
+    industry: IndustryCode,
+    prepared: list[tuple[dict[str, Any], dict[str, Any], StyleIdentity | None]],
+    stats: dict[str, Any],
+) -> dict[str, uuid.UUID]:
+    """One product per style in the file; returns style key → product id."""
+    rows_by_style: dict[str, list[dict[str, Any]]] = {}
+    identities: dict[str, StyleIdentity] = {}
+    names: dict[str, set[str]] = {}
+    for m, _variant, identity in prepared:
+        if identity is None:
+            continue
+        rows_by_style.setdefault(identity.key, []).append(m)
+        identities.setdefault(identity.key, identity)
+        names.setdefault(identity.key, set()).add(identity.name)
+
+    def warn(message: str) -> None:
+        if len(stats["warnings"]) < 50:
+            stats["warnings"].append(message)
+
+    product_ids: dict[str, uuid.UUID] = {}
+    for key, rows in rows_by_style.items():
+        identity = identities[key]
+        category, n_categories = most_common(r["category"] for r in rows if r["category"] != "Uncategorized")
+        brand, _ = most_common(r["brand"] for r in rows)
+        if n_categories > 1:
+            warn(f"Style {identity.name}: rows list {n_categories} categories; used {category}")
+        if len(names[key]) > 1:
+            warn(f"Style {identity.style_code or identity.name}: rows use {len(names[key])} names; "
+                 f"used {identity.name}")
+        product_id, created = await ensure_style_product(
+            session, tenant_id=tenant_id, industry=industry, identity=identity,
+            category=category, brand=brand, source=SOURCE,
+        )
+        product_ids[key] = product_id
+        stats["products_created"] += int(created)
+    return product_ids
+
+
 async def import_rows(
     *,
     db,
@@ -1182,6 +1224,8 @@ async def import_rows(
         "products_created": 0,
         "skus_created": 0,
         "inventory_rows": 0,
+        "skus_in_styles": 0,
+        "skus_ungrouped": 0,
         "sales_rows": 0,
         "rows_inserted": 0,
         "rows_unchanged": 0,
@@ -1220,6 +1264,8 @@ async def import_rows(
             default_currency = _clean_currency(currency) or await _workspace_currency(
                 session, tenant_id
             )
+            # Pass 1: validate each row's variant and work out its style.
+            prepared: list[tuple[dict[str, Any], dict[str, Any], StyleIdentity | None]] = []
             for m in mapped:
                 variant = {k: m[k] for k in ("size", "color") if m.get(k)}
                 variant = ctx.normalize_sku_attributes(variant)
@@ -1231,6 +1277,19 @@ async def import_rows(
                             f"Row {m['_row']}: SKU {m['_sku_code']}: {'; '.join(problems)}"
                         )
                     continue
+                identity = style_identity(
+                    style=m["style"], name=m["_style_name"],
+                    variant_values=(m["color"], m["size"], variant.get("size")),
+                )
+                prepared.append((m, variant, identity))
+
+            # Pass 2: one product per style.
+            style_ids = await _place_styles(session, tenant_id, industry, prepared, stats)
+
+            # Pass 3: the SKUs. An existing SKU moves into its style only when it
+            # is still in the catch-all; a SKU someone placed stays where it is.
+            for m, variant, identity in prepared:
+                product_id = style_ids[identity.key] if identity else import_product_id
                 # gtin lives in attributes (not the column) to avoid tripping the
                 # partial-unique gtin index on dirty catalogs — same choice the
                 # Shopify sync makes for the barcode field.
@@ -1238,6 +1297,7 @@ async def import_rows(
                     "source": SOURCE,
                     "brand": m["brand"],
                     "gtin": m["gtin"],
+                    "style": m["style"],
                     "source_columns": m["source_columns"],
                     **variant,
                 }
@@ -1246,34 +1306,43 @@ async def import_rows(
                 # means "not in this file", not "clear it" (a gross-margin export
                 # with no price column must not wipe prices set by a stock file).
                 supplied = {k: v for k, v in attrs.items() if v is not None}
+                buying = {k: m[k] for k in BUYING_FIELDS if m[k] is not None}
                 insert = pg_insert(Sku)
                 stmt = (
                     insert
                     .values(
                         tenant_id=tenant_id,
-                        product_id=import_product_id,
+                        product_id=product_id,
                         industry=industry,
                         sku_code=m["_sku_code"],
                         description=m["description"],
                         unit_price=m["unit_price"],
                         attributes=attrs,
                         is_active=True,
+                        **buying,
                         **({"currency": new_sku_currency} if new_sku_currency else {}),
                     )
                     .on_conflict_do_update(
                         index_elements=[Sku.tenant_id, Sku.sku_code],
                         set_={
+                            "product_id": case(
+                                (Sku.product_id == import_product_id, insert.excluded.product_id),
+                                else_=Sku.product_id,
+                            ),
                             "description": func.coalesce(insert.excluded.description, Sku.description),
                             "unit_price": func.coalesce(insert.excluded.unit_price, Sku.unit_price),
                             "attributes": Sku.attributes.op("||")(cast(supplied, JSONB)),
+                            **{k: getattr(insert.excluded, k) for k in buying},
                             # Only an explicit currency column re-prices an existing SKU.
                             **({"currency": m["currency"]} if m["currency"] else {}),
                         },
                     )
-                    .returning(Sku.id)
+                    .returning(Sku.id, Sku.product_id)
                 )
-                sku_map[m["_sku_code"]] = (await session.execute(stmt)).scalar_one()
+                sku_id, placed_in = (await session.execute(stmt)).one()
+                sku_map[m["_sku_code"]] = sku_id
                 stats["rows_imported"] += 1
+                stats["skus_ungrouped" if placed_in == import_product_id else "skus_in_styles"] += 1
 
         elif kind == "inventory":
             for m in mapped:

@@ -149,6 +149,9 @@ class UploadResult(BaseModel):
     products_created: int = 0
     skus_created: int = 0
     inventory_rows: int = 0
+    # Catalogue imports: SKUs that sit in a real style vs. left in "Imported items".
+    skus_in_styles: int = 0
+    skus_ungrouped: int = 0
     sales_rows: int = 0
     # Replay accounting for sales (F01). rows_imported = inserted + updated.
     rows_inserted: int = 0
