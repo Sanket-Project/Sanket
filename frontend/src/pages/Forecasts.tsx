@@ -5,6 +5,7 @@ import { Play, Download, RefreshCw } from "@/components/ui/icons";
 import toast from "react-hot-toast";
 import { exportApi } from "@/api/export";
 import { forecastConfidenceApi } from "@/api/forecasts";
+import { industryApi } from "@/api/industry";
 import { salesAnalyticsApi } from "@/api/salesAnalytics";
 import { Button } from "@/components/ui/Button";
 import { ForecastBoard } from "@/components/forecast-board/ForecastBoard";
@@ -35,51 +36,50 @@ import { ErrorState } from "@/components/ui/StateViews";
 import { useAuthStore } from "@/stores/auth";
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Industry config
-// ─────────────────────────────────────────────────────────────────────────────
-const INDUSTRY_HORIZON_HINT: Record<IndustryCode, string> = {
-  agrocenter: "26w recommended — captures full planting-to-harvest cycle",
-  electronics: "12–26w — aligns with component lead-time windows",
-  fashion: "12w — matches seasonal sell-through planning cycle",
-  pharma: "52w — GxP-compliant annual batch planning horizon",
-  hardware: "16w recommended — covers supplier lead-time + project season",
-};
-
-// ─────────────────────────────────────────────────────────────────────────────
 // Horizon presets
 // ─────────────────────────────────────────────────────────────────────────────
-const HORIZON_PRESETS: Record<IndustryCode, { label: string; weeks: number; recommended?: boolean }[]> = {
+const HORIZON_PRESETS: Record<IndustryCode, { label: string; weeks: number }[]> = {
   agrocenter: [
     { label: "8w", weeks: 8 },
     { label: "13w", weeks: 13 },
-    { label: "26w", weeks: 26, recommended: true },
+    { label: "26w", weeks: 26 },
     { label: "52w", weeks: 52 },
   ],
   electronics: [
     { label: "4w", weeks: 4 },
-    { label: "12w", weeks: 12, recommended: true },
+    { label: "12w", weeks: 12 },
     { label: "26w", weeks: 26 },
     { label: "52w", weeks: 52 },
   ],
   fashion: [
     { label: "4w", weeks: 4 },
     { label: "8w", weeks: 8 },
-    { label: "12w", weeks: 12, recommended: true },
+    { label: "12w", weeks: 12 },
     { label: "26w", weeks: 26 },
   ],
   pharma: [
     { label: "13w", weeks: 13 },
     { label: "26w", weeks: 26 },
-    { label: "52w", weeks: 52, recommended: true },
+    { label: "52w", weeks: 52 },
     { label: "104w", weeks: 104 },
   ],
   hardware: [
     { label: "8w", weeks: 8 },
-    { label: "16w", weeks: 16, recommended: true },
+    { label: "16w", weeks: 16 },
     { label: "26w", weeks: 26 },
     { label: "52w", weeks: 52 },
   ],
 };
+
+/** Presets plus the workspace's own horizon, which is marked and always present. */
+export function horizonOptions(industry: IndustryCode, planWeeks: number | undefined) {
+  const weeks = new Set(HORIZON_PRESETS[industry].map((p) => p.weeks));
+  if (planWeeks) weeks.add(planWeeks);
+  return [...weeks].sort((a, b) => a - b).map((w) => ({
+    value: String(w),
+    label: w === planWeeks ? `${w}w · your plan` : `${w}w`,
+  }));
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Sub-components
@@ -140,9 +140,10 @@ const ChronosForecastPage = () => {
   const industry = useWorkspaceIndustry();
   const navigate = useNavigate();
   const displayName = industryDisplay[industry];
-  const presets = HORIZON_PRESETS[industry];
-  const recommendedWeeks = presets.find((p) => p.recommended)?.weeks ?? presets[1].weeks;
-  const [horizon, setHorizon] = useState(recommendedWeeks);
+  const profile = useQuery({ queryKey: ["industry", "profile"], queryFn: industryApi.profile, staleTime: 5 * 60_000 });
+  const planWeeks = profile.data?.effective_horizon;
+  const [chosen, setHorizon] = useState<number | null>(null);
+  const horizon = chosen ?? planWeeks ?? HORIZON_PRESETS[industry][1].weeks;
   // The portfolio summary carries every run fact this page shows; the board loads its SKUs itself.
   const run = usePersistedForecast({ horizon, view: "summary" });
   const history = useQuery({ queryKey: ["dashboard-history", industry, "week"], queryFn: () => salesAnalyticsApi.timeseries("week", 84), retry: false });
@@ -187,7 +188,7 @@ const ChronosForecastPage = () => {
             { label: "Busiest week", value: peak ? `${fmtNumber(Math.round(peak.units))} units` : null, note: peak ? `w/c ${weekStartLabel(peak.date)}` : undefined },
             confidenceFact({ isPending: confidence.isPending, isError: confidence.isError, skus: confidenceSkus }),
             { label: "Horizon", value: actualHorizon ? weeksText(actualHorizon) : null,
-              note: actualHorizon === recommendedWeeks ? `recommended for ${displayName}` : `${recommendedWeeks} weeks recommended for ${displayName}` },
+              note: planWeeks ? (actualHorizon === planWeeks ? `your ${displayName} plan` : `${weeksText(planWeeks)} in your workspace plan`) : undefined },
           ]}
           primaryAction={<WinButton winLabel="You're ahead of demand" className="w-full" onClick={() => navigate("/workspace/buying-sheet")}>Plan my next order</WinButton>}
           status={<>
@@ -211,8 +212,12 @@ const ChronosForecastPage = () => {
               <div>
                 <p className="t-label mb-2">Forecast horizon</p>
                 <SegmentedControl label="Forecast horizon" value={String(horizon)} onChange={(v) => setHorizon(Number(v))}
-                  options={presets.map(({ label, weeks, recommended }) => ({ value: String(weeks), label: recommended ? `${label} · recommended` : label }))} />
-                <p className="mt-2 text-xs text-content-subtle">{INDUSTRY_HORIZON_HINT[industry]}</p>
+                  options={horizonOptions(industry, planWeeks)} />
+                <p className="mt-2 text-xs text-content-subtle">
+                  {planWeeks
+                    ? `${planWeeks} weeks is your workspace's planning horizon. Change it in Settings → Industry.`
+                    : "Planning horizon unavailable — showing industry presets."}
+                </p>
               </div>
               <div>
                 <p className="t-label mb-2">Model</p>

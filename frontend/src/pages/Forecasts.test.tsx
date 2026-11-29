@@ -22,10 +22,12 @@ const api = vi.hoisted(() => ({
   skus: vi.fn(),
   locationForecast: vi.fn(),
   average: vi.fn(),
+  profile: vi.fn(),
 }));
 vi.mock("@/api/periodProjection", () => ({ periodProjectionApi: { get: api.average } }));
+vi.mock("@/api/industry", () => ({ industryApi: { profile: api.profile } }));
 // Folded sections remember being opened (sanket.disclosure.*), so each test starts from a clean browser.
-beforeEach(() => { localStorage.clear(); api.average.mockResolvedValue({ status: "unavailable" }); });
+beforeEach(() => { localStorage.clear(); api.average.mockResolvedValue({ status: "unavailable" }); api.profile.mockResolvedValue({ effective_horizon: 26 }); });
 
 vi.mock("@/api/forecasts", () => ({
   forecastsApi: { generate: api.generate, latest: api.latest, refresh: api.refresh },
@@ -193,14 +195,15 @@ it("shows persisted age and actual horizon while a different horizon refreshes",
   expect(api.generate).not.toHaveBeenCalled();
 });
 it("lets the board refresh the forecast from this page", async () => {
-  setForecast(response(2));
+  setForecast(response(2, { horizon_weeks: 26 }));
   api.refresh.mockReset();
-  api.refresh.mockResolvedValue({ refresh: { id: "job", status: "pending", industry: "fashion", horizon_weeks: 12 }, stale: true });
+  api.refresh.mockResolvedValue({ refresh: { id: "job", status: "pending", industry: "fashion", horizon_weeks: 26 }, stale: true });
   renderPage();
+  await screen.findByText(/26 weeks is your workspace's planning horizon/);
   const user = userEvent.setup();
   await user.click(await screen.findByRole("button", { name: "Refresh from the board" }));
   expect(api.refresh).toHaveBeenCalledTimes(1);
-  expect(api.refresh).toHaveBeenCalledWith({ horizon: 12, force: true, force_zero_shot: false });
+  expect(api.refresh).toHaveBeenCalledWith({ horizon: 26, force: true, force_zero_shot: false });
 });
 
 it("shows the board instead of the old SKU grid", async () => {
@@ -251,13 +254,13 @@ it("explains the model, the history used and the range in a folded section", asy
   expect(within(fold).getByText("P50 — Expected")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Run details" })).not.toBeInTheDocument();
 });
-it("chooses the horizon from a single-choice control that marks the recommendation", async () => {
+it("chooses the horizon from a single-choice control that marks the workspace plan", async () => {
   setForecast(response(1));
   renderPage();
   await screen.findByText("Forecast board");
   const settings = openFold("Forecast settings");
   const group = within(settings).getByRole("radiogroup", { name: "Forecast horizon" });
-  expect(within(group).getByRole("radio", { name: "12w · recommended" })).toHaveAttribute("aria-checked", "true");
+  expect(await within(group).findByRole("radio", { name: "26w · your plan" })).toHaveAttribute("aria-checked", "true");
 });
 it("lists omitted SKUs in a table inside their folded section", async () => {
   setForecast(response(1, { omitted: [{ sku_id: "sku-7", reason: "no_sales_history", observations: 0 }] }));
