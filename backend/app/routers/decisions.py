@@ -14,11 +14,11 @@ from typing import Any
 import structlog
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, case, or_, select
 
 from app.core.exceptions import AuthenticationError
 from app.core.rbac import require_admin
-from app.models.enums import DecisionStatus, IndustryCode
+from app.models.enums import DecisionStatus, DecisionUrgency, IndustryCode
 from app.models.location import Location
 from app.models.product import Sku
 from app.models.recommendation import Recommendation
@@ -113,29 +113,41 @@ async def list_decisions(
             stmt = stmt.where(Recommendation.status == DecisionStatus(status))
         if kind:
             stmt = stmt.where(Recommendation.kind == kind)
+        urgency_rank = case(
+            (Recommendation.urgency == DecisionUrgency.critical, 0),
+            (Recommendation.urgency == DecisionUrgency.high, 1),
+            (Recommendation.urgency == DecisionUrgency.normal, 2),
+            else_=3,
+        )
+        # Every matching row: the totals and the headline count must describe the
+        # whole queue, not whichever page a caller asked for. Urgency is ordered
+        # in SQL so a short page still starts with the most urgent decision.
         rows = (
-            await session.execute(stmt.order_by(Recommendation.created_at.desc()).limit(limit))
+            await session.execute(
+                stmt.order_by(urgency_rank, Recommendation.confidence.desc(), Recommendation.created_at.desc())
+            )
         ).scalars().all()
+        page = rows[:limit]
         codes = await _sku_codes(session, tenant_id, [r.sku_id for r in rows])
-        location_ids = {lid for r in rows for lid in (r.location_id, r.source_location_id) if lid}
+        location_ids = {lid for r in page for lid in (r.location_id, r.source_location_id) if lid}
         location_codes = dict((await session.execute(
             select(Location.id, Location.code).where(
                 Location.tenant_id == tenant_id, Location.id.in_(location_ids))
         )).all()) if location_ids else {}
 
-    urgency_rank = {"critical": 0, "high": 1, "normal": 2, "low": 3}
-    items = [_serialize(r, now, sku_code=codes.get(r.sku_id)) for r in rows]
-    for item, rec in zip(items, rows, strict=True):
+    every = [_serialize(r, now, sku_code=codes.get(r.sku_id)) for r in rows]
+    items = every[:limit]
+    for item, rec in zip(items, page, strict=True):
         item["location_code"] = location_codes.get(rec.location_id)
         item["source_location_code"] = location_codes.get(rec.source_location_id)
-    items.sort(key=lambda i: (urgency_rank.get(i["urgency"], 9), -i["confidence"]))
 
     return {
         "industry": ctx.code,
         "status": status,
         "count": len(items),
+        "total": len(every),
         "decisions": items,
-        "totals": _totals(items),
+        "totals": _totals(every),
     }
 
 
