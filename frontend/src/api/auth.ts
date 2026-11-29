@@ -7,6 +7,7 @@ import type {
   SandboxSessionResponse,
   SessionInfo,
   SignUpRequest,
+  UserRole,
 } from "@/types/api";
 
 export interface GoogleSignUpRequest {
@@ -15,6 +16,17 @@ export interface GoogleSignUpRequest {
   name: string;
   /** The new workspace's single industry — required, exactly as for signup. */
   industry: IndustryCode;
+}
+
+/** What an invitee is about to join (POST /auth/invite-preview). */
+export interface InvitePreview {
+  workspace_name: string;
+  industry: IndustryCode;
+  industry_label: string;
+  role: UserRole;
+  email: string;
+  invited_by_name: string | null;
+  expires_at: string;
 }
 
 export const authApi = {
@@ -51,6 +63,10 @@ export const authApi = {
    */
   googleSignup: (body: GoogleSignUpRequest) =>
     apiClient.post<SessionInfo>("/auth/google-signup", body, { timeout: 60000 }).then((r) => r.data),
+
+  /** Public: look at an invitation before redeeming it. Reads only. */
+  invitePreview: (token: string) =>
+    apiClient.post<InvitePreview>("/auth/invite-preview", { token }).then((r) => r.data),
 
   /**
    * Redeem a workspace invitation.
