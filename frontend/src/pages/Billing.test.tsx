@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import { BillingPage } from "./Billing";
 
@@ -52,4 +53,55 @@ it("reports usage against the limit and an unlimited meter in words", async () =
 
 it("has no invisible call to action, emoji toast or payload logging", () => {
   expect(source).not.toMatch(/text-white|🔒|console\.log|hover:scale|slate-/);
+});
+
+const DAY = 86_400_000;
+const summary = (over: Record<string, unknown> = {}) => ({
+  id: "s1",
+  plan_id: "p1",
+  status: "trialing",
+  current_period_start: new Date(Date.now() - 5 * DAY).toISOString(),
+  current_period_end: new Date(Date.now() + 9 * DAY - 60_000).toISOString(),
+  cancel_at_period_end: false,
+  razorpay_subscription_id: null,
+  is_free_trial: true,
+  ...over,
+});
+
+it("shows a free trial as a trial, with the days left and nothing to cancel", async () => {
+  api.getSubscription.mockResolvedValue(summary());
+  renderPage();
+  expect(await screen.findByText("Free trial")).toBeInTheDocument();
+  expect(screen.getByText(/9 days left/)).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /manage payment/i })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /cancel at period end/i })).not.toBeInTheDocument();
+});
+
+it("lets a trial, an abandoned checkout or a cancelled plan buy a plan", async () => {
+  for (const sub of [
+    summary(),
+    summary({ status: "incomplete", is_free_trial: false, razorpay_subscription_id: "sub_1" }),
+    summary({ status: "cancelled", is_free_trial: false, razorpay_subscription_id: "sub_1" }),
+  ]) {
+    api.getSubscription.mockResolvedValue(sub);
+    const { unmount } = renderPage();
+    expect(await screen.findByRole("button", { name: "Subscribe" })).toBeEnabled();
+    expect(screen.queryByText("Current Plan")).not.toBeInTheDocument();
+    unmount();
+  }
+});
+
+it("keeps 'cancel first' for a live paid plan", async () => {
+  api.listPlans.mockResolvedValue([plan, { ...plan, id: "p2", display_name: "Scale", tier: "scale" }]);
+  api.getSubscription.mockResolvedValue(summary({ status: "active", is_free_trial: false, razorpay_subscription_id: "sub_1" }));
+  renderPage();
+  expect(await screen.findByText("Current Plan")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Cancel current plan to switch" })).toBeDisabled();
+});
+
+it("says billing starts today when subscribing during the trial", async () => {
+  api.getSubscription.mockResolvedValue(summary());
+  renderPage();
+  await userEvent.click(await screen.findByRole("button", { name: "Subscribe" }));
+  expect(await screen.findByText("Billing starts today. Your free trial ends when this plan activates.")).toBeInTheDocument();
 });

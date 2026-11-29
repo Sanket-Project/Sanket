@@ -15,6 +15,7 @@ import { LoadingState, QueryBoundary } from "@/components/ui/StateViews";
 import { fmtNumber } from "@/utils/format";
 import { getErrorMessage, isServerError } from "@/utils/errors";
 import { openRazorpayCheckout } from "@/utils/razorpay";
+import { blocksNewPlan, daysLeft } from "@/utils/trial";
 import { RazorpayCheckoutButton } from "@/components/billing/RazorpayCheckoutButton";
 
 /** Validate that a redirect URL comes from a trusted payment provider domain. */
@@ -210,7 +211,9 @@ export const BillingPage = () => {
     },
   });
 
-  const activePlanId = sub?.plan_id;
+  // Mirrors the server: only a live paid subscription blocks buying a plan.
+  const blocked = blocksNewPlan(sub);
+  const activePlanId = blocked ? sub?.plan_id : undefined;
 
   return (
     <div className="space-y-6">
@@ -245,41 +248,50 @@ export const BillingPage = () => {
                   <span className="text-xl font-semibold text-content">
                     {plans?.find((p) => p.id === current.plan_id)?.display_name ?? current.plan_id}
                   </span>
-                  <Badge
-                    variant={
-                      current.status === "active" || current.status === "trialing"
-                        ? "success"
-                        : current.status === "past_due"
-                        ? "warning"
-                        : "danger"
-                    }
-                  >
-                    {current.status}
-                  </Badge>
+                  {current.is_free_trial ? (
+                    <Badge variant="success">Free trial</Badge>
+                  ) : (
+                    <Badge
+                      variant={
+                        current.status === "active" || current.status === "trialing"
+                          ? "success"
+                          : current.status === "past_due"
+                          ? "warning"
+                          : "danger"
+                      }
+                    >
+                      {current.status}
+                    </Badge>
+                  )}
                   {current.cancel_at_period_end && (
                     <Badge variant="warning">Ends {new Date(current.current_period_end).toLocaleDateString()}</Badge>
                   )}
                 </div>
                 <div className="text-sm text-content-muted font-medium">
-                  Current period: {new Date(current.current_period_start).toLocaleDateString()} →{" "}
-                  {new Date(current.current_period_end).toLocaleDateString()}
+                  {current.is_free_trial
+                    ? new Date(current.current_period_end) > new Date()
+                      ? `${daysLeft(current)} days left · ends ${new Date(current.current_period_end).toLocaleDateString()}`
+                      : `Ended ${new Date(current.current_period_end).toLocaleDateString()}`
+                    : `Current period: ${new Date(current.current_period_start).toLocaleDateString()} → ${new Date(current.current_period_end).toLocaleDateString()}`}
                 </div>
               </div>
-              <div className="flex gap-2">
-                <Button
-                  variant="secondary"
-                  icon={<CreditCard size={14} aria-hidden="true" />}
-                  loading={portal.isPending}
-                  onClick={() => portal.mutate()}
-                >
-                  Manage payment
-                </Button>
-                {!current.cancel_at_period_end && current.status !== "cancelled" && (
-                  <Button variant="danger" onClick={() => setShowCancelConfirm(true)}>
-                    Cancel at period end
+              {!current.is_free_trial && (
+                <div className="flex gap-2">
+                  <Button
+                    variant="secondary"
+                    icon={<CreditCard size={14} aria-hidden="true" />}
+                    loading={portal.isPending}
+                    onClick={() => portal.mutate()}
+                  >
+                    Manage payment
                   </Button>
-                )}
-              </div>
+                  {!current.cancel_at_period_end && current.status !== "cancelled" && (
+                    <Button variant="danger" onClick={() => setShowCancelConfirm(true)}>
+                      Cancel at period end
+                    </Button>
+                  )}
+                </div>
+              )}
             </div>
           ) : (
             <div className="text-sm text-content-muted font-medium">
@@ -316,7 +328,7 @@ export const BillingPage = () => {
       </Card>
 
       {/* Plans */}
-      <Card title={sub ? "Switch plan" : "Available plans"}>
+      <Card title={blocked ? "Switch plan" : sub ? "Choose a plan" : "Available plans"}>
         <QueryBoundary query={plansQuery} loading={<LoadingState rows={3} label="Loading plans" />} errorTitle="Couldn't load plans" retryLabel="Retry plans">
           {(loaded) => (
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -358,9 +370,9 @@ export const BillingPage = () => {
                         // Switching plans isn't implemented server-side — starting a
                         // second subscription now returns 409 rather than silently
                         // stacking one. Say so instead of offering a dead action.
-                        disabled={sub !== null}
+                        disabled={sub === undefined || blocked}
                         title={
-                          sub
+                          blocked
                             ? "Cancel your current subscription before switching plans"
                             : sub === undefined
                             ? "Your subscription has not loaded yet"
@@ -368,7 +380,7 @@ export const BillingPage = () => {
                         }
                         onClick={() => setPickPlan(p)}
                       >
-                        {sub ? "Cancel current plan to switch" : "Subscribe"}
+                        {blocked ? "Cancel current plan to switch" : "Subscribe"}
                       </Button>
                     )}
                   </div>
@@ -456,6 +468,9 @@ export const BillingPage = () => {
               <> Amount: <strong className="text-content">{inrFmt.format(pickPlan.base_price_cents / 100)}/{pickPlan.billing_interval}</strong>.</>
             )}
           </p>
+          {sub?.is_free_trial && (
+            <p className="text-sm text-content-muted">Billing starts today. Your free trial ends when this plan activates.</p>
+          )}
           <Input
             label="Billing email"
             type="email"
