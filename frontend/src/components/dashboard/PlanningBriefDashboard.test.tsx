@@ -490,6 +490,21 @@ describe("PlanningBriefDashboard", () => {
     expect(await screen.findByText(/Saved forecast read failed/)).toBeInTheDocument();
     expect(screen.getByText(/Generated 2 hours ago/)).toBeInTheDocument();
   });
+
+  it("counts the whole open queue, not the page it loaded", async () => {
+    const decisions = await api.decisions();
+    api.decisions.mockResolvedValue({ ...decisions, count: 1, total: 25, decisions: [{ id: "order-1", sku_id: "a", sku_code: "PRD-1",
+      headline: "Order 20 units", recommended_units: 20, reasons: [], inputs: {}, economics: {} }] });
+    renderDashboard();
+    expect(await screen.findByText(/25 decisions need you/)).toBeInTheDocument();
+  });
+
+  it("does not ask for sales history the workspace already has", async () => {
+    api.latest.mockResolvedValue({ stale: true, refresh: null, forecast: null });
+    renderDashboard();
+    expect(await screen.findByText("Your sales history is in. The first forecast starts on its own — open Forecasts to watch it or start it now.")).toBeInTheDocument();
+    expect(screen.queryByText("Upload sales history to begin.")).not.toBeInTheDocument();
+  });
 });
 
 it("loads the persisted portfolio summary and age without generating on every visit", async () => {

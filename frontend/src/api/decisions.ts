@@ -113,6 +113,8 @@ export interface DecisionListResponse {
   industry: string;
   status: string;
   count: number;
+  /** Every matching decision; `count` is this page. */
+  total: number;
   decisions: Decision[];
   totals: DecisionTotals;
 }

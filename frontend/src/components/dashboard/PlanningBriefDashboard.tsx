@@ -90,6 +90,7 @@ export const PlanningBriefDashboard = () => {
   const buyPlanReady = buyPlan.data?.state === "ready" && Boolean(buyPlan.data.summary);
   const decisionsFailed = decisions.isError;
   const open = decisions.data?.decisions ?? [];
+  const openTotal = decisions.data?.total ?? open.length;
   const primary = open[0];
   const totals = decisions.data?.totals;
   const confidenceSkus = confidence.data?.skus ?? [];
@@ -121,6 +122,7 @@ export const PlanningBriefDashboard = () => {
     : forecast.refreshError ? { title: "The forecast could not be generated", reason: `${forecast.refreshError}. No substitute prediction is shown.` }
     : heroState === "generating" ? { title: "Your first forecast is being made", reason: "It appears here when it finishes." }
     : heroState === "loading" ? { title: "Reading the saved forecast…", reason: "Checking for a saved forecast." }
+    : hasHistory ? { title: "No forecast yet", reason: "Your sales history is in. The first forecast starts on its own — open Forecasts to watch it or start it now." }
     : { title: "No forecast yet", reason: "Upload sales history to begin." };
   const how = madeOf(forecast.data?.source);
   const metaWeeks = weeks || forecast.data?.horizon_weeks || 0;
@@ -144,7 +146,7 @@ export const PlanningBriefDashboard = () => {
         description={<>
           <span className="block font-medium text-content">
             {decisionsFailed ? `Good morning, ${plannerName} — part of your planning brief is unavailable`
-              : primary ? `Good morning, ${plannerName} — ${open.length} decision${open.length === 1 ? "" : "s"} need you`
+              : primary ? `Good morning, ${plannerName} — ${openTotal} decision${openTotal === 1 ? "" : "s"} need you`
               : `Good morning, ${plannerName} — your planning brief is ready`}
           </span>
           <span className="block" role={decisionsFailed ? "alert" : undefined}>

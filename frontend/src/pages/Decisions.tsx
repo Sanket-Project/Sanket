@@ -168,6 +168,10 @@ export const DecisionsPage = () => {
         actions={<Button onClick={() => refresh.mutate()} loading={refresh.isPending} icon={<RefreshCw size={15} aria-hidden="true" />}>Recompute from latest forecast</Button>}
       />
 
+      {data && data.total > data.count && (
+        <p className="text-xs text-content-subtle">Showing {data.count} of {data.total} open decisions</p>
+      )}
+
       {isError && (
         <div className="rounded-2xl surface-glass">
           <ErrorState title="Decisions could not be loaded" message="This is not an empty queue." retryLabel="Retry decisions" onRetry={() => void refetch()} />

@@ -33,7 +33,7 @@ const decision = (over: Partial<Decision> = {}): Decision => ({
 });
 
 const listOf = (items: Decision[], totals: Partial<DecisionListResponse["totals"]> = {}): DecisionListResponse => ({
-  industry: "fashion", status: "open", count: items.length, decisions: items,
+  industry: "fashion", status: "open", count: items.length, total: items.length, decisions: items,
   totals: {
     purchase_orders: items.length, units_to_order: 60, capital_committed: null,
     working_capital_released_vs_baseline: null, revenue_protected: 6000, money_complete: false,
@@ -238,4 +238,11 @@ it("does not mark cover as short when the lead time is unknown", async () => {
   // 0 days against an unknown lead time: the old `lead_time_days ?? 0` compared 0 <= 0 and painted it as short.
   const cover = await screen.findByText("0 days");
   expect(cover).not.toHaveClass("text-rose-600");
+});
+
+
+it("says when the list shows only part of the queue", async () => {
+  api.list.mockResolvedValue({ ...listOf([decision()]), count: 1, total: 240 });
+  renderPage();
+  expect(await screen.findByText("Showing 1 of 240 open decisions")).toBeInTheDocument();
 });
