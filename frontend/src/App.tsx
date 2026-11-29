@@ -80,6 +80,9 @@ const InventoryPage = lazy(() =>
 const ForgotPasswordPage = lazy(() =>
   import("@/pages/ForgotPassword").then((m) => ({ default: m.ForgotPasswordPage }))
 );
+const RequestAccessPage = lazy(() =>
+  import("@/pages/RequestAccess").then((m) => ({ default: m.RequestAccessPage }))
+);
 const ResetPasswordPage = lazy(() =>
   import("@/pages/ResetPassword").then((m) => ({ default: m.ResetPasswordPage }))
 );
@@ -181,6 +184,17 @@ export default function App() {
               <ErrorBoundary>
                 <Suspense fallback={<PageFallback />}>
                   <ForgotPasswordPage />
+                </Suspense>
+              </ErrorBoundary>
+            }
+          />
+          {/* Public: how someone without an invitation asks for a workspace. */}
+          <Route
+            path="/request-access"
+            element={
+              <ErrorBoundary>
+                <Suspense fallback={<PageFallback />}>
+                  <RequestAccessPage />
                 </Suspense>
               </ErrorBoundary>
             }
