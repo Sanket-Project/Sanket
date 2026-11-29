@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 
 from app.core.exceptions import NotFoundError, PermissionDeniedError, ValidationError
-from app.models.webhook import WebhookDelivery, WebhookEndpoint, WebhookEventType
+from app.models.webhook import WebhookDelivery, WebhookEndpoint, WebhookEventType, events_for_industry
 from app.routers.industry_router import TenantId, UserId
 from app.services import audit, webhooks
 
@@ -45,6 +45,13 @@ def _require_admin(request: Request) -> None:
         raise PermissionDeniedError("Only owner/admin can manage webhooks")
 
 
+def _require_industry_events(request: Request, events: list[str]) -> None:
+    allowed = events_for_industry(getattr(request.state, "industry_code", None))
+    blocked = sorted(set(events) - allowed)
+    if blocked:
+        raise ValidationError(f"Not available for this workspace: {blocked}")
+
+
 @router.get("/endpoints")
 async def list_endpoints(request: Request, tenant_id: TenantId) -> list[dict[str, Any]]:
     db = request.app.state.db
@@ -78,6 +85,7 @@ async def create_endpoint(
     user_id: UserId,
 ) -> dict[str, Any]:
     _require_admin(request)
+    _require_industry_events(request, body.enabled_events)
     db = request.app.state.db
     secret = webhooks.generate_secret()
     async with db.session(str(tenant_id)) as session:
@@ -128,6 +136,7 @@ async def update_endpoint(
         unknown = [e for e in body.enabled_events if e not in _VALID_EVENTS]
         if unknown:
             raise ValidationError(f"Unknown event types: {unknown}")
+        _require_industry_events(request, body.enabled_events)
 
     async with db.session(str(tenant_id)) as session:
         ep = await session.scalar(

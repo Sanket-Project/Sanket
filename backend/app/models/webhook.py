@@ -25,6 +25,18 @@ class WebhookEventType(enum.StrEnum):
     usage_quota_exceeded = "usage.quota_exceeded"
 
 
+_PHARMA_ONLY = {
+    WebhookEventType.pharma_batch_released.value,
+    WebhookEventType.pharma_batch_recalled.value,
+}
+
+
+def events_for_industry(industry: str | None) -> set[str]:
+    """Event types a workspace of this industry can subscribe to."""
+    every = {e.value for e in WebhookEventType}
+    return every if industry == "pharma" else every - _PHARMA_ONLY
+
+
 class WebhookEndpoint(UUIDPrimaryKey, TimestampMixin, Base):
     __tablename__ = "webhook_endpoints"
 
