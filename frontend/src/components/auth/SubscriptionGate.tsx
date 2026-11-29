@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/Input";
 import { BrandLogo } from "@/components/ui/Logo";
 import { getErrorMessage, isServerError } from "@/utils/errors";
 import { openRazorpayCheckout } from "@/utils/razorpay";
+import { FREE_TRIAL_DAYS } from "@/utils/trial";
 
 const ALLOWED_REDIRECT_HOSTS = [
   "rzp.io",
@@ -35,7 +36,8 @@ function isSafeRedirectUrl(url: string): boolean {
 
 export const SubscriptionGate = ({ children }: { children: React.ReactNode }) => {
   const location = useLocation();
-  const { email: userEmail, logout } = useAuthStore();
+  const { email: userEmail, logout, role } = useAuthStore();
+  const canStartTrial = role === "owner" || role === "admin";
   const qc = useQueryClient();
   const [billingEmail, setBillingEmail] = useState(userEmail || "");
   const [selectedPlan, setSelectedPlan] = useState<{ id: string; trial_days: number } | null>(null);
@@ -177,6 +179,16 @@ export const SubscriptionGate = ({ children }: { children: React.ReactNode }) =>
     },
   });
 
+  // The free trial needs no card and no payment page (D1). 403, 409 and 5xx
+  // answers are toasted once by the API client's interceptor.
+  const trial = useMutation({
+    mutationFn: () => billingApi.startTrial(),
+    onSuccess: () => {
+      toast.success("Your free trial has started. Welcome aboard!");
+      qc.invalidateQueries({ queryKey: ["billing"] });
+    },
+  });
+
   // Bypass on billing page so the user can manage subscriptions
   if (location.pathname === "/workspace/billing") {
     return <>{children}</>;
@@ -309,7 +321,7 @@ ${contactName}`;
 
         {isTrialExpired ? (
           <div className="mt-4 w-full max-w-2xl bg-amber-500/10 border border-amber-500/30 text-amber-500 text-xs rounded-xl p-3 text-center">
-            <strong>Your 14-day free trial has expired.</strong> Please complete a monthly or yearly payment below to restore access to the software.
+            <strong>Your {FREE_TRIAL_DAYS}-day free trial has expired.</strong> Please complete a monthly or yearly payment below to restore access to the software.
           </div>
         ) : sub && !hasAccess ? (
           <div className="mt-4 w-full max-w-2xl bg-rose-500/10 border border-rose-500/30 text-rose-500 text-xs rounded-xl p-3 text-center">
@@ -363,13 +375,13 @@ ${contactName}`;
                 <Clock size={12} />
                 <span>Trial</span>
               </div>
-              <h3 className="text-lg font-bold text-content mt-1 leading-tight">14-Day Free Trial</h3>
+              <h3 className="text-lg font-bold text-content mt-1 leading-tight">{FREE_TRIAL_DAYS}-Day Free Trial</h3>
               <p className="text-xs text-content-subtle mt-1.5 leading-relaxed line-clamp-2 min-h-[2rem]">
-                Test-drive growth forecasting tools free for 14 days. Cancel anytime.
+                No card needed. Choose a plan before it ends to keep going.
               </p>
               <div className="mt-2.5 flex items-baseline gap-1 text-content">
                 <span className="text-2xl font-semibold">Free</span>
-                <span className="text-xs text-content-muted">then ₹4,995/mo</span>
+                <span className="text-xs text-content-muted">for {FREE_TRIAL_DAYS} days</span>
               </div>
               <ul className="mt-2.5 space-y-1.5 text-[11px] text-content-muted font-medium">
                 <li className="flex items-center gap-1.5"><Check size={12} className="text-emerald-500" /> 10,000 SKUs</li>
@@ -379,10 +391,11 @@ ${contactName}`;
             <Button
               className="w-full mt-4"
               variant={hasTrialHistory ? "secondary" : "primary"}
-              disabled={hasTrialHistory}
-              onClick={() => handleSelectPlan("growth_monthly", 14)}
+              disabled={hasTrialHistory || !canStartTrial}
+              loading={trial.isPending}
+              onClick={() => trial.mutate()}
             >
-              {hasTrialHistory ? "Trial Already Used" : "Start Free Trial"}
+              {hasTrialHistory ? "Trial Already Used" : canStartTrial ? "Start Free Trial" : "Ask your workspace owner"}
             </Button>
           </div>
 
