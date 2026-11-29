@@ -18,7 +18,6 @@ from app.core.exceptions import (
 from app.core.firebase_auth import get_verifier
 from app.core.rbac import require_admin
 from app.models.enums import IndustryCode
-from app.models.industry import IndustryProfile
 from app.models.tenant import Tenant, User
 from app.schemas.industry import (
     EffectiveIndustryConfigOut,
@@ -29,6 +28,7 @@ from app.schemas.industry import (
 from app.schemas.onboarding import load_onboarding_state
 from app.services.industry_config import (
     EffectiveIndustryConfig,
+    get_or_create_profile,
     merge_focus_into_flags,
     resolve_effective_config,
 )
@@ -167,22 +167,7 @@ async def update_industry_profile(
     db = request.app.state.db
     industry = IndustryCode(ctx.code)
     async with db.session(str(tenant_id)) as session:
-        profile = await session.scalar(
-            select(IndustryProfile).where(
-                IndustryProfile.tenant_id == tenant_id,
-                IndustryProfile.industry == industry,
-            )
-        )
-        if profile is None:
-            profile = IndustryProfile(
-                id=uuid.uuid4(),
-                tenant_id=tenant_id,
-                industry=industry,
-                custom_signal_types=[],
-                model_overrides={},
-                feature_flags={},
-            )
-            session.add(profile)
+        profile = await get_or_create_profile(session, tenant_id, industry)
 
         if body.custom_horizon_weeks is not None:
             profile.custom_horizon_weeks = body.custom_horizon_weeks

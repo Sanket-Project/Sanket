@@ -133,6 +133,31 @@ async def resolve_effective_config(
     )
 
 
+async def get_or_create_profile(
+    session: Any, tenant_id: uuid.UUID, industry: IndustryCode
+) -> IndustryProfile:
+    """The workspace's profile row for its industry, created empty if missing."""
+    from sqlalchemy import select
+
+    profile = await session.scalar(
+        select(IndustryProfile).where(
+            IndustryProfile.tenant_id == tenant_id,
+            IndustryProfile.industry == industry,
+        )
+    )
+    if profile is None:
+        profile = IndustryProfile(
+            id=uuid.uuid4(),
+            tenant_id=tenant_id,
+            industry=industry,
+            custom_signal_types=[],
+            model_overrides={},
+            feature_flags={},
+        )
+        session.add(profile)
+    return profile
+
+
 def merge_focus_into_flags(
     flags: dict[str, Any] | None,
     keywords: Iterable[Any],
