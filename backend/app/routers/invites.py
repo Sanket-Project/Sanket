@@ -27,7 +27,7 @@ from app.models.enums import UserRole
 from app.models.invite import Invite, InviteStatus
 from app.models.tenant import Tenant, User
 from app.routers.industry_router import TenantId, UserId
-from app.schemas.invite import InviteCreate, InviteCreated, InviteList, InviteOut
+from app.schemas.invite import InviteCreate, InviteCreated, InviteList, InviteOut, MemberList, MemberOut
 
 log = structlog.get_logger(__name__)
 
@@ -74,6 +74,32 @@ async def list_invites(request: Request, tenant_id: TenantId) -> InviteList:
             invites=[InviteOut.model_validate(r) for r in rows],
             seats_used=used,
             seats_total=tenant.max_users,
+        )
+
+
+@router.get("/members", response_model=MemberList)
+async def list_members(request: Request, tenant_id: TenantId) -> MemberList:
+    """Everyone in this workspace. RLS scopes it; no password data leaves."""
+    async with request.app.state.db.session(str(tenant_id)) as session:
+        rows = (
+            await session.scalars(
+                select(User)
+                .where(User.tenant_id == tenant_id)
+                .order_by(User.is_active.desc(), User.full_name)
+            )
+        ).all()
+        return MemberList(
+            members=[
+                MemberOut(
+                    id=u.id,
+                    full_name=u.full_name,
+                    email=u.email,
+                    role=u.role.value,
+                    is_active=u.is_active,
+                    last_login_at=u.last_login_at,
+                )
+                for u in rows
+            ]
         )
 
 

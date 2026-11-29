@@ -38,3 +38,18 @@ class InviteList(BaseModel):
     invites: list[InviteOut]
     seats_used: int
     seats_total: int
+
+
+class MemberOut(BaseModel):
+    model_config = {"from_attributes": True}
+
+    id: uuid.UUID
+    full_name: str | None
+    email: str
+    role: str
+    is_active: bool
+    last_login_at: datetime | None
+
+
+class MemberList(BaseModel):
+    members: list[MemberOut]
