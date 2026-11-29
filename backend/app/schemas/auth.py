@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
@@ -136,3 +137,27 @@ class AcceptInviteResponse(SessionInfo):
     """
 
     tenant_slug: str
+
+
+class InvitePreviewRequest(BaseModel):
+    """Look at an invitation before redeeming it. Same token rules as accepting."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    token: str = Field(min_length=16, max_length=256)
+
+
+class InvitePreview(BaseModel):
+    """What the invitee is about to join.
+
+    Nothing here goes beyond what redeeming the same link already returns to
+    whoever holds it.
+    """
+
+    workspace_name: str
+    industry: IndustryCode
+    industry_label: str
+    role: str
+    email: str
+    invited_by_name: str | None
+    expires_at: datetime

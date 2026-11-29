@@ -39,6 +39,10 @@ _PUBLIC_PATHS: frozenset[str] = frozenset(
         # bearer, until this call creates one. Authenticated by the one-time
         # token in the body, which the handler compares by hash.
         "/api/v1/auth/accept-invite",
+        # Invite preview: shows the invitee which workspace they are joining
+        # before they choose a password. Same token, same single 404, and the
+        # same per-network attempt gate as redemption.
+        "/api/v1/auth/invite-preview",
         # Public demo: authenticates the shared sandbox account server-side, so
         # it must be reachable without an existing bearer.
         "/api/v1/auth/sandbox-session",

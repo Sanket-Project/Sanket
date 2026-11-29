@@ -58,12 +58,15 @@ from app.schemas.auth import (
     DevLoginResponse,
     FirebaseConfig,
     GoogleSignUpRequest,
+    InvitePreview,
+    InvitePreviewRequest,
     SandboxSessionResponse,
     SessionInfo,
     SignUpRequest,
 )
 from app.schemas.onboarding import default_onboarding_state, load_onboarding_state
 from app.services import audit
+from app.services.industry_context import INDUSTRY_REGISTRY
 from app.services.workspace import create_tenant
 
 log = structlog.get_logger(__name__)
@@ -81,6 +84,28 @@ def _bearer(request: Request) -> str:
 
 def _client_ip(request: Request) -> str | None:
     return client_ip_from_request(request, get_settings().trusted_proxy_count)
+
+
+def _redis(request: Request):
+    return getattr(request.app.state, "redis", None)
+
+
+async def _invite_gate(request: Request) -> str:
+    """Per-network gate shared by invite preview and redemption.
+
+    Both endpoints give one 404 for every bad link, so a guesser learns nothing
+    from either; this caps how many guesses a network gets across both, at the
+    sign-in IP threshold. Returns the counter key so the caller can record a miss.
+    """
+    key = f"invite_attempt:ip:{_client_ip(request) or 'unknown'}"
+    locked, retry_after = await is_locked_out(key, _redis(request), max_attempts=IP_MAX_ATTEMPTS)
+    if locked:
+        raise HTTPException(
+            status_code=429,
+            detail="Too many attempts. Try again later.",
+            headers={"Retry-After": str(retry_after)},
+        )
+    return key
 
 
 @router.get("/config", response_model=FirebaseConfig)
@@ -707,6 +732,49 @@ async def google_signup(
     )
 
 
+@router.post("/invite-preview", response_model=InvitePreview)
+async def invite_preview(body: InvitePreviewRequest, request: Request) -> InvitePreview:
+    """Show who is inviting whom to what, before a password is chosen.
+
+    Resolves exactly as redemption does and fails the same way for unknown,
+    used, revoked and expired links and for a suspended workspace. Reads only;
+    the invite stays pending.
+    """
+    attempt_key = await _invite_gate(request)
+    token_hash = hashlib.sha256(body.token.encode("utf-8")).hexdigest()
+
+    db = request.app.state.db
+    resolved_tenant = await db.lookup_tenant("invite", token_hash)
+    async with db.session(str(resolved_tenant) if resolved_tenant else None) as db_session:
+        invite = await db_session.scalar(
+            select(Invite).where(
+                Invite.token_hash == token_hash,
+                Invite.status == InviteStatus.pending,
+            )
+        )
+        tenant_row = await db_session.get(Tenant, invite.tenant_id) if invite is not None else None
+        if (
+            invite is None
+            or invite.expires_at <= datetime.now(tz=UTC)
+            or tenant_row is None
+            or tenant_row.status == TenantStatus.suspended
+        ):
+            await record_failure(attempt_key, _redis(request))
+            raise NotFoundError("Invite")
+
+        inviter = await db_session.get(User, invite.invited_by) if invite.invited_by else None
+        context = INDUSTRY_REGISTRY.get(tenant_row.industry.value)
+        return InvitePreview(
+            workspace_name=tenant_row.display_name,
+            industry=tenant_row.industry,
+            industry_label=context.display_name if context else tenant_row.industry.value,
+            role=invite.role.value,
+            email=invite.email,
+            invited_by_name=inviter.full_name if inviter else None,
+            expires_at=invite.expires_at,
+        )
+
+
 @router.post("/accept-invite", response_model=AcceptInviteResponse, status_code=201)
 async def accept_invite(
     body: AcceptInviteRequest, request: Request, settings: SettingsDep
@@ -727,6 +795,7 @@ async def accept_invite(
     rather than only at invite time, because all three can change in the days
     between sending a link and someone clicking it.
     """
+    attempt_key = await _invite_gate(request)
     token_hash = hashlib.sha256(body.token.encode("utf-8")).hexdigest()
 
     db = request.app.state.db
@@ -748,10 +817,12 @@ async def accept_invite(
         # links: distinguishing them would let someone probe which invitations
         # exist for an address they do not control.
         if invite is None or invite.expires_at <= datetime.now(tz=UTC):
+            await record_failure(attempt_key, _redis(request))
             raise NotFoundError("Invite")
 
         tenant_row = await db_session.get(Tenant, invite.tenant_id)
         if tenant_row is None or tenant_row.status == TenantStatus.suspended:
+            await record_failure(attempt_key, _redis(request))
             raise NotFoundError("Invite")
 
         # Global, not scoped to the invite's tenant — matching /auth/signup.

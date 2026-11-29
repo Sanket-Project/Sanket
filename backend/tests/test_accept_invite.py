@@ -296,3 +296,120 @@ async def test_acceptance_respects_the_seat_limit(
         json={"token": raw, "name": "No Seat", "password": "An0therSecret!"},
     )
     assert r.status_code == 409, r.text
+
+
+
+def _from(ip: str) -> dict[str, str]:
+    """Each test its own network, so the shared invite counter never leaks across tests."""
+    return {"X-Forwarded-For": ip}
+
+
+async def test_preview_shows_the_workspace_before_anyone_sets_a_password(client: AsyncClient) -> None:
+    owner = await _owner_token(client, "invite-preview", "fashion")
+    raw = await _invite(client, owner, "preview@invite.example.com", "analyst")
+
+    r = await client.post("/api/v1/auth/invite-preview", json={"token": raw}, headers=_from("198.51.100.10"))
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["workspace_name"] == "Invite-preview"
+    assert body["industry"] == "fashion"
+    assert body["industry_label"] == "Apparel & Fashion"
+    assert body["role"] == "analyst"
+    assert body["email"] == "preview@invite.example.com"
+    assert body["invited_by_name"] == "invite-preview Owner"
+    assert body["expires_at"]
+
+
+async def test_preview_does_not_use_up_the_invite(client: AsyncClient) -> None:
+    owner = await _owner_token(client, "invite-preview-keep", "fashion")
+    raw = await _invite(client, owner, "keep@invite.example.com", "viewer")
+    await client.post("/api/v1/auth/invite-preview", json={"token": raw}, headers=_from("198.51.100.11"))
+    joined = await client.post(
+        "/api/v1/auth/accept-invite",
+        json={"token": raw, "name": "Keep", "password": "An0therSecret!"},
+        headers=_from("198.51.100.11"),
+    )
+    assert joined.status_code == 201, joined.text
+
+
+async def test_every_bad_link_gets_the_same_answer(client: AsyncClient, db_session: AsyncSession) -> None:
+    ip = _from("198.51.100.12")
+    owner = await _owner_token(client, "invite-same", "fashion")
+    auth = {"Authorization": f"Bearer {owner}"}
+
+    used = await _invite(client, owner, "used@invite.example.com", "viewer")
+    await client.post(
+        "/api/v1/auth/accept-invite",
+        json={"token": used, "name": "Used", "password": "An0therSecret!"},
+        headers=ip,
+    )
+    expired = await _invite(client, owner, "late@invite.example.com", "viewer")
+    await db_session.execute(
+        text("UPDATE invites SET expires_at = now() - interval '1 day' WHERE email = 'late@invite.example.com'")
+    )
+    created = await client.post(
+        "/api/v1/invites", json={"email": "gone@invite.example.com", "role": "viewer"}, headers=auth
+    )
+    revoked = created.json()["invite_url"].split("token=")[1]
+    await client.delete(f"/api/v1/invites/{created.json()['id']}", headers=auth)
+    owner2 = await _owner_token(client, "invite-suspended", "fashion")
+    suspended = await _invite(client, owner2, "paused@invite.example.com", "viewer")
+    await db_session.execute(text("UPDATE tenants SET status = 'suspended' WHERE slug = 'invite-suspended'"))
+    await db_session.commit()
+
+    answers = []
+    for token in ("never-issued-token-0000000000", used, expired, revoked, suspended):
+        r = await client.post("/api/v1/auth/invite-preview", json={"token": token}, headers=ip)
+        answers.append((r.status_code, r.json()))
+    assert answers == [(404, {"detail": "Invite not found"})] * 5
+
+
+async def test_bad_links_from_one_network_share_one_limit(client: AsyncClient) -> None:
+    ip = _from("198.51.100.13")
+    for n in range(13):
+        r = await client.post(
+            "/api/v1/auth/invite-preview", json={"token": f"guess-preview-{n:020d}"}, headers=ip
+        )
+        assert r.status_code == 404
+    for n in range(12):
+        r = await client.post(
+            "/api/v1/auth/accept-invite",
+            json={"token": f"guess-accept-{n:021d}", "name": "Guess", "password": "An0therSecret!"},
+            headers=ip,
+        )
+        assert r.status_code == 404
+
+    preview = await client.post(
+        "/api/v1/auth/invite-preview", json={"token": "guess-preview-final-000000"}, headers=ip
+    )
+    accept = await client.post(
+        "/api/v1/auth/accept-invite",
+        json={"token": "guess-accept-final-0000000", "name": "Guess", "password": "An0therSecret!"},
+        headers=ip,
+    )
+    assert (preview.status_code, accept.status_code) == (429, 429)
+    assert int(preview.headers["Retry-After"]) > 0
+    assert preview.json()["detail"] == "Too many attempts. Try again later."
+
+    other = await client.post(
+        "/api/v1/auth/invite-preview", json={"token": "guess-preview-final-000000"}, headers=_from("198.51.100.14")
+    )
+    assert other.status_code == 404, "another network is not affected"
+
+
+async def test_a_full_workspace_is_not_counted_as_a_guess(client: AsyncClient, db_session: AsyncSession) -> None:
+    ip = _from("198.51.100.15")
+    owner = await _owner_token(client, "invite-full", "fashion")
+    raw = await _invite(client, owner, "full@invite.example.com", "viewer")
+    await db_session.execute(text("UPDATE tenants SET max_users = 1 WHERE slug = 'invite-full'"))
+    await db_session.commit()
+
+    for _ in range(26):
+        r = await client.post(
+            "/api/v1/auth/accept-invite",
+            json={"token": raw, "name": "No Seat", "password": "An0therSecret!"},
+            headers=ip,
+        )
+        assert r.status_code == 409, r.text
+    still = await client.post("/api/v1/auth/invite-preview", json={"token": raw}, headers=ip)
+    assert still.status_code == 200, still.text
