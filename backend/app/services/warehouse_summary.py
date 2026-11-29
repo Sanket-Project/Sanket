@@ -13,6 +13,7 @@ from app.models.inventory import InventoryLevel
 from app.services.coverage import coverage
 from app.services.decision_builder import latest_completed_run
 from app.services.locations import display_name, load_locations, normalize_code
+from app.services.stock_attention import location_attention
 
 
 async def stock_version(session: AsyncSession, *, tenant_id: uuid.UUID, industry: str) -> str:
@@ -61,7 +62,7 @@ async def warehouse_summary(session: AsyncSession, *, tenant_id: uuid.UUID, indu
             if item is None or sku["sku_id"] in item["skus"]:
                 continue
             item["skus"].add(sku["sku_id"])
-            status = level["status"]
+            status = location_attention(level)
             if status in ("critical", "low"):
                 item["needs_stock"] += 1
             elif status == "excess":

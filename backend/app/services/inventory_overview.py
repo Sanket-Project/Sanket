@@ -15,6 +15,7 @@ from app.models.product import Product, Sku
 from app.models.recommendation import Recommendation
 from app.services.coverage import coverage
 from app.services.locations import load_locations, location_noun
+from app.services.stock_attention import ATTENTION_STATUSES, in_location, location_attention
 
 
 async def inventory_overview(
@@ -39,19 +40,29 @@ async def inventory_overview(
     if sort not in {"sku", "available_asc", "available_desc", "freshness"}:
         raise ValueError(f"unsupported inventory sort: {sort}")
     base = select(InventoryLevel).join(Sku, Sku.id == InventoryLevel.sku_id).join(Product, Product.id == Sku.product_id).where(*predicates)
+    # One coverage pass for the whole scope: it decides the filter, the counts
+    # and the page's coverage, all by the same rule and the same location.
+    scope_ids = set((await session.execute(
+        select(func.distinct(InventoryLevel.sku_id))
+        .join(Sku, Sku.id == InventoryLevel.sku_id)
+        .join(Product, Product.id == Sku.product_id)
+        .where(*predicates)
+    )).scalars().all())
+    scope_coverage = await coverage(session, tenant_id=tenant_id, industry=industry, sku_ids=list(scope_ids)) if scope_ids else {"skus": []}
+
+    def kinds_for(item: dict[str, Any]) -> set[str]:
+        states = {location_attention(loc) for loc in item["locations"] if in_location(loc, location)}
+        return {kind for kind, wanted in ATTENTION_STATUSES.items() if states & wanted}
+
+    attention_counts = {kind: 0 for kind in ATTENTION_STATUSES}
+    matching: set[uuid.UUID] = set()
+    for item in scope_coverage["skus"]:
+        kinds = kinds_for(item)
+        for kind in kinds:
+            attention_counts[kind] += 1
+        if attention != "all" and attention in kinds:
+            matching.add(uuid.UUID(item["sku_id"]))
     if attention != "all":
-        all_coverage = await coverage(session, tenant_id=tenant_id, industry=industry)
-        matching = {
-            uuid.UUID(item["sku_id"])
-            for item in all_coverage["skus"]
-            if (
-                attention == "needs" and any(loc.get("status") in {"critical", "low"} for loc in item["locations"])
-            ) or (
-                attention == "excess" and any(loc.get("status") == "excess" for loc in item["locations"])
-            ) or (
-                attention == "unknown" and any(loc.get("status") in {None, "unknown"} for loc in item["locations"])
-            )
-        }
         predicates.append(Sku.id.in_(matching) if matching else Sku.id == uuid.UUID(int=0))
     filtered = base.subquery()
     totals = (await session.execute(select(
@@ -78,7 +89,8 @@ async def inventory_overview(
         .join(Product, Product.id == Sku.product_id).where(*scope)
         .distinct().order_by(InventoryLevel.location).limit(1000)
     )).scalars().all())
-    cov = await coverage(session, tenant_id=tenant_id, industry=industry, sku_ids=ids)
+    page_ids = {str(i) for i in ids}
+    cov = {**scope_coverage, "skus": [s for s in scope_coverage["skus"] if s["sku_id"] in page_ids]}
     recommendations = (await session.execute(
         select(Recommendation.sku_id, Recommendation.headline, Location.code)
         .join(Location, Location.id == Recommendation.location_id)
@@ -102,6 +114,7 @@ async def inventory_overview(
                     "available_units": float(lvl.available_units), "as_of": lvl.as_of.isoformat() if lvl.as_of else None,
                     "source": lvl.source} for lvl in levels],
         "coverage": {"industry": industry, **cov},
+        "attention_counts": attention_counts,
         "recommendations": [{"sku_id": str(r.sku_id), "location": r.code, "headline": r.headline}
                             for r in recommendations],
     }
