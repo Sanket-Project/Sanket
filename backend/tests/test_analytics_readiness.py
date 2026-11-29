@@ -14,3 +14,22 @@ def test_readiness_reports_no_data_explicitly():
 
     assert all(metric["status"] == "unavailable" for metric in result.values())
     assert result["units_sold"]["reason"] == "No imported records"
+
+
+
+def test_revenue_from_price_and_quantity_counts_as_available():
+    result = sales_readiness({"sku", "quantity", "timestamp", "price"}, 4)
+
+    assert result["revenue_by_date"] == {"status": "available", "label": "Revenue by date (price × quantity)"}
+
+
+def test_a_price_without_quantity_does_not_make_revenue():
+    result = sales_readiness({"sku", "timestamp", "price"}, 4)
+
+    assert result["revenue_by_date"]["status"] == "unavailable"
+
+
+def test_a_revenue_column_keeps_its_plain_label():
+    result = sales_readiness({"sku", "quantity", "timestamp", "price", "revenue"}, 4)
+
+    assert result["revenue_by_date"]["label"] == "Revenue by date"
