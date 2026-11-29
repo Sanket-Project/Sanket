@@ -35,6 +35,20 @@ async def refresh_status(session, tenant_id, industry) -> dict | None:
     return result
 
 
+async def refresh_outdated(session, tenant_id, industry, refresh: dict | None) -> bool:
+    """True when the latest job failed and the forecast inputs changed since it began.
+
+    Such a failure describes data that is gone; the UI hides it and tries once more.
+    """
+    if not refresh or refresh.get("status") != "failed":
+        return False
+    changed = await session.scalar(text(
+        'SELECT changed_at FROM forecast_input_changes '
+        'WHERE tenant_id=:t AND industry=CAST(:i AS industry_code)'
+    ), {'t': tenant_id, 'i': industry})
+    return changed is not None and changed != refresh.get("input_revision")
+
+
 async def run_is_stale(session, tenant_id, industry, run: ForecastRun | None) -> bool:
     if run is None or run.completed_at is None:
         return True
@@ -78,9 +92,10 @@ async def read_latest(db, tenant_id, industry, *, view='skus', offset=0, limit=6
         else:
             run = await latest_completed_run(session, tenant_id, IndustryCode(industry))
         refresh = await refresh_status(session, tenant_id, industry)
+        outdated = await refresh_outdated(session, tenant_id, industry, refresh)
         stale = await run_is_stale(session, tenant_id, industry, run)
         if run is None:
-            return {'forecast': None, 'refresh': refresh, 'stale': stale}
+            return {'forecast': None, 'refresh': refresh, 'refresh_outdated': outdated, 'stale': stale}
         args = {'t': tenant_id, 'r': run.id, 'limit': limit, 'offset': offset,
                 'search': f"%{search.strip()}%" if search.strip() else None}
         counts = (await session.execute(text(
@@ -164,7 +179,7 @@ async def read_latest(db, tenant_id, industry, *, view='skus', offset=0, limit=6
             'sku_labels': labels,
             'location_status': 'ready' if location_ready else 'failed' if location_error else 'pending',
             'location_reason': location_error,
-        }, 'refresh': refresh, 'stale': stale}
+        }, 'refresh': refresh, 'refresh_outdated': outdated, 'stale': stale}
 
 
 async def request_refresh(db, queue, tenant_id, industry, *, horizon=26, force=False,

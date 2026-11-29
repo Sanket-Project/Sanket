@@ -14,7 +14,7 @@ async def test_latest_empty_does_not_infer(client, signed_in_workspace):
     _, headers = await signed_in_workspace()
     r = await client.get('/api/v1/forecasts/latest', headers=headers)
     assert r.status_code == 200, r.text
-    assert r.json() == {'forecast': None, 'refresh': None, 'stale': True}
+    assert r.json() == {'forecast': None, 'refresh': None, 'refresh_outdated': False, 'stale': True}
 
 
 async def test_latest_saved_pages_summary_and_backtest_exclusion(
