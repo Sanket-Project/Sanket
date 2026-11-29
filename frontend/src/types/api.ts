@@ -82,22 +82,18 @@ export interface OnboardingStateUpdate {
   step_meta?: Record<string, unknown>;
 }
 
-// ── Planning calendar & rules (GET/PUT /planning/config) ─────────────────────
-export interface PlanningCalendar {
-  fiscal_year_start_month: number;
-  period: "weekly" | "monthly";
-  week_start: "monday" | "sunday";
-  horizon_weeks: number;
-}
-export interface PlanningRules {
-  min_history_weeks: number;
-  default_service_level: number;
-  review_cadence: "weekly" | "biweekly" | "monthly";
-}
+// ── Planning settings (GET/PUT /planning/config) ─────────────────────────────
+export type ReviewCadence = "weekly" | "biweekly" | "monthly";
 export interface PlanningConfig {
-  calendar: PlanningCalendar;
-  rules: PlanningRules;
+  horizon_weeks: number;
+  industry_default_horizon_weeks: number;
+  /** 0.50–0.999 — shown to people as a percentage. */
+  service_level: number;
+  review_cadence: ReviewCadence;
+  /** False until someone saves; the values are then what ordering already uses. */
+  saved: boolean;
 }
+export type PlanningConfigUpdate = Partial<Pick<PlanningConfig, "horizon_weeks" | "service_level" | "review_cadence">>;
 
 // ── Team invites (/invites) ──────────────────────────────────────────────────
 export type InviteRole = "admin" | "analyst" | "viewer";

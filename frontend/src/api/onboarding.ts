@@ -7,6 +7,7 @@ import type {
   OnboardingState,
   OnboardingStateUpdate,
   PlanningConfig,
+  PlanningConfigUpdate,
 } from "@/types/api";
 
 export const onboardingApi = {
@@ -21,7 +22,7 @@ export const onboardingApi = {
 export const planningApi = {
   getConfig: () =>
     apiClient.get<PlanningConfig>("/planning/config").then((r) => r.data),
-  updateConfig: (body: Partial<PlanningConfig>) =>
+  updateConfig: (body: PlanningConfigUpdate) =>
     apiClient.put<PlanningConfig>("/planning/config", body).then((r) => r.data),
 };
 
