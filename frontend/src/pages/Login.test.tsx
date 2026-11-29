@@ -28,6 +28,7 @@ const renderLogin = () => render(
 
 describe("invitation-only sign in", () => {
   beforeEach(() => {
+    window.localStorage.clear();
     vi.restoreAllMocks();
     useAuthStore.setState({ isAuthenticated: false, ready: true });
     window.history.replaceState({}, "", "/login");
@@ -59,5 +60,54 @@ describe("invitation-only sign in", () => {
     useAuthStore.setState({ isAuthenticated: true });
     renderLogin();
     expect(await screen.findByRole("heading", { name: /workspace dashboard/i })).toBeInTheDocument();
+  });
+});
+
+describe("a way in for everyone who reaches sign-in", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    window.localStorage.clear();
+    useAuthStore.setState({ isAuthenticated: false, ready: true });
+  });
+
+  it("offers invitees and prospects their next step", () => {
+    renderLogin();
+    expect(screen.getByText("Got an invitation? Open the link in your invite email to set your password.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Request access" })).toHaveAttribute("href", "/request-access");
+    expect(screen.queryByRole("button", { name: /create account/i })).not.toBeInTheDocument();
+  });
+
+  it("explains what the workspace field wants", () => {
+    renderLogin();
+    expect(screen.getByText("The short name in your invite, like atelier-kora.")).toBeInTheDocument();
+  });
+
+  it("picks up where the invite left off", () => {
+    render(
+      <MemoryRouter
+        initialEntries={[{ pathname: "/login", state: { email: "jane@atelier.example.com", tenantSlug: "atelier-kora", workspaceName: "Atelier Kora" } }]}
+      >
+        <Routes><Route path="/login" element={<LoginPage />} /></Routes>
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("You've joined Atelier Kora. Sign in with the password you just set.");
+    expect(screen.getByLabelText(/^workspace$/i)).toHaveValue("atelier-kora");
+    expect(screen.getByLabelText(/^email$/i)).toHaveValue("jane@atelier.example.com");
+    expect(screen.getByLabelText(/^password$/i)).toHaveFocus();
+  });
+
+  it("remembers the last workspace used on this device", async () => {
+    window.localStorage.setItem("sanket.lastWorkspace", "saved-workspace");
+    useAuthStore.setState({ login: vi.fn().mockResolvedValue({}) });
+    const user = userEvent.setup();
+    renderLogin();
+    const workspace = screen.getByLabelText(/^workspace$/i);
+    expect(workspace).toHaveValue("saved-workspace");
+    await user.clear(workspace);
+    await user.type(workspace, "atelier-kora");
+    await user.type(screen.getByLabelText(/^email$/i), "jane@atelier.example.com");
+    await user.type(screen.getByLabelText(/^password$/i), "Sup3rSecret!");
+    await user.click(screen.getByRole("button", { name: /^sign in/i }));
+    await waitFor(() => expect(window.localStorage.getItem("sanket.lastWorkspace")).toBe("atelier-kora"));
   });
 });

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { Lock, Mail, Building2, Workflow, ArrowRight, CheckCircle2 } from "@/components/ui/icons";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
@@ -139,25 +139,55 @@ const NarrativePanel = ({ isSignUp, reduceMotion }: { isSignUp: boolean; reduceM
   </aside>
 );
 
+/** What AcceptInvite (and route guards) can hand to sign-in. */
+type LoginState = { from?: string; email?: string; tenantSlug?: string; workspaceName?: string };
+
+const LAST_WORKSPACE_KEY = "sanket.lastWorkspace";
+
+/** The workspace slug last signed into on this device. Not a secret, only a convenience. */
+function readLastWorkspace(): string {
+  try {
+    return window.localStorage.getItem(LAST_WORKSPACE_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function rememberWorkspace(slug: string): void {
+  try {
+    window.localStorage.setItem(LAST_WORKSPACE_KEY, slug);
+  } catch {
+    // Private mode or storage disabled: the prefill is a nicety, never a blocker.
+  }
+}
+
 export const LoginPage = () => {
   const navigate = useNavigate();
-  const location = useLocation() as { state?: { from?: string } };
+  const location = useLocation() as { state?: LoginState | null };
+  const arrival: LoginState = location.state ?? {};
+  // Arriving from a redeemed invite: the account exists, only the password is left.
+  const joined = Boolean(arrival.email);
   const isAuth = useAuthStore((s) => s.isAuthenticated);
   const login = useAuthStore((s) => s.login);
   const reduceMotion = Boolean(useReducedMotion());
-  const [tenant_slug, setSlug] = useState("");
-  const [email, setEmail] = useState("");
+  const [tenant_slug, setSlug] = useState(() => arrival.tenantSlug ?? readLastWorkspace());
+  const [email, setEmail] = useState(arrival.email ?? "");
+  const passwordRef = useRef<HTMLInputElement>(null);
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (joined) passwordRef.current?.focus();
+  }, [joined]);
   if (isAuth) return <Navigate to="/workspace" replace />;
-  const destination = location.state?.from?.startsWith("/workspace") ? location.state.from : "/workspace";
+  const destination = arrival.from?.startsWith("/workspace") ? arrival.from : "/workspace";
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
     setLoading(true);
     try {
       await login({ tenant_slug, email, password });
+      if (!firebaseEnabled && tenant_slug) rememberWorkspace(tenant_slug);
       toast.success("Welcome back!");
       navigate(destination, { replace: true });
     } catch (err) { setError(extractAuthError(err)); }
@@ -175,7 +205,7 @@ export const LoginPage = () => {
       const status = (err as { response?: { status?: number } })?.response?.status;
       if (status === 404 || status === 403) {
         await signOut(firebaseAuth);
-        setError("Your account has not been invited. Contact your SANKET administrator.");
+        setError("This Google account hasn't been invited to a workspace. Open your invite link, or request access below.");
       } else { setError(extractAuthError(err)); }
     } finally { setLoading(false); }
   };
@@ -191,6 +221,12 @@ export const LoginPage = () => {
                       <h1 className="font-heading text-3xl font-semibold tracking-[-0.03em] text-content">Welcome back</h1>
                       <p className="mt-2 text-sm leading-6 text-content-subtle">Sign in to continue to your planning workspace.</p>
                     </header>
+
+                    {joined && (
+                      <div role="status" className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-700 dark:text-emerald-300">
+                        You've joined {arrival.workspaceName ?? "your workspace"}. Sign in with the password you just set.
+                      </div>
+                    )}
 
                     {firebaseEnabled && <Button
                       type="button"
@@ -212,6 +248,7 @@ export const LoginPage = () => {
                       onChange={(e) => setSlug(e.target.value)}
                       icon={<Building2 size={15} aria-hidden="true" />}
                       placeholder="acme-co"
+                      hint="The short name in your invite, like atelier-kora."
                       required
                       autoComplete="organization"
                     />}
@@ -228,6 +265,7 @@ export const LoginPage = () => {
                       autoComplete="email"
                     />
                     <Input
+                      ref={passwordRef}
                       id="signin-password"
                       name="signin-password"
                       label="Password"
@@ -251,7 +289,15 @@ export const LoginPage = () => {
                     </Button>
                     <LegalConsent action="signing in" />
                   </form>
-          <p className="mt-6 text-center text-sm text-content-subtle">Access is by invitation. Contact your SANKET administrator for an account.</p>
+          <div className="mt-6 space-y-1.5 text-center text-sm text-content-subtle">
+            <p>Got an invitation? Open the link in your invite email to set your password.</p>
+            <p>
+              New to SANKET?{" "}
+              <Link to="/request-access" className="font-semibold text-content underline-offset-4 hover:underline">
+                Request access
+              </Link>
+            </p>
+          </div>
         </section>
       </main>
     </div>
