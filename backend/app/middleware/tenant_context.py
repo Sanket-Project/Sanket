@@ -42,6 +42,9 @@ _PUBLIC_PATHS: frozenset[str] = frozenset(
         # Public demo: authenticates the shared sandbox account server-side, so
         # it must be reachable without an existing bearer.
         "/api/v1/auth/sandbox-session",
+        # Lead capture (the landing demo form and sign-in's request-access
+        # form): the sender has no account. Limited per network in the handler.
+        "/api/v1/demo-requests",
         # Shopify calls this server-to-server with its own HMAC signature (no
         # bearer); the handler verifies authenticity itself.
         "/api/v1/integrations/shopify/webhook",
