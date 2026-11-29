@@ -23,6 +23,7 @@ import { useAuthStore } from "@/stores/auth";
 import { useIndustryContext } from "@/hooks/useIndustryContext";
 import { industryDisplay } from "@/utils/colors";
 import { FocusProfileCard } from "@/components/settings/FocusProfileCard";
+import { PlanningCard } from "@/components/settings/PlanningCard";
 import { NetworkCard } from "@/components/settings/NetworkCard";
 import { AISettings } from "@/components/ai/AISettings";
 import { CommunicationPreferences } from "@/components/ai/CommunicationPreferences";
@@ -327,6 +328,7 @@ const IndustryTab = () => {
   // show: a workspace has exactly one industry and cannot move to another.
   return (
     <div className="space-y-6">
+      <PlanningCard />
       <FocusProfileCard />
 
       <QueryBoundary query={context} errorTitle="Couldn't load the workspace industry" retryLabel="Retry industry">

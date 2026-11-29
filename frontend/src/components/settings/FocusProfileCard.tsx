@@ -83,14 +83,12 @@ export const FocusProfileCard = () => {
 
   const [keywords, setKeywords] = useState<string[]>([]);
   const [categories, setCategories] = useState<string[]>([]);
-  const [horizon, setHorizon] = useState<string>("");
 
   // Sync local editor state when the server config (re)loads.
   useEffect(() => {
     if (!data) return;
     setKeywords(data.focus.keywords);
     setCategories(data.focus.categories);
-    setHorizon(String(data.effective_horizon));
   }, [data]);
 
   const mutation = useMutation({
@@ -104,17 +102,9 @@ export const FocusProfileCard = () => {
       toast.error((err as { message?: string })?.message ?? "Failed to save focus profile"),
   });
 
-  const horizonNum = Number(horizon);
-  const horizonValid = Number.isInteger(horizonNum) && horizonNum >= 1 && horizonNum <= 52;
-
   const save = () => {
-    if (!horizonValid) {
-      toast.error("Horizon must be between 1 and 52 weeks");
-      return;
-    }
     mutation.mutate({
       focus: { keywords, categories },
-      custom_horizon_weeks: horizonNum,
     });
   };
 
@@ -147,26 +137,6 @@ export const FocusProfileCard = () => {
             values={categories}
             onChange={setCategories}
           />
-
-          <div className="space-y-1.5 max-w-[12rem]">
-            <label
-              htmlFor="focus-horizon"
-              className="text-[10px] font-bold uppercase tracking-wider text-content-subtle"
-            >
-              Forecast horizon (weeks)
-            </label>
-            <input
-              id="focus-horizon"
-              type="number"
-              min={1}
-              max={52}
-              value={horizon}
-              onChange={(e) => setHorizon(e.target.value)}
-              className={`w-full rounded-xl border bg-surface/70 dark:bg-surface-2 px-3 py-2 text-sm text-content outline-none focus:ring-2 focus:ring-accent/40 ${
-                horizonValid ? "border-line/60 dark:border-line" : "border-rose-400"
-              }`}
-            />
-          </div>
 
           <div className="flex items-center justify-between gap-3 pt-1">
             <p className="text-[11px] text-content-subtle flex items-center gap-1">
