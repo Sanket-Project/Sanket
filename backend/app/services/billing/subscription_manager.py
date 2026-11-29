@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import structlog
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.entitlement import ENTITLED_STATUSES
 from app.models.billing import Plan, Subscription, SubscriptionStatus
 from app.models.tenant import Tenant
 from app.realtime import RealtimeEvent, get_connection_manager
@@ -40,6 +41,51 @@ LIVE_STATUSES: tuple[SubscriptionStatus, ...] = (
     SubscriptionStatus.past_due,
 )
 
+# The plan a free trial runs on. Its `trial_days` (14, set by 0017) is the trial length.
+FREE_TRIAL_PLAN_ID = "growth_monthly"
+
+
+def is_free_trial(sub: Subscription | None) -> bool:
+    """A trial SANKET granted without a card: trialing with no Razorpay subscription.
+
+    The one definition. Starting a paid plan, activation and the billing API all
+    ask this rather than writing their own variant.
+    """
+    return (
+        sub is not None
+        and sub.status == SubscriptionStatus.trialing
+        and sub.razorpay_subscription_id is None
+    )
+
+
+async def current_subscription(session: AsyncSession, tenant_id: uuid.UUID) -> Subscription | None:
+    """The subscription the workspace is on right now.
+
+    The row granting access wins; otherwise the newest. Newest-only let an
+    abandoned checkout (an `incomplete` row created after a trial) hide a trial
+    that still granted access, and the paywall locked a workspace the server
+    still entitled.
+    """
+    now = datetime.now(tz=UTC)
+    granting = await session.scalar(
+        select(Subscription)
+        .where(
+            Subscription.tenant_id == tenant_id,
+            Subscription.status.in_(ENTITLED_STATUSES),
+            Subscription.current_period_end > now,
+        )
+        .order_by(Subscription.current_period_end.desc())
+        .limit(1)
+    )
+    if granting is not None:
+        return granting
+    return await session.scalar(
+        select(Subscription)
+        .where(Subscription.tenant_id == tenant_id)
+        .order_by(Subscription.created_at.desc())
+        .limit(1)
+    )
+
 # Razorpay subscription lifecycle → our internal SubscriptionStatus.
 # (Razorpay: created, authenticated, active, pending, halted, paused,
 #  cancelled, completed, expired.)
@@ -71,6 +117,36 @@ class SubscriptionManager:
         self._rzp = razorpay_client
         # Realtime events buffered until the caller confirms the commit.
         self._pending_events: list[RealtimeEvent] = []
+
+    async def start_trial(self, session: AsyncSession, *, tenant_id: uuid.UUID) -> Subscription:
+        """Grant the workspace's one free trial. No card, no Razorpay (D1).
+
+        Length comes from the plan, eligibility from history: any earlier
+        subscription row, even an abandoned checkout, uses the trial up.
+        """
+        plan = await session.get(Plan, FREE_TRIAL_PLAN_ID)
+        if plan is None or plan.trial_days <= 0:
+            raise BillingNotConfiguredError(
+                f"Free-trial plan '{FREE_TRIAL_PLAN_ID}' is missing or has no trial days."
+            )
+        if not await self._trial_available(session, tenant_id):
+            raise TrialAlreadyUsedError("This workspace has already used its free trial.")
+
+        now = datetime.now(tz=UTC)
+        sub = Subscription(
+            tenant_id=tenant_id,
+            plan_id=plan.id,
+            status=SubscriptionStatus.trialing,
+            current_period_start=now,
+            current_period_end=now + timedelta(days=plan.trial_days),
+            cancel_at_period_end=False,
+            subscription_metadata={"kind": "free_trial"},
+        )
+        session.add(sub)
+        await session.flush()
+        log.info("billing.trial.started", tenant=str(tenant_id), plan=plan.id, days=plan.trial_days)
+        self._queue_notify(tenant_id, sub)
+        return sub
 
     async def start_subscription(
         self,
