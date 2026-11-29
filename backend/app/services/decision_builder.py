@@ -31,6 +31,7 @@ from app.models.inventory import InventoryLevel
 from app.models.product import Sku
 from app.models.recommendation import Recommendation
 from app.models.sales import HistoricalSale
+from app.schemas.planning import REVIEW_DAYS, load_planning_rules
 from app.services.decision_engine import (
     DEFAULT_LEAD_TIME_DAYS,
     Decision,
@@ -74,14 +75,19 @@ class BuildResult:
 
 
 def load_policy(tenant_settings: dict | None) -> PolicyConfig:
-    """Read the tenant's ordering policy out of ``Tenant.settings['decisions']``.
+    """The tenant's ordering policy.
 
-    Defaults are deliberately conservative: 97% service level is the number most
-    distributors quote to their customers, and a 28-day review cycle matches a
-    monthly PO run.
+    Service level and review period come from, in order: explicit
+    ``settings['decisions']`` keys (operators and tests), the planning settings
+    people set in onboarding or Settings, then the engine defaults (97 %,
+    28 days), which are also what the planning form shows until saved.
     """
     raw = (tenant_settings or {}).get("decisions") or {}
-    base = PolicyConfig()
+    planning = load_planning_rules(tenant_settings)
+    base = PolicyConfig(
+        service_level=planning.service_level,
+        review_period_days=REVIEW_DAYS[planning.review_cadence],
+    )
     try:
         return PolicyConfig(
             service_level=float(raw.get("service_level", base.service_level)),
