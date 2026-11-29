@@ -109,7 +109,7 @@ export const ProductsOrganizePage = () => {
     <div className="space-y-6">
       {header}
       {drafts.map((d) => (
-        <fieldset key={d.key} aria-label={d.name || "Unnamed"} className="space-y-3 rounded-2xl border border-line bg-surface p-4">
+        <fieldset key={d.key} aria-label={d.name || "Unnamed"} className="space-y-3 rounded-2xl surface-glass p-4">
           <legend className="sr-only">{d.name || "Unnamed"}</legend>
           <div className="grid gap-3 sm:grid-cols-2">
             <Input label={`${capitalise(noun)} name`} value={d.name} required requiredMark onChange={(e) => update(d.key, { name: e.target.value })} />
@@ -139,7 +139,7 @@ export const ProductsOrganizePage = () => {
         </fieldset>
       ))}
       {leftovers.length > 0 && (
-        <fieldset aria-label="Not grouped" className="space-y-2 rounded-2xl border border-line bg-surface-2 p-4">
+        <fieldset aria-label="Not grouped" className="space-y-2 rounded-2xl surface-glass p-4">
           <legend className="sr-only">Not grouped</legend>
           <p className="text-sm text-content-muted">
             These items have no {noun} or name we could group by. Choose where each one goes, or leave it for later.
