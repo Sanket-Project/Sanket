@@ -7,6 +7,13 @@ import { AuthCard } from "@/components/auth/AuthCard";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 
+// Firebase's own messages ("Firebase: Error (auth/…)") are developer text.
+const RESET_ERRORS: Record<string, string> = {
+  "auth/invalid-email": "Enter a valid email address.",
+  "auth/too-many-requests": "Too many attempts. Try again later.",
+  "auth/network-request-failed": "Network error — please try again.",
+};
+
 export const ForgotPasswordPage = () => {
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
@@ -18,20 +25,40 @@ export const ForgotPasswordPage = () => {
     setError(null);
     setLoading(true);
     try {
-      if (!firebaseEnabled || !firebaseAuth) {
-        throw new Error("Password reset requires Firebase authentication.");
-      }
+      if (!firebaseAuth) return;
       await sendPasswordResetEmail(firebaseAuth, email);
       setSent(true);
     } catch (err) {
-      const msg =
-        (err as { message?: string })?.message ||
-        "Failed to send reset email. Please try again.";
-      setError(msg);
+      const code = (err as { code?: string })?.code;
+      if (code === "auth/user-not-found") {
+        // The same answer as success: never reveal which addresses have accounts.
+        setSent(true);
+        return;
+      }
+      setError((code && RESET_ERRORS[code]) || "We couldn't send the reset email. Please try again.");
     } finally {
       setLoading(false);
     }
   };
+
+  if (!firebaseEnabled || !firebaseAuth) {
+    // Local copies run without Firebase, so no email can be sent. Say what to
+    // do instead of offering a form that can only fail.
+    return (
+      <AuthCard id="forgot-password-form">
+        <div className="space-y-4" role="status">
+          <h1 className="text-2xl font-bold text-content font-heading">Reset your password</h1>
+          <p className="text-sm leading-relaxed text-content-muted">
+            Reset links can't be sent from this copy of SANKET — it runs without email sign-in. Ask the person who runs it to set a new password for you.
+          </p>
+          <Link to="/login" className="inline-flex items-center gap-2 text-sm font-semibold text-accent hover:underline">
+            <ArrowLeft size={14} aria-hidden="true" />
+            Back to sign in
+          </Link>
+        </div>
+      </AuthCard>
+    );
+  }
 
   return (
     <AuthCard id="forgot-password-form">
