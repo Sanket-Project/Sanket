@@ -284,6 +284,40 @@ class SubscriptionManager:
         self._queue_notify(tenant_id, sub)
         return sub
 
+    async def _retire_free_trial(
+        self, session: AsyncSession, *, tenant_id: uuid.UUID, replaced_by: Subscription
+    ) -> None:
+        """End the workspace's free trial because a paid subscription is going live.
+
+        Flushed before the caller sets the paid row's status, inside the same
+        transaction: the trial leaves 0017's live set before the paid row
+        enters it, so the one-live index never sees two rows.
+        """
+        trials = await session.scalars(
+            select(Subscription)
+            .where(
+                Subscription.tenant_id == tenant_id,
+                Subscription.status == SubscriptionStatus.trialing,
+                Subscription.razorpay_subscription_id.is_(None),
+                Subscription.id != replaced_by.id,
+            )
+            .with_for_update()
+        )
+        now = datetime.now(tz=UTC)
+        retired = 0
+        for trial in trials:
+            trial.status = SubscriptionStatus.cancelled
+            trial.cancelled_at = now
+            trial.subscription_metadata = {
+                **(trial.subscription_metadata or {}),
+                "ended_by": "paid_subscription",
+                "replaced_by": str(replaced_by.id),
+            }
+            retired += 1
+        if retired:
+            await session.flush()
+            log.info("billing.trial.replaced", tenant=str(tenant_id), by=str(replaced_by.id))
+
     async def verify_and_activate(
         self,
         session: AsyncSession,
@@ -365,6 +399,7 @@ class SubscriptionManager:
                 )
                 raise ValueError("Payment amount does not match the plan price.")
 
+        await self._retire_free_trial(session, tenant_id=tenant_id, replaced_by=sub)
         sub.status = SubscriptionStatus.active
         now = datetime.now(tz=UTC)
         # Extend by the plan's actual interval. This hardcoded 30 days meant an
@@ -437,15 +472,19 @@ class SubscriptionManager:
         # overwritten by the event-type branch, so a `halted` subscription
         # emitting `subscription.charged` was recorded as `active` — a
         # delinquent account with a full-access workspace.
+        # Resolve the new status into a local first: the retirement query below
+        # autoflushes, and the paid row must not reach a live status in the
+        # database before the free trial has left it.
         rzp_status = sub_entity.get("status")
+        new_status = row.status
         if rzp_status:
-            row.status = _map_status(rzp_status, row.status)
+            new_status = _map_status(rzp_status, row.status)
         elif etype in ("subscription.authenticated", "subscription.activated"):
-            row.status = SubscriptionStatus.active
+            new_status = SubscriptionStatus.active
         elif etype in ("subscription.charged", "payment.captured"):
             # Only a captured payment of at least the plan price activates.
             if await self._payment_covers_plan(session, row, payment_entity):
-                row.status = SubscriptionStatus.active
+                new_status = SubscriptionStatus.active
             else:
                 log.warning(
                     "billing.razorpay.charge_did_not_cover_plan",
@@ -454,17 +493,22 @@ class SubscriptionManager:
                     amount=payment_entity.get("amount"),
                 )
         elif etype == "payment.failed":
-            row.status = SubscriptionStatus.past_due
+            new_status = SubscriptionStatus.past_due
 
         # Termination is the one case where the event type outranks the entity.
         # Razorpay can deliver `subscription.cancelled` while the embedded
         # entity still reads `active` (the cancellation takes effect at cycle
         # end), and letting the entity win there would leave a cancelled
         # subscription looking live.
-        if etype in ("subscription.cancelled", "subscription.completed", "subscription.expired"):
-            row.status = SubscriptionStatus.cancelled
-            if row.cancelled_at is None:
-                row.cancelled_at = datetime.now(tz=UTC)
+        terminated = etype in ("subscription.cancelled", "subscription.completed", "subscription.expired")
+        if terminated:
+            new_status = SubscriptionStatus.cancelled
+
+        if new_status in LIVE_STATUSES:
+            await self._retire_free_trial(session, tenant_id=row.tenant_id, replaced_by=row)
+        row.status = new_status
+        if terminated and row.cancelled_at is None:
+            row.cancelled_at = datetime.now(tz=UTC)
 
         if event_ts:
             meta["last_event_ts"] = float(event_ts)

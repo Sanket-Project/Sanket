@@ -14,6 +14,7 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+import pytest_asyncio
 from sqlalchemy import text
 
 from app.models.billing import Subscription, SubscriptionStatus
@@ -126,3 +127,122 @@ async def test_after_the_trial_ends_the_newest_row_is_current(db_session, make_t
 
 async def test_a_workspace_without_any_subscription_has_none(db_session, make_tenant) -> None:
     assert await current_subscription(db_session, await make_tenant()) is None
+
+
+@pytest_asyncio.fixture
+async def growth_on_razorpay(db_session):
+    """Growth sold through Razorpay for the test; the seeded row has no plan id."""
+    await db_session.execute(
+        text("UPDATE plans SET razorpay_plan_id = 'plan_test_growth' WHERE id = 'growth_monthly'")
+    )
+    await db_session.commit()
+    yield
+    await db_session.rollback()
+    await db_session.execute(text("UPDATE plans SET razorpay_plan_id = NULL WHERE id = 'growth_monthly'"))
+    await db_session.commit()
+
+
+async def _trial_then_checkout(db_session, tenant, provider):
+    mgr = SubscriptionManager(provider)
+    trial = await mgr.start_trial(db_session, tenant_id=tenant)
+    await db_session.commit()
+    paid = await mgr.start_subscription(
+        db_session, tenant_id=tenant, plan_id="growth_monthly", billing_email="owner@example.com"
+    )
+    await db_session.commit()
+    return mgr, trial, paid
+
+
+def _captured(payment_id: str, sub_id: str) -> RazorpayPaymentResult:
+    return RazorpayPaymentResult(
+        payment_id=payment_id, status="captured", amount=499500, currency="INR", subscription_id=sub_id
+    )
+
+
+async def test_paying_during_the_trial_ends_it_in_the_same_transaction(
+    db_session, make_tenant, growth_on_razorpay
+) -> None:
+    tenant = await make_tenant()
+    provider = _provider()
+    mgr, trial, paid = await _trial_then_checkout(db_session, tenant, provider)
+    assert await _rows(db_session, tenant) == [
+        (None, "trialing"),
+        (paid.razorpay_subscription_id, "incomplete"),
+    ]
+
+    provider.fetch_payment.return_value = _captured("pay_trial_1", paid.razorpay_subscription_id)
+    await mgr.verify_and_activate(
+        db_session,
+        tenant_id=tenant,
+        subscription_id=paid.razorpay_subscription_id,
+        payment_id="pay_trial_1",
+        signature="signed",
+    )
+    await db_session.commit()  # two live rows would violate 0017's index here
+
+    assert await _rows(db_session, tenant) == [
+        (None, "cancelled"),
+        (paid.razorpay_subscription_id, "active"),
+    ]
+    await db_session.refresh(trial)
+    assert trial.subscription_metadata["replaced_by"] == str(paid.id)
+    assert trial.cancelled_at is not None
+
+
+async def test_the_razorpay_webhook_also_ends_the_trial(db_session, make_tenant, growth_on_razorpay) -> None:
+    tenant = await make_tenant()
+    mgr, _trial, paid = await _trial_then_checkout(db_session, tenant, _provider())
+    authenticated = {
+        "event": "subscription.authenticated",
+        "created_at": 1_800_000_000,
+        "payload": {"subscription": {"entity": {"id": paid.razorpay_subscription_id, "status": "authenticated"}}},
+    }
+    await mgr.handle_razorpay_event(db_session, authenticated)
+    await db_session.commit()
+    assert await _rows(db_session, tenant) == [
+        (None, "cancelled"),
+        (paid.razorpay_subscription_id, "trialing"),
+    ]
+
+    activated = {
+        "event": "subscription.activated",
+        "created_at": 1_800_000_100,
+        "payload": {"subscription": {"entity": {"id": paid.razorpay_subscription_id, "status": "active"}}},
+    }
+    await mgr.handle_razorpay_event(db_session, activated)
+    await db_session.commit()
+    assert await _rows(db_session, tenant) == [
+        (None, "cancelled"),
+        (paid.razorpay_subscription_id, "active"),
+    ]
+
+
+async def test_an_expired_trial_can_still_become_a_paid_plan(db_session, make_tenant, growth_on_razorpay) -> None:
+    tenant = await make_tenant()
+    provider = _provider()
+    mgr = SubscriptionManager(provider)
+    await mgr.start_trial(db_session, tenant_id=tenant)
+    await db_session.execute(
+        text("UPDATE subscriptions SET current_period_end = now() - interval '1 day' WHERE tenant_id = :t"),
+        {"t": str(tenant)},
+    )
+    await db_session.commit()
+
+    paid = await mgr.start_subscription(
+        db_session, tenant_id=tenant, plan_id="growth_monthly", billing_email="owner@example.com"
+    )
+    await db_session.commit()
+    provider.fetch_payment.return_value = _captured("pay_late_1", paid.razorpay_subscription_id)
+    await mgr.verify_and_activate(
+        db_session,
+        tenant_id=tenant,
+        subscription_id=paid.razorpay_subscription_id,
+        payment_id="pay_late_1",
+        signature="signed",
+    )
+    await db_session.commit()
+
+    assert await _rows(db_session, tenant) == [
+        (None, "cancelled"),
+        (paid.razorpay_subscription_id, "active"),
+    ]
