@@ -12,14 +12,18 @@ from sqlalchemy.exc import IntegrityError
 from app.config import Settings, get_settings
 from app.core.exceptions import NotFoundError
 from app.core.rbac import require_admin_db
+from app.middleware.rate_limit import client_ip_from_request
 from app.models.billing import MeterKind, Plan, Subscription
 from app.routers.industry_router import TenantId, UserId
-from app.services import usage
+from app.services import audit, usage
 from app.services.billing import (
     BillingNotConfiguredError,
     PlanChangeNotSupportedError,
     SubscriptionManager,
+    TrialAlreadyUsedError,
+    current_subscription,
     get_razorpay_client,
+    is_free_trial,
 )
 
 log = structlog.get_logger(__name__)
@@ -106,19 +110,8 @@ async def list_plans(request: Request) -> list[dict[str, Any]]:
     ]
 
 
-@router.get("/subscription")
-async def get_subscription(request: Request, tenant_id: TenantId) -> dict[str, Any] | None:
-    db = request.app.state.db
-    async with db.session(str(tenant_id)) as session:
-        res = await session.execute(
-            select(Subscription)
-            .where(Subscription.tenant_id == tenant_id)
-            .order_by(Subscription.created_at.desc())
-            .limit(1)
-        )
-        sub = res.scalar_one_or_none()
-    if sub is None:
-        return None
+def _summary(sub: Subscription) -> dict[str, Any]:
+    """The one subscription shape the SPA reads (paywall, Billing, onboarding)."""
     return {
         "id": str(sub.id),
         "plan_id": sub.plan_id,
@@ -127,7 +120,61 @@ async def get_subscription(request: Request, tenant_id: TenantId) -> dict[str, A
         "current_period_end": sub.current_period_end.isoformat(),
         "cancel_at_period_end": sub.cancel_at_period_end,
         "razorpay_subscription_id": sub.razorpay_subscription_id,
+        "is_free_trial": is_free_trial(sub),
     }
+
+
+@router.get("/subscription")
+async def get_subscription(request: Request, tenant_id: TenantId) -> dict[str, Any] | None:
+    db = request.app.state.db
+    async with db.session(str(tenant_id)) as session:
+        sub = await current_subscription(session, tenant_id)
+        return _summary(sub) if sub is not None else None
+
+
+@router.post("/trial", status_code=201)
+async def start_trial(
+    request: Request,
+    tenant_id: TenantId,
+    user_id: UserId,
+    settings: SettingsDep,
+    _rbac: None = require_admin_db,
+) -> dict[str, Any]:
+    """Start the workspace's one free trial. No card, no Razorpay (D1)."""
+    db = request.app.state.db
+    mgr = SubscriptionManager(get_razorpay_client(settings))
+    async with db.session(str(tenant_id)) as session:
+        try:
+            sub = await mgr.start_trial(session, tenant_id=tenant_id)
+        except TrialAlreadyUsedError as exc:
+            raise HTTPException(
+                status_code=409, detail="This workspace has already used its free trial."
+            ) from exc
+        except BillingNotConfiguredError as exc:
+            log.error("billing.trial.not_configured", error=str(exc))
+            raise HTTPException(
+                status_code=503, detail="Free trials are not available right now."
+            ) from exc
+        except IntegrityError as exc:
+            # Lost the race for the live-subscription slot (0017).
+            raise HTTPException(
+                status_code=409, detail="A subscription is already being set up for this workspace."
+            ) from exc
+        await audit.record(
+            session,
+            tenant_id=tenant_id,
+            user_id=user_id,
+            action="billing.trial_started",
+            entity_type="subscription",
+            entity_id=str(sub.id),
+            new_value={"plan_id": sub.plan_id, "ends_at": sub.current_period_end.isoformat()},
+            ip_address=client_ip_from_request(request, settings.trusted_proxy_count),
+            user_agent=request.headers.get("User-Agent"),
+            request_id=getattr(request.state, "request_id", None),
+        )
+        summary = _summary(sub)
+    await mgr.flush_notifications()
+    return summary
 
 
 @router.post("/subscription")
@@ -364,12 +411,7 @@ async def get_usage(request: Request, tenant_id: TenantId) -> dict[str, Any]:
     db = request.app.state.db
     out: dict[str, Any] = {"period_start": None, "period_end": None, "meters": {}}
     async with db.session(str(tenant_id)) as session:
-        sub = await session.scalar(
-            select(Subscription)
-            .where(Subscription.tenant_id == tenant_id)
-            .order_by(Subscription.created_at.desc())
-            .limit(1)
-        )
+        sub = await current_subscription(session, tenant_id)
         if sub:
             out["period_start"] = sub.current_period_start.isoformat()
             out["period_end"] = sub.current_period_end.isoformat()

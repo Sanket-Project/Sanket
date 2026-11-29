@@ -17,6 +17,8 @@ import pytest
 import pytest_asyncio
 from sqlalchemy import text
 
+from app.config import get_settings
+from app.core.security import hash_password
 from app.models.billing import Subscription, SubscriptionStatus
 from app.services.billing.razorpay_client import (
     RazorpayClient,
@@ -246,3 +248,86 @@ async def test_an_expired_trial_can_still_become_a_paid_plan(db_session, make_te
         (None, "cancelled"),
         (paid.razorpay_subscription_id, "active"),
     ]
+
+
+PASSWORD = "TrialTest!2026x"
+
+
+async def _member(client, db_session, tenant_id, role: str) -> dict[str, str]:
+    """A signed-in member of a workspace that has never had a subscription."""
+    slug = await db_session.scalar(text("SELECT slug FROM tenants WHERE id = :t"), {"t": str(tenant_id)})
+    email = f"{role}-{uuid.uuid4().hex[:8]}@trial.example.com"
+    await db_session.execute(
+        text(
+            "INSERT INTO users (id, tenant_id, email, password_hash, full_name, role, "
+            "active_industry, is_active) VALUES (:id, :t, :e, :h, 'Trial tester', :role, "
+            "'fashion', TRUE)"
+        ),
+        {
+            "id": str(uuid.uuid4()),
+            "t": str(tenant_id),
+            "e": email,
+            "h": hash_password(PASSWORD, get_settings()),
+            "role": role,
+        },
+    )
+    await db_session.commit()
+    r = await client.post(
+        "/api/v1/auth/dev-login", json={"email": email, "password": PASSWORD, "tenant_slug": slug}
+    )
+    assert r.status_code == 200, r.text
+    return {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+
+async def test_an_owner_starts_the_trial_and_the_workspace_opens(client, db_session, make_tenant) -> None:
+    tenant = await make_tenant()
+    headers = await _member(client, db_session, tenant, "owner")
+    assert (await client.get("/api/v1/products", headers=headers)).status_code == 402
+
+    r = await client.post("/api/v1/billing/trial", headers=headers)
+    assert r.status_code == 201, r.text
+    body = r.json()
+    assert (body["plan_id"], body["status"], body["is_free_trial"], body["razorpay_subscription_id"]) == (
+        "growth_monthly",
+        "trialing",
+        True,
+        None,
+    )
+
+    assert (await client.get("/api/v1/products", headers=headers)).status_code == 200
+    current = (await client.get("/api/v1/billing/subscription", headers=headers)).json()
+    assert current["id"] == body["id"]
+    assert current["is_free_trial"] is True
+    audited = await db_session.scalar(
+        text("SELECT count(*) FROM audit_log WHERE tenant_id = :t AND action = 'billing.trial_started'"),
+        {"t": str(tenant)},
+    )
+    assert audited == 1
+
+
+async def test_the_trial_cannot_be_started_twice(client, db_session, make_tenant) -> None:
+    tenant = await make_tenant()
+    headers = await _member(client, db_session, tenant, "owner")
+    assert (await client.post("/api/v1/billing/trial", headers=headers)).status_code == 201
+    again = await client.post("/api/v1/billing/trial", headers=headers)
+    assert again.status_code == 409
+    assert again.json()["detail"] == "This workspace has already used its free trial."
+
+
+async def test_only_owners_and_admins_start_the_trial(client, db_session, make_tenant) -> None:
+    tenant = await make_tenant()
+    headers = await _member(client, db_session, tenant, "viewer")
+    assert (await client.post("/api/v1/billing/trial", headers=headers)).status_code == 403
+
+
+async def test_billing_reads_the_trial_through_an_abandoned_checkout(client, db_session, make_tenant) -> None:
+    tenant = await make_tenant()
+    headers = await _member(client, db_session, tenant, "admin")
+    trial = (await client.post("/api/v1/billing/trial", headers=headers)).json()
+    db_session.add(_pending(tenant))
+    await db_session.commit()
+
+    current = (await client.get("/api/v1/billing/subscription", headers=headers)).json()
+    usage = (await client.get("/api/v1/billing/usage", headers=headers)).json()
+    assert current["id"] == trial["id"]
+    assert usage["period_end"] == current["current_period_end"]
