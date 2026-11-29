@@ -6,13 +6,13 @@ import structlog
 from fastapi import APIRouter, Request
 
 from app.models.demo_request import DemoRequest
-from app.schemas.demo_request import DemoRequestCreate, DemoRequestOut
+from app.schemas.demo_request import DemoRequestCreate, DemoRequestReceived
 
 log = structlog.get_logger(__name__)
 router = APIRouter(prefix="/demo-requests", tags=["demo-requests"])
 
 
-@router.post("", response_model=DemoRequestOut, status_code=201)
+@router.post("", response_model=DemoRequestReceived, status_code=201)
 async def create_demo_request(
     body: DemoRequestCreate,
     request: Request,
@@ -32,4 +32,4 @@ async def create_demo_request(
         await session.flush()
 
     log.info("demo_request.created", lead_id=str(new_lead.id), email=new_lead.email)
-    return new_lead
+    return DemoRequestReceived()
