@@ -172,7 +172,7 @@ class SubscriptionManager:
         # index added in 0017 enforces this under concurrency; this check is
         # what turns the race into a friendly response instead of a 500.
         existing = await self._live(session, tenant_id)
-        if existing is not None:
+        if existing is not None and not is_free_trial(existing):
             log.info(
                 "billing.subscription.already_live",
                 tenant=str(tenant_id),
@@ -191,13 +191,10 @@ class SubscriptionManager:
                     "subscription first."
                 )
             return existing
-
-        # ── Trial eligibility ────────────────────────────────────────────────
-        # Trial length comes from the plan, never from the caller. Previously
-        # `trial_days` was a request-body field (le=60), and trial reuse was
-        # blocked only in React — so a crafted request could mint unlimited
-        # 60-day trials.
-        trial_days = plan.trial_days if await self._trial_available(session, tenant_id) else 0
+        # A free trial is not in the way. The paid subscription is created
+        # beside it, as `incomplete`, which 0017's live index ignores, and the
+        # trial keeps running until this one activates: _retire_free_trial
+        # ends it then. Abandoning checkout costs the workspace nothing.
 
         # ── Misconfiguration guard ───────────────────────────────────────────
         # The `else` branch below exists for enterprise / custom-billed plans
@@ -223,9 +220,12 @@ class SubscriptionManager:
             # the Checkout authorisation transaction. Supplying a customer id
             # here makes the provider reject the create-subscription request.
             # The browser prefills ``billing_email`` in Checkout instead.
+            # D3: a paid plan bills at checkout. The free trial is the only
+            # trial; a Razorpay future start would also need a token
+            # authorisation that verify_and_activate rejects as underpayment.
             rzp_sub = await self._rzp.create_subscription(
                 plan_id=plan.razorpay_plan_id,
-                trial_days=trial_days,
+                trial_days=0,
                 billing_interval=plan.billing_interval,
             )
             now = datetime.now(tz=UTC)
@@ -242,29 +242,17 @@ class SubscriptionManager:
                 ),
             )
         else:
-            # Reached only by zero-cost plans: enterprise/custom-billed (invoiced
-            # out of band) or a free trial. The priced-plan guard above means we
-            # can no longer arrive here for something a customer owes money on.
-            from datetime import timedelta
-
+            # Reached only by zero-cost, custom-billed plans invoiced out of band.
+            # Entitlement is granted by whoever closes the contract, so the row
+            # stays `incomplete` (SubscriptionGate only opens for active or
+            # trialing) until someone activates it deliberately.
             now = datetime.now(tz=UTC)
-            if trial_days > 0:
-                status = SubscriptionStatus.trialing
-                period_end = now + timedelta(days=trial_days)
-            else:
-                # Custom-billed: entitlement is granted by whoever closes the
-                # contract, not by hitting this endpoint. `incomplete` gates
-                # access (SubscriptionGate only opens for active/trialing) until
-                # someone activates it deliberately.
-                status = SubscriptionStatus.incomplete
-                period_end = now + timedelta(days=365 if plan.billing_interval == "year" else 30)
-
             sub = Subscription(
                 tenant_id=tenant_id,
                 plan_id=plan_id,
-                status=status,
+                status=SubscriptionStatus.incomplete,
                 current_period_start=now,
-                current_period_end=period_end,
+                current_period_end=now + timedelta(days=365 if plan.billing_interval == "year" else 30),
             )
 
         session.add(sub)

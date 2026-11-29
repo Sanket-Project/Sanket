@@ -288,8 +288,12 @@ async def test_zero_cost_plan_without_razorpay_id_is_incomplete_not_active():
 
 
 @pytest.mark.asyncio
-async def test_trial_length_comes_from_plan_not_caller():
-    """P0-2: `trial_days` is no longer accepted as a parameter at all."""
+async def test_subscribing_never_grants_a_trial():
+    """D3: the free trial (start_trial) is the only trial a workspace gets.
+
+    `trial_days` stays out of the signature: it was once caller-supplied, which
+    let a crafted request mint 60-day trials.
+    """
     import inspect
 
     params = inspect.signature(SubscriptionManager.start_subscription).parameters
@@ -299,17 +303,14 @@ async def test_trial_length_comes_from_plan_not_caller():
     plan = _plan(price=0, rzp_id=None, trial_days=14)
     session = _mock_session(plan=plan, tenant=_tenant(tenant_id), prior_sub_id=None)
 
-    mgr = SubscriptionManager(FakeRazorpayClient())
-    sub = await mgr.start_subscription(
+    sub = await SubscriptionManager(FakeRazorpayClient()).start_subscription(
         session,
         tenant_id=tenant_id,
         plan_id="growth_monthly",
         billing_email="new@example.com",
     )
 
-    assert sub.status is SubscriptionStatus.trialing
-    span_days = (sub.current_period_end - sub.current_period_start).days
-    assert span_days == 14
+    assert sub.status is SubscriptionStatus.incomplete
 
 
 @pytest.mark.asyncio
@@ -761,3 +762,59 @@ async def test_razorpay_create_order_min_amount_validation():
 
     with pytest.raises(ValueError, match="at least 100 paise"):
         await client.create_order(amount=99)
+
+
+
+def _created(sub_id: str) -> RazorpaySubscriptionResult:
+    return RazorpaySubscriptionResult(
+        subscription_id=sub_id,
+        status="created",
+        current_period_start=None,
+        current_period_end=None,
+        short_url="https://rzp.io/i/test",
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_first_purchase_bills_at_checkout():
+    """D3: no Razorpay future start, even for a workspace that never had a trial."""
+    tenant_id = uuid.uuid4()
+    plan = _plan(price=499500, rzp_id="plan_test_first", trial_days=14)
+    session = _mock_session(plan=plan, tenant=_tenant(tenant_id), prior_sub_id=None)
+    provider = MagicMock(spec=RazorpayClient)
+    provider.create_subscription = AsyncMock(return_value=_created("sub_first_1"))
+
+    await SubscriptionManager(provider).start_subscription(
+        session, tenant_id=tenant_id, plan_id="growth_monthly", billing_email="first@example.com"
+    )
+
+    provider.create_subscription.assert_awaited_once_with(
+        plan_id="plan_test_first", trial_days=0, billing_interval="month"
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_free_trial_does_not_block_buying_a_plan():
+    tenant_id = uuid.uuid4()
+    now = datetime.now(tz=UTC)
+    trial = Subscription(
+        tenant_id=tenant_id,
+        plan_id="growth_monthly",
+        status=SubscriptionStatus.trialing,
+        razorpay_subscription_id=None,
+        current_period_start=now,
+        current_period_end=now + timedelta(days=9),
+    )
+    plan = _plan(price=499500, rzp_id="plan_rzp_growth")
+    session = _mock_session(plan=plan, tenant=_tenant(tenant_id), live_sub=trial, prior_sub_id=uuid.uuid4())
+    provider = MagicMock(spec=RazorpayClient)
+    provider.create_subscription = AsyncMock(return_value=_created("sub_after_trial"))
+
+    sub = await SubscriptionManager(provider).start_subscription(
+        session, tenant_id=tenant_id, plan_id="growth_monthly", billing_email="owner@example.com"
+    )
+
+    assert sub is not trial
+    assert sub.razorpay_subscription_id == "sub_after_trial"
+    assert sub.status is SubscriptionStatus.incomplete
+    assert trial.status is SubscriptionStatus.trialing, "the trial keeps running until the plan activates"
