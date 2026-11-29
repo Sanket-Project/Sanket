@@ -179,7 +179,7 @@ grows a Requests list they are read from the table by an operator.
 
 ### 4. Accepting an invite (`/accept-invite?token=…`)
 
-**Endpoint `POST /api/v1/auth/invite-preview`** (public; body `{ "token": str }`, 1–512 chars —
+**Endpoint `POST /api/v1/auth/invite-preview`** (public; body `{ "token": str }`, 16–256 chars as for accept —
 the token goes in the body, as for accept, so it isn't added to access logs a second time).
 
 - Resolves exactly as accept does: `sha256(token)` → `db.lookup_tenant("invite", hash)` →
@@ -266,8 +266,9 @@ the token goes in the body, as for accept, so it isn't added to access logs a se
 - **Paywall trial card (`SubscriptionGate`):** one click calls `startTrial` — no billing-email
   step for something free. Copy: "14-day free trial", "No card needed. Choose a plan before
   it ends to keep going." (replacing "then ₹4,995/mo", which implied automatic billing).
-  409 → "This workspace has already used its free trial."; 403 → "Only workspace owners and
-  admins can start the free trial."
+  Analysts and viewers see the button disabled as "Ask your workspace owner". 409, 403 and
+  5xx answers are toasted once by the API client's interceptor ("This workspace has already
+  used its free trial." comes from the server), with no second local toast.
 - **Step 5 (`StepBaseline`):** a 402 from the health check or from "Generate baseline" shows
   a trial panel instead of "Forecast engine unavailable":
   - owner/admin with no subscription history: "Your workspace is set up. Start your free
