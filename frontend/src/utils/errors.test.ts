@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getErrorMessage, getServerErrorMessage, isServerError } from "./errors";
+import { getErrorMessage, getServerErrorMessage, httpStatus, isPaymentRequired, isServerError, retryAfterMinutes } from "./errors";
 
 describe("getErrorMessage", () => {
   it("returns a string detail from an axios-style error", () => {
@@ -61,5 +61,23 @@ describe("server error handling", () => {
         response: { status: 500, data: { detail: "internal implementation detail" } },
       }),
     ).toBe("Server error — try again shortly");
+  });
+});
+
+describe("status helpers", () => {
+  it("reads the HTTP status of an API error", () => {
+    expect(httpStatus({ response: { status: 402 } })).toBe(402);
+    expect(httpStatus(new Error("offline"))).toBeUndefined();
+  });
+
+  it("recognises the paywall's 402", () => {
+    expect(isPaymentRequired({ response: { status: 402 } })).toBe(true);
+    expect(isPaymentRequired({ response: { status: 503 } })).toBe(false);
+  });
+
+  it("turns Retry-After seconds into whole minutes", () => {
+    expect(retryAfterMinutes({ response: { status: 429, headers: { "retry-after": "600" } } })).toBe(10);
+    expect(retryAfterMinutes({ response: { status: 429, headers: { "retry-after": "61" } } })).toBe(2);
+    expect(retryAfterMinutes({ response: { status: 429, headers: {} } })).toBe(15);
   });
 });

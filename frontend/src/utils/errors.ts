@@ -62,3 +62,22 @@ export function getServerErrorMessage(err: unknown): string {
   }
   return "Server error — try again shortly";
 }
+
+
+/** HTTP status of an API (axios) error, if it carries one. */
+export function httpStatus(err: unknown): number | undefined {
+  const status = (err as { response?: { status?: unknown } })?.response?.status;
+  return typeof status === "number" ? status : undefined;
+}
+
+/** 402: the workspace has no live subscription (the server-side paywall). */
+export function isPaymentRequired(err: unknown): boolean {
+  return httpStatus(err) === 402;
+}
+
+/** Whole minutes until a 429 lifts, from Retry-After seconds; 15 (the server window) when absent. */
+export function retryAfterMinutes(err: unknown): number {
+  const raw = (err as { response?: { headers?: Record<string, unknown> } })?.response?.headers?.["retry-after"];
+  const seconds = Number(raw);
+  return Number.isFinite(seconds) && seconds > 0 ? Math.ceil(seconds / 60) : 15;
+}

@@ -17,6 +17,9 @@ export interface SubscriptionSummary {
   current_period_start: string;
   current_period_end: string;
   cancel_at_period_end: boolean;
+  razorpay_subscription_id: string | null;
+  /** A no-card trial SANKET granted: trialing with no Razorpay subscription. */
+  is_free_trial: boolean;
 }
 
 export interface UsageSnapshot {
@@ -40,6 +43,9 @@ export const billingApi = {
     apiClient
       .get<SubscriptionSummary | null>("/billing/subscription")
       .then((r) => r.data),
+  /** Start the workspace's one free trial. No card; owner or admin only. */
+  startTrial: () =>
+    apiClient.post<SubscriptionSummary>("/billing/trial").then((r) => r.data),
   // `trial_days` is intentionally absent: trial length and eligibility are
   // decided server-side from the plan. Sending it has no effect.
   startSubscription: (body: {
