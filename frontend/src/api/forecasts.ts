@@ -38,6 +38,8 @@ export interface PersistedForecast extends ForecastResponse {
 export interface LatestForecastResponse {
   forecast: PersistedForecast | null;
   refresh: ForecastRefresh | null;
+  /** The latest job failed on inputs that have since changed. */
+  refresh_outdated?: boolean;
   stale: boolean;
 }
 

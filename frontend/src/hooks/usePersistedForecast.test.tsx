@@ -222,3 +222,21 @@ it("leaves the SKU board alone when a refresh was never seen running", async () 
   await waitFor(() => expect(result.current.data?.run_id).toBe("saved"));
   expect(client.getQueryState(boardKey)?.isInvalidated).toBe(false);
 });
+
+
+it("retries on its own once new data makes a failed forecast outdated", async () => {
+  api.latest.mockResolvedValue({ forecast: null, stale: true, refresh_outdated: true,
+    refresh: { id: "old", status: "failed", industry: "fashion", error: "No sales history", horizon_weeks: 12 } });
+  api.refresh.mockReturnValue(new Promise(() => {}));
+  const { result } = renderHook(() => usePersistedForecast({ horizon: 12 }), { wrapper });
+  await waitFor(() => expect(api.refresh).toHaveBeenCalledTimes(1));
+  expect(result.current.refreshError).toBeNull();
+});
+
+it("still shows a failure on the current data and does not loop", async () => {
+  api.latest.mockResolvedValue({ forecast: null, stale: true, refresh_outdated: false,
+    refresh: { id: "now", status: "failed", industry: "fashion", error: "No sales history", horizon_weeks: 12 } });
+  const { result } = renderHook(() => usePersistedForecast({ horizon: 12 }), { wrapper });
+  await waitFor(() => expect(result.current.refreshError).toBe("No sales history"));
+  expect(api.refresh).not.toHaveBeenCalled();
+});

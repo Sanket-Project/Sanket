@@ -47,6 +47,7 @@ export function usePersistedForecast({ horizon, view = "skus", offset = 0, limit
   const saved = query.data;
   const foreignRefresh = Boolean(saved?.refresh?.industry && saved.refresh.industry !== industry);
   const waitingForOtherIndustry = foreignRefresh && active(saved?.refresh?.status);
+  const outdatedFailure = !foreignRefresh && saved?.refresh?.status === "failed" && Boolean(saved?.refresh_outdated);
   useEffect(() => {
     if (!saved) return;
     // Admission is tenant-wide. A competing industry's job has not fulfilled
@@ -65,7 +66,7 @@ export function usePersistedForecast({ horizon, view = "skus", offset = 0, limit
       return;
     }
     if (waitingForOtherIndustry) return;
-    const key = `${tenant}:${industry}:${saved.forecast?.run_id ?? "none"}:${horizon}`;
+    const key = `${tenant}:${industry}:${saved.forecast?.run_id ?? "none"}:${horizon}:${outdatedFailure ? `after-${saved.refresh?.id}` : "current"}`;
     if (deferredRequest.current && !refresh.isPending) {
       const request = deferredRequest.current;
       deferredRequest.current = null;
@@ -78,10 +79,10 @@ export function usePersistedForecast({ horizon, view = "skus", offset = 0, limit
       attempted.current.clear();
       return;
     }
-    if (active(saved.refresh?.status) || (!foreignRefresh && saved.refresh?.status === "failed") || attempted.current.has(key)) return;
+    if (active(saved.refresh?.status) || (!foreignRefresh && saved.refresh?.status === "failed" && !outdatedFailure) || attempted.current.has(key)) return;
     attempted.current.add(key);
     mutate(false);
-  }, [saved, query.dataUpdatedAt, tenant, industry, horizon, mutate, refresh.isPending, refresh.isError, foreignRefresh, waitingForOtherIndustry]);
+  }, [saved, query.dataUpdatedAt, tenant, industry, horizon, mutate, refresh.isPending, refresh.isError, foreignRefresh, waitingForOtherIndustry, outdatedFailure]);
 
   // The SKU board lives under its own query key, so a finished refresh does not reach it by itself.
   // Only a job seen running and then completed counts: that is when the forecast and its advice changed.
@@ -106,7 +107,7 @@ export function usePersistedForecast({ horizon, view = "skus", offset = 0, limit
     waitingForOtherIndustry,
     refreshStatus: saved?.refresh ?? null,
     refreshError: refresh.isError ? getErrorMessage(refresh.error, "Forecast refresh failed")
-      : !foreignRefresh && saved?.refresh?.status === "failed" ? saved.refresh.error || "Forecast refresh failed" : null,
+      : !foreignRefresh && saved?.refresh?.status === "failed" && !outdatedFailure ? saved.refresh.error || "Forecast refresh failed" : null,
     requestRefresh: () => mutate(true),
   };
 }
