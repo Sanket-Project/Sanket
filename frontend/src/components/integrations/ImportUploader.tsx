@@ -217,10 +217,16 @@ export function ImportUploader({ kind, onImported, mode = "onboarding" }: {
           <Button size="sm" variant="ghost" onClick={() => void analyze(file, undefined, table.id)}>Suggest mapping for this table</Button>
           {kind === "products" && table.style_preview && STYLE_FIELDS.every((f) => (selected.mapping[f] || "") === (table.mapping[f] || "")) && (
             <div role="status" className="space-y-1 rounded-xl border border-line bg-surface p-3 text-xs">
-              <p className="font-medium text-content">
-                {table.style_preview.variants} variants in {table.style_preview.styles} {styleNoun(industry, table.style_preview.styles !== 1)}
-              </p>
-              {table.style_preview.ungrouped > 0 && (
+              {table.style_preview.styles === 0 ? (
+                <p className="font-medium text-content">
+                  None of these {table.style_preview.variants} rows has a {styleNoun(industry)} or a product name, so they stay in Imported items. You can group them on the Products page.
+                </p>
+              ) : (
+                <p className="font-medium text-content">
+                  {table.style_preview.variants} variants in {table.style_preview.styles} {styleNoun(industry, table.style_preview.styles !== 1)}
+                </p>
+              )}
+              {table.style_preview.styles > 0 && table.style_preview.ungrouped > 0 && (
                 <p className="text-content-muted">
                   {table.style_preview.ungrouped} row{table.style_preview.ungrouped === 1 ? " without a style or name stays" : "s without a style or name stay"} in Imported items. You can group {table.style_preview.ungrouped === 1 ? "it" : "them"} on the Products page.
                 </p>

@@ -20,13 +20,15 @@ const FIELDS = [
 type NumKey = (typeof FIELDS)[number]["key"];
 
 const text = (v: unknown) => (v == null ? "" : String(v));
+/** The API sends decimals as "1850.0000"; show them the way people write them. */
+const amount = (v: unknown) => (v == null || v === "" ? "" : String(Number(v)));
 const num = (v: string) => (v.trim() === "" ? undefined : Number(v));
 
 export function SkuBuyingDetails({ sku, readOnly }: { sku: Sku; readOnly: boolean }) {
   const qc = useQueryClient();
   const [editing, setEditing] = useState(false);
   const initial = () => ({
-    ...(Object.fromEntries(FIELDS.map((f) => [f.key, text(sku[f.key])])) as Record<NumKey, string>),
+    ...(Object.fromEntries(FIELDS.map((f) => [f.key, amount(sku[f.key])])) as Record<NumKey, string>),
     color: text(sku.attributes.color),
     size: text(sku.attributes.size),
     description: sku.description ?? "",

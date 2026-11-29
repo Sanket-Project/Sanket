@@ -94,3 +94,12 @@ it("reports a SKU that could not be loaded instead of loading forever", async ()
   expect(screen.getByRole("heading", { level: 1, name: "SKU details" })).toBeInTheDocument();
   expect(screen.getByRole("link", { name: /Back to SKUs/ })).toBeInTheDocument();
 });
+
+it("shows money the way people write it, not the API's four decimal places", async () => {
+  skus.get.mockResolvedValue({ ...sku, unit_cost: "1850.0000", unit_price: "4990.5000" });
+  show();
+  await userEvent.click(await screen.findByRole("button", { name: "Edit buying details" }));
+  expect(screen.getByLabelText("Unit cost")).toHaveValue(1850);
+  expect(screen.getByLabelText("Selling price")).toHaveValue(4990.5);
+  expect((screen.getByLabelText("Unit cost") as HTMLInputElement).value).toBe("1850");
+});

@@ -224,3 +224,18 @@ it("previews the styles a catalogue file will create and hides it once the mappi
   await userEvent.selectOptions(screen.getByLabelText("Catalog: name"), "");
   expect(screen.queryByText("25 variants in 5 styles")).not.toBeInTheDocument();
 });
+
+it("says plainly when no row in a catalogue file can be grouped", async () => {
+  useAuthStore.setState({ role: "admin" });
+  api.analyze.mockResolvedValue({
+    ...analysis, fields: ["sku", "name", "description"],
+    tables: [{ ...analysis.tables[0], sheet: "Catalog",
+      columns: [{ id: "c1", label: "SKU", display_label: "SKU", kind: "text" }],
+      mapping: { sku: "c1" },
+      style_preview: { styles: 0, variants: 25, ungrouped: 25, sample: [] } }],
+  });
+  const { container } = render(<ImportUploader kind="products" />);
+  await userEvent.upload(container.querySelector('input[type="file"]')!, new File(["x"], "catalog.csv", { type: "text/csv" }));
+  expect(await screen.findByText(/None of these 25 rows has a style or a product name/)).toBeInTheDocument();
+  expect(screen.queryByText(/in 0 styles/)).not.toBeInTheDocument();
+});
