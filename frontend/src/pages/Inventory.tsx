@@ -49,6 +49,7 @@ type Noun = "warehouse" | "store" | "location";
 const words = (noun: Noun) => ({ one: noun, many: pluralNoun(noun), One: noun.charAt(0).toUpperCase() + noun.slice(1) });
 const CELL_TONE = { low: "text-rose-700 dark:text-rose-300", excess: "text-sky-700 dark:text-sky-300", normal: "text-content-muted", muted: "text-content-muted" };
 
+/** Mirrors backend/app/services/stock_attention.location_attention so row labels agree with the Attention filter. */
 function storeStatus(cov: LocationCoverage | undefined) {
   if (cov?.status === "healthy" && cov.location_demand?.weekly_units === 0) return "healthy";
   if (cov?.cover_days == null || cov.status == null) return "unknown";
@@ -226,6 +227,14 @@ const InventoryWorkspace = () => {
   const activeFilters = (search ? 1 : 0) + (location ? 1 : 0) + (attention !== "all" ? 1 : 0);
   const clearFilters = () => { setSearch(""); setLocation(""); setAttention("all"); setOffset(0); };
 
+  const counted = (label: string, n: number | undefined) => (n === undefined ? label : `${label} (${fmt(n)})`);
+  const attentionOptions: { value: Attention; label: string }[] = [
+    { value: "all", label: "All" },
+    { value: "needs", label: counted("Needs stock", data?.attention_counts?.needs) },
+    { value: "excess", label: counted("Overstock", data?.attention_counts?.excess) },
+    { value: "unknown", label: counted("Missing data", data?.attention_counts?.unknown) },
+  ];
+
   if (isLoading) return <LoadingState variant="table" label="Loading stock" />;
   return <div className="space-y-6">
     <PageHeader eyebrow={<><Warehouse size={14} aria-hidden="true" /> Stock overview</>} title="Inventory"
@@ -260,7 +269,7 @@ const InventoryWorkspace = () => {
               <div className="w-64"><Input type="search" label="Search stock" icon={<Search size={15} aria-hidden="true" />} value={search} onChange={(e) => { setSearch(e.target.value); setOffset(0); }} placeholder={`Product, SKU or ${word.one}`} /></div>
               <div className="w-48"><Select label="Location" value={location} onChange={(e) => { setLocation(e.target.value); setOffset(0); }} options={[{ value: "", label: "All locations" }, ...locationOptions]} /></div>
               <SegmentedControl label="Attention" value={attention} onChange={(v) => { setAttention(v); setOffset(0); }}
-                options={[{ value: "all", label: "All" }, { value: "needs", label: "Needs stock" }, { value: "excess", label: "Overstock" }, { value: "unknown", label: "Missing data" }]} />
+                options={attentionOptions} />
             </>}
             actions={<div className="w-56"><Select label="Sort" aria-label="Sort inventory" value={sort} onChange={(e) => { setSort(e.target.value as InventorySort); setOffset(0); }}
               options={[{ value: "sku", label: "SKU" }, { value: "available_asc", label: "Available: low to high" }, { value: "available_desc", label: "Available: high to low" }, { value: "freshness", label: "Freshest update" }]} /></div>} />

@@ -35,6 +35,8 @@ export interface InventoryOverview {
   skus: Array<{ sku_id: string; sku_code: string; product_name: string }>;
   levels: InventoryLevel[];
   coverage: CoverageResponse;
+  /** SKUs needing attention within the current search and location (server rule). */
+  attention_counts?: { needs: number; excess: number; unknown: number };
   recommendations: Array<{ sku_id: string; location: string | null; headline: string }>;
 }
 export type InventoryAttention = "all" | "needs" | "excess" | "unknown";

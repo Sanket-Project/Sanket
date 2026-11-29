@@ -299,3 +299,12 @@ it("shows the pressed warehouse in the location filter", async () => {
   fireEvent.click(within(cards).getByRole("button", { name: /Hyderabad/ }));
   await waitFor(() => expect(screen.getByRole("combobox", { name: "Location" })).toHaveDisplayValue("Hyderabad"));
 });
+
+
+it("shows how many SKUs each attention option holds", async () => {
+  api.overview.mockResolvedValue({ ...payload(), attention_counts: { needs: 7, excess: 2, unknown: 3 } });
+  renderPage();
+  expect(await screen.findByRole("radio", { name: "Needs stock (7)" })).toBeInTheDocument();
+  expect(screen.getByRole("radio", { name: "Overstock (2)" })).toBeInTheDocument();
+  expect(screen.getByRole("radio", { name: "Missing data (3)" })).toBeInTheDocument();
+});
