@@ -4,14 +4,11 @@ from __future__ import annotations
 
 import uuid
 
-import pytest
 from sqlalchemy import text
 
 import app.services.inventory_overview as overview_module
 from app.services.inventory_overview import inventory_overview
 from app.services.stock_attention import location_attention
-
-pytestmark = pytest.mark.asyncio
 
 
 def test_the_rule_matches_the_inventory_page() -> None:

@@ -2,11 +2,7 @@
 
 from __future__ import annotations
 
-import pytest
-
 from app.models.webhook import events_for_industry
-
-pytestmark = pytest.mark.asyncio
 
 
 def test_only_pharma_sees_batch_events() -> None:
