@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { ErrorState } from "@/components/ui/StateViews";
+import { InviteLinkNotice } from "@/components/team/InviteLinkNotice";
 import type { InviteRole } from "@/types/api";
 import { getErrorMessage } from "@/utils/errors";
 import type { StepHandle, StepProps } from "./types";
@@ -26,6 +27,7 @@ export const StepTeam = forwardRef<StepHandle, StepProps>(function StepTeam(
   const qc = useQueryClient();
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<InviteRole>("analyst");
+  const [lastInvite, setLastInvite] = useState<{ url: string; email: string } | null>(null);
 
   const invites = useQuery({ queryKey: ["invites"], queryFn: invitesApi.list });
   const { data } = invites;
@@ -35,9 +37,8 @@ export const StepTeam = forwardRef<StepHandle, StepProps>(function StepTeam(
     onSuccess: (inv) => {
       setEmail("");
       qc.invalidateQueries({ queryKey: ["invites"] });
-      const url = `${window.location.origin}${inv.invite_url}`;
-      navigator.clipboard?.writeText(url).catch(() => {});
-      toast.success("Invite created — link copied to clipboard");
+      setLastInvite({ url: `${window.location.origin}${inv.invite_url}`, email: inv.email });
+      toast.success("Invite created");
     },
     onError: (e: unknown) => {
       toast.error(getErrorMessage(e, "Could not create the invite"));
@@ -102,6 +103,8 @@ export const StepTeam = forwardRef<StepHandle, StepProps>(function StepTeam(
           Invite
         </Button>
       </form>
+
+      {lastInvite && <InviteLinkNotice key={lastInvite.url} url={lastInvite.url} email={lastInvite.email} />}
 
       <div className="flex items-center justify-between">
         <span className="inline-flex items-center gap-1.5 text-xs font-medium text-content-muted">
