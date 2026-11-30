@@ -16,7 +16,6 @@ import { fmtNumber } from "@/utils/format";
 import { getErrorMessage, isServerError } from "@/utils/errors";
 import { openRazorpayCheckout } from "@/utils/razorpay";
 import { blocksNewPlan, daysLeft } from "@/utils/trial";
-import { RazorpayCheckoutButton } from "@/components/billing/RazorpayCheckoutButton";
 
 /** Validate that a redirect URL comes from a trusted payment provider domain. */
 const ALLOWED_REDIRECT_HOSTS = [
@@ -309,10 +308,10 @@ export const BillingPage = () => {
                 <MetricTile
                   key={meter}
                   label={meter.replace(/_/g, " ")}
-                  value={fmtNumber(m.used)}
+                  value={m.measured && m.used !== null ? fmtNumber(m.used) : "—"}
                   provenance="recorded"
-                  tone={m.limit == null ? "default" : m.pct >= 1 ? "danger" : m.pct >= 0.8 ? "warning" : "default"}
-                  hint={m.limit == null ? "No limit" : (
+                  tone={!m.measured || m.limit == null ? "default" : m.pct >= 1 ? "danger" : m.pct >= 0.8 ? "warning" : "default"}
+                  hint={!m.measured ? "Not measured yet" : m.limit == null ? "No limit" : (
                     <span className="block">
                       <span className="block">of {fmtNumber(m.limit)}</span>
                       <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-surface-3">
@@ -425,33 +424,6 @@ export const BillingPage = () => {
           >
             Contact sales
           </a>
-        </div>
-      </Card>
-
-      {/* Standard Web Checkout (One-Time / Custom Orders) */}
-      <Card title="Standard Web Checkout">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <div className="text-sm font-bold text-content">
-              Direct Order Checkout
-            </div>
-            <p className="text-xs text-content-muted mt-1 max-w-xl">
-              Test or execute Razorpay Standard Checkout order creation and instant cryptographic signature verification directly from this workspace.
-            </p>
-          </div>
-          <div className="flex items-center gap-3">
-            <RazorpayCheckoutButton
-              amount={50000}
-              currency="INR"
-              description="SANKET Supply Chain Optimization Order"
-              prefill={{ email }}
-              onSuccess={() => {
-                qc.invalidateQueries({ queryKey: ["billing"] });
-              }}
-            >
-              Test Standard Checkout (₹500)
-            </RazorpayCheckoutButton>
-          </div>
         </div>
       </Card>
 

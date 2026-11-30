@@ -7,7 +7,6 @@ import { BillingPage } from "./Billing";
 
 const api = vi.hoisted(() => ({ listPlans: vi.fn(), getSubscription: vi.fn(), usage: vi.fn(), getConfig: vi.fn() }));
 vi.mock("@/api/billing", () => ({ billingApi: api }));
-vi.mock("@/components/billing/RazorpayCheckoutButton", () => ({ RazorpayCheckoutButton: () => null }));
 
 const plan = { id: "p1", display_name: "Growth", tier: "growth", base_price_cents: 100000, billing_interval: "month", included_quotas: { skus: 100 }, overage_rates_cents: {} };
 const renderPage = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><BillingPage /></QueryClientProvider>);
@@ -17,7 +16,14 @@ beforeEach(() => {
   vi.clearAllMocks();
   api.listPlans.mockResolvedValue([plan]);
   api.getSubscription.mockResolvedValue(null);
-  api.usage.mockResolvedValue({ period_start: null, period_end: null, meters: { skus: { used: 80, limit: 100, pct: 0.8 }, seats: { used: 2, limit: null, pct: 0 } } });
+  api.usage.mockResolvedValue({
+    period_start: null,
+    period_end: null,
+    meters: {
+      skus: { used: 80, limit: 100, pct: 0.8, measured: true },
+      seats: { used: 2, limit: null, pct: 0, measured: true },
+    },
+  });
   api.getConfig.mockResolvedValue({ configured: false, key_id: null });
 });
 
@@ -104,4 +110,22 @@ it("says billing starts today when subscribing during the trial", async () => {
   renderPage();
   await userEvent.click(await screen.findByRole("button", { name: "Subscribe" }));
   expect(await screen.findByText("Billing starts today. Your free trial ends when this plan activates.")).toBeInTheDocument();
+});
+
+it("says a meter is not measured instead of showing zero", async () => {
+  api.usage.mockResolvedValue({
+    period_start: null,
+    period_end: null,
+    meters: {
+      forecast_row: { used: null, limit: 250000, pct: 0, measured: false },
+      user_seat: { used: 2, limit: 5, pct: 0.4, measured: true },
+    },
+  });
+  renderPage();
+  expect(await screen.findByText("Not measured yet")).toBeInTheDocument();
+  expect(screen.getByText("of 5")).toBeInTheDocument();
+});
+
+it("has no test payment box", () => {
+  expect(source).not.toMatch(/Standard Web Checkout|Test Standard Checkout|RazorpayCheckoutButton/);
 });

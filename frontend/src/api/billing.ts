@@ -27,7 +27,7 @@ export interface UsageSnapshot {
   period_end: string | null;
   meters: Record<
     string,
-    { used: number; limit: number | null; pct: number }
+    { used: number | null; limit: number | null; pct: number; measured: boolean }
   >;
 }
 
@@ -84,34 +84,6 @@ export const billingApi = {
   portalSession: (return_url: string) =>
     apiClient
       .post<{ url: string }>("/billing/portal", { return_url })
-      .then((r) => r.data),
-  createOrder: (body: {
-    amount: number;
-    currency?: string;
-    receipt?: string;
-    notes?: Record<string, string | number>;
-  }) =>
-    apiClient
-      .post<{
-        order_id: string;
-        amount: number;
-        currency: string;
-        status: string;
-        receipt: string | null;
-      }>("/billing/create-order", body)
-      .then((r) => r.data),
-  verifyPayment: (body: {
-    razorpay_order_id: string;
-    razorpay_payment_id: string;
-    razorpay_signature: string;
-  }) =>
-    apiClient
-      .post<{
-        status: string;
-        message: string;
-        order_id: string;
-        payment_id: string;
-      }>("/billing/verify-payment", body)
       .then((r) => r.data),
   usage: () =>
     apiClient.get<UsageSnapshot>("/billing/usage").then((r) => r.data),
