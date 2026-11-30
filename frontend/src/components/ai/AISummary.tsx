@@ -1,4 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import { aiApi, type SummaryFeature } from "@/api/ai";
 import { Button } from "@/components/ui/Button";
 import { useAuthStore } from "@/stores/auth";
@@ -6,11 +7,13 @@ import { useCommunicationPreferences } from "@/hooks/useCommunicationPreferences
 
 type SummaryProps = { feature: SummaryFeature; entityId?: string; connector?: string; contextKey?: string; runId?: string; label?: string; language?: string };
 
-const COPY: Record<string, { generate: string; pending: string; unavailable: string; generated: string; source: string }> = {
-  en: { generate: "Generate AI summary", pending: "Preparing summary…", unavailable: "AI summary unavailable. Your source data remains available.", generated: "AI-generated", source: "Source" },
-  hi: { generate: "एआई सारांश बनाएँ", pending: "सारांश तैयार हो रहा है…", unavailable: "एआई सारांश उपलब्ध नहीं है। स्रोत डेटा उपलब्ध है।", generated: "एआई द्वारा निर्मित", source: "स्रोत" },
-  te: { generate: "ఏఐ సారాంశం రూపొందించండి", pending: "సారాంశం సిద్ధమవుతోంది…", unavailable: "ఏఐ సారాంశం అందుబాటులో లేదు. మూల డేటా అందుబాటులో ఉంది.", generated: "ఏఐ రూపొందించినది", source: "మూలం" },
-  ta: { generate: "செயற்கை நுண்ணறிவுச் சுருக்கம் உருவாக்கு", pending: "சுருக்கம் தயாராகிறது…", unavailable: "செயற்கை நுண்ணறிவுச் சுருக்கம் கிடைக்கவில்லை. மூலத் தரவு கிடைக்கிறது.", generated: "செயற்கை நுண்ணறிவால் உருவாக்கப்பட்டது", source: "ஆதாரம்" },
+// Not yet translated: every language shows the English sentence.
+const DISABLED = "AI summaries are turned off for this workspace. An owner or admin can turn them on in";
+const COPY: Record<string, { generate: string; pending: string; unavailable: string; disabled: string; generated: string; source: string }> = {
+  en: { generate: "Generate AI summary", pending: "Preparing summary…", unavailable: "AI summary unavailable. Your source data remains available.", disabled: DISABLED, generated: "AI-generated", source: "Source" },
+  hi: { generate: "एआई सारांश बनाएँ", pending: "सारांश तैयार हो रहा है…", unavailable: "एआई सारांश उपलब्ध नहीं है। स्रोत डेटा उपलब्ध है।", disabled: DISABLED, generated: "एआई द्वारा निर्मित", source: "स्रोत" },
+  te: { generate: "ఏఐ సారాంశం రూపొందించండి", pending: "సారాంశం సిద్ధమవుతోంది…", unavailable: "ఏఐ సారాంశం అందుబాటులో లేదు. మూల డేటా అందుబాటులో ఉంది.", disabled: DISABLED, generated: "ఏఐ రూపొందించినది", source: "మూలం" },
+  ta: { generate: "செயற்கை நுண்ணறிவுச் சுருக்கம் உருவாக்கு", pending: "சுருக்கம் தயாராகிறது…", unavailable: "செயற்கை நுண்ணறிவுச் சுருக்கம் கிடைக்கவில்லை. மூலத் தரவு கிடைக்கிறது.", disabled: DISABLED, generated: "செயற்கை நுண்ணறிவால் உருவாக்கப்பட்டது", source: "ஆதாரம்" },
 };
 const sourceHref = (source: string) => /^\/(inventory|products|skus|forecasts|decisions|data-quality|integrations|onboarding|roi|scenarios|alerts|trends|dashboard)(\/[a-zA-Z0-9_-]+)*$/.test(source)
   ? source === "/dashboard" ? "/workspace" : source === "/onboarding" ? "/onboarding" : `/workspace${source}` : null;
@@ -28,7 +31,9 @@ function Summary({ feature, entityId, connector, runId, label, language = "en" }
   return <aside className="space-y-2 rounded-xl border border-line bg-surface p-3 text-sm" aria-label="AI summary">
     <Button size="sm" variant="ghost" onClick={() => request.mutate()} disabled={request.isPending}>{label || copy.generate}</Button>
     {request.isPending && <p role="status">{copy.pending}</p>}
-    {(request.isError || (request.data && request.data.state !== "success")) && <p role="status">{copy.unavailable}</p>}
+    {request.data?.state === "disabled" ? (
+      <p role="status">{copy.disabled}{" "}<Link className="underline underline-offset-2" to="/workspace/settings?tab=workspace">Settings → Workspace</Link>.</p>
+    ) : (request.isError || (request.data && request.data.state !== "success")) && <p role="status">{copy.unavailable}</p>}
     {request.data?.state === "success" && <>
       <p className="text-xs text-content-subtle">{copy.generated}</p>
       {request.data.blocks.map((block, index) => {
