@@ -272,8 +272,12 @@ async def verify_subscription(
 async def create_order(
     body: CreateOrderBody,
     settings: SettingsDep,
+    _rbac: None = require_admin_db,
 ) -> dict[str, Any]:
     """Create a Razorpay order for Standard Web Checkout."""
+    if settings.is_production:
+        # One-off orders backed the ₹500 test box, which took money for nothing.
+        raise HTTPException(status_code=404, detail="Not found")
     if not settings.razorpay_key_id or not settings.razorpay_key_secret:
         raise HTTPException(
             status_code=503,
@@ -308,8 +312,12 @@ async def create_order(
 async def verify_payment(
     body: VerifyOrderPaymentBody,
     settings: SettingsDep,
+    _rbac: None = require_admin_db,
 ) -> dict[str, Any]:
     """Verify Razorpay payment signature for Standard Web Checkout."""
+    if settings.is_production:
+        # One-off orders backed the ₹500 test box, which took money for nothing.
+        raise HTTPException(status_code=404, detail="Not found")
     if not settings.razorpay_key_id or not settings.razorpay_key_secret:
         raise HTTPException(
             status_code=503,
