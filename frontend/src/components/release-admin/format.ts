@@ -31,3 +31,10 @@ export function displayWindow(values: string | string[] | { start?: string; end?
   const end = displayDate(Array.isArray(values) ? values.at(-1) : values.end);
   return start && end && start !== end ? `${start} to ${end}` : start ?? end;
 }
+
+/** What serves forecasts before any trained version is promoted. */
+export const NO_TRAINED_MODEL = "Chronos zero-shot (no trained model yet)";
+
+export function serviceNote(item: { name: string; status?: string | null }): string | null {
+  return /worker$/i.test(item.name) && item.status === "unavailable" ? "Not running — jobs wait until it starts." : null;
+}

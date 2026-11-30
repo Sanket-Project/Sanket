@@ -22,6 +22,7 @@ import { releaseAdminApi, type ReleaseJobKind, type ReleaseReason } from "@/api/
 import { RoleGuard } from "@/components/auth/RoleGuard";
 import { Facts, Identifier, ReleasePanel } from "@/components/release-admin/Presentation";
 import { AuditsView, JobsView, LineageView, ModelsView, OverviewView } from "@/components/release-admin/Views";
+import { NO_TRAINED_MODEL } from "@/components/release-admin/format";
 import { RELEASE_ADMIN_ROLES } from "@/config/navigation";
 import { useWorkspaceIndustry } from "@/hooks/useWorkspaceIndustry";
 import { useAuthStore } from "@/stores/auth";
@@ -165,8 +166,8 @@ function CommandDialog({ intent, onClose, run }: {
         {(intent.action === "promote" || intent.action === "rollback") && (
           <>
             <Facts items={[
-              ["Current model", intent.expected ? <Identifier value={intent.expected} /> : "Native fallback"],
-              ["Requested model", intent.action === "promote" ? <Identifier value={intent.version} /> : intent.previous ? <Identifier value={intent.previous} /> : "Native fallback"],
+              ["Current model", intent.expected ? <Identifier value={intent.expected} /> : NO_TRAINED_MODEL],
+              ["Requested model", intent.action === "promote" ? <Identifier value={intent.version} /> : intent.previous ? <Identifier value={intent.previous} /> : NO_TRAINED_MODEL],
             ]} />
             {intent.action === "rollback" && <Text as="p" color="secondary">Chronos‑2 will serve if the previous artifact is unavailable or ineligible.</Text>}
           </>

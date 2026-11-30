@@ -7,10 +7,10 @@ import { Text } from "@astryxdesign/core/Text";
 import type { EvaluationReport, ReleaseAudit, ReleaseCandidate, ReleaseJob, ReleaseJobKind, ReleaseLineage, ReleaseModels, ReleaseOverview } from "@/api/releaseAdmin";
 import { INDUSTRY_THEME } from "@/utils/colors";
 import { DataRows, Facts, Identifier, ReleasePanel, Status } from "./Presentation";
-import { displayCode, displayCoverage, displayDate, displayNumber, displayWindow } from "./format";
+import { NO_TRAINED_MODEL, displayCode, displayCoverage, displayDate, displayNumber, displayWindow, serviceNote } from "./format";
 
 function ModelVersion({ version }: { version?: string | null }) {
-  return version ? <Identifier value={version} /> : <Text>Native fallback</Text>;
+  return version ? <Identifier value={version} /> : <Text>{NO_TRAINED_MODEL}</Text>;
 }
 
 export function OverviewView({ data, openJobs }: { data: ReleaseOverview; openJobs: () => void }) {
@@ -40,7 +40,7 @@ export function OverviewView({ data, openJobs }: { data: ReleaseOverview; openJo
       </VStack>
       <ReleasePanel title="Service health">
         <DataRows label="Service observations" headers={["Service", "Status", "Observation time", "Scope"]} empty="Service observations are unavailable."
-          rows={data.services.map((item) => ({ id: item.name, cells: [item.name, <Status value={item.status} />, displayDate(item.observed_at), displayCode(item.scope)] }))} />
+          rows={data.services.map((item) => ({ id: item.name, cells: [item.name, <VStack gap={0.5}><Status value={item.status} />{serviceNote(item) && <Text type="supporting">{serviceNote(item)}</Text>}</VStack>, displayDate(item.observed_at), displayCode(item.scope)] }))} />
       </ReleasePanel>
       <ReleasePanel title="Release jobs" description="This workspace and industry" action={<Button label="Inspect jobs" onClick={openJobs} />}>
         <Facts items={[
