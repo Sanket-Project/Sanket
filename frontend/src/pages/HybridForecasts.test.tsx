@@ -4,8 +4,9 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
 
-const api = vi.hoisted(() => ({ latest: vi.fn(), create: vi.fn(), get: vi.fn() }));
+const api = vi.hoisted(() => ({ latest: vi.fn(), create: vi.fn(), get: vi.fn(), scopes: vi.fn() }));
 vi.mock("@/api/hybridForecast", () => ({ hybridForecastApi: api }));
+vi.mock("@/api/industry", () => ({ industryApi: { profile: vi.fn().mockResolvedValue({ effective_horizon: 26 }) } }));
 vi.mock("@/hooks/useWorkspaceIndustry", () => ({ useWorkspaceIndustry: () => "fashion" }));
 vi.mock("@/hooks/useWebSocket", () => ({ useWebSocket: () => ({ subscribe: () => () => {} }) }));
 vi.mock("@/components/forecast-board/ForecastBoard", () => ({
@@ -23,7 +24,14 @@ const summary = {
 const savedRun = { run: { run_id: "h1", horizon_weeks: 12, completed_at: "2026-11-02T12:00:00Z", series_count: 40, result: summary } };
 const renderPage = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><HybridForecastsPage /></MemoryRouter></QueryClientProvider>);
 
-beforeEach(() => { vi.clearAllMocks(); api.latest.mockResolvedValue({ run: null }); });
+beforeEach(() => {
+  vi.clearAllMocks();
+  api.latest.mockResolvedValue({ run: null });
+  api.scopes.mockResolvedValue({
+    categories: [{ name: "Kurtas", sku_count: 5 }],
+    styles: [{ id: "p1", name: "Anarkali", category: "Kurtas", sku_count: 3 }],
+  });
+});
 
 it("labels hybrid output as scenario-only and disables operational alerts", async () => {
   renderPage();
@@ -33,10 +41,10 @@ it("labels hybrid output as scenario-only and disables operational alerts", asyn
   expect(await screen.findByText("No hybrid projections yet")).toBeInTheDocument();
 });
 
-it("groups run controls in a labelled filter bar", () => {
+it("groups run controls in a labelled filter bar", async () => {
   renderPage();
   const controls = screen.getByRole("group", { name: "Scenario run controls" });
-  expect(within(controls).getByRole("spinbutton", { name: "Forecast horizon (weeks)" })).toHaveValue(12);
+  await waitFor(() => expect(within(controls).getByRole("spinbutton", { name: "Forecast horizon (weeks)" })).toHaveValue(26));
 });
 
 it("loads the saved run on open, so a result survives a reload", async () => {
@@ -80,7 +88,7 @@ it("starts a run when quick actions asks for one", async () => {
     <MemoryRouter initialEntries={[{ pathname: "/workspace/forecasts/hybrid", state: { autoRun: true } }]}><HybridForecastsPage /></MemoryRouter>
   </QueryClientProvider>);
   await waitFor(() => expect(api.create).toHaveBeenCalledTimes(1));
-  expect(api.create).toHaveBeenCalledWith({ horizon_weeks: 12, include_alerts: false });
+  expect(api.create).toHaveBeenCalledWith({ horizon_weeks: 26, include_alerts: false });
 });
 
 it("shows the new result as soon as a run finishes", async () => {
@@ -107,4 +115,37 @@ it("says 1 week, not 1 weeks, for a one-week scenario", async () => {
   renderPage();
   expect(await screen.findByText(/^1 week · run on /)).toBeInTheDocument();
   expect(screen.queryByText(/\b1 weeks\b/)).not.toBeInTheDocument();
+});
+
+it("runs a scenario for one category or style", async () => {
+  api.create.mockResolvedValue({ run_id: "r2", status: "pending" });
+  api.get.mockResolvedValue({ run_id: "r2", status: "pending", result: null, error: null });
+  const user = userEvent.setup();
+  renderPage();
+  await user.click(screen.getByText("Scenario setup"));
+  const controls = screen.getByRole("group", { name: "Scenario run controls" });
+  await within(controls).findByRole("option", { name: "Kurtas (5)" });
+  await user.selectOptions(within(controls).getByLabelText("Category"), "Kurtas");
+  await user.selectOptions(within(controls).getByLabelText("Style"), "p1");
+  await user.click(screen.getByRole("button", { name: "Run scenario" }));
+  await waitFor(() => expect(api.create).toHaveBeenCalledWith({ horizon_weeks: 26, include_alerts: false, category: "Kurtas", product_ids: ["p1"] }));
+});
+
+it("names the scope of the saved scenario", async () => {
+  api.latest.mockResolvedValue({ run: { ...savedRun.run, scope: "Kurtas · 5 SKUs" } });
+  renderPage();
+  expect(await screen.findByText(/Kurtas · 5 SKUs/)).toBeInTheDocument();
+});
+
+it("still runs for all products when scopes fail to load", async () => {
+  api.scopes.mockRejectedValue(new Error("offline"));
+  api.create.mockResolvedValue({ run_id: "r3", status: "pending" });
+  api.get.mockResolvedValue({ run_id: "r3", status: "pending", result: null, error: null });
+  const user = userEvent.setup();
+  renderPage();
+  await user.click(screen.getByText("Scenario setup"));
+  const controls = screen.getByRole("group", { name: "Scenario run controls" });
+  expect(await within(controls).findByRole("option", { name: "Couldn't load categories" })).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Run scenario" }));
+  await waitFor(() => expect(api.create).toHaveBeenCalledWith({ horizon_weeks: 26, include_alerts: false }));
 });

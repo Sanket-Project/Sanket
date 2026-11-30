@@ -5,6 +5,7 @@ import { AlertTriangle, ArrowRight, Play, RefreshCw, Sparkles, TrendingDown, Tre
 import clsx from "clsx";
 import toast from "react-hot-toast";
 import { hybridForecastApi } from "@/api/hybridForecast";
+import { industryApi } from "@/api/industry";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { Button } from "@/components/ui/Button";
 import { Disclosure } from "@/components/ui/Disclosure";
@@ -12,6 +13,7 @@ import { FilterBar } from "@/components/ui/FilterBar";
 import { MetricTile } from "@/components/ui/MetricTile";
 import { StepSection } from "@/components/ui/StepSection";
 import { Input } from "@/components/ui/Input";
+import { Select } from "@/components/ui/Select";
 import { ForecastHero, type HeroState } from "@/components/forecast/ForecastHero";
 import { weeksText } from "@/components/charts/forecastAggregate";
 import { useRouteIntent } from "@/hooks/useRouteIntent";
@@ -37,7 +39,13 @@ const STAGE_LABEL: Record<string, string> = {
 
 export const HybridForecastsPage = () => {
   const industry = useWorkspaceIndustry();
-  const [horizon, setHorizon] = useState(12);
+  const profile = useQuery({ queryKey: ["industry", "profile"], queryFn: industryApi.profile, staleTime: 5 * 60_000 });
+  const [horizonInput, setHorizon] = useState<number | null>(null);
+  const horizon = horizonInput ?? profile.data?.effective_horizon ?? 12;
+  const scopes = useQuery({ queryKey: ["hybrid-scopes", industry], queryFn: hybridForecastApi.scopes, staleTime: 60_000 });
+  const [category, setCategory] = useState("");
+  const [styleId, setStyleId] = useState("");
+  const styleOptions = (scopes.data?.styles ?? []).filter((s) => !category || s.category === category);
   const [runId, setRunId] = useState<string | null>(null);
   const [stage, setStage] = useState<string | null>(null);
   const [staleQueue, setStaleQueue] = useState(false);
@@ -66,6 +74,8 @@ export const HybridForecastsPage = () => {
       hybridForecastApi.create({
         horizon_weeks: horizon,
         include_alerts: false,
+        ...(category ? { category } : {}),
+        ...(styleId ? { product_ids: [styleId] } : {}),
       }),
     onSuccess: ({ run_id }) => {
       setStage("queued");
@@ -76,7 +86,7 @@ export const HybridForecastsPage = () => {
     },
   });
   // Quick actions → "Run hybrid forecast": the same as pressing Run scenario, once.
-  useRouteIntent("autoRun", () => start.mutate());
+  useRouteIntent("autoRun", () => start.mutate(), !profile.isPending);
 
   // Fallback: poll the run status until it reaches a terminal state. This covers
   // the case where the WebSocket is disconnected. refetchInterval stops once
@@ -151,7 +161,7 @@ export const HybridForecastsPage = () => {
           variant="scenario"
           sourceLabel="Hybrid trend-adjusted"
           badge={<span className="rounded-full bg-amber-500/15 px-2 py-0.5 font-semibold text-amber-800 dark:text-amber-200">Scenario · not validated</span>}
-          meta={run ? `${weeksText(run.horizon_weeks)} · ${run.completed_at ? `run on ${fmtDateTime(run.completed_at)}` : "run time not recorded"} · ${fmtNumber(run.series_count)} SKUs` : undefined}
+          meta={run ? `${weeksText(run.horizon_weeks)} · ${run.completed_at ? `run on ${fmtDateTime(run.completed_at)}` : "run time not recorded"} · ${fmtNumber(run.series_count)} SKUs · ${run.scope ?? "All products"}` : undefined}
           state={heroState}
           stateTitle={heroState === "failed" ? "The saved scenario could not be loaded" : heroState === "loading" ? "Loading the saved scenario…" : heroState === "generating" ? "Running the scenario…" : "No hybrid projections yet"}
           stateReason={heroState === "empty"
@@ -237,12 +247,17 @@ export const HybridForecastsPage = () => {
           <Disclosure title="Scenario setup" summary={`${weeksText(horizon)} · ${industry}`} persistKey="hybrid.setup">
             <FilterBar label="Scenario run controls" filters={<>
               <div className="w-44"><Input type="number" min={1} max={52} label="Forecast horizon (weeks)" value={horizon} onChange={(e) => setHorizon(Number(e.target.value))} /></div>
+              <div className="w-48"><Select label="Category" value={category} onChange={(e) => { setCategory(e.target.value); setStyleId(""); if (start.isError) start.reset(); }}
+                options={[{ value: "", label: scopes.isError ? "Couldn't load categories" : "All categories" }, ...(scopes.data?.categories ?? []).map((c) => ({ value: c.name, label: `${c.name} (${c.sku_count})` }))]} /></div>
+              <div className="w-48"><Select label="Style" value={styleId} onChange={(e) => { setStyleId(e.target.value); if (start.isError) start.reset(); }}
+                options={[{ value: "", label: "All styles" }, ...styleOptions.map((s) => ({ value: s.id, label: `${s.name} (${s.sku_count})` }))]} /></div>
               <div className="w-44"><Input label="Industry scope" value={industry} readOnly className="capitalize" /></div>
               <label className="flex h-10 cursor-not-allowed items-center gap-2 text-sm text-content-muted">
                 <input type="checkbox" checked={false} disabled title="Operational alerts are disabled for unvalidated scenarios" className="h-4 w-4 rounded border-line-strong accent-[var(--accent)]" />
                 Generate shortage alerts
               </label>
             </>} />
+            {start.isError && <p role="alert" className="mt-2 text-xs text-rose-600 dark:text-rose-400">{getErrorMessage(start.error, "Could not start forecast")}</p>}
           </Disclosure>
           <Disclosure title="How to read these forecasts" summary="What P10, P50 and P90 mean" persistKey="hybrid.read">
             <ForecastExplainer />

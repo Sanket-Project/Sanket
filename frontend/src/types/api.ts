@@ -419,6 +419,8 @@ export interface HybridForecastRequest {
   horizon_weeks?: number;
   include_alerts?: false;
   inventory_overrides?: Record<string, { on_hand_units?: number; inbound_units?: number }>;
+  category?: string;
+  product_ids?: string[];
 }
 
 export type HybridRunStatusValue = "pending" | "running" | "completed" | "failed";
