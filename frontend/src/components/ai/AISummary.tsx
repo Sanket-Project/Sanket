@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { aiApi, type SummaryFeature } from "@/api/ai";
@@ -5,7 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { useAuthStore } from "@/stores/auth";
 import { useCommunicationPreferences } from "@/hooks/useCommunicationPreferences";
 
-type SummaryProps = { feature: SummaryFeature; entityId?: string; connector?: string; contextKey?: string; runId?: string; label?: string; language?: string };
+type SummaryProps = { feature: SummaryFeature; entityId?: string; connector?: string; contextKey?: string; runId?: string; label?: string; language?: string; autoRun?: boolean };
 
 // Not yet translated: every language shows the English sentence.
 const DISABLED = "AI summaries are turned off for this workspace. An owner or admin can turn them on in";
@@ -18,16 +19,21 @@ const COPY: Record<string, { generate: string; pending: string; unavailable: str
 const sourceHref = (source: string) => /^\/(inventory|products|skus|forecasts|decisions|data-quality|integrations|onboarding|roi|scenarios|alerts|trends|dashboard)(\/[a-zA-Z0-9_-]+)*$/.test(source)
   ? source === "/dashboard" ? "/workspace" : source === "/onboarding" ? "/onboarding" : `/workspace${source}` : null;
 
-export function AISummary({ feature, entityId, connector, contextKey, runId, label }: SummaryProps) {
+export function AISummary({ feature, entityId, connector, contextKey, runId, label, autoRun }: SummaryProps) {
   const scope = useAuthStore((s) => `${s.tenantId}:${s.userId}`);
   const language = useCommunicationPreferences().data?.preferences.language ?? "en";
   // Identity in the key remounts the request state before any old answer can render.
-  return <Summary key={`${scope}:${language}:${feature}:${entityId || ""}:${connector || ""}:${contextKey || ""}:${runId || ""}`} feature={feature} entityId={entityId} connector={connector} runId={runId} label={label} language={language} />;
+  return <Summary key={`${scope}:${language}:${feature}:${entityId || ""}:${connector || ""}:${contextKey || ""}:${runId || ""}`} feature={feature} entityId={entityId} connector={connector} runId={runId} label={label} language={language} autoRun={autoRun} />;
 }
 
-function Summary({ feature, entityId, connector, runId, label, language = "en" }: SummaryProps) {
+function Summary({ feature, entityId, connector, runId, label, language = "en", autoRun }: SummaryProps) {
   const copy = COPY[language] ?? COPY.en;
   const request = useMutation({ mutationFn: () => language !== "en" ? aiApi.summary(feature, entityId, connector, runId, language) : runId ? aiApi.summary(feature, entityId, connector, runId) : aiApi.summary(feature, entityId, connector) });
+  // The ref keeps StrictMode's second effect run from sending the request twice.
+  const started = useRef(false);
+  useEffect(() => {
+    if (autoRun && !started.current) { started.current = true; request.mutate(); }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return <aside className="space-y-2 rounded-xl border border-line bg-surface p-3 text-sm" aria-label="AI summary">
     <Button size="sm" variant="ghost" onClick={() => request.mutate()} disabled={request.isPending}>{label || copy.generate}</Button>
     {request.isPending && <p role="status">{copy.pending}</p>}
