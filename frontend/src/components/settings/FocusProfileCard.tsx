@@ -7,6 +7,15 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { industryApi } from "@/api/industry";
 import { useWorkspaceIndustry } from "@/hooks/useWorkspaceIndustry";
+import type { IndustryCode } from "@/types/api";
+
+export const FOCUS_EXAMPLES: Record<IndustryCode, string> = {
+  fashion: "kurta, linen, festive wear",
+  electronics: "smartphone, earbuds, chargers",
+  pharma: "paracetamol, insulin, antibiotics",
+  agrocenter: "rice, paddy, fertilizer",
+  hardware: "drill, PVC pipe, cement",
+};
 
 /** A small tag input: type a term, press Enter (or comma) to add; click × to remove. */
 const TagInput = ({
@@ -111,7 +120,7 @@ export const FocusProfileCard = () => {
   return (
     <Card
       title="Focus Profile"
-      description="Scope forecasts and trend signals to what your business actually sells. A rice mill might track “rice, paddy, basmati”; a farm-supply store “fertilizer, seed, pesticide”."
+      description={`Scope forecasts and trend signals to what your business sells. For example, ${FOCUS_EXAMPLES[activeIndustry]}.`}
     >
       {isLoading ? (
         <p className="text-sm text-content-subtle">Loading…</p>
@@ -126,14 +135,14 @@ export const FocusProfileCard = () => {
           <TagInput
             id="focus-keywords"
             label="Keywords"
-            placeholder="e.g. rice, paddy, basmati — Enter to add"
+            placeholder={`e.g. ${FOCUS_EXAMPLES[activeIndustry]} — Enter to add`}
             values={keywords}
             onChange={setKeywords}
           />
           <TagInput
             id="focus-categories"
             label="Categories"
-            placeholder="e.g. grain, milled — Enter to add"
+            placeholder={`e.g. ${FOCUS_EXAMPLES[activeIndustry]} — Enter to add`}
             values={categories}
             onChange={setCategories}
           />

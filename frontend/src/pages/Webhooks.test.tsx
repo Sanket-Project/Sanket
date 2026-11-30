@@ -3,10 +3,15 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
+import { useAuthStore } from "@/stores/auth";
 import { WebhooksPage } from "./Webhooks";
 
 const api = vi.hoisted(() => ({ list: vi.fn(), deliveries: vi.fn(), create: vi.fn(), remove: vi.fn(), retry: vi.fn() }));
-vi.mock("@/api/webhooks", () => ({ webhooksApi: api, WEBHOOK_EVENT_TYPES: ["forecast.completed"] }));
+vi.mock("@/api/webhooks", () => ({
+  webhooksApi: api,
+  WEBHOOK_EVENT_TYPES: ["forecast.completed"],
+  eventTypesFor: () => ["forecast.completed"],
+}));
 
 const endpoint = { id: "e1", url: "https://acme.test/hook", enabled_events: ["forecast.completed"], is_active: true, description: null, last_delivery_at: null, failure_count: 2, created_at: "2026-10-26T08:00:00Z" };
 const delivery = { id: 7, endpoint_id: "e1", event_type: "forecast.completed", event_id: "evt_1", status: "failed", attempt_count: 2, response_status: 500, response_body: "boom", payload: { run: 1 }, delivered_at: null, next_retry_at: null, created_at: "2026-10-26T08:00:00Z" };
@@ -15,6 +20,7 @@ const source = readFileSync("src/pages/Webhooks.tsx", "utf8");
 
 beforeEach(() => {
   vi.clearAllMocks();
+  useAuthStore.setState({ industry: "fashion" });
   api.list.mockResolvedValue([endpoint]);
   api.deliveries.mockResolvedValue([delivery]);
 });

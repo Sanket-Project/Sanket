@@ -16,10 +16,11 @@ import {
 import toast from "react-hot-toast";
 import {
   webhooksApi,
-  WEBHOOK_EVENT_TYPES,
+  eventTypesFor,
   type WebhookEndpoint,
   type WebhookDelivery,
 } from "@/api/webhooks";
+import { useWorkspaceIndustry } from "@/hooks/useWorkspaceIndustry";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { Drawer } from "@/components/ui/Drawer";
@@ -487,6 +488,8 @@ const CreateModal = ({
   onSubmit: (body: { url: string; enabled_events: string[]; description?: string }) => void;
   pending: boolean;
 }) => {
+  const industry = useWorkspaceIndustry();
+  const events = eventTypesFor(industry);
   const [url, setUrl] = useState("");
   const [description, setDescription] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
@@ -496,7 +499,7 @@ const CreateModal = ({
       s.includes(ev) ? s.filter((e) => e !== ev) : [...s, ev],
     );
 
-  const selectAll = () => setSelected([...WEBHOOK_EVENT_TYPES]);
+  const selectAll = () => setSelected([...events]);
   const selectNone = () => setSelected([]);
 
   return (
@@ -563,7 +566,7 @@ const CreateModal = ({
           </div>
           
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
-            {WEBHOOK_EVENT_TYPES.map((ev) => {
+            {events.map((ev) => {
               const isSelected = selected.includes(ev);
               return (
                 <label

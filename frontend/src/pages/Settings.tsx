@@ -21,6 +21,7 @@ import { QueryBoundary } from "@/components/ui/StateViews";
 import { Tabs } from "@/components/ui/Tabs";
 import { useAuthStore } from "@/stores/auth";
 import { useIndustryContext } from "@/hooks/useIndustryContext";
+import { useWorkspaceIndustry } from "@/hooks/useWorkspaceIndustry";
 import { industryDisplay } from "@/utils/colors";
 import { FocusProfileCard } from "@/components/settings/FocusProfileCard";
 import { PlanningCard } from "@/components/settings/PlanningCard";
@@ -391,6 +392,7 @@ const IndustryTab = () => {
 // ── Notifications Tab ────────────────────────────────────────────────────────
 
 const NotificationsTab = () => {
+  const industry = useWorkspaceIndustry();
   const [prefs, setPrefs] = useState<NotifPrefs>(loadPrefs);
   const [saved, setSaved] = useState(false);
 
@@ -420,13 +422,15 @@ const NotificationsTab = () => {
             checked={prefs.shortage_alert}
             onChange={toggle("shortage_alert")}
           />
-          <Toggle
-            id="notif-expiry"
-            label="Batch expiry warnings"
-            description="Reminder when batches are within 30 days of expiry."
-            checked={prefs.batch_expiry}
-            onChange={toggle("batch_expiry")}
-          />
+          {industry === "pharma" && (
+            <Toggle
+              id="notif-expiry"
+              label="Batch expiry warnings"
+              description="Reminder when batches are within 30 days of expiry."
+              checked={prefs.batch_expiry}
+              onChange={toggle("batch_expiry")}
+            />
+          )}
         </div>
         {saved && (
           <p

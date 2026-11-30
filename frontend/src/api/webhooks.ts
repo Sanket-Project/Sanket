@@ -1,4 +1,5 @@
 import { apiClient } from "@/api/client";
+import type { IndustryCode } from "@/types/api";
 
 export interface WebhookEndpoint {
   id: string;
@@ -74,3 +75,11 @@ export const WEBHOOK_EVENT_TYPES = [
   "usage.quota_warning",
   "usage.quota_exceeded",
 ] as const;
+
+export type WebhookEventType = (typeof WEBHOOK_EVENT_TYPES)[number];
+
+/** Event types this workspace's industry can subscribe to (mirrors events_for_industry). */
+export const eventTypesFor = (industry: IndustryCode): readonly WebhookEventType[] =>
+  industry === "pharma"
+    ? WEBHOOK_EVENT_TYPES
+    : WEBHOOK_EVENT_TYPES.filter((e) => !e.startsWith("pharma_batch."));
