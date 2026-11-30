@@ -25,9 +25,10 @@ from typing import Any
 import httpx
 import structlog
 from fastapi import APIRouter, HTTPException, Request
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 
 from app.models.enums import IndustryCode
+from app.models.product import Product, Sku
 from app.models.trend import HybridForecastRun
 from app.routers.industry_router import ActiveIndustry, TenantId, UserId
 from app.schemas.trends import (
@@ -42,6 +43,82 @@ from app.services.industry_config import resolve_effective_config
 
 log = structlog.get_logger(__name__)
 router = APIRouter(prefix="/forecast", tags=["forecast"])
+
+MAX_SCENARIO_SKUS = 200
+UNCATEGORISED = "Uncategorised"
+
+
+def _category_expr():
+    return func.coalesce(func.nullif(func.btrim(Product.category), ""), UNCATEGORISED)
+
+
+def _active_skus(tenant_id: uuid.UUID, industry: IndustryCode):
+    return (
+        select(Sku.id, Product.id.label("product_id"), _category_expr().label("category"))
+        .join(Product, Product.id == Sku.product_id)
+        .where(
+            Sku.tenant_id == tenant_id,
+            Product.tenant_id == tenant_id,
+            Sku.industry == industry,
+            Sku.is_active.is_(True),
+        )
+    )
+
+
+async def _resolve_scope(
+    db, tenant_id: uuid.UUID, industry: IndustryCode, body: HybridForecastRequest
+) -> HybridForecastRequest:
+    if not body.category and not body.product_ids:
+        label = f"{len(body.sku_ids)} SKUs" if body.sku_ids else "All products"
+        return body.model_copy(update={"scope_label": label})
+    query = _active_skus(tenant_id, industry)
+    if body.category:
+        query = query.where(func.lower(_category_expr()) == body.category.strip().lower())
+    if body.product_ids:
+        query = query.where(Product.id.in_(body.product_ids))
+    async with db.session(str(tenant_id)) as session:
+        rows = (await session.execute(query)).all()
+    if not rows:
+        raise HTTPException(status_code=422, detail="No active SKUs in this group.")
+    if len(rows) > MAX_SCENARIO_SKUS:
+        raise HTTPException(
+            status_code=422,
+            detail=f"This group has {len(rows)} SKUs; scenarios run up to {MAX_SCENARIO_SKUS} at a time. Pick a smaller group.",
+        )
+    styles = len({r.product_id for r in rows})
+    parts = []
+    if body.category:
+        parts.append(rows[0].category)
+    if body.product_ids:
+        parts.append(f"{styles} style{'s' if styles != 1 else ''}")
+    parts.append(f"{len(rows)} SKUs")
+    return body.model_copy(update={"sku_ids": [r.id for r in rows], "scope_label": " · ".join(parts)})
+
+
+@router.get("/hybrid/scopes")
+async def hybrid_scopes(request: Request, ctx: ActiveIndustry, tenant_id: TenantId) -> dict[str, Any]:
+    """Categories and styles a scenario can be limited to, with their active SKU counts."""
+    industry = IndustryCode(ctx.code)
+    base = _active_skus(tenant_id, industry).subquery()
+    async with request.app.state.db.session(str(tenant_id)) as session:
+        rows = (
+            await session.execute(
+                select(Product.id, Product.name, base.c.category, func.count(base.c.id))
+                .join(base, base.c.product_id == Product.id)
+                .group_by(Product.id, Product.name, base.c.category)
+                .order_by(base.c.category, Product.name)
+            )
+        ).all()
+    categories: dict[str, int] = {}
+    for _pid, _name, category, count in rows:
+        categories[category] = categories.get(category, 0) + int(count)
+    return {
+        "categories": [{"name": name, "sku_count": n} for name, n in sorted(categories.items())],
+        "styles": [
+            {"id": str(pid), "name": name, "category": category, "sku_count": int(count)}
+            for pid, name, category, count in rows[:500]
+        ],
+    }
 
 
 async def _apply_effective_horizon(
@@ -88,6 +165,7 @@ async def create_hybrid_run(
     async with db.session(str(tenant_id)) as session:
         await assert_forecastable(session, tenant_id=tenant_id, industry=ctx.code)
     body = await _apply_effective_horizon(db, tenant_id, ctx.code, body)
+    body = await _resolve_scope(db, tenant_id, industry, body)
     run_id = await _create_run_row(db, tenant_id, industry, body)
 
     arq_pool = getattr(request.app.state, "arq", None)
@@ -127,7 +205,8 @@ async def latest_hybrid_run(request: Request, ctx: ActiveIndustry, tenant_id: Te
     async with request.app.state.db.session(str(tenant_id)) as session:
         row = (await session.execute(text("""
             SELECT id, horizon_weeks, completed_at, result - 'series' AS summary,
-                   jsonb_array_length(COALESCE(result->'series', CAST('[]' AS jsonb))) AS series_count
+                   jsonb_array_length(COALESCE(result->'series', CAST('[]' AS jsonb))) AS series_count,
+                   request_params->>'scope_label' AS scope_label
             FROM hybrid_forecast_runs
             WHERE tenant_id=:t AND industry=CAST(:i AS industry_code)
               AND status='completed' AND result IS NOT NULL
@@ -137,7 +216,9 @@ async def latest_hybrid_run(request: Request, ctx: ActiveIndustry, tenant_id: Te
         return {"run": None}
     return {"run": {"run_id": str(row.id), "horizon_weeks": row.horizon_weeks,
                     "completed_at": row.completed_at.isoformat() if row.completed_at else None,
-                    "series_count": row.series_count, "result": row.summary}}
+                    "series_count": row.series_count,
+                    "scope": row.scope_label or "All products",
+                    "result": row.summary}}
 
 
 @router.get("/hybrid/runs/{run_id}", response_model=HybridRunStatus)
@@ -188,6 +269,7 @@ async def hybrid_forecast_sync(
     async with db.session(str(tenant_id)) as session:
         await assert_forecastable(session, tenant_id=tenant_id, industry=ctx.code)
     body = await _apply_effective_horizon(db, tenant_id, ctx.code, body)
+    body = await _resolve_scope(db, tenant_id, industry, body)
     run_id = await _create_run_row(db, tenant_id, industry, body)
     await execute_hybrid_run(
         db=db,

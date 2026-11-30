@@ -63,6 +63,11 @@ class HybridForecastRequest(BaseModel):
     # Trend uplift is an unvalidated scenario, not an operational demand signal.
     include_alerts: Literal[False] = False
     inventory_overrides: dict[str, dict] = Field(default_factory=dict)
+    # Scope by category and/or styles (products); the router turns these into
+    # sku_ids and sets scope_label. A client-sent scope_label is replaced.
+    category: str | None = Field(default=None, max_length=100)
+    product_ids: list[uuid.UUID] = Field(default_factory=list, max_length=50)
+    scope_label: str | None = Field(default=None, max_length=200)
 
 
 class ScenarioOut(BaseModel):
