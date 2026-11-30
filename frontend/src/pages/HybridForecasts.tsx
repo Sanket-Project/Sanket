@@ -22,6 +22,7 @@ import { fmtCompact, fmtDateTime, fmtNumber } from "@/utils/format";
 import { getErrorMessage } from "@/utils/errors";
 import { ForecastExplainer } from "@/components/charts/ForecastExplainer";
 import { ForecastChangeExplanation } from "@/components/charts/ForecastChangeExplanation";
+import { AssumptionsPanel } from "./hybrid/AssumptionsPanel";
 import type { HybridForecast } from "@/types/api";
 
 const STAGE_LABEL: Record<string, string> = {
@@ -216,7 +217,10 @@ export const HybridForecastsPage = () => {
               </div>
             </div>
           </StepSection>
-          <StepSection step={3} title="Product by product">
+          <StepSection step={3} title="Your assumptions">
+            <AssumptionsPanel basePath={base?.weekly_path ?? []} horizonWeeks={result.horizon_weeks} industry={industry} />
+          </StepSection>
+          <StepSection step={4} title="Product by product">
             <ForecastBoard source="hybrid" />
             {result.alerts_generated > 0 && (
               <div className="flex flex-col gap-3 rounded-2xl border border-rose-500/30 bg-rose-500/5 p-4 text-sm sm:flex-row sm:items-center sm:justify-between">
@@ -228,7 +232,7 @@ export const HybridForecastsPage = () => {
         </>
       )}
 
-      <StepSection step={showResult ? 4 : 2} title="Settings and fine print">
+      <StepSection step={showResult ? 5 : 2} title="Settings and fine print">
         <div className="space-y-2">
           <Disclosure title="Scenario setup" summary={`${weeksText(horizon)} · ${industry}`} persistKey="hybrid.setup">
             <FilterBar label="Scenario run controls" filters={<>
