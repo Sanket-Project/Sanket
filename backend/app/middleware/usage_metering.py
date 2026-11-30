@@ -21,8 +21,14 @@ from app.models.billing import MeterKind
 
 log = structlog.get_logger(__name__)
 
-# Path prefixes that should NOT count toward billable API usage
-_FREE_PATHS = ("/health", "/metrics", "/", "/docs", "/redoc", "/openapi.json", "/ws")
+# Exact: the root. Prefix: operational and docs paths. `/` used to sit in the
+# prefix list, which made every path free and recorded no api_request events.
+_FREE_EXACT = frozenset({"/"})
+_FREE_PREFIXES = ("/health", "/metrics", "/docs", "/redoc", "/openapi.json", "/ws")
+
+
+def is_free_path(path: str) -> bool:
+    return path in _FREE_EXACT or path.startswith(_FREE_PREFIXES)
 
 
 class UsageMeteringMiddleware(BaseHTTPMiddleware):
@@ -47,9 +53,7 @@ class UsageMeteringMiddleware(BaseHTTPMiddleware):
     ) -> Response:
         response = await call_next(request)
         tenant_id = getattr(request.state, "tenant_id", None)
-        if tenant_id is None or request.url.path in _FREE_PATHS:
-            return response
-        if any(request.url.path.startswith(p) for p in _FREE_PATHS):
+        if tenant_id is None or is_free_path(request.url.path):
             return response
 
         async with self._lock:
