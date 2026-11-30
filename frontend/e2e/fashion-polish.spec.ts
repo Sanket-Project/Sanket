@@ -52,3 +52,23 @@ test.describe("mobile drawer", () => {
     expect(await noPageOverflow(page)).toBe(true);
   });
 });
+
+test.describe("settings network", () => {
+  for (const width of [1280, 970, 768, 375]) {
+    test(`network selects keep one line at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto("/e2e/review.html?screen=Settings&fixture=planning");
+      await page.getByRole("tab", { name: /Network/ }).click();
+      const card = page.getByRole("main");
+      await expect(card.getByRole("combobox", { name: "Supplied by for Bandra Flagship" })).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      for (const select of await card.getByRole("combobox").all()) {
+        if (!(await select.isVisible())) continue;
+        const name = await select.getAttribute("aria-label");
+        expect(await select.evaluate((el) => el.getBoundingClientRect().height), `${name} height`).toBeLessThanOrEqual(44);
+        expect(await select.evaluate((el) => el.scrollHeight <= el.clientHeight + 1), `${name} wraps`).toBe(true);
+      }
+      expect(await noPageOverflow(page)).toBe(true);
+    });
+  }
+});

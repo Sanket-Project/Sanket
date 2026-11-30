@@ -219,7 +219,10 @@ select option { background: var(--surface); color: var(--text); }
 @supports (appearance: base-select) {
   select:not([multiple]):not([size]),
   select:not([multiple]):not([size])::picker(select) { appearance: base-select; }
-  select:not([multiple]):not([size]) { position: relative; background-image: none; }
+  /* base-select lays the chosen label out as wrapping text; keep it on one line like a native select.
+     shortcut: the label sits in a UA part that ignores text-overflow, so a label far longer than its box
+     is cut at the border and can run under the arrow; style an authored <selectedcontent> if that matters. */
+  select:not([multiple]):not([size]) { position: relative; background-image: none; white-space: nowrap; overflow: hidden; }
   select:not([multiple]):not([size])::picker-icon {
     position: absolute;
     inset-inline-end: 0.875rem;

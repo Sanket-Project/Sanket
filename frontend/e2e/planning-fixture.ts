@@ -150,6 +150,8 @@ export function installPlanningFixture() {
     else if (url.includes("/billing/usage")) data = { period_start: now, period_end: now, meters: { forecast_runs: { used: 12, limit: 50, pct: 0.24 }, skus: { used: 820, limit: 1000, pct: 0.82 }, seats: { used: 4, limit: null, pct: 0 } } };
     else if (/\/(fashion|electronics|pharma|agrocenter|hardware)\/overview/.test(url)) data = industryOverview;
     else if (url.includes("/pharma/batches/expiring")) data = { count: batches.length, batches };
+    // Only the Settings screen gets locations, so other screens keep their reference composition.
+    else if (screen === "Settings" && url.endsWith("/locations")) data = { network: { allocation_ready: false, transfers_ready: false, missing: ["No warehouse is defined"] }, locations: ["Bandra Flagship", "Indiranagar Flagship", "Mumbai Central Warehouse"].map((name, i) => ({ id: `review-location-${i}`, code: `L${i}`, name, kind: "unconfirmed", parent_location_id: null, lead_time_days_from_parent: null, is_active: true })) };
     else if (url.includes("/planning/config")) data = { calendar: { fiscal_year_start_month: 4, period: "weekly", week_start: "monday", horizon_weeks: 12 }, rules: { min_history_weeks: 8, default_service_level: 0.95, review_cadence: "weekly" } };
     else if (url.includes("/invites")) data = { seats_used: 2, seats_total: 5, invites: [{ id: "review-invite", email: "planner@review.test", role: "analyst", status: "pending" }] };
     else if (url.includes("/forecasts/ml-health")) data = { status: "ok" };
