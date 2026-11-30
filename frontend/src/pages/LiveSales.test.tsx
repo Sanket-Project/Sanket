@@ -2,12 +2,15 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 
 const live = vi.hoisted(() => vi.fn());
 vi.mock("@/api/integrations", () => ({ integrationsApi: { shopifyLive: live } }));
-vi.mock("@/hooks/useWebSocket", () => ({ useWebSocket: () => ({ isConnected: false, subscribe: () => () => {} }) }));
+const ws = vi.hoisted(() => ({ isConnected: false }));
+vi.mock("@/hooks/useWebSocket", () => ({ useWebSocket: () => ({ isConnected: ws.isConnected, subscribe: () => () => {} }) }));
 import { LiveSalesPage } from "./LiveSales";
+
+beforeEach(() => { ws.isConnected = false; });
 
 const renderPage = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><LiveSalesPage /></MemoryRouter></QueryClientProvider>);
 
@@ -30,4 +33,25 @@ it("asks to connect a store when none is connected", async () => {
   live.mockResolvedValue({ connected: false, today_units: 0, today_revenue: 0, today_orders: 0, sparkline_hourly: [], recent: [] });
   renderPage();
   expect(await screen.findByRole("link", { name: /Connect Shopify/ })).toHaveAttribute("href", "/workspace/integrations");
+});
+
+it("never says Live without a connected store", async () => {
+  ws.isConnected = true;
+  live.mockResolvedValue({ connected: false, today_units: 0, today_revenue: 0, today_orders: 0, sparkline_hourly: [], recent: [] });
+  renderPage();
+  expect(await screen.findByText("Not connected")).toBeInTheDocument();
+  expect(screen.queryByText("Live")).not.toBeInTheDocument();
+});
+
+it("says Live only with a store and an open connection", async () => {
+  ws.isConnected = true;
+  live.mockResolvedValue({ connected: true, today_units: 0, today_revenue: 0, today_orders: 0, last_sale_at: null, sparkline_hourly: [0, 0], recent: [] });
+  renderPage();
+  expect(await screen.findByText("Live")).toBeInTheDocument();
+});
+
+it("says how often it checks when the connection is down", async () => {
+  live.mockResolvedValue({ connected: true, today_units: 0, today_revenue: 0, today_orders: 0, last_sale_at: null, sparkline_hourly: [0, 0], recent: [] });
+  renderPage();
+  expect(await screen.findByText("Checking every 30 s")).toBeInTheDocument();
 });

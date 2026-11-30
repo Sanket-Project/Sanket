@@ -27,12 +27,14 @@ export const LiveSalesPage = () => {
   const { isConnected, subscribe } = useWebSocket();
   const query = useQuery({ queryKey: LIVE_KEY, queryFn: integrationsApi.shopifyLive, refetchInterval: 30_000 });
   useEffect(() => subscribe((evt) => { if (evt.type === "sale.created") void qc.invalidateQueries({ queryKey: LIVE_KEY }); }), [subscribe, qc]);
+  const storeConnected = query.data?.connected === true;
+  const pill = !storeConnected ? { label: "Not connected", on: false } : isConnected ? { label: "Live", on: true } : { label: "Checking every 30 s", on: false };
 
   return (
     <div className="space-y-6">
       <PageHeader title="Live Sales" description="Real-time order activity from your connected Shopify store."
         actions={<span className="inline-flex items-center gap-1.5 rounded-lg bg-surface-2 px-2.5 py-1 text-xs font-medium text-content-muted">
-          <span aria-hidden="true" className={clsx("h-2 w-2 rounded-full", isConnected ? "bg-emerald-500" : "bg-surface-3")} />{isConnected ? "Live" : "Polling"}</span>} />
+          <span aria-hidden="true" className={clsx("h-2 w-2 rounded-full", pill.on ? "bg-emerald-500" : "bg-surface-3")} />{pill.label}</span>} />
       <QueryBoundary query={query} loading={<LoadingState variant="card" label="Loading live sales" />} errorTitle="Live sales unavailable" retryLabel="Retry live sales">
         {(data) => !data.connected ? (
           <UnavailableState title="No store connected"
