@@ -6,7 +6,7 @@ from typing import Annotated, Any
 import structlog
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, EmailStr, field_validator
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from app.config import Settings, get_settings
@@ -14,6 +14,8 @@ from app.core.exceptions import NotFoundError
 from app.core.rbac import require_admin_db
 from app.middleware.rate_limit import client_ip_from_request
 from app.models.billing import MeterKind, Plan, Subscription
+from app.models.product import Sku
+from app.models.tenant import Tenant, User
 from app.routers.industry_router import TenantId, UserId
 from app.services import audit, usage
 from app.services.billing import (
@@ -419,15 +421,35 @@ async def get_usage(request: Request, tenant_id: TenantId) -> dict[str, Any]:
             quotas = (plan.included_quotas if plan else {}) or {}
         else:
             quotas = {}
+        # Gauges are counted now; event meters are summed; three meters have no
+        # recorder anywhere yet and must not read as zero (spec D-D3).
+        not_measured = {MeterKind.forecast_row, MeterKind.training_minute, MeterKind.signal_ingest}
+        industry = await session.scalar(select(Tenant.industry).where(Tenant.id == tenant_id))
+        gauges = {
+            MeterKind.active_sku: await session.scalar(
+                select(func.count()).select_from(Sku).where(
+                    Sku.tenant_id == tenant_id, Sku.industry == industry, Sku.is_active.is_(True)
+                )
+            ),
+            MeterKind.user_seat: await session.scalar(
+                select(func.count()).select_from(User).where(User.tenant_id == tenant_id, User.is_active.is_(True))
+            ),
+        }
         for meter in MeterKind:
-            used = float(
-                await usage.current_period_usage(session, tenant_id=tenant_id, meter=meter)
-            )
             limit = float(quotas.get(meter.value, float("inf")))
+            shown_limit = limit if limit != float("inf") else None
+            if meter in not_measured:
+                out["meters"][meter.value] = {"used": None, "limit": shown_limit, "pct": 0.0, "measured": False}
+                continue
+            if meter in gauges:
+                used = float(gauges[meter] or 0)
+            else:
+                used = float(await usage.current_period_usage(session, tenant_id=tenant_id, meter=meter))
             out["meters"][meter.value] = {
                 "used": used,
-                "limit": limit if limit != float("inf") else None,
+                "limit": shown_limit,
                 "pct": (used / limit) if limit and limit != float("inf") else 0.0,
+                "measured": True,
             }
     return out
 
