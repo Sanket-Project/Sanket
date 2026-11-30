@@ -11,6 +11,7 @@ import {
   Mail,
   ShieldCheck,
   Check,
+  Users,
 } from "@/components/ui/icons";
 import toast from "react-hot-toast";
 import { Card } from "@/components/ui/Card";
@@ -26,16 +27,18 @@ import { industryDisplay } from "@/utils/colors";
 import { FocusProfileCard } from "@/components/settings/FocusProfileCard";
 import { PlanningCard } from "@/components/settings/PlanningCard";
 import { NetworkCard } from "@/components/settings/NetworkCard";
+import { TeamPanel } from "@/components/team/TeamPanel";
 import { AISettings } from "@/components/ai/AISettings";
 import { CommunicationPreferences } from "@/components/ai/CommunicationPreferences";
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
-type Tab = "profile" | "workspace" | "industry" | "network" | "notifications";
+type Tab = "profile" | "workspace" | "team" | "industry" | "network" | "notifications";
 
 const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
   { id: "profile", label: "Profile", icon: <User size={15} /> },
   { id: "workspace", label: "Workspace", icon: <Building2 size={15} /> },
+  { id: "team", label: "Team", icon: <Users size={15} /> },
   { id: "industry", label: "Industry", icon: <Globe size={15} /> },
   { id: "network", label: "Network", icon: <Building2 size={15} /> },
   { id: "notifications", label: "Notifications", icon: <Bell size={15} /> },
@@ -451,6 +454,7 @@ const NotificationsTab = () => {
 const PANELS: Record<Tab, React.ReactNode> = {
   profile: <ProfileTab />,
   workspace: <div className="space-y-4"><WorkspaceTab /><AISettings /></div>,
+  team: <TeamPanel />,
   industry: <IndustryTab />,
   network: <NetworkCard />,
   notifications: <div className="space-y-6"><CommunicationPreferences /><NotificationsTab /></div>,

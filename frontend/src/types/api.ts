@@ -114,6 +114,14 @@ export interface InviteList {
   seats_used: number;
   seats_total: number;
 }
+export interface Member {
+  id: string;
+  full_name: string | null;
+  email: string;
+  role: UserRole;
+  is_active: boolean;
+  last_login_at: string | null;
+}
 
 /** Dev-login also returns the bearer token (Firebase manages it otherwise). */
 export interface DevLoginResponse extends SessionInfo {

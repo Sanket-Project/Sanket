@@ -4,6 +4,7 @@ import type {
   InviteCreated,
   InviteList,
   InviteRole,
+  Member,
   OnboardingState,
   OnboardingStateUpdate,
   PlanningConfig,
@@ -28,6 +29,7 @@ export const planningApi = {
 
 export const invitesApi = {
   list: () => apiClient.get<InviteList>("/invites").then((r) => r.data),
+  members: () => apiClient.get<{ members: Member[] }>("/invites/members").then((r) => r.data),
   create: (email: string, role: InviteRole) =>
     apiClient.post<InviteCreated>("/invites", { email, role }).then((r) => r.data),
   revoke: (id: string) =>
