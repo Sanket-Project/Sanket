@@ -1,11 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({ company: vi.fn(), catalogue: vi.fn(), companyRefresh: vi.fn() }));
-const auth = vi.hoisted(() => ({ tenantId: "tenant-1" }));
+const auth = vi.hoisted(() => ({ tenantId: "tenant-1", role: "owner" as string }));
 vi.mock("@/api/trends", () => ({ trendsApi: api }));
 vi.mock("@/hooks/useWorkspaceIndustry", () => ({ useWorkspaceIndustry: () => "fashion" }));
 vi.mock("@/stores/auth", () => ({ useAuthStore: (selector: (state: typeof auth) => unknown) => selector(auth) }));
@@ -27,6 +27,7 @@ const renderPage = (client = new QueryClient({ defaultOptions: { queries: { retr
 beforeEach(() => {
   vi.clearAllMocks();
   auth.tenantId = "tenant-1";
+  auth.role = "owner";
   api.company.mockResolvedValue(result());
   api.companyRefresh.mockResolvedValue({ status: "queued" });
   api.catalogue.mockImplementation(({ kind }: { kind: string }) => Promise.resolve({ items: [{ id: kind === "product" ? "product-1" : "sku-1", label: kind === "product" ? "Cotton kurta" : "KURTA-BLUE-M", kind, product_id: "product-1", product_name: "Cotton kurta", sku_code: kind === "sku" ? "KURTA-BLUE-M" : null, category: "Kurtas" }], total: 1, limit: 30, offset: 0 }));
@@ -143,5 +144,46 @@ describe("Company Trend Analysis", () => {
     view.rerender(<QueryClientProvider client={client}><MemoryRouter><TrendAnalysisPage /></MemoryRouter></QueryClientProvider>);
     expect(screen.getByRole("combobox", { name: "Product" })).toHaveTextContent("All products");
     await waitFor(() => expect(api.company).toHaveBeenLastCalledWith(expect.objectContaining({ product_id: undefined, sku_id: undefined })));
+  });
+
+  it("says when new market interest arrived", async () => {
+    api.company.mockResolvedValueOnce(result()).mockResolvedValue({ ...result(), external: { ...result().external, as_of: "2026-10-27T09:30:00Z" } });
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole("button", { name: "Refresh market interest" }));
+    expect(await screen.findByText(/Market interest updated/)).toBeInTheDocument();
+  });
+
+  it("reports when no new market data arrived after polling times out", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      renderPage();
+      await user.click(await screen.findByRole("button", { name: "Refresh market interest" }));
+      expect(await screen.findByRole("status")).toHaveTextContent("Market refresh queued");
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(120_000);
+      });
+      expect(await screen.findByText("No new market data arrived. The market data service may be busy or not running; your saved evidence is unchanged.")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("shows when the evidence was last updated or not refreshed yet", async () => {
+    renderPage();
+    expect(await screen.findByText("Last updated 26 Oct 2026")).toBeInTheDocument();
+
+    api.company.mockResolvedValueOnce({ ...result(), external: { status: "no_matches", as_of: null, items: [] } });
+    renderPage();
+    expect(await screen.findByText("Not refreshed yet")).toBeInTheDocument();
+  });
+
+  it("tells a viewer who can refresh", async () => {
+    auth.role = "viewer";
+    renderPage();
+    expect(await screen.findByRole("button", { name: "Refresh market interest" })).toBeDisabled();
+    expect(screen.getByText("Owners and admins can refresh market interest.")).toBeInTheDocument();
+    auth.role = "owner";
   });
 });

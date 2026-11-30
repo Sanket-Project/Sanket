@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format, parseISO } from "date-fns";
@@ -75,7 +75,7 @@ function CompanySales({ data }: { data: CompanyTrends }) {
   </Section>;
 }
 
-function ExternalInterest({ data, district, onRefresh, refreshing, notice }: { data: CompanyTrends; district: string; onRefresh: () => void; refreshing: boolean; notice: string }) {
+function ExternalInterest({ data, district, onRefresh, refreshing, canRefresh, notice }: { data: CompanyTrends; district: string; onRefresh: () => void; refreshing: boolean; canRefresh: boolean; notice: string }) {
   return <Section title="External market interest" description="Relative search interest matched to your catalogue. This index does not measure your sales or market growth.">
     {data.external.items.length === 0 ? <div className="rounded-2xl border border-dashed border-line-strong bg-surface-2">
       <UnavailableState
@@ -89,7 +89,14 @@ function ExternalInterest({ data, district, onRefresh, refreshing, notice }: { d
       </article>)}</div>
       <p className="mt-4 text-xs text-content-subtle">Latest matched evidence: {dateLabel(data.external.as_of)}. Missing signals are never replaced with estimates.</p>
     </>}
-    <div className="mt-5 border-t border-line pt-4"><Button variant="secondary" size="sm" icon={<RefreshCw size={14} aria-hidden="true" />} loading={refreshing} onClick={onRefresh}>Refresh market interest</Button>{notice && <p role="status" className="mt-3 text-xs leading-relaxed text-content-muted">{notice}</p>}</div>
+    <div className="mt-5 border-t border-line pt-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <Button variant="secondary" size="sm" icon={<RefreshCw size={14} aria-hidden="true" />} loading={refreshing} disabled={!canRefresh} onClick={onRefresh}>Refresh market interest</Button>
+        <p className="text-xs text-content-subtle">{data.external.as_of ? `Last updated ${dateLabel(data.external.as_of)}` : "Not refreshed yet"}</p>
+      </div>
+      {!canRefresh && <p className="mt-2 text-xs text-content-subtle">Owners and admins can refresh market interest.</p>}
+      {notice && <p role="status" className="mt-3 text-xs leading-relaxed text-content-muted">{notice}</p>}
+    </div>
   </Section>;
 }
 
@@ -101,6 +108,8 @@ export const TrendAnalysisPage = () => {
 
 function CompanyTrendWorkspace({ industry, tenantId }: { industry: IndustryCode; tenantId: string | null }) {
   const qc = useQueryClient();
+  const role = useAuthStore((s) => s.role);
+  const canRefresh = role === "owner" || role === "admin";
   const [tab, setTab] = useState<"company" | "regional">("company");
   const [days, setDays] = useState("28");
   const [productId, setProductId] = useState("");
@@ -113,9 +122,11 @@ function CompanyTrendWorkspace({ industry, tenantId }: { industry: IndustryCode;
   const [district, setDistrict] = useState("");
   const [refreshNotice, setRefreshNotice] = useState("");
   const [polling, setPolling] = useState(false);
+  const asOfRef = useRef<string | null>(null);
+  const [waitingFrom, setWaitingFrom] = useState<string | null | undefined>(undefined);
   useEffect(() => {
     if (!polling) return;
-    const timer = setTimeout(() => setPolling(false), 60_000);
+    const timer = setTimeout(() => setPolling(false), 120_000);
     return () => clearTimeout(timer);
   }, [polling]);
   const refreshMarket = useMutation({
@@ -123,6 +134,7 @@ function CompanyTrendWorkspace({ industry, tenantId }: { industry: IndustryCode;
     onSuccess: (result) => {
       setRefreshNotice(result.status === "skipped" ? result.reason || "No catalogue terms are available to refresh." : result.status === "running" ? "Market refresh is already running. Saved evidence will update as results arrive." : "Market refresh queued. Saved evidence will update as results arrive.");
       setPolling(result.status !== "skipped");
+      if (result.status !== "skipped") setWaitingFrom(asOfRef.current);
       void qc.invalidateQueries({ queryKey: ["trends", "company"] });
     },
     onError: () => setRefreshNotice("Market refresh could not be started. Your saved evidence remains available; try again."),
@@ -130,6 +142,19 @@ function CompanyTrendWorkspace({ industry, tenantId }: { industry: IndustryCode;
   const productQuery = useDebounced(productSearch), skuQuery = useDebounced(skuSearch);
   const filters = { days: Number(days), product_id: productId || undefined, sku_id: skuId || undefined, state: tab === "regional" ? state || undefined : undefined, district: tab === "regional" ? district || undefined : undefined };
   const company = useQuery({ queryKey: ["trends", "company", tenantId, industry, filters], queryFn: () => trendsApi.company(filters), staleTime: 60_000, refetchInterval: polling ? 5_000 : false });
+  asOfRef.current = company.data?.external.as_of ?? null;
+  useEffect(() => {
+    if (waitingFrom === undefined) return;
+    const now = company.data?.external.as_of ?? null;
+    if (now && now !== waitingFrom) {
+      setWaitingFrom(undefined);
+      setPolling(false);
+      setRefreshNotice(`Market interest updated ${format(parseISO(now), "d MMM yyyy, HH:mm")}.`);
+    } else if (!polling) {
+      setWaitingFrom(undefined);
+      setRefreshNotice("No new market data arrived. The market data service may be busy or not running; your saved evidence is unchanged.");
+    }
+  }, [company.data?.external.as_of, polling, waitingFrom]);
   const products = useQuery({ queryKey: ["trends", "catalogue", "product", tenantId, industry, productQuery], queryFn: () => trendsApi.catalogue({ kind: "product", q: productQuery, limit: 30 }), staleTime: 60_000 });
   const skus = useQuery({ queryKey: ["trends", "catalogue", "sku", tenantId, industry, skuQuery, productId], queryFn: () => trendsApi.catalogue({ kind: "sku", q: skuQuery, product_id: productId || undefined, limit: 30 }), staleTime: 60_000 });
   const productOptions = [{ value: "", label: "All products" }, ...(products.data?.items ?? []).map((item) => ({ value: item.id, label: item.label, description: item.category }))];
@@ -162,7 +187,7 @@ function CompanyTrendWorkspace({ industry, tenantId }: { industry: IndustryCode;
         : <>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-content-muted"><span>{count(company.data.catalogue.product_count)} products · {count(company.data.catalogue.sku_count)} SKUs in your catalogue</span>{tab === "regional" && <span className="inline-flex items-center gap-1"><MapPin size={13} aria-hidden="true" />{district ? `${district}, ${state}` : state || "All regions"}</span>}</div>
           <CompanySales data={company.data} />
-          <ExternalInterest data={company.data} district={tab === "regional" ? district : ""} onRefresh={() => refreshMarket.mutate()} refreshing={refreshMarket.isPending} notice={refreshNotice} />
+          <ExternalInterest data={company.data} district={tab === "regional" ? district : ""} onRefresh={() => refreshMarket.mutate()} refreshing={refreshMarket.isPending} canRefresh={canRefresh} notice={refreshNotice} />
         </>)}
   </div>;
 }
