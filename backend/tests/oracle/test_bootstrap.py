@@ -216,9 +216,8 @@ def test_timers_use_ist(timer, when):
 
 def test_service_starts_stack():
     unit = _unit("sanket.service")
-    assert (
-        unit["Service"]["ExecStart"] == "/usr/bin/docker compose -f /opt/sanket/compose.yml up -d"
-    )
+    assert unit["Service"]["ExecStart"] == "/usr/bin/docker compose up -d"
+    assert unit["Service"]["WorkingDirectory"] == "/opt/sanket"
     assert unit["Service"]["User"] == "sanket"
     assert "docker.service" in unit["Unit"]["After"]
 

@@ -10,8 +10,10 @@ RemainAfterExit=yes
 User=sanket
 Group=sanket
 WorkingDirectory=/opt/sanket
-ExecStart=/usr/bin/docker compose -f /opt/sanket/compose.yml up -d
-ExecStop=/usr/bin/docker compose -f /opt/sanket/compose.yml stop
+# Plain compose from WorkingDirectory reads compose.yml and, once the standby
+# exists, compose.override.yml.
+ExecStart=/usr/bin/docker compose up -d
+ExecStop=/usr/bin/docker compose stop
 TimeoutStartSec=0
 
 [Install]

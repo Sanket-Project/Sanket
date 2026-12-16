@@ -217,7 +217,9 @@ services:
       # Built by deploy.sh from backend/sql without the dev-only seed. Read on
       # the first boot of an empty volume only.
       - ./initdb:/docker-entrypoint-initdb.d:ro
-      - ./postgres/postgresql.conf:/etc/postgresql/postgresql.conf:ro
+      # postgresql.conf, pg_hba.conf, and pg_hba.standby.conf once
+      # standby/setup-primary.sh has written it.
+      - ./postgres:/etc/postgresql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d sanket"]
       interval: 10s

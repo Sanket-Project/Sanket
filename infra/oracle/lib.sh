@@ -20,7 +20,13 @@ DRILL_TABLES=(tenants users historical_sales forecast_results)
 
 log() { printf '==> %s\n' "$*"; }
 
-compose() { docker compose -f "$SANKET_HOME/compose.yml" "$@"; }
+# compose.override.yml exists once standby/setup-primary.sh has run (it
+# publishes Postgres on the private address); every call must include it.
+compose() {
+  local files=(-f "$SANKET_HOME/compose.yml")
+  if [ -f "$SANKET_HOME/compose.override.yml" ]; then files+=(-f "$SANKET_HOME/compose.override.yml"); fi
+  docker compose "${files[@]}" "$@"
+}
 
 # A value from .env; empty when the key is missing or blank.
 env_get() { { grep -E "^$1=" "$ENV_FILE" 2>/dev/null || true; } | tail -n 1 | cut -d= -f2-; }

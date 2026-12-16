@@ -325,3 +325,78 @@ docker compose up -d
 
 After going back past a migration, deploy the release that matches that
 schema (its refs are in `state/previous`), not the newer one.
+
+### Standby: setting it up
+
+The free AMD micro VM keeps a streaming copy of the database, so losing the
+main VM costs minutes of data instead of a day. Once:
+
+1. Create the micro VM (Ubuntu, same VCN and subnet as the main VM). Note
+   both VMs' *Private IPv4 address* from their pages in the Oracle console.
+2. Security list: allow TCP 5432 from the standby's private address `/32`
+   only. Never from `0.0.0.0/0`.
+3. On the main VM: `sudo -u sanket /opt/sanket/bin/standby/setup-primary.sh
+   <main-private-ip> <standby-private-ip>`. It recreates the postgres
+   container (a few seconds without a database), so pick a quiet hour.
+4. On the micro VM: install Docker (`sudo apt-get install -y docker.io
+   docker-compose-v2`, then add your user to the `docker` group), copy
+   `infra/oracle/standby/` to `/opt/sanket-standby/`, put the value of
+   `SANKET_REPLICATION_PASSWORD` from the main VM's `.env` into
+   `/opt/sanket-standby/replication.password` (`chmod 600`), and run
+   `/opt/sanket-standby/setup-replica.sh <main-private-ip>`.
+
+From then on the watchdog on the main VM alerts when the standby is more
+than 300 s behind or not streaming.
+
+### Symptom: the standby is behind or not streaming
+
+On the main VM:
+
+```bash
+cd /opt/sanket
+docker compose exec -T postgres psql -U postgres -c \
+  "SELECT client_addr, state, replay_lag FROM pg_stat_replication;"
+```
+
+- No row: the standby is not connected. On the micro VM:
+  `docker compose -f /opt/sanket-standby/compose.yml logs --tail 50 postgres`.
+  The usual causes are the security list, a changed private address (run
+  `setup-primary.sh` again with the new one), or a rotated
+  `SANKET_REPLICATION_PASSWORD`.
+- *requested WAL segment has already been removed*: the standby fell more
+  than 1 GB of WAL behind (`wal_keep_size`) and cannot catch up. Rebuild it:
+  on the micro VM `docker compose -f /opt/sanket-standby/compose.yml down -v`
+  (this deletes only the standby's copy), then `setup-replica.sh` again.
+
+### Losing the main VM: promote the standby
+
+The standby is x86 and the main VM is ARM. Do **not** point the app at the
+standby: its text-search (`pg_trgm`) indexes were built on ARM and can give
+wrong answers on x86. Promote it, copy the data off, and restore onto a new
+ARM main VM, which rebuilds every index:
+
+1. On the micro VM: `/opt/sanket-standby/promote.sh` (type the machine's
+   name to confirm).
+2. Dump it: `docker compose -f /opt/sanket-standby/compose.yml exec -T
+   postgres pg_dump -U postgres -d sanket -Fc > sanket-promoted.dump` and the
+   roles: `... exec -T postgres pg_dumpall -U postgres --roles-only
+   --no-role-passwords > sanket-promoted.roles.sql`.
+3. Build the new main VM (bootstrap, `.env` and `secrets/` from your password
+   manager, one `deploy.sh`), copy both files across, then on it:
+
+   ```bash
+   cd /opt/sanket
+   docker compose stop backend worker ml-api frontend
+   docker compose exec -T postgres psql -U postgres -d postgres -q < sanket-promoted.roles.sql
+   docker compose exec -T postgres dropdb -U postgres --force sanket
+   docker compose exec -T postgres createdb -U postgres sanket
+   docker compose exec -T postgres pg_restore -U postgres -d sanket < sanket-promoted.dump
+   ```
+
+   then `deploy.sh` with the current refs (it runs migrations and sets the
+   role passwords) and point DNS at the new VM.
+4. The promoted standby is now a dead end. Delete its copy
+   (`docker compose ... down -v`) and set it up again against the new main VM.
+
+If the standby is unusable too, restore the newest nightly backup instead
+(`restore.sh`, above).
