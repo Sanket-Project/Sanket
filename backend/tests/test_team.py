@@ -268,6 +268,46 @@ async def test_reactivate_respects_seat_limit(client, db_session, signed_in_work
 
 
 @pytest.mark.asyncio
+async def test_seat_checks_count_under_a_workspace_lock(
+    client, db_session, signed_in_workspace, monkeypatch
+):
+    """Deferred minor (15 Dec): two invites or reactivations at once could both
+    take the last seat. Both now count under one per-workspace lock held to commit."""
+    from app.routers import invites as invite_routes
+
+    tenant_id, headers = await signed_in_workspace()
+    gone, _ = await _member(client, db_session, tenant_id, "analyst", active=False, login=False)
+    calls: list[tuple[str, str]] = []
+    real_lock, real_count = (
+        invite_routes.__dict__.get("advisory_xact_lock"),
+        invite_routes._seats_used,
+    )
+
+    async def lock(session, key):
+        calls.append(("lock", key))
+        await real_lock(session, key)
+
+    async def count(session, tid):
+        calls.append(("count", str(tid)))
+        return await real_count(session, tid)
+
+    monkeypatch.setattr(invite_routes, "advisory_xact_lock", lock, raising=False)
+    monkeypatch.setattr(invite_routes, "_seats_used", count)
+
+    r = await client.patch(f"{MEMBERS}/{gone}", headers=headers, json={"is_active": True})
+    assert r.status_code == 200, r.text
+    r = await client.post(
+        "/api/v1/invites",
+        headers=headers,
+        json={"email": "seat-lock@example.com", "role": "viewer"},
+    )
+    assert r.status_code == 201, r.text
+
+    seat = (("lock", f"sanket:seats:{tenant_id}"), ("count", str(tenant_id)))
+    assert calls == [*seat, *seat]
+
+
+@pytest.mark.asyncio
 async def test_reactivate_within_seat_limit(client, db_session, signed_in_workspace):
     tenant_id, headers = await signed_in_workspace()
     gone, _ = await _member(client, db_session, tenant_id, "analyst", active=False, login=False)

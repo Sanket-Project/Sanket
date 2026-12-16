@@ -27,7 +27,7 @@ from app.core.rbac import require_admin_db
 from app.models.enums import UserRole
 from app.models.tenant import Tenant, User
 from app.routers.industry_router import TenantId, UserId
-from app.routers.invites import _seats_used
+from app.routers.invites import _seats_used_locked
 from app.schemas.team import TeamList, TeamMember, TeamMemberUpdate
 from app.services import audit
 
@@ -115,7 +115,10 @@ async def update_member(
 
         if new_active and not target.is_active:
             tenant = await session.get(Tenant, tenant_id)
-            if tenant is not None and await _seats_used(session, tenant_id) >= tenant.max_users:
+            if (
+                tenant is not None
+                and await _seats_used_locked(session, tenant_id) >= tenant.max_users
+            ):
                 raise ConflictError(
                     f"Workspace seat limit reached ({tenant.max_users}). "
                     "Deactivate someone or revoke a pending invite first."

@@ -21,6 +21,7 @@ import structlog
 from fastapi import APIRouter, Request
 from sqlalchemy import func, select
 
+from app.core.database import advisory_xact_lock
 from app.core.exceptions import AuthenticationError, ConflictError, NotFoundError
 from app.core.rbac import require_admin_db
 from app.models.enums import UserRole
@@ -53,6 +54,16 @@ async def _seats_used(session, tenant_id: uuid.UUID) -> int:
         .where(Invite.tenant_id == tenant_id, Invite.status == InviteStatus.pending)
     )
     return int(active_users or 0) + int(pending_invites or 0)
+
+
+async def _seats_used_locked(session, tenant_id: uuid.UUID) -> int:
+    """Seats used, counted under a per-workspace lock held until commit.
+
+    Every write that takes a seat counts through here, so two invites or
+    reactivations at once cannot both take the last seat.
+    """
+    await advisory_xact_lock(session, f"sanket:seats:{tenant_id}")
+    return await _seats_used(session, tenant_id)
 
 
 @router.get("", response_model=InviteList)
@@ -110,7 +121,7 @@ async def create_invite(
         if existing_invite is not None:
             raise ConflictError(f"{email} already has a pending invite")
 
-        if await _seats_used(session, tenant_id) >= tenant.max_users:
+        if await _seats_used_locked(session, tenant_id) >= tenant.max_users:
             raise ConflictError(
                 f"Workspace seat limit reached ({tenant.max_users}). "
                 "Revoke a pending invite or upgrade your plan."
