@@ -51,7 +51,8 @@ def test_every_service_is_bounded(services):
         if name in MEMORY:
             assert svc["mem_limit"] == MEMORY[name], name
         check = svc.get("healthcheck")
-        assert check and not check.get("disable"), f"{name} has no healthcheck"
+        assert check, f"{name} has no healthcheck"
+        assert not check.get("disable"), f"{name} disables its healthcheck"
         assert svc["logging"] == {
             "driver": "json-file",
             "options": {"max-size": "10m", "max-file": "3"},
@@ -65,7 +66,8 @@ def test_images_are_pinned(services):
         if name in APP_IMAGES:
             assert image == APP_IMAGES[name], name
             continue
-        assert ":" in image and not image.endswith(":latest"), f"{name}: {image}"
+        assert ":" in image, f"{name}: {image} has no tag"
+        assert not image.endswith(":latest"), f"{name}: {image}"
 
 
 def test_production_env_without_inline_secrets(services):
@@ -95,7 +97,8 @@ def test_optional_services_are_profiled(services):
 
 def test_redis_requires_password(services):
     command = " ".join(services["redis"]["command"])
-    assert "requirepass" in command and "appendonly yes" in command
+    assert "requirepass" in command
+    assert "appendonly yes" in command
     # The password stays an environment variable inside the container, so it
     # never shows in `ps` or in the container's recorded command.
     assert "$$REDIS_PASSWORD" in command
