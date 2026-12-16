@@ -111,6 +111,8 @@ const NotificationsPage = lazy(() =>
 const LegacyReleaseAdminRedirect = lazy(() =>
   import("@/pages/Settings").then((m) => ({ default: m.LegacyReleaseAdminRedirect }))
 );
+// The platform console: its own chunk, never linked from the customer app.
+const AdminApp = lazy(() => import("@/pages/admin/AdminApp"));
 
 /** Consistent loading fallback for all lazy-loaded pages */
 const PageFallback = () => (
@@ -261,6 +263,10 @@ export default function App() {
             <Route path="admin" element={<Suspense fallback={<PageFallback />}><LegacyReleaseAdminRedirect /></Suspense>} />
             <Route path="profile" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><ProfilePage /></Suspense></ErrorBoundary>} />
           </Route>
+          <Route
+            path="/admin/*"
+            element={<ErrorBoundary><Suspense fallback={<PageFallback />}><AdminApp /></Suspense></ErrorBoundary>}
+          />
           {/* 404 — show a proper page instead of silently redirecting */}
           <Route
             path="*"
