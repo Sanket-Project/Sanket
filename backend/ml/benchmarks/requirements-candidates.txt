@@ -4,3 +4,14 @@ tirex-2==0.5.0
 jaxtyping==0.3.11
 rotary-embedding-torch==0.9.1
 wadler-lindig==0.1.7
+# 18 Nov shootout. Install the git pins with `uv pip install`, and granite-tsfm with --no-deps:
+# it declares torch<2.12, and the ML stack runs torch 2.12.1 (outputs match its own API in
+# tests/test_harness_shootout_candidates.py). PyPI's `simons` is an unrelated package: use the git pin.
+timestral @ git+https://github.com/mistralai/timestral@a534bdbd244d64f3d9d743f46c7bf6fc330ed4ff
+simons @ git+https://github.com/Abel-ai-lab/Simons@0d0042f8da45140172bd36980be08654c0017d8b
+granite-tsfm==0.3.12
+deprecated==3.0.1
+datasets==5.0.1
+dill==0.4.1
+multiprocess==0.70.19
+xxhash==4.1.0

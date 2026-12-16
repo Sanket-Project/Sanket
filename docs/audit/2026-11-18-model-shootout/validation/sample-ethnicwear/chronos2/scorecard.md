@@ -1,0 +1,60 @@
+# sample-ethnicwear — short protocol, validation split
+
+Horizon 4 weeks. Origins: 2026-08-10, 2026-08-24.
+Dataset: 480 series, 20 weeks, sha256 `f6e2619cdc49`. tenant export, industry=fashion
+Code: `2a618dc3a9` (uncommitted changes present).
+
+Command: `python -X utf8 -m benchmarks.harness.run --dataset sample-ethnicwear --split validation --models ma13,chronos2 --out C:\Users\admin\Desktop\Prisma\.claude\worktrees\model-shootout\docs\audit\2026-11-18-model-shootout\validation\sample-ethnicwear\chronos2 --save-rows --horizon 4 --step 2 --min-train 8 --n-test 2`
+
+## Same SKU-weeks for every model (3840 points)
+
+| Model | WAPE % | MASE | Bias % | Pinball P50 | 80% band holds % | Band width % | FVA vs seasonal naive | Series | Points |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| ma13 | 14.6 | 1.334 | 0.7 | 0.58 | — | — | — | 480 | 3840 |
+| chronos2 | 14.6 | 0.908 | -2.1 | 0.58 | 91.9 | 61.8 | — | 480 | 3840 |
+
+## Each model on everything it could forecast
+
+| Model | WAPE % | MASE | Bias % | Pinball P50 | 80% band holds % | Band width % | FVA vs seasonal naive | Series | Points |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| ma13 | 14.6 | 1.334 | 0.7 | 0.58 | — | — | — | 480 | 3840 |
+| chronos2 | 14.6 | 0.908 | -2.1 | 0.58 | 91.9 | 61.8 | — | 480 | 3840 |
+
+### By weeks ahead (WAPE % / 80% band holds %, shared SKU-weeks)
+
+| Model | 1 | 2-4 |
+| --- | --- | --- |
+| ma13 | 14.4 / — | 14.6 / — |
+| chronos2 | 14.7 / 86.6 | 14.6 / 93.7 |
+| *points* | 960 | 2880 |
+
+### By velocity (WAPE % / 80% band holds %, shared SKU-weeks)
+
+| Model | fast | medium | slow |
+| --- | --- | --- | --- |
+| ma13 | 13.5 / — | 13.4 / — | 34.2 / — |
+| chronos2 | 14.7 / 90.4 | 14.9 / 89.7 | 11.8 / 95.7 |
+| *points* | 1280 | 1280 | 1280 |
+
+### By sb_class (WAPE % / 80% band holds %, shared SKU-weeks)
+
+| Model | intermittent | smooth |
+| --- | --- | --- |
+| ma13 | — / — | 13.4 / — |
+| chronos2 | — / 100.0 | 14.6 / 90.8 |
+| *points* | 480 | 3360 |
+
+### By history (WAPE % / 80% band holds %, shared SKU-weeks)
+
+| Model | <26w |
+| --- | --- |
+| ma13 | 14.6 / — |
+| chronos2 | 14.6 / 91.9 |
+| *points* | 3840 |
+
+## Notes
+
+- `ma13`: mean of the last 13 weeks (0.6s)
+- `chronos2`: amazon/chronos-2@29ec3766, context 104w (10.0s)
+- MASE scale is the in-sample lag-52 naive error when a series has 104+ training weeks, else lag-1.
+- Point-only baselines have no band, so band columns are empty.

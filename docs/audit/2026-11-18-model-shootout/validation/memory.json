@@ -1,0 +1,122 @@
+{
+  "swecha-demo/chronos2_cross": {
+    "peak_wset_bytes": 950853632,
+    "wall_seconds": 17.9,
+    "returncode": 0
+  },
+  "swecha-demo/chronos2": {
+    "peak_wset_bytes": 947220480,
+    "wall_seconds": 15.9,
+    "returncode": 0
+  },
+  "swecha-demo/timestral_209m": {
+    "peak_wset_bytes": 1962024960,
+    "wall_seconds": 13.8,
+    "returncode": 0
+  },
+  "swecha-demo/timestral_28m": {
+    "peak_wset_bytes": 508538880,
+    "wall_seconds": 8.2,
+    "returncode": 0
+  },
+  "swecha-demo/patchtst_fm_r2": {
+    "peak_wset_bytes": 2793648128,
+    "wall_seconds": 60.2,
+    "returncode": 0
+  },
+  "swecha-demo/simons_297m": {
+    "peak_wset_bytes": 2666979328,
+    "wall_seconds": 31.5,
+    "returncode": 0
+  },
+  "sample-ethnicwear/chronos2_cross": {
+    "peak_wset_bytes": 990842880,
+    "wall_seconds": 27.1,
+    "returncode": 0
+  },
+  "sample-ethnicwear/chronos2": {
+    "peak_wset_bytes": 990785536,
+    "wall_seconds": 23.7,
+    "returncode": 0
+  },
+  "sample-ethnicwear/timestral_209m": {
+    "peak_wset_bytes": 1964163072,
+    "wall_seconds": 27.9,
+    "returncode": 0
+  },
+  "sample-ethnicwear/timestral_28m": {
+    "peak_wset_bytes": 509341696,
+    "wall_seconds": 9.7,
+    "returncode": 0
+  },
+  "sample-ethnicwear/patchtst_fm_r2": {
+    "peak_wset_bytes": 3317071872,
+    "wall_seconds": 185.6,
+    "returncode": 0
+  },
+  "sample-ethnicwear/simons_297m": {
+    "peak_wset_bytes": 2667835392,
+    "wall_seconds": 53.6,
+    "returncode": 0
+  },
+  "m5-weekly/chronos2_cross": {
+    "peak_wset_bytes": 1335742464,
+    "wall_seconds": 152.2,
+    "returncode": 0
+  },
+  "m5-weekly/chronos2": {
+    "peak_wset_bytes": 1331580928,
+    "wall_seconds": 153.5,
+    "returncode": 0
+  },
+  "m5-weekly/timestral_209m": {
+    "peak_wset_bytes": 2027147264,
+    "wall_seconds": 382.6,
+    "returncode": 0
+  },
+  "m5-weekly/timestral_28m": {
+    "peak_wset_bytes": 707964928,
+    "wall_seconds": 78.7,
+    "returncode": 0
+  },
+  "m5-weekly/patchtst_fm_r2": {
+    "peak_wset_bytes": 3705118720,
+    "wall_seconds": 2114.2,
+    "returncode": 0
+  },
+  "m5-weekly/simons_297m": {
+    "peak_wset_bytes": 2730254336,
+    "wall_seconds": 909.1,
+    "returncode": 0
+  },
+  "synthetic-verticals/chronos2_cross": {
+    "peak_wset_bytes": 1072107520,
+    "wall_seconds": 53.3,
+    "returncode": 0
+  },
+  "synthetic-verticals/chronos2": {
+    "peak_wset_bytes": 1068646400,
+    "wall_seconds": 39.4,
+    "returncode": 0
+  },
+  "synthetic-verticals/timestral_209m": {
+    "peak_wset_bytes": 1963732992,
+    "wall_seconds": 66.4,
+    "returncode": 0
+  },
+  "synthetic-verticals/timestral_28m": {
+    "peak_wset_bytes": 510238720,
+    "wall_seconds": 15.6,
+    "returncode": 0
+  },
+  "synthetic-verticals/patchtst_fm_r2": {
+    "peak_wset_bytes": 3451023360,
+    "wall_seconds": 310.5,
+    "returncode": 0
+  },
+  "synthetic-verticals/simons_297m": {
+    "peak_wset_bytes": 2668363776,
+    "wall_seconds": 122.7,
+    "returncode": 0
+  }
+}

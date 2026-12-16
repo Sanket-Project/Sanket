@@ -68,3 +68,18 @@ def test_segments_come_from_training_history():
     result = evaluate(p, {"c": constant(10.0)}, [p.ds.iloc[60]], 4)
     assert set(result["models"]["c"]["by_segment"]) == {"velocity", "sb_class", "history"}
     assert result["models"]["c"]["by_segment"]["history"]["26-104w"]["series"] == 2
+
+
+def test_scored_rows_are_saved_per_model_for_paired_comparison(tmp_path):
+    from benchmarks.harness.run import write_rows
+
+    p = panel()
+    result = evaluate(p, build(["ma4", "last_value"], settings=None), [p.ds.iloc[60], p.ds.iloc[64]], 4,
+                      keep_rows=True)
+    path = write_rows(result.pop("rows"), tmp_path)
+
+    saved = pd.read_parquet(path)
+    assert path.name == "rows.parquet"
+    assert {"model", "unique_id", "ds", "origin", "h", "y", "p50"} <= set(saved.columns)
+    assert saved.groupby("model").size().to_dict() == {"last_value": 16, "ma4": 16}
+    assert "rows" not in evaluate(p, build(["ma4"], settings=None), [p.ds.iloc[60]], 4)

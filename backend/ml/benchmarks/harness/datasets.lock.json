@@ -25,5 +25,14 @@
     "series": 36,
     "sha256": "39a560cc653d55333fdcbdbd975b245bdb86c808cba81872748408bb984a8347",
     "weeks": 105
+  },
+  "synthetic-verticals": {
+    "first": "2023-11-06",
+    "last": "2026-10-26",
+    "note": "seeded synthetic, five verticals x 40 SKUs, seed=20261118, generator in synthetic_verticals.py",
+    "rows": 28877,
+    "series": 200,
+    "sha256": "9ff746d2c131f01cd60465f5af5fc6f320fed4e791cc60212269b1d58b75d4de",
+    "weeks": 156
   }
 }

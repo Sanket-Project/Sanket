@@ -56,7 +56,8 @@ def _checked(forecast: pd.DataFrame, expected: pd.DataFrame, name: str) -> pd.Da
     return forecast[key + columns]
 
 
-def evaluate(panel: pd.DataFrame, adapters: dict[str, Adapter], origins, horizon: int) -> dict:
+def evaluate(panel: pd.DataFrame, adapters: dict[str, Adapter], origins, horizon: int,
+             keep_rows: bool = False) -> dict:
     panel = panel.assign(unique_id=panel["unique_id"].astype(str), ds=pd.to_datetime(panel["ds"]))
     rows: dict[str, list[pd.DataFrame]] = {name: [] for name in adapters}
     omitted: dict[str, dict[str, int]] = {name: {} for name in adapters}
@@ -123,8 +124,20 @@ def evaluate(panel: pd.DataFrame, adapters: dict[str, Adapter], origins, horizon
                            for segment in SEGMENTS},
             "omitted": omitted[name],
         }
-    return {"models": models, "shared_points": 0 if shared_keys is None else int(len(shared_keys)),
-            "origins": [str(pd.Timestamp(c).date()) for c in origins], "horizon": horizon}
+    result = {"models": models, "shared_points": 0 if shared_keys is None else int(len(shared_keys)),
+              "origins": [str(pd.Timestamp(c).date()) for c in origins], "horizon": horizon}
+    if keep_rows:
+        result["rows"] = frames
+    return result
+
+
+def write_rows(frames: dict[str, pd.DataFrame], out: Path) -> Path:
+    """Scored SKU-weeks per model, for paired comparisons across separate runs."""
+    out.mkdir(parents=True, exist_ok=True)
+    path = out / "rows.parquet"
+    pd.concat([frame.assign(model=name) for name, frame in frames.items()], ignore_index=True).to_parquet(
+        path, index=False)
+    return path
 
 
 # ── reporting ────────────────────────────────────────────────────────────────
@@ -190,7 +203,7 @@ def _provenance(args, lock_entry: dict, settings, model_names: set[str]) -> dict
 
     versions = {}
     for package in ("numpy", "pandas", "torch", "chronos-forecasting", "statsforecast", "neuralforecast",
-                    "lightgbm", "tfc-t0", "tirex-2"):
+                    "lightgbm", "tfc-t0", "tirex-2", "timestral", "simons", "granite-tsfm", "transformers"):
         try:
             versions[package] = version(package)
         except PackageNotFoundError:
@@ -226,6 +239,7 @@ def main() -> None:
     parser.add_argument("--max-validation-origins", type=int, default=6,
                         help="most recent validation origins to run")
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--save-rows", action="store_true", help="also write the scored SKU-weeks to rows.parquet")
     args = parser.parse_args()
 
     from benchmarks.harness.datasets import load
@@ -253,9 +267,11 @@ def main() -> None:
         if not origins:
             raise SystemExit(f"not enough history for a {args.horizon}-week origin")
 
-    result = evaluate(panel, adapters, origins, args.horizon)
+    result = evaluate(panel, adapters, origins, args.horizon, keep_rows=args.save_rows)
     result["provenance"] = _provenance(args, lock_entry, settings, model_names)
     args.out.mkdir(parents=True, exist_ok=True)
+    if rows := result.pop("rows", None):
+        write_rows(rows, args.out)
     (args.out / "results.json").write_text(json.dumps(result, indent=2, allow_nan=False), encoding="utf-8")
     (args.out / "scorecard.md").write_text(render(result), encoding="utf-8")
     if args.split == "test" and args.protocol == "short":

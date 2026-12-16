@@ -12,6 +12,11 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 FOUNDATION_CANDIDATES = {
     "t0_gamma": ("theforecastingcompany/t0-gamma", "fef67abad3eed4f227c7b536a6e8ee4e9ab1080d"),
     "tirex2_fevbench": ("NX-AI/TiRex-2-fevbench", "acd6153b8ee2179f38cfd3cc4fd64a3c045a424f"),
+    "timestral_209m": ("mistralai/Timestral-209M", "9874d252ab0aae16f7f7c999f98f98d6ad7d8365"),
+    "timestral_28m": ("mistralai/Timestral-28M", "49b26409ac87b5935539a5d8ffe7f397b720db47"),
+    "patchtst_fm_r2": ("ibm-granite/granite-timeseries-patchtst-fm-r2",
+                       "b125275f9204d37cbb81fe47b9cf5e08a521e829"),
+    "simons_297m": ("abel-lab/Simons-297M", "335dc22e4ce26ca0a8bc567de9e93dbb1bd2ce3a"),
 }
 
 
