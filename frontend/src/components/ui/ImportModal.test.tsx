@@ -40,10 +40,44 @@ it("parses a chosen file and imports the valid rows", async () => {
     validation: { valid: [{ name: "Tee" }], invalid: [] },
   });
   const onImport = vi.fn().mockResolvedValue({ created: 1, skipped: 0, failed: 0, errors: [] });
+  const onClose = vi.fn();
+  const { baseElement } = render(<ImportModal {...base} onClose={onClose} defaultTab="import" onParse={onParse} onImport={onImport} />);
+  await userEvent.upload(baseElement.querySelector('input[type="file"]') as HTMLInputElement, new File(["name"], "items.csv"));
+  await userEvent.click(await screen.findByRole("button", { name: "Import 1 rows" }));
+  // The upload screen gives way to the result: no template column, no dropzone, one way out.
+  const dialog = await screen.findByRole("dialog", { name: "Import complete" });
+  expect(screen.queryByRole("button", { name: /Download template CSV/ })).not.toBeInTheDocument();
+  expect(baseElement.querySelector('input[type="file"]')).toBeNull();
+  expect(dialog).toHaveTextContent("Every row in the file was saved.");
+  await userEvent.click(screen.getByRole("button", { name: "Done" }));
+  expect(onClose).toHaveBeenCalledOnce();
+});
+
+it("shows duplicates as already present and invalid rows as skipped, without claiming success", async () => {
+  const onParse = vi.fn().mockResolvedValue({
+    parsed: { headers: ["name"], rows: [{ name: "Tee" }, { name: "Kurta" }, { name: "" }], errors: [] },
+    validation: { valid: [{ name: "Tee" }, { name: "Kurta" }], invalid: [{ rowIndex: 4, reason: "name is required" }] },
+  });
+  const onImport = vi.fn().mockResolvedValue({ created: 0, skipped: 2, failed: 0, errors: [] });
+  const { baseElement } = render(<ImportModal {...base} onClose={vi.fn()} defaultTab="import" onParse={onParse} onImport={onImport} />);
+  await userEvent.upload(baseElement.querySelector('input[type="file"]') as HTMLInputElement, new File(["name"], "items.csv"));
+  await userEvent.click(await screen.findByRole("button", { name: "Import 2 rows" }));
+  const dialog = await screen.findByRole("dialog", { name: "Nothing new to import" });
+  expect(dialog).toHaveTextContent("Already present2");
+  expect(dialog).toHaveTextContent("Invalid rows skipped1");
+});
+
+it("reports a failed import as nothing imported", async () => {
+  const onParse = vi.fn().mockResolvedValue({
+    parsed: { headers: ["name"], rows: [{ name: "Tee" }], errors: [] },
+    validation: { valid: [{ name: "Tee" }], invalid: [] },
+  });
+  const onImport = vi.fn().mockRejectedValue(new Error("Server unavailable"));
   const { baseElement } = render(<ImportModal {...base} onClose={vi.fn()} defaultTab="import" onParse={onParse} onImport={onImport} />);
   await userEvent.upload(baseElement.querySelector('input[type="file"]') as HTMLInputElement, new File(["name"], "items.csv"));
   await userEvent.click(await screen.findByRole("button", { name: "Import 1 rows" }));
-  expect(await screen.findByText("Import Complete!")).toBeInTheDocument();
+  expect(await screen.findByRole("dialog", { name: "Nothing was imported" })).toHaveTextContent("Server unavailable");
+  expect(screen.getByRole("button", { name: "OK" })).toBeInTheDocument();
 });
 
 it("carries no leftover glass, gradient, hex or broken colour classes", () => {

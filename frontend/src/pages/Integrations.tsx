@@ -1,6 +1,7 @@
 import { PageHeader } from "@/components/ui/PageHeader";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "react-router";
 import {
   AlertTriangle,
   Boxes,
@@ -50,6 +51,7 @@ import { getErrorMessage } from "@/utils/errors";
 import { connectionGroups } from "@/utils/integrationGroups";
 import { ImportUploader } from "@/components/integrations/ImportUploader";
 import { SmartImport } from "@/components/integrations/SmartImport";
+import { IMPORT_DESTINATIONS } from "@/components/imports/importOutcome";
 
 const ICONS: Record<string, AppIcon> = {
   "file-text": FileText,
@@ -193,17 +195,21 @@ const UPLOAD_KINDS = [
 
 export function UploadPanel({ onDone }: { onDone: () => void }) {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  // After the result screen's Done: refresh everything, close the panel, and open the page that shows the data.
+  const finished = (destination?: string) => {
+    void queryClient.invalidateQueries();
+    onDone();
+    if (destination) navigate(destination);
+  };
   const [kind, setKind] = useState<(typeof UPLOAD_KINDS)[number]["key"]>("sales");
-  return <div className="space-y-4">
+  return <div className="space-y-2">
     <div><p className="label">What are you importing?</p>
       <SegmentedControl label="What are you importing?" value={kind} onChange={setKind} options={UPLOAD_KINDS.map((item) => ({ value: item.key, label: item.label }))} />
     </div>
     {kind === "smart"
-      ? <SmartImport onImported={() => void queryClient.invalidateQueries()} />
-      : <ImportUploader key={kind} kind={kind} mode="integrations" onImported={() => {
-        void queryClient.invalidateQueries();
-        onDone();
-      }} />}
+      ? <SmartImport onImported={finished} />
+      : <ImportUploader key={kind} kind={kind} mode="integrations" onImported={() => finished(IMPORT_DESTINATIONS[kind])} />}
   </div>;
 }
 
@@ -229,7 +235,7 @@ function CredentialPanel({ connector, onDone }: { connector: Connector; onDone: 
   const missingRequired = connector.auth_fields.some((f) => f.required && !creds[f.key]?.trim());
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-2">
       {isPlanned && (
         <div className="rounded-xl bg-sky-50/60 dark:bg-sky-500/10 border border-sky-200 dark:border-sky-500/30 p-3 text-xs text-sky-800 dark:text-sky-300 leading-relaxed">
           A managed sync for {connector.name} isn't live yet. Submit your details and we'll provision
@@ -298,7 +304,7 @@ function PushPanel({ connector, onDone }: { connector: Connector; onDone: () => 
 
   if (token) {
     return (
-      <div className="space-y-4">
+      <div className="space-y-2">
         <div className="rounded-xl bg-amber-50/60 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 p-3 text-xs text-amber-800 dark:text-amber-300">
           Copy your push token now — it's shown only once and stored hashed.
         </div>
@@ -323,7 +329,7 @@ function PushPanel({ connector, onDone }: { connector: Connector; onDone: () => 
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-2">
       <p className="text-sm text-content-muted">
         Enable a token-authenticated endpoint to push canonical sale events from any system. Events
         appear instantly on Live Sales and feed forecasting.
@@ -415,7 +421,7 @@ function ShopifyPanel({ onDone }: { onDone: () => void }) {
   if (data.connected) {
     const isSyncing = data.status === "syncing";
     return (
-      <div className="space-y-4">
+      <div className="space-y-2">
         <div className="grid grid-cols-2 gap-3">
           <Meta label="Store" value={data.shop_name ?? data.shop_domain ?? "—"} />
           <Meta label="Industry" value={industryDisplay[workspaceIndustry]} />
@@ -444,7 +450,7 @@ function ShopifyPanel({ onDone }: { onDone: () => void }) {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-2">
       <Input label="Store domain" name="shop_domain" placeholder="my-store.myshopify.com" value={shopDomain} onChange={(e) => setShopDomain(e.target.value)} />
       <Input
         label="Admin API access token"
@@ -636,7 +642,7 @@ export const IntegrationsPage = () => {
         size={isFile ? "wide" : isPush ? "lg" : "md"}
       >
         {selected && (
-          <div className="space-y-4">
+          <div className="space-y-2">
             <p className="text-sm text-content-muted -mt-1">{selected.summary}</p>
 
             {selected.error_message && (

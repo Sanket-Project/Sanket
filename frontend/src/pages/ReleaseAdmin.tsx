@@ -1,5 +1,5 @@
 import { useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
 import { Button } from "@astryxdesign/core/Button";
@@ -222,7 +222,7 @@ function Console({ scope, owner }: { scope: ScopeKey; owner: boolean }) {
     <VStack gap={5} className="min-w-0">
       <HStack gap={3} hAlign="between" vAlign="center" wrap="wrap">
         <VStack gap={0.5}>
-          <Heading level={1} className="t-page">Release admin</Heading>
+          <Heading level={2} className="t-section">Model releases</Heading>
           <Text as="p" color="secondary">{INDUSTRY_THEME[scope[2]].display}</Text>
         </VStack>
         <Button label="Refresh" onClick={() => void client.invalidateQueries({ queryKey: scope })} />
@@ -247,7 +247,12 @@ function Console({ scope, owner }: { scope: ScopeKey; owner: boolean }) {
   );
 }
 
-export function ReleaseAdminPage() {
+/**
+ * The release console, shown in Settings > Administration (the old /workspace/admin page
+ * redirects there). Settings supplies the page heading; access is still checked here and,
+ * authoritatively, by the server (owner or admin; promote and roll back are owner-only).
+ */
+export function ReleaseAdminConsole() {
   const tenant = useAuthStore((state) => state.tenantId);
   const role = useAuthStore((state) => state.role);
   const industry = useWorkspaceIndustry();

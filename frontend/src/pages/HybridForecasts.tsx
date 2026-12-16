@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, ArrowRight, Play, RefreshCw, Sparkles, TrendingDown, TrendingUp } from "@/components/ui/icons";
+import { AlertTriangle, ArrowRight, Play, RefreshCw, Sparkles, TrendingDown, TrendingUp, Activity, Clock } from "@/components/ui/icons";
 import clsx from "clsx";
 import toast from "react-hot-toast";
 import { hybridForecastApi } from "@/api/hybridForecast";
@@ -22,7 +22,20 @@ import { fmtCompact, fmtDateTime, fmtNumber } from "@/utils/format";
 import { getErrorMessage } from "@/utils/errors";
 import { ForecastExplainer } from "@/components/charts/ForecastExplainer";
 import { ForecastChangeExplanation } from "@/components/charts/ForecastChangeExplanation";
+import { historyGapText } from "@/components/forecast/historyGap";
 import type { HybridForecast } from "@/types/api";
+
+/** How each item's baseline was made, in plain words. Null for runs saved before this was recorded. */
+function coverageText(result: Pick<HybridForecast, "coverage">): string | null {
+  const c = result.coverage;
+  if (!c) return null;
+  const parts = [
+    c.history ? `${fmtNumber(c.history)} from their own sales` : null,
+    c.short_history ? `${fmtNumber(c.short_history)} from a few weeks of sales` : null,
+    c.comparable_skus ? `${fmtNumber(c.comparable_skus)} estimated from similar items` : null,
+  ].filter(Boolean);
+  return parts.length ? `How each item was forecast: ${parts.join(" · ")}.` : null;
+}
 
 const STAGE_LABEL: Record<string, string> = {
   queued: "Queued — waiting for a worker…",
@@ -144,7 +157,7 @@ export const HybridForecastsPage = () => {
   const showResult = Boolean(run && result && !busy);
 
   return (
-    <div className="space-y-5" data-industry={industry}>
+    <div className="space-y-2.5" data-industry={industry}>
       <StepSection step={1} title="The answer">
         <ForecastHero
           variant="scenario"
@@ -158,18 +171,24 @@ export const HybridForecastsPage = () => {
             : undefined}
           units={base?.horizon_total}
           weeks={run?.horizon_weeks}
-          lede={result && scenarios && <p>
-            Trends move the baseline by {signed(result.explanation.median_shift_pct)}.
-            {scenarios.pessimistic && scenarios.optimistic && <> Low scenario {fmtNumber(Math.round(scenarios.pessimistic.horizon_total))} · high scenario {fmtNumber(Math.round(scenarios.optimistic.horizon_total))}.</>}
-          </p>}
+          lede={result && scenarios && <>
+            <p>
+              Trends move the baseline by {signed(result.explanation.median_shift_pct)}.
+              {scenarios.pessimistic && scenarios.optimistic && <> Low scenario {fmtNumber(Math.round(scenarios.pessimistic.horizon_total))} · high scenario {fmtNumber(Math.round(scenarios.optimistic.horizon_total))}.</>}
+            </p>
+            {coverageText(result) && <p className="mt-1">{coverageText(result)}</p>}
+          </>}
           notice={<>
             <span className="block">Scenario only: recent signals adjust the baseline using hand-set assumptions. Not validated to improve accuracy; no shortage alerts are raised.</span>
             <span className="mt-1 block">Advice on the product cards still comes from your normal forecast.</span>
+            {result && historyGapText(result.history_end, result.bridged_weeks, result.first_forecast_week) && (
+              <span className="mt-1 block">{historyGapText(result.history_end, result.bridged_weeks, result.first_forecast_week)}</span>
+            )}
           </>}
           facts={[
-            { label: "Trend shift", value: result ? signed(result.explanation.median_shift_pct) : null, note: "applied equally to every SKU" },
-            { label: "Range change", value: result ? signed(result.explanation.band_change_pct) : null, note: "how much wider the likely range is" },
-            { label: "Horizon", value: run ? weeksText(run.horizon_weeks) : null },
+            { label: "Trend shift", icon: <TrendingUp size={14} aria-hidden="true" />, value: result ? signed(result.explanation.median_shift_pct) : null, note: "applied equally to every SKU" },
+            { label: "Range change", icon: <Activity size={14} aria-hidden="true" />, value: result ? signed(result.explanation.band_change_pct) : null, note: "how much wider the likely range is" },
+            { label: "Horizon", icon: <Clock size={14} aria-hidden="true" />, value: run ? weeksText(run.horizon_weeks) : null },
           ]}
           primaryAction={<Button icon={<Play size={14} aria-hidden="true" />} loading={busy} onClick={() => start.mutate()} className="w-full justify-center">Run scenario</Button>}
           status={<>
@@ -198,11 +217,11 @@ export const HybridForecastsPage = () => {
       {showResult && run && result && (
         <>
           <StepSection step={2} title="What the trends changed and why">
-            <div className="space-y-6 rounded-2xl p-5 surface-glass">
+            <div className="space-y-3 rounded-2xl p-5 surface-glass">
               <ForecastChangeExplanation explanation={result.explanation} sampleCount={result.trend.sample_count} dataSource={result.data_source} />
-              <div className="grid grid-cols-1 gap-6 lg:grid-cols-4">
+              <div className="grid grid-cols-1 gap-3 lg:grid-cols-4">
                 <TrendPanel score={result.trend} />
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-3 lg:col-span-3">
+                <div className="grid grid-cols-1 gap-2 md:grid-cols-3 lg:col-span-3">
                   {(["pessimistic", "base", "optimistic"] as const).map((key) => {
                     const s = result.scenarios[key];
                     if (!s) return null;

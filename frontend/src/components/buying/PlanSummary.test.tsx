@@ -112,3 +112,9 @@ it('changes the plan horizon from inside the panel', () => {
   fireEvent.click(screen.getByLabelText('30 Days'));
   expect(onHorizon).toHaveBeenCalledWith(30);
 });
+
+it('gives each fact beside the plan its own colour', () => {
+  setup();
+  const colour = (term: string) => screen.getByText(term).querySelector('.tone-soft')?.className.match(/tone-(terracotta|bronze|teal)/)?.[1];
+  expect([colour('Sold out, still selling'), colour('Running low'), colour('Estimated cost')]).toEqual(['terracotta', 'bronze', 'teal']);
+});

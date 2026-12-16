@@ -3,7 +3,6 @@ import {
   Upload,
   FileSpreadsheet,
   Download,
-  CheckCircle,
   XCircle,
   AlertCircle,
   ChevronDown,
@@ -22,6 +21,8 @@ import { DataTable } from "@/components/ui/Table";
 import type { ParsedRow, ParseResult, ValidationResult } from "@/utils/csvImport";
 import { useWorkspaceIndustry } from "@/hooks/useWorkspaceIndustry";
 import { industryDisplay } from "@/utils/colors";
+import { IMPORT_HEADLINE, ImportOutcomeView } from "@/components/imports/ImportOutcomeModal";
+import { summarizeFailure, summarizeModalImport, type ImportSummary } from "@/components/imports/importOutcome";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -144,7 +145,7 @@ export const ImportModal = ({
   const [parsed, setParsed] = useState<ParseResult | null>(null);
   const [validation, setValidation] = useState<ValidationResult | null>(null);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
-  const [result, setResult] = useState<ImportResult | null>(null);
+  const [summary, setSummary] = useState<ImportSummary | null>(null);
   const [parseError, setParseError] = useState<string | null>(null);
   const [showErrors, setShowErrors] = useState(false);
 
@@ -154,7 +155,7 @@ export const ImportModal = ({
     setParsed(null);
     setValidation(null);
     setProgress({ done: 0, total: 0 });
-    setResult(null);
+    setSummary(null);
     setParseError(null);
     setShowErrors(false);
   }, []);
@@ -200,14 +201,9 @@ export const ImportModal = ({
       const res = await onImport(validation.valid, (done, total) => {
         setProgress({ done, total });
       });
-      setResult(res);
+      setSummary(summarizeModalImport(res, validation.invalid.length));
     } catch (e) {
-      setResult({
-        created: 0,
-        skipped: 0,
-        failed: validation.valid.length,
-        errors: [{ row: {}, reason: String(e) }],
-      });
+      setSummary(summarizeFailure(e instanceof Error ? e.message : String(e)));
     }
     setPhase("done");
   };
@@ -223,8 +219,8 @@ export const ImportModal = ({
         <ArrowRight size={14} aria-hidden="true" />
       </Button>
     </>
-  ) : phase === "done" ? (
-    <Button variant="secondary" onClick={handleClose}>Close</Button>
+  ) : phase === "done" && summary ? (
+    <Button onClick={handleClose}>{summary.outcome === "failed" ? "OK" : "Done"}</Button>
   ) : (
     <>
       <Button variant="secondary" onClick={handleClose} disabled={phase === "importing"}>Cancel</Button>
@@ -235,6 +231,15 @@ export const ImportModal = ({
       )}
     </>
   );
+
+  // A finished import replaces the whole upload screen with its result.
+  if (!manual && phase === "done" && summary) {
+    return (
+      <Modal open={open} onClose={handleClose} size="md" title={IMPORT_HEADLINE[summary.outcome]} footer={footer}>
+        <ImportOutcomeView summary={summary} />
+      </Modal>
+    );
+  }
 
   return (
     <Modal open={open} onClose={handleClose} size="xl" title={manual ? "Add New Product" : title} footer={footer}>
@@ -378,33 +383,6 @@ export const ImportModal = ({
 
                 {phase === "importing" && <ProgressBar done={progress.done} total={progress.total} />}
 
-                {phase === "done" && result && (
-                  <>
-                    <div className="flex flex-col items-center gap-2 py-3 text-center">
-                      {result.failed === 0
-                        ? <CheckCircle size={32} aria-hidden="true" className="text-emerald-600 dark:text-emerald-400" />
-                        : <AlertCircle size={32} aria-hidden="true" className="text-amber-600 dark:text-amber-400" />}
-                      <h3 className="t-section">{result.failed === 0 ? "Import Complete!" : "Import Finished with Errors"}</h3>
-                      <p className="text-xs text-content-subtle">{result.created} of {result.created + result.skipped + result.failed} rows created.</p>
-                    </div>
-
-                    <div className="grid grid-cols-3 gap-3">
-                      <MetricTile label="Created" value={result.created} provenance="recorded" tone="success" />
-                      <MetricTile label="Skipped" value={result.skipped} provenance="recorded" />
-                      <MetricTile label="Failed" value={result.failed} provenance="recorded" tone={result.failed > 0 ? "danger" : "default"} />
-                    </div>
-
-                    {result.errors.length > 0 && (
-                      <Disclosure tone="danger" open={showErrors} onToggle={() => setShowErrors((v) => !v)} label={`${result.errors.length} rows encountered import errors`}>
-                        {result.errors.map((err, i) => (
-                          <p key={i}>
-                            <span className="font-mono font-semibold">{err.row["name"] || err.row["sku_code"] || `Item ${i + 1}`}:</span> {err.reason}
-                          </p>
-                        ))}
-                      </Disclosure>
-                    )}
-                  </>
-                )}
               </>
             )}
           </div>

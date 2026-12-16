@@ -18,17 +18,18 @@ test("Ctrl K opens quick actions and Enter follows the active page", async ({ pa
 });
 
 test("searching finds SKUs by their product's name", async ({ page }) => {
-  await page.getByRole("button", { name: "Search or jump to" }).click();
+  await page.keyboard.press("Control+k");
   await page.keyboard.type("linen");
   const dialog = page.getByRole("dialog", { name: "Quick actions" });
   await expect(dialog.getByRole("group", { name: "SKUs" }).getByRole("option")).toHaveCount(3);
   await expect(dialog.getByRole("group", { name: "Products" }).getByRole("option", { name: /Review linen shirt/ })).toBeVisible();
 });
 
-test("Escape closes quick actions and returns focus to the search box", async ({ page }) => {
-  const trigger = page.getByRole("button", { name: "Search or jump to" });
-  await trigger.click();
+test("Escape closes quick actions and returns focus to where it was", async ({ page }) => {
+  const profile = page.getByRole("button", { name: "Open profile menu" });
+  await profile.focus();
+  await page.keyboard.press("Control+k");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog", { name: "Quick actions" })).toBeHidden();
-  await expect(trigger).toBeFocused();
+  await expect(profile).toBeFocused();
 });

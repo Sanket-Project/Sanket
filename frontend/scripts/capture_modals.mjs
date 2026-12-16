@@ -2,7 +2,7 @@ import { chromium } from '@playwright/test';
 import path from 'path';
 
 async function captureModals() {
-  const outDir = 'c:/Users/admin/Desktop/Prisma/tmp/pdfs/screenshots';
+  const outDir = path.resolve(import.meta.dirname, '../../output/pdf/source/screenshots');
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({
     viewport: { width: 1440, height: 900 },

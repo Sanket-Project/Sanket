@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { ArrowLeft } from "@/components/ui/icons";
 import { BrandLogo } from "@/components/ui/Logo";
 
@@ -20,8 +20,8 @@ const LegalShell = ({
 }) => (
   <div className="min-h-dvh bg-canvas text-content">
     <nav aria-label="Legal navigation" className="border-b border-line bg-surface">
-      <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-6 py-5">
-        <Link to="/" aria-label="Sanket home"><BrandLogo height={38} /></Link>
+      <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2 px-6 py-5">
+        <Link to="/" aria-label="Sanket home"><BrandLogo height={20} /></Link>
         <Link to="/" className="inline-flex items-center gap-2 text-sm text-content-muted hover:text-accent"><ArrowLeft size={14} /> Back to home</Link>
       </div>
     </nav>
@@ -46,7 +46,7 @@ const LegalShell = ({
             Questions about this document? Contact us at{" "}<a href="mailto:legal@sanket.app" className="text-accent underline underline-offset-4">legal@sanket.app</a>{" "}
             or write to SANKET Technologies, Inc., 500 Howard Street, San Francisco, CA 94105.
           </p>
-          <div className="mt-4 flex flex-wrap gap-5 text-sm font-medium text-accent">
+          <div className="mt-4 flex flex-wrap gap-2.5 text-sm font-medium text-accent">
             <Link to="/terms">Terms of Service</Link><Link to="/privacy">Privacy Policy</Link><Link to="/">Home</Link>
           </div>
         </footer>

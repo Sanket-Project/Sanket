@@ -47,3 +47,9 @@ describe("KpiTrendCard", () => {
     expect(screen.getByText("Mixed currencies · shown separately")).toBeInTheDocument();
   });
 });
+
+it("shows its icon in a tinted square", () => {
+  const { container } = card({ icon: <span data-testid="icon" /> });
+  expect(container.firstChild).toHaveClass("metric-card");
+  expect(screen.getByTestId("icon").parentElement).toHaveClass("tone-soft", "tone-icon");
+});

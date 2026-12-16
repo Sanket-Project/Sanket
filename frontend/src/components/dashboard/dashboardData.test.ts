@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { forecastOutlook, weekdayActivity } from "@/components/dashboard/dashboardData";
+import { forecastOutlook, weekdayActivity, weeklyHistory } from "@/components/dashboard/dashboardData";
 
 const expectedWeeks = (...p50: number[]) => p50.map((value, i) => ({ p50: value, forecast_date: `2026-11-0${i + 1}` }));
 const recordedWeeks = (...actual: (number | null)[]) => actual.map((value, i) => ({ date: `2026-09-0${i + 1}`, actual: value }));
@@ -63,5 +63,54 @@ describe("weekdayActivity", () => {
 
     const empty = weekdayActivity({ series: [day("2026-10-05", null)] });
     expect(empty.busiest).toBeNull();
+  });
+});
+
+describe("weeklyHistory", () => {
+  it("treats weeks after the sales data ends as no data, not as zero sales", () => {
+    // SANKET Dev Tenant, 2026-12-01: sales end in the week of 19 Oct; the API
+    // still returns 0 for the later weeks, which read as a collapse to zero.
+    const history = weeklyHistory({
+      current_bucket: "2026-11-30",
+      series: [
+        { bucket: "2026-10-19", units_sold: 50 },
+        { bucket: "2026-10-26", units_sold: 10 },
+        { bucket: "2026-11-02", units_sold: 0 },
+        { bucket: "2026-11-30", units_sold: 0 },
+      ],
+    }, "2026-10-26");
+    expect(history).toEqual([
+      { date: "2026-10-19", actual: 50 },
+      { date: "2026-10-26", actual: null },
+      { date: "2026-11-02", actual: null },
+    ]);
+    // So no growth is claimed against weeks nobody uploaded.
+    expect(forecastOutlook(expectedWeeks(60, 60), history).change).toBeNull();
+  });
+
+  it("keeps real sales uploaded after the forecast was made", () => {
+    // Review 2026-12-01: a forecast older than the sales must not hide them.
+    const history = weeklyHistory({
+      current_bucket: "2026-11-30",
+      series: [
+        { bucket: "2026-10-19", units_sold: 50 },
+        { bucket: "2026-10-26", units_sold: 40 },
+        { bucket: "2026-11-02", units_sold: 45 },
+        { bucket: "2026-11-09", units_sold: 0 },
+      ],
+    }, "2026-10-26");
+    expect(history).toEqual([
+      { date: "2026-10-19", actual: 50 },
+      { date: "2026-10-26", actual: 40 },
+      { date: "2026-11-02", actual: 45 },
+      { date: "2026-11-09", actual: null },
+    ]);
+  });
+
+  it("keeps every complete week when the sales data reaches last week", () => {
+    const series = [{ bucket: "2026-11-16", units_sold: 4 }, { bucket: "2026-11-23", units_sold: 0 }];
+    expect(weeklyHistory({ current_bucket: "2026-11-30", series }, "2026-11-30")).toEqual([
+      { date: "2026-11-16", actual: 4 }, { date: "2026-11-23", actual: 0 },
+    ]);
   });
 });

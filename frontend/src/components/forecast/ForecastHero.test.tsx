@@ -39,3 +39,9 @@ it("shows only a dash for each fact outside the ready state, not a note that des
   expect(screen.getByText("—")).toBeInTheDocument();
   expect(screen.queryByText("have a confident forecast")).not.toBeInTheDocument();
 });
+
+it("gives a fact's icon a tinted square", () => {
+  render(<ForecastHero sourceLabel="Chronos zero-shot" state="ready" units={10} weeks={2}
+    facts={[{ label: "Busiest week", value: "6 units", icon: <span data-testid="icon" /> }]} />);
+  expect(screen.getByTestId("icon").parentElement).toHaveClass("tone-soft", "tone-icon");
+});

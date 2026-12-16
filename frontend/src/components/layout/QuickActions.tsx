@@ -1,7 +1,7 @@
 import clsx from "clsx";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router";
 import toast from "react-hot-toast";
 import { exportApi } from "@/api/export";
 import { allDestinations } from "@/config/navigation";

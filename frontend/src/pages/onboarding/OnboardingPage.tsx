@@ -8,7 +8,7 @@ import {
   type ForwardRefExoticComponent,
   type RefAttributes,
 } from "react";
-import { Navigate, useNavigate } from "react-router-dom";
+import { Navigate, useNavigate } from "react-router";
 
 import { onboardingApi } from "@/api/onboarding";
 import { Button } from "@/components/ui/Button";
@@ -179,7 +179,7 @@ export const OnboardingPage = () => {
       {/* ── Rail ── */}
       <aside className="hidden w-[320px] shrink-0 flex-col justify-between border-r border-line bg-surface px-8 py-9 lg:flex">
         <div>
-          <BrandLogo height={48} className="mb-9" />
+          <BrandLogo height={44} tagline className="mb-9" />
 
           <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-content-subtle">
             Set up your workspace

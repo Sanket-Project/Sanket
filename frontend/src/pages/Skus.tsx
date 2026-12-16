@@ -1,14 +1,9 @@
 import { useState, useMemo } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Search,
   FileSpreadsheet,
-  Sprout,
-  Cpu,
-  Shirt,
-  Pill,
-  Wrench,
   TrendingUp,
   Package,
   Clock,
@@ -54,14 +49,6 @@ import type { Sku, IndustryCode } from "@/types/api";
 // ─────────────────────────────────────────────────────────────────────────────
 // Industry config
 // ─────────────────────────────────────────────────────────────────────────────
-const INDUSTRY_ICONS: Record<IndustryCode, React.ReactNode> = {
-  agrocenter: <Sprout size={16} />,
-  electronics: <Cpu size={16} />,
-  fashion: <Shirt size={16} />,
-  pharma: <Pill size={16} />,
-  hardware: <Wrench size={16} />,
-};
-
 const INDUSTRY_FIELD_LABELS: Record<IndustryCode, { cost: string; price: string; lead: string; moq: string; safety: string; reorder: string }> = {
   agrocenter: { cost: "Input Cost", price: "Selling Price", lead: "Delivery Lead", moq: "Min. Order Qty", safety: "Safety Buffer", reorder: "Reorder Trigger" },
   electronics: { cost: "Unit Cost", price: "Retail Price", lead: "Component Lead", moq: "Min. Order Qty", safety: "Safety Stock", reorder: "Reorder Point" },
@@ -164,7 +151,6 @@ export const SkusPage = () => {
   const industry = useWorkspaceIndustry();
   const images = useProductImagesStore((s) => s.images);
   const displayName = industryDisplay[industry];
-  const icon = INDUSTRY_ICONS[industry];
   const fields = INDUSTRY_FIELD_LABELS[industry];
   const { formatPrice } = useFormattedCurrency();
 
@@ -264,7 +250,7 @@ export const SkusPage = () => {
   // The "Sort SKUs" select owns ordering, so columns carry no competing sortValue.
 
   const header = (
-        <PageHeader eyebrow={<>{icon} {displayName}</>} title="SKU Catalogue"
+        <PageHeader title="SKU Catalogue"
           description="All stock-keeping units for this industry. Each SKU carries cost, pricing, lead time, and safety stock values that flow directly into demand forecasts and replenishment logic."
           actions={<>
             <Button variant="secondary" icon={<FileSpreadsheet size={14} aria-hidden="true" />} onClick={() => exportApi.skusCsv().catch(() => toast.error("Export failed"))}>Export CSV</Button>
@@ -272,14 +258,14 @@ export const SkusPage = () => {
             <Button variant="danger" icon={<Trash2 size={14} aria-hidden="true" />} disabled={skus.length === 0} onClick={() => setConfirmDeleteAll(true)}>Delete All</Button>
           </>} />
   );
-  if (isPending) return <div className="space-y-6">{header}<LoadingState variant="table" label="Loading SKU catalogue" /></div>;
-  if (isError) return <div className="space-y-6">{header}<div className="rounded-2xl surface-glass"><ErrorState title="The SKU catalogue could not be loaded." message="This is not an empty catalogue." retryLabel="Retry SKUs" onRetry={() => void refetch()} /></div></div>;
+  if (isPending) return <div className="space-y-3">{header}<LoadingState variant="table" label="Loading SKU catalogue" /></div>;
+  if (isError) return <div className="space-y-3">{header}<div className="rounded-2xl surface-glass"><ErrorState title="The SKU catalogue could not be loaded." message="This is not an empty catalogue." retryLabel="Retry SKUs" onRetry={() => void refetch()} /></div></div>;
 
   return (
-    <div className="space-y-6" data-industry={industry}>
+    <div className="space-y-3" data-industry={industry}>
       {header}
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
         <MetricTile label="Total SKUs" provenance="recorded" value={skus.length} hint={`${activeCount} active`} icon={<Package size={16} aria-hidden="true" />} />
         <MetricTile label="Active SKUs" provenance="recorded" value={activeCount} hint={`${skus.length - activeCount} inactive`} icon={<CheckCircle2 size={16} aria-hidden="true" />} />
         <MetricTile label="Long-lead SKUs" provenance="recorded" value={highLeadCount} hint="Lead time over 45 days" tone={highLeadCount > 0 ? "warning" : "default"} icon={<Clock size={16} aria-hidden="true" />} />
@@ -287,7 +273,7 @@ export const SkusPage = () => {
           hint={`Across ${margin.priced} of ${skus.length} SKUs with a price and cost`} unavailableReason="No SKU has both a price and a cost" icon={<TrendingUp size={16} aria-hidden="true" />} />
       </div>
 
-      <FilterBar label="SKU filters" activeCount={(query ? 1 : 0) + (filterStatus !== "all" ? 1 : 0)} onClear={() => { setQuery(""); setFilterStatus("all"); }}
+      <FilterBar main label="SKU filters" activeCount={(query ? 1 : 0) + (filterStatus !== "all" ? 1 : 0)} onClear={() => { setQuery(""); setFilterStatus("all"); }}
         filters={<>
           <div className="w-64"><Input icon={<Search size={14} aria-hidden="true" />} label="Search SKUs" placeholder="Search code, name, external ID…" value={query} onChange={(e) => setQuery(e.target.value)} /></div>
           <SegmentedControl label="SKU status" value={filterStatus} onChange={setFilterStatus} options={[{ value: "all", label: "All" }, { value: "active", label: "Active" }, { value: "inactive", label: "Inactive" }]} />
@@ -312,11 +298,11 @@ export const SkusPage = () => {
       )}
 
       {skus.length === 0 ? (
-        <div className="rounded-2xl surface-glass"><EmptyState icon={<Package size={22} aria-hidden="true" />} title="Your SKU Catalogue is Empty" description="Import SKUs via CSV to get started." /></div>
+        <div className="rounded-2xl surface-glass"><EmptyState art="cube" icon={<Package size={22} aria-hidden="true" />} title="Your SKU Catalogue is Empty" description="Import SKUs via CSV to get started." /></div>
       ) : filtered.length === 0 ? (
-        <div className="rounded-2xl surface-glass"><EmptyState icon={<Package size={22} aria-hidden="true" />} title="No SKUs match your search" description="Try adjusting your filter or search term." /></div>
+        <div className="rounded-2xl surface-glass"><EmptyState art="cube" icon={<Package size={22} aria-hidden="true" />} title="No SKUs match your search" description="Try adjusting your filter or search term." /></div>
       ) : viewMode === "grid" ? (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {filtered.map((s) => <SkuCard key={s.id} sku={s} fields={fields} images={images} isSelected={selectedIds.has(s.id)} onToggleSelect={() => toggleSelect(s.id)} onOpen={() => navigate(`/workspace/skus/${s.id}`)} />)}
         </div>
       ) : (
@@ -347,10 +333,8 @@ export const SkusPage = () => {
         }}
         onImport={async (rows, onProgress) => {
           const result = await skusApi.bulkCreate(rows, onProgress);
+          // The page refreshes behind the result screen; the modal reports the counts.
           qc.invalidateQueries({ queryKey: ["skus"] });
-          if (result.created > 0) {
-            toast.success(`${result.created} SKU${result.created !== 1 ? "s" : ""} imported`);
-          }
           return result;
         }}
       />

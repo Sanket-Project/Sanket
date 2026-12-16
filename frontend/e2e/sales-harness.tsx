@@ -1,7 +1,7 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter } from "react-router";
 import { SalesAnalyticsPage } from "../src/pages/SalesAnalytics";
 import { useAuthStore } from "../src/stores/auth";
 import "../src/styles/index.css";

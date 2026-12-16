@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { AISummary } from "@/components/ai/AISummary";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { AlertOctagon, AlertTriangle, CheckCircle2, Info, Settings, Calendar, FileSpreadsheet } from "@/components/ui/icons";
 import type { AppIcon } from "@/components/ui/icons";
 import clsx from "clsx";
@@ -111,7 +111,7 @@ export const ShortageAlertsPage = () => {
   const countReason = alerts.isError ? "Alerts could not be loaded" : "Loading alerts";
 
   return (
-    <div className="space-y-6" data-industry={industry}>
+    <div className="space-y-3" data-industry={industry}>
       <PageHeader
         title="Stock risks"
         description="Items likely to run short before the next supplier delivery, with a direct path to the recommended order."
@@ -123,13 +123,13 @@ export const ShortageAlertsPage = () => {
         }
       />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         <MetricTile label="Critical risks" provenance={countSource} value={counts.critical} hint="Requires action now" tone={counts.critical ? "danger" : "default"} unavailableReason={countReason} icon={<AlertOctagon size={16} aria-hidden="true" />} />
         <MetricTile label="Warning signals" provenance={countSource} value={counts.warning} hint="Review this week" tone={counts.warning ? "warning" : "default"} unavailableReason={countReason} icon={<AlertTriangle size={16} aria-hidden="true" />} />
         <MetricTile label="Open alerts" provenance={countSource} value={counts.open} hint="Awaiting your review" unavailableReason={countReason} icon={<Info size={16} aria-hidden="true" />} />
       </div>
 
-      <FilterBar
+      <FilterBar main
         label="Alert filters"
         activeCount={(statusFilter !== "open" ? 1 : 0) + (severityFilter !== "all" ? 1 : 0)}
         onClear={() => { setStatusFilter("open"); setSeverityFilter("all"); }}
@@ -153,7 +153,7 @@ export const ShortageAlertsPage = () => {
         ))}
         {alerts.data && alerts.data.length === 0 && !decisionFallbackActive && !decisions.isPending && (
           <div className="rounded-2xl surface-glass">
-            <EmptyState
+            <EmptyState art="tick"
               icon={<CheckCircle2 size={22} aria-hidden="true" />}
               title="No stock risks need action"
               description="Stock cover is currently ahead of supplier lead times. You can still inspect inventory coverage or review all purchase decisions."
@@ -197,7 +197,7 @@ const DecisionRiskRow = ({ decision }: { decision: Decision }) => {
 
   return (
     <Card padding="none" className={clsx("overflow-hidden border-l-4", critical ? "border-l-rose-500" : "border-l-amber-500")}>
-      <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-2 p-5 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant={critical ? "danger" : "warning"}>{critical ? "Order now" : "Review this week"}</Badge>
@@ -233,8 +233,8 @@ const AlertRow = ({ alert, onAck, onResolve }: RowProps) => {
   const meta = SEVERITY_META[alert.severity];
   const Icon = meta.icon;
   return (
-    <article className="flex flex-col gap-4 rounded-2xl surface-glass p-5 sm:flex-row sm:items-start sm:justify-between">
-      <div className="flex min-w-0 flex-1 items-start gap-4">
+    <article className="flex flex-col gap-2 rounded-2xl surface-glass p-5 sm:flex-row sm:items-start sm:justify-between">
+      <div className="flex min-w-0 flex-1 items-start gap-2">
         <div className={clsx("grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-surface-2", meta.color)}><Icon size={18} aria-hidden="true" /></div>
         <div className="min-w-0 flex-1">
           <div className="mb-1.5 flex flex-wrap items-center gap-2">

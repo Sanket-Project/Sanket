@@ -1,5 +1,5 @@
 import { render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter } from "react-router";
 import { expect, it } from "vitest";
 import { MetricTile } from "./MetricTile";
 
@@ -50,4 +50,15 @@ it("keeps the icon chip neutral when the value is missing", () => {
 it("shows no tone dot when the value is missing", () => {
   const { container } = render(<MetricTile label="At risk" value={null} provenance="recorded" tone="warning" />);
   expect(container.querySelector(".bg-amber-500")).toBeNull();
+});
+
+it("tints a plain card's icon so it takes the card's colour in the row", () => {
+  const { container } = render(<MetricTile label="Orders today" value={4} provenance="recorded" icon={<span data-testid="icon" />} />);
+  expect(container.firstChild).toHaveClass("metric-card");
+  expect(screen.getByTestId("icon").parentElement).toHaveClass("tone-soft", "tone-icon");
+});
+
+it("keeps the warning colour on an icon that is warning about something", () => {
+  render(<MetricTile label="At risk" value={2} provenance="recorded" tone="warning" icon={<span data-testid="icon" />} />);
+  expect(screen.getByTestId("icon").parentElement).not.toHaveClass("tone-soft");
 });

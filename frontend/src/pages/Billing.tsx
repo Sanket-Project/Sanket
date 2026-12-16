@@ -1,9 +1,10 @@
 import { PageHeader } from "@/components/ui/PageHeader";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CreditCard, Check } from "@/components/ui/icons";
+import { Check, Gauge } from "@/components/ui/icons";
 import toast from "react-hot-toast";
 import { billingApi, type Plan } from "@/api/billing";
+import { BILLING_CONTACT, PAID_PLANS_BY_TEAM, billingMailto } from "@/utils/billingContact";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
@@ -14,33 +15,8 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { LoadingState, QueryBoundary } from "@/components/ui/StateViews";
 import { fmtNumber } from "@/utils/format";
 import { getErrorMessage, isServerError } from "@/utils/errors";
-import { openRazorpayCheckout } from "@/utils/razorpay";
-import { RazorpayCheckoutButton } from "@/components/billing/RazorpayCheckoutButton";
 
-/** Validate that a redirect URL comes from a trusted payment provider domain. */
-const ALLOWED_REDIRECT_HOSTS = [
-  "rzp.io",
-  "razorpay.com",
-  "api.razorpay.com",
-  "checkout.razorpay.com",
-];
-
-function isSafeRedirectUrl(url: string): boolean {
-  try {
-    const parsed = new URL(url);
-    return (
-      (parsed.protocol === "https:" || parsed.protocol === "http:") &&
-      ALLOWED_REDIRECT_HOSTS.some(
-        (host) => parsed.hostname === host || parsed.hostname.endsWith(`.${host}`)
-      )
-    );
-  } catch {
-    return false;
-  }
-}
-
-// Billing is always shown in INR — Razorpay charges the fixed INR plan amount
-// configured in the dashboard, independent of the app's USD/INR display toggle.
+// Plan prices are set in INR, independent of the app's USD/INR display toggle.
 const inrFmt = new Intl.NumberFormat("en-IN", {
   style: "currency",
   currency: "INR",
@@ -53,12 +29,6 @@ export const BillingPage = () => {
   const [pickPlan, setPickPlan] = useState<Plan | null>(null);
   const [email, setEmail] = useState("");
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
-  // Payment taken but activation failed — needs a persistent recovery path.
-  const [verifyFailed, setVerifyFailed] = useState(false);
-  // Covers the Razorpay SDK script fetch, not just the API call, so the button
-  // doesn't go idle during the dead air before the modal appears.
-  const [openingCheckout, setOpeningCheckout] = useState(false);
-
   const plansQuery = useQuery({
     queryKey: ["billing", "plans"],
     queryFn: billingApi.listPlans,
@@ -74,110 +44,23 @@ export const BillingPage = () => {
   const { data: plans } = plansQuery;
   // undefined means unknown; only null is the server saying there is no subscription.
   const { data: sub } = subscription;
-  const { data: config } = useQuery({
-    queryKey: ["billing", "config"],
-    queryFn: billingApi.getConfig,
-  });
-
-  const verify = useMutation({
-    mutationFn: (body: {
-      razorpay_subscription_id: string;
-      razorpay_payment_id: string;
-      razorpay_signature: string;
-    }) => billingApi.verifySubscription(body),
-    onSuccess: () => {
-      setVerifyFailed(false);
-      toast.success("Payment verified! Subscription activated.");
-      qc.invalidateQueries({ queryKey: ["billing"] });
-    },
-    onError: (e: unknown) => {
-      // See SubscriptionGate: the customer may have been charged already, so
-      // this needs a persistent recovery path, not a transient toast.
-      setVerifyFailed(true);
-      toast.error(getErrorMessage(e, "Payment verification failed"));
-    },
-  });
-  // Stable across renders, so the return-from-checkout effect runs once.
-  const verifyPayment = verify.mutate;
-
-  // Handle redirect back from Razorpay hosted page
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const paymentId = params.get("razorpay_payment_id");
-    const subId = params.get("razorpay_subscription_id");
-    const sig = params.get("razorpay_signature");
-
-    if (paymentId && subId && sig) {
-      // Clear the signature from the URL immediately — before the mutation,
-      // not after it succeeds. See SubscriptionGate for the full rationale.
-      window.history.replaceState({}, document.title, window.location.pathname);
-
-      verifyPayment({
-        razorpay_payment_id: paymentId,
-        razorpay_subscription_id: subId,
-        razorpay_signature: sig,
-      });
-    }
-  }, [verifyPayment]);
-
+  // A new workspace gets the plan's free trial. Anything else is refused with
+  // 409 and the team-activation message, which the toast shows as is.
   const subscribe = useMutation({
     mutationFn: (body: { plan_id: string; billing_email: string }) =>
       billingApi.startSubscription(body),
-    onSuccess: async (r) => {
+    onSuccess: (r) => {
       qc.invalidateQueries({ queryKey: ["billing"] });
       setPickPlan(null);
-
-      // A trial needs no payment — the server has already granted it.
       if (r.status === "trialing") {
         toast.success("Your free trial is active. Welcome aboard!");
-        return;
+      } else {
+        toast(PAID_PLANS_BY_TEAM);
       }
-
-      // Try opening Razorpay JS SDK Checkout Popup if key is configured
-      if (config?.configured && config.key_id && r.razorpay_subscription_id) {
-        setOpeningCheckout(true);
-        try {
-          const opened = await openRazorpayCheckout({
-            keyId: config.key_id,
-            subscriptionId: r.razorpay_subscription_id,
-            planName: pickPlan?.display_name || "Subscription",
-            billingEmail: email,
-            onSuccess: (res) => {
-              verify.mutate(res);
-            },
-            onDismiss: () => {
-              toast("Payment cancelled — no charge was made.");
-            },
-          });
-          if (opened) return;
-        } finally {
-          setOpeningCheckout(false);
-        }
-      }
-
-      // Fallback to Razorpay Hosted Page redirect
-      if (r.short_url) {
-        if (!isSafeRedirectUrl(r.short_url)) {
-          toast.error("Payment redirect URL failed validation — contact support");
-          console.warn("Blocked unsafe billing redirect:", r.short_url);
-          return;
-        }
-        toast.success("Redirecting to Razorpay to confirm payment…");
-        window.location.href = r.short_url;
-        return;
-      }
-
-      // No checkout modal and no hosted page: we could not collect payment.
-      // This previously reported success, which is how an unpaid subscription
-      // came to look like a completed purchase.
-      console.error("No payment route available for subscription", r.id, "status:", r.status);
-      toast.error(
-        "We couldn't open the payment page. Your subscription is not active — please retry or contact support.",
-      );
     },
     onError: (e: unknown) => {
       if (!isServerError(e)) {
-        toast.error(getErrorMessage(e, "Failed to start subscription"));
+        toast.error(getErrorMessage(e, "Could not start the trial"));
       }
     },
   });
@@ -194,52 +77,17 @@ export const BillingPage = () => {
     },
   });
 
-  const portal = useMutation({
-    mutationFn: () => billingApi.portalSession(window.location.href),
-    onSuccess: (r) => {
-      // Validate the redirect URL is a known Razorpay domain before navigating
-      if (!isSafeRedirectUrl(r.url)) {
-        toast.error("Portal redirect URL failed validation — contact support");
-        console.warn("Blocked unsafe portal redirect:", r.url);
-        return;
-      }
-      window.location.href = r.url;
-    },
-    onError: (e: unknown) => {
-      toast.error(getErrorMessage(e, "Could not open payment management"));
-    },
-  });
-
   const activePlanId = sub?.plan_id;
 
   return (
-    <div className="space-y-6">
-      <PageHeader title="Billing" description="Manage your subscription, usage, and payment method." />
-
-      {/* Payment went through at Razorpay but we could not activate. Sticky,
-          because "you were charged and nothing happened" needs a route to a
-          human, not a toast that vanishes. */}
-      {verifyFailed && (
-        <div
-          role="alert"
-          className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-600 dark:text-rose-400"
-        >
-          <strong className="block mb-1">Payment received, activation pending.</strong>
-          We couldn't confirm your payment automatically. If you were charged, please don't pay
-          again — this usually reconciles within a few minutes. If your plan still shows as
-          inactive after that, contact{" "}
-          <a className="underline font-semibold" href="mailto:billing@sanket-supply.com">
-            billing@sanket-supply.com
-          </a>
-          .
-        </div>
-      )}
+    <div className="space-y-3">
+      <PageHeader title="Billing" description="Your plan, trial and usage." />
 
       {/* Current subscription */}
       <Card title="Current subscription">
         <QueryBoundary query={subscription} loading={<LoadingState rows={2} label="Loading subscription" />} errorTitle="Couldn't load your subscription" retryLabel="Retry subscription">
           {(current) => current ? (
-            <div className="flex items-center justify-between flex-wrap gap-4">
+            <div className="flex items-center justify-between flex-wrap gap-2">
               <div>
                 <div className="flex items-center gap-2 mb-1">
                   <span className="text-xl font-semibold text-content">
@@ -266,14 +114,6 @@ export const BillingPage = () => {
                 </div>
               </div>
               <div className="flex gap-2">
-                <Button
-                  variant="secondary"
-                  icon={<CreditCard size={14} aria-hidden="true" />}
-                  loading={portal.isPending}
-                  onClick={() => portal.mutate()}
-                >
-                  Manage payment
-                </Button>
                 {!current.cancel_at_period_end && current.status !== "cancelled" && (
                   <Button variant="danger" onClick={() => setShowCancelConfirm(true)}>
                     Cancel at period end
@@ -283,7 +123,7 @@ export const BillingPage = () => {
             </div>
           ) : (
             <div className="text-sm text-content-muted font-medium">
-              No active subscription. Pick a plan below to start.
+              No active subscription. Pick a plan below to start its free trial.
             </div>
           )}
         </QueryBoundary>
@@ -292,10 +132,11 @@ export const BillingPage = () => {
       <Card title="Current period usage">
         <QueryBoundary query={usage} loading={<LoadingState rows={2} label="Loading usage" />} errorTitle="Couldn't load usage" retryLabel="Retry usage">
           {(current) => (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
               {Object.entries(current.meters).map(([meter, m]) => (
                 <MetricTile
                   key={meter}
+                  icon={<Gauge size={16} aria-hidden="true" />}
                   label={meter.replace(/_/g, " ")}
                   value={fmtNumber(m.used)}
                   provenance="recorded"
@@ -316,10 +157,17 @@ export const BillingPage = () => {
       </Card>
 
       {/* Plans */}
-      <Card title={sub ? "Switch plan" : "Available plans"}>
+      <Card title={sub ? "Plans" : "Available plans"}>
+        <p className="mb-3 text-sm text-content-muted">
+          {PAID_PLANS_BY_TEAM} Email{" "}
+          <a className="underline font-semibold" href={billingMailto("Switch on a paid plan")}>
+            {BILLING_CONTACT}
+          </a>{" "}
+          to switch one on or change plans.
+        </p>
         <QueryBoundary query={plansQuery} loading={<LoadingState rows={3} label="Loading plans" />} errorTitle="Couldn't load plans" retryLabel="Retry plans">
           {(loaded) => (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
               {loaded.map((p) => {
                 const isCurrent = p.id === activePlanId;
                 return (
@@ -351,26 +199,24 @@ export const BillingPage = () => {
                         </li>
                       ))}
                     </ul>
-                    {!isCurrent && (
+                    {!isCurrent && (sub ? (
+                      // Changing plans is the team's job: there is no payment provider.
+                      <a className="btn-secondary w-full mt-6 text-center" href={billingMailto(`Switch to ${p.display_name}`)}>
+                        Ask our team
+                      </a>
+                    ) : (
                       <Button
                         className="w-full mt-6"
                         variant={p.tier === "scale" ? "primary" : "secondary"}
-                        // Switching plans isn't implemented server-side — starting a
-                        // second subscription now returns 409 rather than silently
-                        // stacking one. Say so instead of offering a dead action.
-                        disabled={sub !== null}
-                        title={
-                          sub
-                            ? "Cancel your current subscription before switching plans"
-                            : sub === undefined
-                            ? "Your subscription has not loaded yet"
-                            : undefined
-                        }
+                        // undefined means the subscription has not loaded: never
+                        // offer a trial on an unknown answer.
+                        disabled={sub === undefined}
+                        title={sub === undefined ? "Your subscription has not loaded yet" : undefined}
                         onClick={() => setPickPlan(p)}
                       >
-                        {sub ? "Cancel current plan to switch" : "Subscribe"}
+                        Start free trial
                       </Button>
-                    )}
+                    ))}
                   </div>
                 );
               })}
@@ -381,7 +227,7 @@ export const BillingPage = () => {
 
       {/* Enterprise CTA */}
       <Card>
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div>
             <div className="flex items-center gap-2 mb-1">
               <span className="text-lg font-bold text-content">Enterprise</span>
@@ -416,44 +262,17 @@ export const BillingPage = () => {
         </div>
       </Card>
 
-      {/* Standard Web Checkout (One-Time / Custom Orders) */}
-      <Card title="Standard Web Checkout">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <div className="text-sm font-bold text-content">
-              Direct Order Checkout
-            </div>
-            <p className="text-xs text-content-muted mt-1 max-w-xl">
-              Test or execute Razorpay Standard Checkout order creation and instant cryptographic signature verification directly from this workspace.
-            </p>
-          </div>
-          <div className="flex items-center gap-3">
-            <RazorpayCheckoutButton
-              amount={50000}
-              currency="INR"
-              description="SANKET Supply Chain Optimization Order"
-              prefill={{ email }}
-              onSuccess={() => {
-                qc.invalidateQueries({ queryKey: ["billing"] });
-              }}
-            >
-              Test Standard Checkout (₹500)
-            </RazorpayCheckoutButton>
-          </div>
-        </div>
-      </Card>
-
       {/* Subscribe Modal */}
       <Modal
         open={!!pickPlan}
-        title={`Subscribe to ${pickPlan?.display_name ?? ""}`}
+        title={`Start a free trial of ${pickPlan?.display_name ?? ""}`}
         onClose={() => setPickPlan(null)}
       >
-        <div className="space-y-4">
+        <div className="space-y-2">
           <p className="text-sm text-content-muted">
-            You'll be redirected to Razorpay to complete payment.
+            Your 14-day free trial starts now, with no card needed.
             {pickPlan && pickPlan.base_price_cents > 0 && (
-              <> Amount: <strong className="text-content">{inrFmt.format(pickPlan.base_price_cents / 100)}/{pickPlan.billing_interval}</strong>.</>
+              <> After the trial the plan is <strong className="text-content">{inrFmt.format(pickPlan.base_price_cents / 100)}/{pickPlan.billing_interval}</strong>, switched on by our team.</>
             )}
           </p>
           <Input
@@ -467,7 +286,7 @@ export const BillingPage = () => {
             <Button variant="secondary" onClick={() => setPickPlan(null)}>Cancel</Button>
             <Button
               variant="primary"
-              loading={subscribe.isPending || openingCheckout}
+              loading={subscribe.isPending}
               disabled={!/^\S+@\S+\.\S+$/.test(email)}
               onClick={() => {
                 if (pickPlan) {
@@ -478,7 +297,7 @@ export const BillingPage = () => {
                 }
               }}
             >
-              Proceed to payment
+              Start free trial
             </Button>
           </div>
         </div>

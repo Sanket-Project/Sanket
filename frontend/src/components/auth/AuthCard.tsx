@@ -11,7 +11,7 @@ export const AuthCard = ({ id, children }: { id: string; children: ReactNode }) 
       Skip to main content
     </a>
     <main id={id} className="w-full max-w-md rounded-2xl border border-line bg-surface p-8 shadow-sm sm:p-10">
-      <BrandLogo height={48} className="mb-8" />
+      <BrandLogo height={44} tagline className="mb-8" />
       {children}
     </main>
   </div>

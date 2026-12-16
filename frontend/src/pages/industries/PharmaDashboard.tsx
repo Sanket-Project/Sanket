@@ -1,4 +1,4 @@
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Pill, ShieldCheck, AlertTriangle, Boxes, FileCheck2, CheckCircle2, Clock, XCircle } from "@/components/ui/icons";
 import { industryApi } from "@/api/industry";
@@ -100,7 +100,7 @@ export const PharmaDashboard = () => {
         const expiring = k.batches_expiring_in_90_days;
         const totalBatches = k.batches_total;
         return (
-          <div className="space-y-4">
+          <div className="space-y-2">
             <IndustryHero
               industry="pharma"
               label="Pharmaceuticals"
@@ -125,7 +125,7 @@ export const PharmaDashboard = () => {
               onCta={() => navigate("/workspace/pharma/batches")}
             />
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
               <MetricTile label="Active SKUs" value={k.active_skus == null ? null : fmtCompact(k.active_skus)} provenance="recorded" hint="Manufacturing active" unavailableReason={SOURCE_MISSING} icon={<Boxes size={15} />} />
               <MetricTile label="Batches Released" value={k.batches_released == null ? null : fmtCompact(k.batches_released)} provenance="recorded" hint="QA-approved" unavailableReason={SOURCE_MISSING} icon={<ShieldCheck size={15} />} tone="success" />
               <MetricTile label="In Quarantine" value={k.batches_in_quarantine == null ? null : fmtCompact(k.batches_in_quarantine)} provenance="recorded" hint="Pending QA review" unavailableReason={SOURCE_MISSING} icon={<FileCheck2 size={15} />} tone={k.batches_in_quarantine > 0 ? "warning" : "default"} />
@@ -133,7 +133,7 @@ export const PharmaDashboard = () => {
               <MetricTile label="Regulatory Signals" value={k.active_regulatory_signals == null ? null : fmtCompact(k.active_regulatory_signals)} provenance="recorded" hint="FDA & EMA monitoring" unavailableReason={SOURCE_MISSING} icon={<ShieldCheck size={15} />} />
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-2">
               <IndustryForecast className="lg:col-span-2" query={forecast} title="Demand forecast" description="Demand estimate with a labeled model interval" />
               <Card title="Expiry Timeline" description="Batches within 90 days · Urgency-ranked">
                 {expiry.isError
@@ -153,12 +153,12 @@ export const PharmaDashboard = () => {
                   </p>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   {COMPLIANCE.map((stat) => {
                     const count = k[stat.key];
                     const pct = count == null ? null : Math.round((count / totalBatches) * 100);
                     return (
-                      <div key={stat.label} className={`flex items-center gap-4 p-4 rounded-xl border ${stat.bg} ${stat.border}`}>
+                      <div key={stat.label} className={`flex items-center gap-2 p-4 rounded-xl border ${stat.bg} ${stat.border}`}>
                         <div className="h-11 w-11 rounded-xl bg-surface grid place-items-center shadow-sm shrink-0">{stat.icon}</div>
                         <div className="flex-1 min-w-0">
                           <div className="t-kpi">{pct == null ? "Not reported" : `${pct}%`}</div>

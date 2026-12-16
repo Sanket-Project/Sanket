@@ -1,5 +1,4 @@
 import { useEffect, useId, useRef, useState } from "react";
-import toast from "react-hot-toast";
 import { integrationsApi, type ImportAnalysis, type TableSelection, type UploadOptions, type UploadResult, type V2Preview } from "@/api/integrations";
 import { Button } from "@/components/ui/Button";
 import { Drawer } from "@/components/ui/Drawer";
@@ -9,12 +8,15 @@ import { DataTable } from "@/components/ui/Table";
 import { useAuthStore } from "@/stores/auth";
 import { getErrorMessage } from "@/utils/errors";
 import { describeUploadResult } from "@/utils/uploadSummary";
+import { ImportOutcomeModal } from "@/components/imports/ImportOutcomeModal";
+import { summarizeFailure, summarizeUpload, type ImportSummary } from "@/components/imports/importOutcome";
 
 type Kind = "sales" | "inventory" | "products";
 const LEGACY_FIELDS: Record<Kind, string[]> = {
   sales: ["sku", "name", "quantity", "timestamp", "price", "revenue", "discount", "channel", "region", "order_id", "line_id", "warehouse", "returns", "in_stock", "stockout", "currency"],
   inventory: ["sku", "available", "reserved", "inbound", "warehouse"],
-  products: ["sku", "name", "brand", "category", "description", "gtin", "price", "size", "color", "currency"],
+  // product / style name the parent product a SKU belongs to.
+  products: ["sku", "name", "brand", "category", "description", "gtin", "price", "size", "color", "currency", "product", "style"],
 };
 
 function mappingError(kind: Kind, mapping: Record<string, string>): string | null {
@@ -56,6 +58,8 @@ export function ImportUploader({ kind, onImported, mode = "onboarding" }: {
   const [headerStart, setHeaderStart] = useState(1);
   const [headerEnd, setHeaderEnd] = useState(1);
   const [detail, setDetail] = useState<{ title: string; items: string[] } | null>(null);
+  // The finished import, shown on its own result screen. `result` is set only when rows were saved.
+  const [outcome, setOutcome] = useState<{ summary: ImportSummary; result?: UploadResult } | null>(null);
 
   useEffect(() => {
     version.current += 1;
@@ -130,10 +134,9 @@ export function ImportUploader({ kind, onImported, mode = "onboarding" }: {
         const confirmed = await integrationsApi.v2Confirm(file, v2Preview.preview_token);
         if (revision !== version.current || activeScope.current !== scope || activeKind.current !== kind) return;
         setV2Result(confirmed);
-        toast.success("V2 import confirmed");
         const inserted = Number(confirmed.inserted ?? 0);
         const skipped = Number(confirmed.skipped ?? 0);
-        onImported?.({
+        const finished: UploadResult = {
           provider: "retail_v2", kind: v2Preview.schema.split(".").at(-1) || kind,
           rows_total: Number(confirmed.rows ?? v2Preview.row_count),
           rows_imported: inserted, rows_skipped: skipped,
@@ -142,10 +145,11 @@ export function ImportUploader({ kind, onImported, mode = "onboarding" }: {
           sales_rows: v2Preview.schema.endsWith(".sales") ? inserted + skipped : 0,
           rows_inserted: inserted, rows_unchanged: skipped, rows_updated: 0,
           identity_mode: "transaction", warnings: [], errors: [],
-        });
+        };
+        setOutcome({ summary: summarizeUpload(finished), result: finished });
         return;
       } catch (e) {
-        if (revision === version.current) setError(getErrorMessage(e, "V2 import failed. No records were posted."));
+        if (revision === version.current) setOutcome({ summary: summarizeFailure(getErrorMessage(e, "V2 import failed. No records were posted.")) });
         return;
       } finally {
         sending.current = false; setBusy(false);
@@ -158,15 +162,27 @@ export function ImportUploader({ kind, onImported, mode = "onboarding" }: {
     try {
       const uploaded = await integrationsApi.upload(file, kind, selections[0]?.mapping || legacyMapping, options);
       if (revision !== version.current || activeScope.current !== scope || activeKind.current !== kind) return;
+      // A product re-import refreshes existing SKUs (rows_imported) without creating any.
       const accepted = kind === "sales" ? uploaded.rows_inserted + uploaded.rows_updated + uploaded.rows_unchanged
-        : kind === "products" ? uploaded.skus_created : uploaded.inventory_rows;
-      if (accepted === 0) { setError(uploaded.errors?.[0] || "No rows were accepted. Review the mapping and file."); return; }
+        : kind === "products" ? uploaded.rows_imported : uploaded.inventory_rows;
+      const leftOut = selections.reduce((sum, s) => sum + s.exclude_rows.length, 0);
+      const summary = summarizeUpload({ ...uploaded, kind }, leftOut);
+      if (accepted === 0) {
+        setOutcome({ summary: { ...summary, outcome: "failed", errors: uploaded.errors?.length ? uploaded.errors : ["No rows were accepted. Review the mapping and file."] } });
+        return;
+      }
       setResult(uploaded);
-      toast.success(describeUploadResult(uploaded));
-      onImported?.(uploaded);
+      setOutcome({ summary, result: uploaded });
     } catch (e) {
-      if (revision === version.current) setError(getErrorMessage(e, "Import failed. No saved format was trusted."));
+      if (revision === version.current) setOutcome({ summary: summarizeFailure(getErrorMessage(e, "Import failed. No saved format was trusted.")) });
     } finally { sending.current = false; setBusy(false); }
+  }
+
+  // Done hands control back: the parent refreshes data and moves on. A failed import stays here.
+  function finish() {
+    const saved = outcome?.result;
+    setOutcome(null);
+    if (saved) onImported?.(saved);
   }
 
   return <div className="space-y-3 text-sm">
@@ -180,6 +196,7 @@ export function ImportUploader({ kind, onImported, mode = "onboarding" }: {
     {v2Result && <p role="status" className="t-card">V2 import complete: {String(v2Result.rows ?? 0)} rows, {String(v2Result.inserted ?? 0)} inserted, {String(v2Result.skipped ?? 0)} skipped.</p>}
     <FileDropzone file={file} onFile={(selected) => void analyze(selected)} accept=".csv,.tsv,.xlsx,.xlsm" hint="CSV or Excel · up to 20 MB" disabled={busy} />
     {pending && <p role="status">Analyzing file layout…</p>}
+    {busy && <p role="status" aria-label="Import in progress" className="text-content-muted">Importing… a large file can take a minute. Keep this window open.</p>}
     {v2Preview && <section className="space-y-2 rounded-xl border border-line bg-surface-2 p-3" aria-label="V2 preview">
       <p className="font-medium">{v2Preview.schema} · {v2Preview.row_count} rows</p>
       {v2Preview.errors.length > 0
@@ -237,6 +254,7 @@ export function ImportUploader({ kind, onImported, mode = "onboarding" }: {
     {analysis?.analysis_token && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />Remember confirmed format in this workspace after a successful import</label>}
     {problem && <p role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-700 dark:text-rose-300">{problem}</p>}
     <Button size="sm" variant="secondary" onClick={() => void run()} loading={busy} disabled={(!analysis && !v2Preview) || !file || pending || busy || !!problem || role === "viewer"}>{result || v2Result ? "Re-import" : "Import"}</Button>
+    {outcome && <ImportOutcomeModal summary={outcome.summary} onDone={finish} />}
     <Drawer open={detail !== null} onClose={() => setDetail(null)} title={detail?.title ?? ""}>
       <ul className="t-body space-y-1">{detail?.items.map((item) => <li key={item}>{item}</li>)}</ul>
     </Drawer>

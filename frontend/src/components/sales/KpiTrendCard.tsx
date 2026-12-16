@@ -12,16 +12,24 @@ interface Props {
   unavailable?: string;
   points?: (number | null)[];
   note?: ReactNode;
+  icon?: ReactNode;
+  /** Inside an overview card: a tinted panel, not a card of its own (cards do not nest). */
+  bare?: boolean;
 }
 
+const tint = (color: string) => `color-mix(in srgb, ${color} 12%, transparent)`;
+
 /** A headline figure with how it moved and the shape of the series behind it. */
-export const KpiTrendCard = ({ label, value, change, changeLabel, unavailable = "No comparison yet", note }: Props) => {
+export const KpiTrendCard = ({ label, value, change, changeLabel, unavailable = "No comparison yet", note, icon, bare }: Props) => {
   const moved = change != null && change !== 0;
   const up = (change ?? 0) > 0;
   const percent = change == null ? "" : `${(Math.abs(change) * 100).toFixed(1)}%`;
   return (
-    <div role="group" aria-label={label} className="flex min-w-0 flex-col rounded-2xl surface-glass p-5">
-      <p className="t-label">{label}</p>
+    <div role="group" aria-label={label} className={clsx("metric-card flex min-w-0 flex-col", bare ? "rounded-xl bg-surface-2/70 p-4" : "rounded-2xl surface-glass p-5")}>
+      <div className="flex items-center justify-between gap-3">
+        <p className="t-label">{label}</p>
+        {icon && <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl tone-soft tone-icon">{icon}</span>}
+      </div>
       <div className="mt-3">
         <p className="min-w-0 break-words font-heading text-[clamp(1.25rem,2vw,1.75rem)] font-semibold tracking-tight text-content">{value}</p>
       </div>
@@ -32,7 +40,8 @@ export const KpiTrendCard = ({ label, value, change, changeLabel, unavailable = 
           ? <p className="text-xs text-content-muted">{unavailable}</p>
           : <p className="flex min-w-0 flex-wrap items-center gap-x-1 text-xs text-content-muted">
               {moved
-                ? <span className={clsx("inline-flex items-center gap-0.5 font-semibold", up ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400")}>
+                ? <span className="inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 font-semibold"
+                    style={{ color: up ? "var(--success)" : "var(--danger)", background: tint(up ? "var(--success)" : "var(--danger)") }}>
                     {up ? <ArrowUp size={12} aria-hidden="true" /> : <ArrowDown size={12} aria-hidden="true" />}
                     <span className="sr-only">{up ? "Up " : "Down "}</span>{percent}
                   </span>

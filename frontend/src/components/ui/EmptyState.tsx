@@ -1,8 +1,13 @@
 import clsx from "clsx";
 import type { ReactNode } from "react";
 
+/** 3D artwork in public/icons/3d (3dicons, CC0). */
+export type EmptyStateArt = "cube" | "new-folder" | "target" | "tick" | "trophy" | "chart" | "lock";
+
 interface Props {
   icon?: ReactNode;
+  /** A 3D illustration; shown instead of `icon` when both are given. */
+  art?: EmptyStateArt;
   title: string;
   description?: ReactNode;
   action?: ReactNode;
@@ -17,6 +22,7 @@ interface Props {
  */
 export const EmptyState = ({
   icon,
+  art,
   title,
   description,
   action,
@@ -30,7 +36,10 @@ export const EmptyState = ({
       className,
     )}
   >
-    {icon && (
+    {art ? (
+      <img src={`/icons/3d/${art}.png`} alt="" aria-hidden="true" width={variant === "default" ? 88 : 64} height={variant === "default" ? 88 : 64}
+        loading="lazy" decoding="async" data-empty-art={art} className="mb-3 select-none drop-shadow-sm" />
+    ) : icon && (
       <div className="mb-4 grid h-12 w-12 place-items-center rounded-2xl bg-surface-3 text-content-subtle">
         {icon}
       </div>

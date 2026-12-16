@@ -1,6 +1,6 @@
 import { Sparkles, X } from "@/components/ui/icons";
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router";
 
 import { onboardingApi } from "@/api/onboarding";
 import { useAuthStore } from "@/stores/auth";

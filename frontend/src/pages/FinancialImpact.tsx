@@ -1,8 +1,8 @@
 import { PageHeader } from "@/components/ui/PageHeader";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { DollarSign, TrendingUp, Package, AlertTriangle, Warehouse, CheckCircle2 } from "@/components/ui/icons";
-import { Link } from "react-router-dom";
+import { DollarSign, TrendingUp, Package, AlertTriangle, Warehouse, CheckCircle2, Layers, CircleDollarSign } from "@/components/ui/icons";
+import { Link } from "react-router";
 import { financialApi } from "@/api/financial";
 import { MetricTile } from "@/components/ui/MetricTile";
 import { Select } from "@/components/ui/Select";
@@ -41,7 +41,7 @@ export const FinancialImpactPage = () => {
   const costsSingle = costs?.currency != null;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       <PageHeader
         eyebrow={<><DollarSign size={14} aria-hidden="true" /> Financial impact</>}
         title="Revenue at risk & inventory costs"
@@ -74,7 +74,7 @@ export const FinancialImpactPage = () => {
           <ErrorState title="Revenue at risk could not be loaded" message="This is not zero exposure." retryLabel="Retry exposure" onRetry={() => void impactQuery.refetch()} />
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
           <MetricTile label="Revenue at risk" provenance="estimated" value={total(impact?.total_revenue_at_risk, impact?.currency, impact?.totals_by_currency, "revenue_at_risk")} hint="P90 − P50 demand gap × unit price" unavailableReason="No priced forecast in this horizon" icon={<TrendingUp size={16} aria-hidden="true" />} tone="warning" />
           <MetricTile label="Excess inventory cost" provenance="estimated" value={total(impact?.total_excess_cost, impact?.currency, impact?.totals_by_currency, "excess_inventory_cost")} unavailableReason="Needs unit cost and stock" icon={<Package size={16} aria-hidden="true" />} />
           <MetricTile label="Total financial impact" provenance="estimated" value={total(impact?.net_impact, impact?.currency, impact?.totals_by_currency, "total_impact")} unavailableReason="Needs the two figures above" icon={<AlertTriangle size={16} aria-hidden="true" />} tone="danger" />
@@ -87,10 +87,10 @@ export const FinancialImpactPage = () => {
         </div>
       ) : costs && (
         <Section title="Holding vs. stockout exposure" description={`Annual cost estimate per SKU · first ${Math.min(20, costs.skus.length)} of ${costs.skus.length}`}>
-          <div className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <MetricTile label="Annual holding cost" provenance="estimated" value={total(costs.totals.annual_holding_cost, costs.currency, costs.totals_by_currency, "holding_cost_annual")} unavailableReason="Needs unit cost and stock" />
-            <MetricTile label="Stockout exposure" provenance="estimated" value={total(costs.totals.stockout_exposure_cost, costs.currency, costs.totals_by_currency, "stockout_exposure_cost")} unavailableReason="Needs unit price and forecast" />
-            <MetricTile label="Combined impact" provenance="estimated" value={total(costs.totals.total_impact, costs.currency, costs.totals_by_currency, "total_impact")} unavailableReason="Needs the two figures beside it" tone="danger" />
+          <div className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
+            <MetricTile icon={<Layers size={16} aria-hidden="true" />} label="Annual holding cost" provenance="estimated" value={total(costs.totals.annual_holding_cost, costs.currency, costs.totals_by_currency, "holding_cost_annual")} unavailableReason="Needs unit cost and stock" />
+            <MetricTile icon={<AlertTriangle size={16} aria-hidden="true" />} label="Stockout exposure" provenance="estimated" value={total(costs.totals.stockout_exposure_cost, costs.currency, costs.totals_by_currency, "stockout_exposure_cost")} unavailableReason="Needs unit price and forecast" />
+            <MetricTile icon={<CircleDollarSign size={16} aria-hidden="true" />} label="Combined impact" provenance="estimated" value={total(costs.totals.total_impact, costs.currency, costs.totals_by_currency, "total_impact")} unavailableReason="Needs the two figures beside it" tone="danger" />
           </div>
           {costs.skus.length > 0 && (
             <DataTable data={costs.skus.slice(0, 20)} rowKey={(s) => s.sku_id} caption="Holding and stockout cost by SKU" density="compact" mobile="cards" columns={[

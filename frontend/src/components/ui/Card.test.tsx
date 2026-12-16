@@ -17,3 +17,8 @@ it("stays a plain container by default", () => {
   render(<Card title="Notes">body</Card>);
   expect(screen.queryByRole("region")).not.toBeInTheDocument();
 });
+
+it("puts its icon in a square tinted with the colour it is given", () => {
+  render(<Card title="Buy plan" icon={<span data-testid="icon" />} hue="teal">body</Card>);
+  expect(screen.getByTestId("icon").parentElement).toHaveClass("tone-teal", "tone-soft", "tone-icon");
+});

@@ -1,14 +1,13 @@
 import { useMutation } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent, type ReactNode } from "react";
 
 import { roiApi, type WorkingCapitalAuditResult } from "@/api/roi";
+import { BandCard } from "@/components/astryx/BandCard";
 import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
 import { Disclosure } from "@/components/ui/Disclosure";
 import { FileDropzone } from "@/components/ui/FileDropzone";
 import { Download } from "@/components/ui/icons";
-import { Section } from "@/components/ui/Section";
 import { DataTable, type Column } from "@/components/ui/Table";
 import { getErrorMessage, getServerErrorMessage, isServerError } from "@/utils/errors";
 import { fmtDate } from "@/utils/format";
@@ -85,6 +84,18 @@ function missingCosts({ missing_unit_cost_skus, missing_stockout_cost_skus }: Wo
   return notes.join(" ");
 }
 
+/** A tinted, named panel for one result table: inside the audit card, so not a card of its own. */
+function ResultPanel({ title, description, children }: { title: string; description?: ReactNode; children: ReactNode }) {
+  const id = useId();
+  return (
+    <section aria-labelledby={id} className="min-w-0 rounded-xl bg-surface-2/70 p-4">
+      <h4 id={id} className="text-sm font-semibold text-content">{title}</h4>
+      {description && <p className="mt-0.5 text-xs text-content-muted">{description}</p>}
+      <div className="mt-3 min-w-0">{children}</div>
+    </section>
+  );
+}
+
 function AuditResults({ result }: { result: WorkingCapitalAuditResult }) {
   const date = (week: string) => fmtDate(week, "d MMM yyyy");
   const period = `${date(result.first_week)} to ${date(result.last_week)}`;
@@ -98,16 +109,16 @@ function AuditResults({ result }: { result: WorkingCapitalAuditResult }) {
       </header>
 
       {result.currencies.map((currency) => (
-        <Card key={currency.currency} as="section" title={`Inventory costs in ${currency.currency}`} description={missingCosts(currency)}>
+        <ResultPanel key={currency.currency} title={`Inventory costs in ${currency.currency}`} description={missingCosts(currency)}>
           <DataTable caption={`Inventory cost comparison in ${currency.currency}`} data={currencyRows(currency)}
             columns={columns} rowKey={(row) => row.metric} density="compact" mobile="cards" />
-        </Card>
+        </ResultPanel>
       ))}
 
-      <Card as="section" title="Sales and stockouts">
+      <ResultPanel title="Sales and stockouts">
         <DataTable caption="Stock and fulfilment comparison" data={serviceRows(result)} columns={columns}
           rowKey={(row) => row.metric} density="compact" mobile="cards" />
-      </Card>
+      </ResultPanel>
 
       {result.warnings.length > 0 && (
         <ul className="list-disc space-y-1 pl-5 text-sm text-content-muted" aria-label="Data limitations">
@@ -156,9 +167,9 @@ export function WorkingCapitalAudit({ readOnly }: { readOnly: boolean }) {
   };
 
   return (
-    <Section title="Working capital audit" divider={false}
-      description="Compare your ERP or Excel orders with Sanket’s suggested orders using the same recorded sales.">
-      <Card className="grid items-start gap-5 md:grid-cols-2">
+    <BandCard title="Working capital audit"
+      subtitle="Compare your ERP or Excel orders with Sanket’s suggested orders using the same recorded sales.">
+      <div className="grid items-start gap-5 md:grid-cols-2">
         <form className="min-w-0 space-y-3" aria-label="Upload audit CSV" onSubmit={submit}>
           <FileDropzone file={file} onFile={selectFile} accept=".csv,text/csv" label="Choose a weekly SKU CSV"
             hint="CSV · up to 2 MiB and 100 SKUs" disabled={readOnly || audit.isPending}
@@ -180,8 +191,8 @@ export function WorkingCapitalAudit({ readOnly }: { readOnly: boolean }) {
             <Download size={16} aria-hidden="true" /> Download CSV template
           </a>
         </aside>
-      </Card>
+      </div>
       {audit.data && <AuditResults result={audit.data} />}
-    </Section>
+    </BandCard>
   );
 }

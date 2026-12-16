@@ -1,9 +1,9 @@
 import clsx from "clsx";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import type { Decision, DecisionTotals } from "@/api/decisions";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { Check } from "@/components/ui/icons";
+import { Check, Target } from "@/components/ui/icons";
 
 interface Props {
   decision?: Decision;
@@ -32,7 +32,7 @@ export function TopDecision({ decision, totals, failed, pending, image, formatMo
     : `${(totals?.purchase_orders ?? 0).toLocaleString()} · ${(totals?.units_to_order ?? 0).toLocaleString()} units`;
   const atRisk = failed ? "Unavailable" : pending ? "Loading…" : totals?.revenue_protected == null ? "Unavailable" : formatMoney(totals.revenue_protected);
   return (
-    <Card as="section" headingLevel={3} title="Top decision" description={description} data-has-decision={Boolean(decision)} className={clsx("flex flex-col", className)}>
+    <Card icon={<Target size={17} aria-hidden="true" />} hue="bronze" as="section" headingLevel={3} title="Top decision" description={failed && !decision ? <span role="alert">{description}</span> : description} data-has-decision={Boolean(decision)} className={clsx("flex flex-col", className)}>
       {decision ? (
         <>
           <div className="flex gap-3">

@@ -52,10 +52,10 @@ describe("server error handling", () => {
       getServerErrorMessage({
         response: {
           status: 503,
-          data: { detail: "Razorpay rejected subscription setup. Please try again shortly." },
+          data: { detail: "Forecasting is temporarily unavailable. Please try again shortly." },
         },
       }),
-    ).toBe("Razorpay rejected subscription setup. Please try again shortly.");
+    ).toBe("Forecasting is temporarily unavailable. Please try again shortly.");
     expect(
       getServerErrorMessage({
         response: { status: 500, data: { detail: "internal implementation detail" } },

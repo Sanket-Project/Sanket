@@ -56,9 +56,10 @@ function DemandBar({ summary, horizon }: { summary: PlanSummary; horizon: Horizo
   </div>;
 }
 
-function Fact({ icon, term, value, note, children }: { icon: ReactNode; term: string; value: ReactNode; note?: ReactNode; children?: ReactNode }) {
+function Fact({ icon, hue = 'teal', term, value, note, children }: { icon: ReactNode; hue?: 'teal' | 'bronze' | 'terracotta'; term: string; value: ReactNode; note?: ReactNode; children?: ReactNode }) {
   return <div className="min-w-0 rounded-lg border border-[var(--rp-line)] bg-[var(--rp-band)] px-3.5 py-3">
-    <dt className="flex items-center gap-1.5 text-xs font-medium text-[var(--rp-muted)]">{icon}{term}</dt>
+    <dt className="flex items-center gap-2 text-xs font-medium text-[var(--rp-muted)]">
+      <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-lg tone-soft tone-icon tone-${hue}`}>{icon}</span>{term}</dt>
     <dd className="mt-1 text-base font-semibold tabular-nums text-[var(--rp-text)]">{value}</dd>
     {note && <dd className="mt-0.5 text-xs text-[var(--rp-muted)]">{note}</dd>}
     {children && <dd className="mt-1.5">{children}</dd>}
@@ -98,17 +99,27 @@ interface Props {
   loading: boolean;
   onHorizon: (horizon: Horizon) => void;
   onShowSoldOut: () => void;
+  /** When the forecast and the sheet were last worked out, shown under the title. */
+  meta?: ReactNode;
+  /** Page actions (exports), kept on the card's title row so the page needs no header row. */
+  actions?: ReactNode;
 }
 
 /** The buy plan in one glance: how much to make, where demand is already covered, and what needs care. */
-export function PlanSummaryPanel({ summary, horizon, planHorizon, loading, onHorizon, onShowSoldOut }: Props) {
+export function PlanSummaryPanel({ summary, horizon, planHorizon, loading, onHorizon, onShowSoldOut, meta, actions }: Props) {
   const soldOut = summary.sold_out_sizes;
   const unknown = allUnknown(summary);
   return <section aria-labelledby="plan-summary-title" aria-busy={loading}
     className={`rounded-xl border border-[var(--rp-line)] bg-[var(--rp-bg)] p-5 transition-opacity duration-fast ${loading ? 'opacity-60' : ''}`}>
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <h2 id="plan-summary-title" className="t-card">Your plan for the next {planHorizon} days</h2>
-      <HorizonToggle value={horizon} onChange={onHorizon} />
+      <div className="min-w-0">
+        <h2 id="plan-summary-title" className="t-card">Your plan for the next {planHorizon} days</h2>
+        {meta && <p className="mt-0.5 text-xs text-[var(--rp-muted)]">{meta}</p>}
+      </div>
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <HorizonToggle value={horizon} onChange={onHorizon} />
+        {actions}
+      </div>
     </div>
     <div className="mt-4 grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(15rem,1fr)]">
       <div className="min-w-0 space-y-5">
@@ -120,13 +131,13 @@ export function PlanSummaryPanel({ summary, horizon, planHorizon, loading, onHor
         </div> : null}
       </div>
       <dl className="grid content-start gap-3 sm:grid-cols-3 lg:grid-cols-1">
-        <Fact icon={<AlertOctagon size={14} aria-hidden="true" className="text-[var(--rp-red)]" />} term="Sold out, still selling"
+        <Fact hue="terracotta" icon={<AlertOctagon size={14} aria-hidden="true" />} term="Sold out, still selling"
           value={unknown ? 'Not known' : soldOut ? count(soldOut, 'size') : 'None'}>
           {!unknown && soldOut > 0 && <button type="button" onClick={onShowSoldOut}
             className="focus-ring rounded text-xs font-medium text-[var(--rp-text)] underline underline-offset-2">
             Show broken sizes in the table</button>}
         </Fact>
-        <Fact icon={<AlertTriangle size={14} aria-hidden="true" className="text-[var(--rp-amber)]" />} term="Running low"
+        <Fact hue="bronze" icon={<AlertTriangle size={14} aria-hidden="true" />} term="Running low"
           value={unknown ? 'Not known' : summary.low_sizes ? count(summary.low_sizes, 'size') : 'None'} note="Under 7 days of stock left" />
         <CostFact summary={summary} />
       </dl>

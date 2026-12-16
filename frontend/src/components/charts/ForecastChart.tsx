@@ -84,26 +84,26 @@ export const ForecastChart = memo(function ForecastChart({
 
   return (
     <figure aria-label="Actual and expected demand chart" className="m-0">
-      {insights && <p className="mb-3 text-base font-semibold leading-relaxed text-content">{insights.headline}</p>}
+      {insights && <p className={`${compact ? "mb-1.5" : "mb-3"} text-base font-semibold leading-relaxed text-content`}>{insights.headline}</p>}
       {insights && !compact && <div className="mb-4"><ChartStats items={[
         ...(insights.recentAverage === null ? [] : [{ label: "Recent weekly average", value: units(insights.recentAverage), note: "Last four weeks with records" }]),
         { label: "Expected that week", value: units(insights.first.p50), note: `Week of ${dateText(insights.first.forecast_date)}` },
         { label: "Expected total", value: units(insights.expectedTotal), note: `Across ${rows.length} ${rows.length === 1 ? "week" : "weeks"}` },
         { label: "Likely range that week", value: `${fmtNumber(insights.first.p10)}–${fmtNumber(insights.first.p90)} units`, note: "Model estimate, not a guarantee" },
       ]} /></div>}
-      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+      <div className={`${compact ? "mb-2" : "mb-4"} flex flex-wrap items-start justify-between gap-3`}>
         <div className="min-w-0 space-y-1">
           <p className="text-sm font-medium text-content">{unitLabel}</p>
           {forecastStart && <p className="text-xs text-content-muted">Estimates start {dateText(forecastStart)} · through {dateText(forecastDates[forecastDates.length - 1])}</p>}
         </div>
         <div className="flex items-center gap-2"><span className="text-xs text-content-muted">View</span><ChartTypeSelect label="Forecast chart type" value={chartType} onChange={setChartType} types={TREND_TYPES} /></div>
       </div>
-      <div className="mb-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+      <div className={`${compact ? "mb-2" : "mb-4"} flex flex-wrap items-center gap-x-5 gap-y-2 text-sm`}>
         {hasActuals && <span className="inline-flex items-center gap-2 text-content"><span aria-hidden="true" className="h-0.5 w-6 bg-[var(--chart-actual)]" />Past sales</span>}
         {rows.length > 0 && <span className="inline-flex items-center gap-2 text-content"><span aria-hidden="true" className="w-6 border-t-2 border-dashed" style={{ borderColor: accent }} />Future estimates</span>}
         {rows.length > 0 && <span className="inline-flex items-center gap-2 text-content-muted">{isBar ? <span aria-hidden="true" className="mx-3 h-3 w-px bg-[var(--text-subtle)]" /> : <span aria-hidden="true" className="h-3 w-6 rounded-sm" style={{ background: accent, opacity: 0.2 }} />}Model estimate range</span>}
       </div>
-      <figcaption className="mb-3 text-xs leading-relaxed text-content-muted">{summary}</figcaption>
+      <figcaption className={`${compact ? "mb-1.5" : "mb-3"} text-xs leading-relaxed text-content-muted`}>{summary}</figcaption>
       <div aria-hidden="true" data-chart-type={chartType}>
         <ResponsiveContainer width="100%" height={height}>
           <ComposedChart data={data} margin={{ top: 24, right: 16, left: 0, bottom: 8 }}>

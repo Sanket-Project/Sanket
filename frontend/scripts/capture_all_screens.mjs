@@ -3,7 +3,7 @@ import path from 'path';
 import fs from 'fs';
 
 async function captureAll() {
-  const outDir = 'c:/Users/admin/Desktop/Prisma/tmp/pdfs/screenshots';
+  const outDir = path.resolve(import.meta.dirname, '../../output/pdf/source/screenshots');
   if (!fs.existsSync(outDir)) {
     fs.mkdirSync(outDir, { recursive: true });
   }

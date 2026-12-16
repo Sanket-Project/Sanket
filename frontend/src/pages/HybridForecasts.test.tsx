@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter } from "react-router";
 import { beforeEach, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({ latest: vi.fn(), create: vi.fn(), get: vi.fn() }));
@@ -107,4 +107,16 @@ it("says 1 week, not 1 weeks, for a one-week scenario", async () => {
   renderPage();
   expect(await screen.findByText(/^1 week · run on /)).toBeInTheDocument();
   expect(screen.queryByText(/\b1 weeks\b/)).not.toBeInTheDocument();
+});
+
+it("says how each item was forecast and how far the sales data reaches", async () => {
+  api.latest.mockResolvedValue({ run: { ...savedRun.run, result: { ...summary,
+    coverage: { history: 1119, short_history: 80, comparable_skus: 3 },
+    history_end: "2026-10-26", first_forecast_week: "2026-11-30", bridged_weeks: 5 } } });
+  renderPage();
+  const answer = await screen.findByRole("region", { name: "The answer" });
+  expect(await within(answer).findByText(
+    "How each item was forecast: 1,119 from their own sales · 80 from a few weeks of sales · 3 estimated from similar items.",
+  )).toBeInTheDocument();
+  expect(within(answer).getByText(/Your sales data has complete weeks up to Oct 25, 2026\. The forecast starts the week of Nov 30, 2026, so it also covers the 5 weeks in between\./)).toBeInTheDocument();
 });

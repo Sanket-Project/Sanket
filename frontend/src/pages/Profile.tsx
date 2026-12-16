@@ -1,6 +1,6 @@
 import { PageHeader } from "@/components/ui/PageHeader";
 import { useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import {
   User,
   Mail,
@@ -45,13 +45,13 @@ export const ProfilePage = () => {
   };
 
   return (
-    <div className="space-y-6 max-w-2xl">
+    <div className="space-y-3 max-w-2xl">
       <PageHeader title="Your Profile" description="Manage your personal details and account security." />
 
       {/* Avatar + name edit */}
       <Card>
-        <form onSubmit={handleSaveName} className="space-y-5" aria-label="Edit profile">
-          <div className="flex items-center gap-5">
+        <form onSubmit={handleSaveName} className="space-y-2.5" aria-label="Edit profile">
+          <div className="flex items-center gap-2.5">
             {/* Initials avatar */}
             <div
               className="h-20 w-20 rounded-2xl bg-gradient-accent flex items-center justify-center shadow-xl shrink-0"
@@ -97,7 +97,7 @@ export const ProfilePage = () => {
 
       {/* Account details */}
       <Card title="Account Details">
-        <dl className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+        <dl className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <div className="space-y-1">
             <dt className="t-label">
               Email address
@@ -145,7 +145,7 @@ export const ProfilePage = () => {
 
       {/* Security */}
       <Card title="Password & Security">
-        <div className="flex items-center justify-between flex-wrap gap-4">
+        <div className="flex items-center justify-between flex-wrap gap-2">
           <div>
             <p className="text-sm font-semibold text-content">
               Change your password

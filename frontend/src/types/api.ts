@@ -113,6 +113,22 @@ export interface Invite {
 export interface InviteCreated extends Invite {
   invite_url: string;
 }
+/** Roles an owner or admin can give a member (api_service is not a person). */
+export type TeamRole = "owner" | "admin" | "analyst" | "viewer";
+export interface TeamMember {
+  id: string;
+  email: string;
+  full_name: string;
+  role: UserRole;
+  is_active: boolean;
+  last_login_at: string | null;
+  created_at: string;
+}
+export interface TeamList {
+  members: TeamMember[];
+}
+export type TeamMemberUpdate = { role?: TeamRole; is_active?: boolean };
+
 export interface InviteList {
   invites: Invite[];
   seats_used: number;
@@ -276,6 +292,8 @@ export interface ForecastResponse {
   /** Exclusive end of the history the model saw. */
   history_end?: string | null;
   first_forecast_week?: string | null;
+  /** Weeks between history_end and first_forecast_week that had no sales data. */
+  bridged_weeks?: number;
   omitted?: ForecastOmission[];
 }
 
@@ -379,7 +397,13 @@ export interface HybridForecastSeries {
   p50: number[];
   p90: number[];
   baseline_p50: number[];
+  /** How the baseline was made: own history, a short history, or similar items (never sold). */
+  basis?: HybridBasis;
+  peer_scope?: "product" | "category" | "catalogue" | null;
+  peer_count?: number | null;
 }
+
+export type HybridBasis = "history" | "short_history" | "comparable_skus";
 
 export interface ForecastExplanationDriver {
   source: string;
@@ -408,6 +432,12 @@ export interface HybridForecast {
   alerts_generated: number;
   /** Source of the baseline: 'trained' | 'zero_shot' */
   data_source: string;
+  /** Exclusive end of the sales history; the forecast starts at first_forecast_week. */
+  history_end?: string | null;
+  first_forecast_week?: string | null;
+  bridged_weeks?: number;
+  /** Series count per basis. */
+  coverage?: Partial<Record<HybridBasis, number>>;
 }
 
 export interface HybridForecastRequest {

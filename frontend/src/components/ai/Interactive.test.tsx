@@ -1,7 +1,9 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { MemoryRouter } from "react-router";
 import { useAuthStore } from "@/stores/auth";
+import { resetAssistant } from "@/stores/assistant";
 
 const api = vi.hoisted(() => ({ interpret: vi.fn(), question: vi.fn() }));
 vi.mock("@/hooks/useCommunicationPreferences", () => ({ useCommunicationPreferences: () => ({ data: { preferences: { language: "te" } } }) }));
@@ -12,6 +14,7 @@ import { DataChat } from "./DataChat";
 describe("interactive AI review boundaries", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetAssistant();
     useAuthStore.setState({ tenantId: "workspace-a", userId: "user-a", isAuthenticated: true });
   });
 
@@ -41,22 +44,9 @@ describe("interactive AI review boundaries", () => {
     await waitFor(() => expect(screen.queryByText("Old workspace secret")).not.toBeInTheDocument());
   });
 
-  it("keeps chat only in the current identity and renders every safe citation", async () => {
-    api.question.mockResolvedValue({ state: "success", blocks: [{ text: "Available units: 17.", kind: "fact", sources: [{ fact_id: "stock", href: "/inventory" }, { fact_id: "forecast", href: "/forecasts" }] }] });
-    render(<DataChat />);
-    await userEvent.click(screen.getByText("Sanket AI"));
-    await userEvent.type(screen.getByRole("textbox", { name: "Question about your data" }), "How much stock?");
-    await userEvent.click(screen.getByRole("button", { name: "Ask question" }));
-    await screen.findByText("Available units: 17.");
-    expect(screen.getByRole("link", { name: "Source: inventory" })).toHaveAttribute("href", "/workspace/inventory");
-    expect(screen.getByRole("link", { name: "Source: forecasts" })).toHaveAttribute("href", "/workspace/forecasts");
-    act(() => useAuthStore.setState({ tenantId: "workspace-b" }));
-    await waitFor(() => expect(screen.queryByText("Available units: 17.")).not.toBeInTheDocument());
-  });
-
   it("asks and cites sources from the dashboard card without opening a disclosure first", async () => {
     api.question.mockResolvedValue({ state: "success", blocks: [{ text: "Available units: 17.", kind: "fact", sources: [{ fact_id: "stock", href: "/inventory" }] }] });
-    render(<DataChat variant="card" />);
+    render(<MemoryRouter><DataChat variant="card" /></MemoryRouter>);
     expect(screen.queryByText("Sanket AI")).not.toBeInTheDocument();
     await userEvent.type(screen.getByRole("textbox", { name: "Ask Sanket AI about your data" }), "How much stock?");
     await userEvent.click(screen.getByRole("button", { name: "Send question" }));
@@ -66,27 +56,6 @@ describe("interactive AI review boundaries", () => {
     expect(screen.getByRole("textbox", { name: "Ask Sanket AI about your data" })).toHaveValue("");
   });
 
-  it("allows cancellation and never exposes an unsafe source URL", async () => {
-    let resolve!: (value: unknown) => void;
-    api.question.mockReturnValue(new Promise((r) => { resolve = r; }));
-    render(<DataChat />);
-    await userEvent.click(screen.getByText("Sanket AI"));
-    await userEvent.type(screen.getByRole("textbox", { name: "Question about your data" }), "Inventory?");
-    await userEvent.click(screen.getByRole("button", { name: "Ask question" }));
-    await userEvent.click(screen.getByRole("button", { name: "Cancel question" }));
-    resolve({ state: "success", blocks: [{ text: "Late answer", sources: [{ href: "https://evil.test" }] }] });
-    await waitFor(() => expect(screen.queryByText("Late answer")).not.toBeInTheDocument());
-  });
-
-  it.each([
-    ["disabled", "feature_disabled", "Sanket AI is turned off for this workspace. An owner or admin can enable data questions in Settings > AI assistance."],
-    ["policy_blocked", "sharing_disabled", "Data questions require aggregate data sharing. An owner or admin can enable it in Settings > AI assistance."],
-  ])("explains %s instead of hiding the cause", async (state, reason, message) => {
-    api.question.mockResolvedValue({ state, reason, blocks: [] });
-    render(<DataChat />);
-    await userEvent.click(screen.getByText("Sanket AI"));
-    await userEvent.type(screen.getByRole("textbox", { name: "Question about your data" }), "How much stock?");
-    await userEvent.click(screen.getByRole("button", { name: "Ask question" }));
-    await screen.findByText(message);
-  });
+  // The panel's identity, cancellation, unsafe-link and unavailable-state checks moved with it
+  // to AssistantLauncher.test.tsx (the floating assistant replaced the per-page chat bar).
 });

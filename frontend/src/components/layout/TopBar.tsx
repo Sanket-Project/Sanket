@@ -16,7 +16,7 @@ import {
   Moon,
   Menu,
 } from "@/components/ui/icons";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useAuthStore } from "@/stores/auth";
 import { useIndustryContext } from "@/hooks/useIndustryContext";
@@ -29,7 +29,7 @@ import { WorkspaceIndustryBadge } from "./WorkspaceIndustryBadge";
 import { fmtRelative } from "@/utils/format";
 import { breadcrumbsFor } from "@/config/navigation";
 import { applyTheme, useTheme } from "@/stores/theme";
-import { SearchTrigger } from "./SearchTrigger";
+import { CompanyIdentity } from "./CompanyIdentity";
 
 export const TopBar = () => {
   const { logout, role, decodeToken } = useAuthStore();
@@ -123,7 +123,7 @@ export const TopBar = () => {
   return (
     <header className="relative z-30 mx-2.5 mt-2.5 flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-2 rounded-2xl px-3 py-1.5 surface-glass md:px-4">
       {/* Left: menu (below lg) and where you are */}
-      <div className="flex min-w-0 flex-1 items-center gap-2 md:gap-4">
+      <div className="flex min-w-0 flex-1 basis-0 items-center gap-2 md:gap-4">
         <button
           onClick={toggleMobile}
           className="lg:hidden h-9 w-9 grid place-items-center rounded-xl border border-line bg-surface text-content-muted hover:text-content hover:bg-surface-2 transition-all duration-150 tactile-press shrink-0"
@@ -153,9 +153,13 @@ export const TopBar = () => {
         </nav>
       </div>
 
-      {/* Right: search, workspace, profile */}
-      <div className="ml-auto flex items-center gap-1.5 sm:gap-2.5">
-        <SearchTrigger />
+      {/* Centre: whose workspace this is. The equal-width sides keep it in the middle. */}
+      <div className="flex min-w-0 justify-center">
+        <CompanyIdentity />
+      </div>
+
+      {/* Right: workspace, profile */}
+      <div className="ml-auto flex flex-1 basis-0 items-center justify-end gap-1.5 sm:gap-2.5">
         <WorkspaceIndustryBadge />
         {ctx?.is_gxp && (
           <Badge variant="success" className="hidden lg:inline-flex">

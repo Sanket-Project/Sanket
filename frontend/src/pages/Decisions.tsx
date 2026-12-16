@@ -3,20 +3,9 @@ import { useMemo, useState } from "react";
 import { AISummary } from "@/components/ai/AISummary";
 import { SupplierDraft } from "@/components/ai/SupplierDraft";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import toast from "react-hot-toast";
-import {
-  AlertTriangle,
-  Check,
-  ChevronDown,
-  ChevronRight,
-  LineChart,
-  Package,
-  RefreshCw,
-  ShieldCheck,
-  Target,
-  X,
-} from "@/components/ui/icons";
+import { AlertTriangle, Check, ChevronDown, ChevronRight, LineChart, Package, RefreshCw, ShieldCheck, Target, X, CircleDollarSign, TrendingUp } from "@/components/ui/icons";
 import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -160,7 +149,7 @@ export const DecisionsPage = () => {
   if (isLoading) return <LoadingState variant="card" label="Loading decisions" />;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       <PageHeader
         eyebrow={<><Target size={14} aria-hidden="true" /> Decision engine</>}
         title="What to order, and why"
@@ -194,15 +183,15 @@ export const DecisionsPage = () => {
       )}
 
       {totals && totals.purchase_orders > 0 && (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
           <MetricTile label="Orders to place" provenance="forecast" value={totals.purchase_orders} hint={`${totals.units_to_order.toLocaleString()} units`} icon={<Package size={16} aria-hidden="true" />} tone={totals.critical > 0 ? "danger" : "default"} />
-          <MetricTile label="Capital committed" provenance="forecast" value={money(totals.capital_committed)} hint="If you accept every order" unavailableReason={`Needs unit cost — ${valuationNote}`} />
-          <MetricTile label="Working capital vs. old policy" provenance="estimated" value={money(totals.working_capital_released_vs_baseline)} hint="Modeled difference versus buying P90 demand every week" unavailableReason="Needs unit cost for every order" tone="success" />
-          <MetricTile label="Revenue at risk covered" provenance="estimated" value={money(totals.revenue_protected)} hint="Demand your stock cannot cover today" unavailableReason="Needs unit price for every order" tone={totals.revenue_protected != null && totals.revenue_protected > 0 ? "warning" : "default"} />
+          <MetricTile icon={<CircleDollarSign size={16} aria-hidden="true" />} label="Capital committed" provenance="forecast" value={money(totals.capital_committed)} hint="If you accept every order" unavailableReason={`Needs unit cost — ${valuationNote}`} />
+          <MetricTile icon={<TrendingUp size={16} aria-hidden="true" />} label="Working capital vs. old policy" provenance="estimated" value={money(totals.working_capital_released_vs_baseline)} hint="Modeled difference versus buying P90 demand every week" unavailableReason="Needs unit cost for every order" tone="success" />
+          <MetricTile icon={<ShieldCheck size={16} aria-hidden="true" />} label="Revenue at risk covered" provenance="estimated" value={money(totals.revenue_protected)} hint="Demand your stock cannot cover today" unavailableReason="Needs unit price for every order" tone={totals.revenue_protected != null && totals.revenue_protected > 0 ? "warning" : "default"} />
         </div>
       )}
 
-      <FilterBar
+      <FilterBar main
         label="Decision filters"
         filters={<>
           <SegmentedControl label="Decision status" value={statusFilter} onChange={setStatusFilter}
@@ -222,7 +211,7 @@ export const DecisionsPage = () => {
 
       {isError ? null : decisions.length === 0 ? (
         <Card padding="none">
-          <EmptyState
+          <EmptyState art="target"
             icon={<Target size={22} />}
             title={
               statusFilter === "open"
@@ -321,7 +310,7 @@ function DecisionRow({
 
   return (
     <Card padding="none" className="overflow-hidden">
-      <div className="flex flex-col gap-4 p-5 lg:flex-row lg:items-start">
+      <div className="flex flex-col gap-2 p-5 lg:flex-row lg:items-start">
         {isOpen && (
           <input
             type="checkbox"
@@ -528,7 +517,7 @@ function Working({ decision: d }: { decision: Decision }) {
       </div>
       <dl className="grid gap-x-8 gap-y-1.5 sm:grid-cols-2">
         {rows.map(([k, v]) => (
-          <div key={k} className="flex justify-between gap-4 text-sm">
+          <div key={k} className="flex justify-between gap-2 text-sm">
             <dt className="text-content-subtle">{k}</dt>
             <dd className="shrink-0 font-medium tabular-nums text-content">{v}</dd>
           </div>

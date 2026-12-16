@@ -1,51 +1,41 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { createPortal } from "react-dom";
-import { useLocation } from "react-router-dom";
+import { useLocation } from "react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Check, Lock, Sparkles, Clock, Shield } from "@/components/ui/icons";
 import toast from "react-hot-toast";
 import { billingApi } from "@/api/billing";
+import { BILLING_CONTACT, PAID_PLANS_BY_TEAM, billingMailto } from "@/utils/billingContact";
 import { useAuthStore } from "@/stores/auth";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { BrandLogo } from "@/components/ui/Logo";
 import { getErrorMessage, isServerError } from "@/utils/errors";
-import { openRazorpayCheckout } from "@/utils/razorpay";
 
-const ALLOWED_REDIRECT_HOSTS = [
-  "rzp.io",
-  "razorpay.com",
-  "api.razorpay.com",
-  "checkout.razorpay.com",
-];
+const isConflict = (e: unknown) =>
+  (e as { response?: { status?: number } })?.response?.status === 409;
 
-function isSafeRedirectUrl(url: string): boolean {
-  try {
-    const parsed = new URL(url);
-    return (
-      (parsed.protocol === "https:" || parsed.protocol === "http:") &&
-      ALLOWED_REDIRECT_HOSTS.some(
-        (host) => parsed.hostname === host || parsed.hostname.endsWith(`.${host}`)
-      )
-    );
-  } catch {
-    return false;
-  }
-}
+/** Inline contact line: there is no payment provider, the team switches paid plans on. */
+const TeamContact = () => (
+  <>
+    {PAID_PLANS_BY_TEAM} Email{" "}
+    <a className="underline font-semibold" href={billingMailto("Switch on a paid plan")}>
+      {BILLING_CONTACT}
+    </a>{" "}
+    to continue.
+  </>
+);
 
 export const SubscriptionGate = ({ children }: { children: React.ReactNode }) => {
   const location = useLocation();
   const { email: userEmail, logout } = useAuthStore();
   const qc = useQueryClient();
   const [billingEmail, setBillingEmail] = useState(userEmail || "");
-  const [selectedPlan, setSelectedPlan] = useState<{ id: string; trial_days: number } | null>(null);
+  const [selectedPlan, setSelectedPlan] = useState<{ id: string } | null>(null);
   const [billingCycle, setBillingCycle] = useState<"monthly" | "yearly">("monthly");
-  // Payment succeeded at Razorpay but activation failed on our side. Sticky,
-  // because the user needs a route to support rather than a transient toast.
-  const [verifyFailed, setVerifyFailed] = useState(false);
-  // Covers the Razorpay SDK <script> fetch as well as the API call, so the
-  // button stays busy for the whole gap between click and modal.
-  const [openingCheckout, setOpeningCheckout] = useState(false);
+  // The server refused a paid plan (409): the trial is used and the team
+  // switches paid plans on. Sticky, because the user needs the contact route.
+  const [refusal, setRefusal] = useState<string | null>(null);
 
   const [showEnterpriseModal, setShowEnterpriseModal] = useState(false);
   const [contactName, setContactName] = useState("");
@@ -60,119 +50,29 @@ export const SubscriptionGate = ({ children }: { children: React.ReactNode }) =>
     staleTime: 60_000,
   });
 
-  const { data: config } = useQuery({
-    queryKey: ["billing", "config"],
-    queryFn: billingApi.getConfig,
-  });
-
-  const verify = useMutation({
-    mutationFn: (body: {
-      razorpay_subscription_id: string;
-      razorpay_payment_id: string;
-      razorpay_signature: string;
-    }) => billingApi.verifySubscription(body),
-    onSuccess: () => {
-      setVerifyFailed(false);
-      toast.success("Payment verified! Subscription activated.");
-      qc.invalidateQueries({ queryKey: ["billing"] });
-    },
-    onError: (e: unknown) => {
-      // The customer may well have been charged — Razorpay redirected them
-      // back, so a payment exists. A red toast that disappears in four seconds
-      // is not an acceptable end state for "we took your money and your
-      // workspace is still locked". Persist a recovery banner instead.
-      setVerifyFailed(true);
-      toast.error(getErrorMessage(e, "Payment verification failed"));
-    },
-  });
-  // Stable across renders, so the return-from-checkout effect runs once.
-  const verifyPayment = verify.mutate;
-
-  // Handle redirect back from Razorpay hosted page
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const paymentId = params.get("razorpay_payment_id");
-    const subId = params.get("razorpay_subscription_id");
-    const sig = params.get("razorpay_signature");
-
-    if (paymentId && subId && sig) {
-      // Strip the payment id and signature from the URL *before* doing
-      // anything else. They previously survived until the verify mutation
-      // succeeded, which left them in browser history, in the Referer header
-      // of every subresource this page loads, and in any analytics or CDN log
-      // that records the full URL. On a verification failure they stayed
-      // there permanently.
-      window.history.replaceState({}, document.title, window.location.pathname);
-
-      verifyPayment({
-        razorpay_payment_id: paymentId,
-        razorpay_subscription_id: subId,
-        razorpay_signature: sig,
-      });
-    }
-  }, [verifyPayment]);
-
-  // 2. Subscribe mutation
+  // 2. Start a plan. A new workspace gets the plan's free trial; anything
+  // else is refused with 409 and handled by the team.
   const subscribe = useMutation({
     mutationFn: (body: { plan_id: string; billing_email: string }) =>
       billingApi.startSubscription(body),
-    onSuccess: async (r) => {
+    onSuccess: (r) => {
       qc.invalidateQueries({ queryKey: ["billing"] });
       setSelectedPlan(null);
-
-      // A trial needs no payment — the server has already granted it.
       if (r.status === "trialing") {
         toast.success("Your 14-day free trial is active. Welcome aboard!");
-        return;
+      } else {
+        setRefusal(PAID_PLANS_BY_TEAM);
       }
-
-      // Try opening Razorpay JS SDK Checkout Popup if key is configured
-      if (config?.configured && config.key_id && r.razorpay_subscription_id) {
-        setOpeningCheckout(true);
-        try {
-          const opened = await openRazorpayCheckout({
-            keyId: config.key_id,
-            subscriptionId: r.razorpay_subscription_id,
-            planName: selectedPlan?.id.replace(/_/g, " ").toUpperCase() || "Subscription",
-            billingEmail,
-            onSuccess: (res) => {
-              verify.mutate(res);
-            },
-            onDismiss: () => {
-              toast("Payment cancelled — your workspace is still locked.", { icon: "🔒" });
-            },
-          });
-          if (opened) return;
-        } finally {
-          setOpeningCheckout(false);
-        }
-      }
-
-      // Fallback to Razorpay Hosted Page redirect
-      if (r.short_url) {
-        if (!isSafeRedirectUrl(r.short_url)) {
-          toast.error("Payment redirect URL failed validation — contact support");
-          console.warn("Blocked unsafe billing redirect:", r.short_url);
-          return;
-        }
-        toast.success("Redirecting to payment gateway…");
-        window.location.href = r.short_url;
-        return;
-      }
-
-      // No checkout modal and no hosted page: we could not collect payment.
-      // This previously reported success, which is how an unpaid subscription
-      // came to look like a completed purchase.
-      console.error("No payment route available for subscription", r.id, "status:", r.status);
-      toast.error(
-        "We couldn't open the payment page. Your subscription is not active — please retry or contact support.",
-      );
     },
     onError: (e: unknown) => {
-      // 5xx responses are surfaced once by the API interceptor. Showing a
-      // second local toast produced the two simultaneous errors in checkout.
+      setSelectedPlan(null);
+      if (isConflict(e)) {
+        setRefusal(getErrorMessage(e, PAID_PLANS_BY_TEAM));
+        return;
+      }
+      // 5xx responses are surfaced once by the API interceptor.
       if (!isServerError(e)) {
-        toast.error(getErrorMessage(e, "Failed to start subscription"));
+        toast.error(getErrorMessage(e, "Could not start the trial"));
       }
     },
   });
@@ -203,8 +103,9 @@ export const SubscriptionGate = ({ children }: { children: React.ReactNode }) =>
   }
 
   // Otherwise, show the blocking SubscriptionGate overlay
-  const handleSelectPlan = (planId: string, trialDays: number) => {
-    setSelectedPlan({ id: planId, trial_days: trialDays });
+  const handleSelectPlan = (planId: string) => {
+    setRefusal(null);
+    setSelectedPlan({ id: planId });
   };
 
   const handleConfirmSubscription = (e: React.FormEvent) => {
@@ -277,7 +178,7 @@ ${contactName}`;
 
         {/* Brand + Lock icon header */}
         <div className="flex items-center gap-2.5 mb-3">
-          <BrandLogo height={42} />
+          <BrandLogo height={24} />
           <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-amber-500/10 text-amber-500 ml-1">
             <Lock size={16} />
           </span>
@@ -291,29 +192,23 @@ ${contactName}`;
         </p>
 
         {/* Warning alerts */}
-        {verifyFailed ? (
+        {refusal ? (
           <div
             role="alert"
-            className="mt-4 w-full max-w-2xl bg-rose-500/10 border border-rose-500/30 text-rose-500 text-xs rounded-xl p-3 text-left"
+            className="mt-4 w-full max-w-2xl bg-amber-500/10 border border-amber-500/30 text-amber-600 dark:text-amber-400 text-xs rounded-xl p-3 text-left"
           >
-            <strong>Payment received, activation pending.</strong> We could not confirm your
-            payment automatically. If you were charged, do not pay again — your workspace will
-            unlock once we reconcile it, usually within a few minutes. Still locked after that?
-            Contact{" "}
-            <a className="underline font-semibold" href="mailto:billing@sanket-supply.com">
-              billing@sanket-supply.com
-            </a>{" "}
-            and quote your registered email.
+            {refusal}{" "}
+            <a className="underline font-semibold" href={billingMailto("Switch on a paid plan")}>
+              {BILLING_CONTACT}
+            </a>
           </div>
-        ) : null}
-
-        {isTrialExpired ? (
-          <div className="mt-4 w-full max-w-2xl bg-amber-500/10 border border-amber-500/30 text-amber-500 text-xs rounded-xl p-3 text-center">
-            <strong>Your 14-day free trial has expired.</strong> Please complete a monthly or yearly payment below to restore access to the software.
+        ) : isTrialExpired ? (
+          <div className="mt-4 w-full max-w-2xl bg-amber-500/10 border border-amber-500/30 text-amber-600 dark:text-amber-400 text-xs rounded-xl p-3 text-center">
+            <strong>Your 14-day free trial has ended.</strong> <TeamContact />
           </div>
         ) : sub && !hasAccess ? (
           <div className="mt-4 w-full max-w-2xl bg-rose-500/10 border border-rose-500/30 text-rose-500 text-xs rounded-xl p-3 text-center">
-            <strong>Access Blocked:</strong> An active subscription is required to access the workspace. Please select a plan below to complete payment.
+            <strong>No active plan.</strong> <TeamContact />
           </div>
         ) : null}
 
@@ -380,7 +275,7 @@ ${contactName}`;
               className="w-full mt-4"
               variant={hasTrialHistory ? "secondary" : "primary"}
               disabled={hasTrialHistory}
-              onClick={() => handleSelectPlan("growth_monthly", 14)}
+              onClick={() => handleSelectPlan("growth_monthly")}
             >
               {hasTrialHistory ? "Trial Already Used" : "Start Free Trial"}
             </Button>
@@ -397,7 +292,7 @@ ${contactName}`;
                 {billingCycle === "monthly" ? "Growth Monthly" : "Growth Yearly"}
               </h3>
               <p className="text-xs text-content-subtle mt-1.5 leading-relaxed line-clamp-2 min-h-[2rem]">
-                Unlock core predictive analytics immediately with standard billing.
+                Core predictive analytics. Starts with a 14-day free trial.
               </p>
               <div className="mt-2.5">
                 <div className="flex items-baseline gap-1 text-content">
@@ -419,13 +314,19 @@ ${contactName}`;
                 <li className="flex items-center gap-1.5"><Check size={12} className="text-emerald-500" /> 5 User Seats</li>
               </ul>
             </div>
-            <Button
-              className="w-full mt-4"
-              variant="secondary"
-              onClick={() => handleSelectPlan(billingCycle === "monthly" ? "growth_monthly" : "growth_yearly", 0)}
-            >
-              Select Growth
-            </Button>
+            {hasTrialHistory ? (
+              <a className="btn-secondary w-full mt-4 text-center" href={billingMailto("Switch on Growth")}>
+                Ask our team
+              </a>
+            ) : (
+              <Button
+                className="w-full mt-4"
+                variant="secondary"
+                onClick={() => handleSelectPlan(billingCycle === "monthly" ? "growth_monthly" : "growth_yearly")}
+              >
+                Select Growth
+              </Button>
+            )}
           </div>
 
           {/* Option 3: Scale Plan */}
@@ -442,7 +343,7 @@ ${contactName}`;
                 {billingCycle === "monthly" ? "Scale Monthly" : "Scale Yearly"}
               </h3>
               <p className="text-xs text-content-subtle mt-1.5 leading-relaxed line-clamp-2 min-h-[2rem]">
-                Advanced models for scaling enterprise operations.
+                Advanced models for scaling operations. Starts with a 14-day free trial.
               </p>
               <div className="mt-2.5">
                 <div className="flex items-baseline gap-1 text-content">
@@ -464,13 +365,19 @@ ${contactName}`;
                 <li className="flex items-center gap-1.5"><Check size={12} className="text-emerald-500" /> 25 User Seats</li>
               </ul>
             </div>
-            <Button
-              className="w-full mt-4"
-              variant="primary"
-              onClick={() => handleSelectPlan(billingCycle === "monthly" ? "scale_monthly" : "scale_yearly", 0)}
-            >
-              Select Scale
-            </Button>
+            {hasTrialHistory ? (
+              <a className="btn-secondary w-full mt-4 text-center" href={billingMailto("Switch on Scale")}>
+                Ask our team
+              </a>
+            ) : (
+              <Button
+                className="w-full mt-4"
+                variant="primary"
+                onClick={() => handleSelectPlan(billingCycle === "monthly" ? "scale_monthly" : "scale_yearly")}
+              >
+                Select Scale
+              </Button>
+            )}
           </div>
 
           {/* Option 4: Enterprise */}
@@ -524,11 +431,11 @@ ${contactName}`;
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-surface/70 backdrop-blur-sm p-4">
           <div className="w-full max-w-md rounded-2xl surface-glass-strong p-6 animate-scale-in text-left">
             <h2 className="text-lg font-bold text-content font-heading">
-              Confirm Subscription Setup
+              Start your free trial
             </h2>
             <form onSubmit={handleConfirmSubscription} className="mt-4 space-y-4">
               <p className="text-xs text-content-muted leading-relaxed">
-                Confirm your billing email to proceed. You will be redirected to our secure payment gateway to complete authorization.
+                Confirm your billing email. Your 14-day free trial starts now, with no card needed.
               </p>
               <Input
                 label="Billing Email"
@@ -549,9 +456,9 @@ ${contactName}`;
                 <Button
                   type="submit"
                   variant="primary"
-                  loading={subscribe.isPending || openingCheckout}
+                  loading={subscribe.isPending}
                 >
-                  Proceed to Payment
+                  Start free trial
                 </Button>
               </div>
             </form>

@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter } from "react-router";
 import { beforeEach, expect, it, vi } from "vitest";
 
 const alertsApi = vi.hoisted(() => ({ list: vi.fn(), listRules: vi.fn(), acknowledge: vi.fn(), resolve: vi.fn() }));

@@ -6,7 +6,8 @@ import { useAuthStore } from "@/stores/auth";
 
 const api = vi.hoisted(() => ({ planImport: vi.fn(), previewPlan: vi.fn(), confirmPlan: vi.fn() }));
 vi.mock("@/api/integrations", () => ({ integrationsApi: api }));
-vi.mock("react-hot-toast", () => ({ default: { success: vi.fn(), error: vi.fn() } }));
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+vi.mock("react-hot-toast", () => ({ default: toast }));
 
 const evaluation = {
   preview: { source_rows: 3, excluded_rows: 1, output_rows: 2, items: 2, locations: 2, conflicts: 0,
@@ -40,8 +41,8 @@ beforeEach(() => {
   api.previewPlan.mockResolvedValue({ decision: stock.decision, ...evaluation });
 });
 
-async function planThreeFiles() {
-  const { container } = render(<SmartImport />);
+async function planThreeFiles(onImported?: (destination?: string) => void) {
+  const { container } = render(<SmartImport onImported={onImported} />);
   const files = [new File(["a"], "stock.csv"), new File(["b"], "sales.xlsx"), new File(["c"], "bad.xlsx")];
   await userEvent.upload(container.querySelector('input[type="file"]')!, files);
   await screen.findByRole("region", { name: "stock.csv" });
@@ -153,4 +154,30 @@ it("opens excluded rows in a drawer", async () => {
   const card = screen.getByRole("region", { name: "stock.csv" });
   await userEvent.click(within(card).getByRole("button", { name: "Review 1 excluded row" }));
   expect(within(await screen.findByRole("dialog", { name: "stock.csv: excluded rows" })).getByText("Row 5: total row")).toBeInTheDocument();
+});
+
+it("shows the result screen once the file is saved, and hands back on Done", async () => {
+  const onImported = vi.fn();
+  await planThreeFiles(onImported);
+  const card = screen.getByRole("region", { name: "stock.csv" });
+  await userEvent.click(within(card).getByRole("button", { name: "Import this file" }));
+  const dialog = await screen.findByRole("dialog", { name: "Import complete" });
+  expect(within(dialog).getByText("New or saved records").nextElementSibling).toHaveTextContent(/^4$/);
+  expect(dialog).toHaveTextContent("1 summary or total rows were left out on purpose.");
+  expect(toast.success).not.toHaveBeenCalled();
+  expect(onImported).not.toHaveBeenCalled();
+  await userEvent.click(within(dialog).getByRole("button", { name: "Done" }));
+  expect(onImported).toHaveBeenCalledWith("/workspace/inventory");
+});
+
+it("calls a refused file what it is and stays on the plan", async () => {
+  const onImported = vi.fn();
+  api.confirmPlan.mockRejectedValue(new Error("products: 2 rows did not validate"));
+  await planThreeFiles(onImported);
+  const card = screen.getByRole("region", { name: "stock.csv" });
+  await userEvent.click(within(card).getByRole("button", { name: "Import this file" }));
+  const dialog = await screen.findByRole("dialog", { name: "Nothing was imported" });
+  await userEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+  expect(onImported).not.toHaveBeenCalled();
+  expect(screen.getByRole("region", { name: "stock.csv" })).toBeInTheDocument();
 });

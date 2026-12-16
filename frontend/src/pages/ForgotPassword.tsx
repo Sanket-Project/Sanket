@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { Mail, ArrowLeft, CheckCircle2 } from "@/components/ui/icons";
 import { sendPasswordResetEmail } from "firebase/auth";
 import { firebaseAuth, firebaseEnabled } from "@/lib/firebase";
@@ -37,7 +37,7 @@ export const ForgotPasswordPage = () => {
     <AuthCard id="forgot-password-form">
         {sent ? (
           /* Success state */
-          <div className="text-center space-y-4" role="status">
+          <div className="text-center space-y-2" role="status">
             <div className="flex justify-center">
               <CheckCircle2 size={48} className="text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
             </div>
@@ -70,7 +70,7 @@ export const ForgotPasswordPage = () => {
           </div>
         ) : (
           /* Request form */
-          <form onSubmit={onSubmit} className="space-y-5" aria-label="Forgot password form" noValidate>
+          <form onSubmit={onSubmit} className="space-y-2.5" aria-label="Forgot password form" noValidate>
             <div className="space-y-1">
               <h1 className="text-2xl font-bold text-content font-heading">
                 Forgot password?

@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { BuyingSheetPage } from './BuyingSheet';
 import { buyingSheetApi, type BuyingSheet, type LockedColour, type StyleBlock } from '@/api/buyingSheet';
@@ -214,7 +214,10 @@ it('leads with the buy plan, with the horizon inside it and a key for the table'
   expect(key).toHaveTextContent('Net to Produce = Forecast − Current stock − On order');
   expect(key).toHaveTextContent('Sold out, still selling');
   expect(key).toHaveTextContent('Under 7 days of stock left');
-  expect(screen.getByText(/^Forecast updated/)).toHaveTextContent(/Sheet worked out/);
+  expect(within(plan).getByText(/^Forecast updated/)).toHaveTextContent(/Sheet worked out/);
+  expect(within(plan).getByRole('button', { name: exportName })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { level: 1, name: 'Buying sheet' })).toHaveClass('sr-only');
+  expect(screen.queryByText('What to produce today, by article, color and size')).not.toBeInTheDocument();
 });
 
 it('opens exactly one Buy first article on its own tab, says so, and can show all again', async () => {

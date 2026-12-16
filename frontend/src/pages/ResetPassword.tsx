@@ -1,5 +1,5 @@
 import { useState, useEffect, type FormEvent } from "react";
-import { useSearchParams, Link } from "react-router-dom";
+import { useSearchParams, Link } from "react-router";
 import { Lock, CheckCircle2, XCircle, ArrowLeft } from "@/components/ui/icons";
 import { AuthCard } from "@/components/auth/AuthCard";
 import { Button } from "@/components/ui/Button";
@@ -76,7 +76,7 @@ export const ResetPasswordPage = () => {
     <AuthCard id="reset-password-form">
         {done ? (
           /* Success state */
-          <div className="text-center space-y-4" role="status">
+          <div className="text-center space-y-2" role="status">
             <div className="flex justify-center">
               <CheckCircle2 size={48} className="text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
             </div>
@@ -96,7 +96,7 @@ export const ResetPasswordPage = () => {
           </div>
         ) : invalid ? (
           /* Invalid link state */
-          <div className="text-center space-y-4" role="alert">
+          <div className="text-center space-y-2" role="alert">
             <div className="flex justify-center">
               <XCircle size={48} className="text-rose-600 dark:text-rose-400" aria-hidden="true" />
             </div>
@@ -115,7 +115,7 @@ export const ResetPasswordPage = () => {
           </div>
         ) : (
           /* Reset form */
-          <form onSubmit={onSubmit} className="space-y-5" aria-label="Reset password form" noValidate>
+          <form onSubmit={onSubmit} className="space-y-2.5" aria-label="Reset password form" noValidate>
             <div className="space-y-1">
               <h1 className="text-2xl font-bold text-content font-heading">
                 Set new password

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useParams, Link, useNavigate } from "react-router-dom";
+import { useParams, Link, useNavigate } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
@@ -104,16 +104,16 @@ export const ProductDetailPage = () => {
 
   // Before the record is known, the page still names itself and offers the way back.
   const fallbackHeader = (
-    <div className="space-y-4">
+    <div className="space-y-2">
       <Link to="/workspace/products" className="focus-ring inline-flex items-center gap-2 rounded text-sm font-medium text-content-muted hover:text-content">
         <ArrowLeft size={14} aria-hidden="true" /> Back to Products
       </Link>
       <PageHeader title="Product details" />
     </div>
   );
-  if (isLoading) return <div className="space-y-6">{fallbackHeader}<LoadingState variant="card" label="Loading product" /></div>;
+  if (isLoading) return <div className="space-y-3">{fallbackHeader}<LoadingState variant="card" label="Loading product" /></div>;
   if (isError || !product) {
-    return <div className="space-y-6">{fallbackHeader}<div className="rounded-2xl surface-glass"><ErrorState title="This product could not be loaded" retryLabel="Retry product" onRetry={() => void refetch()} /></div></div>;
+    return <div className="space-y-3">{fallbackHeader}<div className="rounded-2xl surface-glass"><ErrorState title="This product could not be loaded" retryLabel="Retry product" onRetry={() => void refetch()} /></div></div>;
   }
 
   const imgUrl = getProductImage(
@@ -143,7 +143,7 @@ export const ProductDetailPage = () => {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link to="/workspace/products" className="focus-ring inline-flex items-center gap-2 rounded text-sm font-medium text-content-muted hover:text-content">
           <ArrowLeft size={14} aria-hidden="true" /> Back to Products
@@ -178,7 +178,7 @@ export const ProductDetailPage = () => {
         }
       />
 
-      <header className="flex flex-col gap-6 rounded-2xl surface-glass p-6 md:flex-row md:items-start">
+      <header className="flex flex-col gap-3 rounded-2xl surface-glass p-6 md:flex-row md:items-start">
         <div className="group relative h-36 w-36 shrink-0 overflow-hidden rounded-2xl border border-line bg-surface-2">
           <img src={imgUrl} alt={product.name} className="h-full w-full object-cover" />
           <label className="absolute inset-0 flex cursor-pointer flex-col items-center justify-center bg-black/60 p-2 text-center text-white opacity-0 transition-opacity duration-fast ease-standard focus-within:opacity-100 group-hover:opacity-100">
@@ -234,10 +234,10 @@ export const ProductDetailPage = () => {
         ) : allSkusQuery.isError ? (
           <ErrorState title="SKUs could not be loaded" message="This product may still have SKUs." retryLabel="Retry SKUs" onRetry={() => void allSkusQuery.refetch()} />
         ) : skus.length === 0 ? (
-          <EmptyState icon={<Package size={22} aria-hidden="true" />} title="No SKUs yet" description="Add SKUs to this product to enable forecasting and inventory tracking." />
+          <EmptyState art="cube" icon={<Package size={22} aria-hidden="true" />} title="No SKUs yet" description="Add SKUs to this product to enable forecasting and inventory tracking." />
         ) : (
           <>
-            <div className="mb-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
+            <div className="mb-4 grid grid-cols-2 gap-2 lg:grid-cols-4">
               <MetricTile label="SKUs" provenance="recorded" value={skus.length} hint={`${skus.filter((s) => s.is_active).length} active`} icon={<Layers size={16} aria-hidden="true" />} />
               <MetricTile label="Average margin" provenance="recorded" value={margin.value == null ? null : margin.value.toFixed(1)} unit="%" hint={`${margin.priced} of ${skus.length} SKUs priced`} unavailableReason="No SKU has both a price and a cost" icon={<TrendingUp size={16} aria-hidden="true" />} />
               <MetricTile label="Average lead time" provenance="recorded" value={avgLeadTime == null ? null : Math.round(avgLeadTime)} unit="days" tone={leadTone(avgLeadTime)} hint={`${leads.length} of ${skus.length} SKUs have one`} unavailableReason="No SKU has a lead time" icon={<Clock size={16} aria-hidden="true" />} />

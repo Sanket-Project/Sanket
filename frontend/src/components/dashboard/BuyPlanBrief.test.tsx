@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter } from 'react-router';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { buyingSheetApi, type BuyingSheet, type PlanSummary } from '@/api/buyingSheet';
 import { BuyPlanBrief } from './BuyPlanBrief';

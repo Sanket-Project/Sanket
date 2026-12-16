@@ -1,13 +1,14 @@
 import { PageHeader } from "@/components/ui/PageHeader";
+import { SanketAstryx } from "@/components/astryx/SanketAstryx";
+import { BandCard } from "@/components/astryx/BandCard";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { Award, ChevronDown, ChevronRight, Info, Target } from "@/components/ui/icons";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
-import { Section } from "@/components/ui/Section";
 import { DataTable, type Column } from "@/components/ui/Table";
 import { ErrorState, LoadingState } from "@/components/ui/StateViews";
 import { useFormattedCurrency } from "@/hooks/useFormattedCurrency";
@@ -36,7 +37,7 @@ type EvidenceRow = Record<string, unknown> & { __i: string };
  * outcome, so nothing here is presented as money saved until receipts and
  * sales could prove it — and there is no grand total of unlike measures.
  */
-export const ROIDashboardPage = () => {
+const ROIDashboardContent = () => {
   const industry = useWorkspaceIndustry();
   const auditScope = useAuthStore((state) => `${state.tenantId}:${state.userId}`);
   const auditReadOnly = useAuthStore((state) => state.role === "viewer");
@@ -60,10 +61,10 @@ export const ROIDashboardPage = () => {
   );
 
   const audit = <WorkingCapitalAudit key={`${auditScope}:${auditReadOnly}`} readOnly={auditReadOnly} />;
-  if (isLoading) return <div className="space-y-6">{header}{audit}<LoadingState variant="card" label="Loading ROI ledger" /></div>;
+  if (isLoading) return <div className="space-y-3">{header}{audit}<LoadingState variant="card" label="Loading ROI ledger" /></div>;
   if (isError || !data) {
     return (
-      <div className="space-y-6">
+      <div className="space-y-3">
         {header}
         {audit}
         <div className="rounded-2xl surface-glass">
@@ -101,13 +102,13 @@ export const ROIDashboardPage = () => {
         }))
       : [];
     return (
-      <div key={line.key} className="overflow-hidden rounded-2xl surface-glass">
+      <div key={line.key} className="overflow-hidden rounded-xl bg-surface-2/70">
         <button
           type="button"
           onClick={() => hasDetails && setOpen(expanded ? null : line.key)}
           disabled={!hasDetails}
           aria-expanded={hasDetails ? expanded : undefined}
-          className="focus-ring flex w-full items-start gap-4 p-5 text-left disabled:cursor-default"
+          className="focus-ring flex w-full items-start gap-2 p-4 text-left disabled:cursor-default"
         >
           <span className="mt-1 shrink-0 text-content-subtle" aria-hidden="true">
             {hasDetails ? (expanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />) : <Info size={16} />}
@@ -128,7 +129,7 @@ export const ROIDashboardPage = () => {
         </button>
 
         {expanded && (
-          <div className="border-t border-line bg-surface-2 px-5 py-4">
+          <div className="border-t border-line bg-surface px-4 py-4">
             <DataTable data={line.details.map((row, i) => ({ ...row, __i: String(i) }))} rowKey={(r) => r.__i}
               columns={columns} density="compact" caption={`Evidence for ${line.label}`} />
           </div>
@@ -138,13 +139,13 @@ export const ROIDashboardPage = () => {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       {header}
       {audit}
       <ManagementReport windowDays={windowDays} />
       {nothingYet ? (
         <div className="rounded-2xl surface-glass">
-          <EmptyState
+          <EmptyState art="trophy"
             icon={<Award size={22} aria-hidden="true" />}
             title="The ledger starts when there are recommendations to act on"
             description={
@@ -166,14 +167,11 @@ export const ROIDashboardPage = () => {
           const tier = data.tiers[key];
           if (!tier) return null;
           return (
-            <Section key={key} title={
-              <span className="inline-flex flex-wrap items-center gap-2">
-                {tier.label}
-                <Badge variant={tier.status === "measured" ? "success" : "default"}>{STATUS_LABEL[tier.status] ?? tier.status}</Badge>
-              </span>
-            }>
-              <div className="space-y-3">{tier.lines.map(renderLine)}</div>
-            </Section>
+            <BandCard key={key} title={tier.label}
+              subtitle={`${tier.lines.length} line${tier.lines.length === 1 ? "" : "s"} · open a line to see the records behind it`}
+              actions={<Badge variant={tier.status === "measured" ? "success" : "default"}>{STATUS_LABEL[tier.status] ?? tier.status}</Badge>}>
+              <div className="space-y-2">{tier.lines.map(renderLine)}</div>
+            </BandCard>
           );
         })
       )}
@@ -185,3 +183,6 @@ export const ROIDashboardPage = () => {
     </div>
   );
 };
+
+/** One theme wrapper above every state, so the audit keeps its state when the ledger loads. */
+export const ROIDashboardPage = () => <SanketAstryx><ROIDashboardContent /></SanketAstryx>;

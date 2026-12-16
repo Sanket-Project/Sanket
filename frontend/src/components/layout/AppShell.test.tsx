@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/components/layout/Sidebar", () => ({ Sidebar: () => null }));
@@ -9,6 +9,7 @@ vi.mock("@/components/onboarding/SetupBanner", () => ({ SetupBanner: () => null 
 vi.mock("@/components/auth/SubscriptionGate", () => ({ SubscriptionGate: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
 vi.mock("@/hooks/useWorkspaceIndustry", () => ({ useWorkspaceIndustry: () => "fashion" }));
 vi.mock("@/components/ai/DataChat", () => ({ DataChat: () => <div data-testid="global-chat" /> }));
+vi.mock("@/components/ai/AssistantLauncher", () => ({ AssistantLauncher: () => <div data-testid="assistant-launcher" /> }));
 vi.mock("@/api/products", () => ({ catalogApi: { search: vi.fn() } }));
 
 import { AppShell } from "@/components/layout/AppShell";
@@ -24,17 +25,16 @@ const at = (path: string) => render(
   </MemoryRouter>,
 );
 
-describe("AppShell chat bar", () => {
-  it("is offered on pages that have no assistant of their own", () => {
-    at("/workspace/inventory");
-    expect(screen.getByText("Inventory page")).toBeInTheDocument();
-    expect(screen.getByTestId("global-chat")).toBeInTheDocument();
+describe("AppShell assistant", () => {
+  it.each(["/workspace/inventory", "/workspace"])("offers the floating assistant, not a chat bar above the page (%s)", (path) => {
+    at(path);
+    expect(screen.getByTestId("assistant-launcher")).toBeInTheDocument();
+    expect(screen.queryByTestId("global-chat")).not.toBeInTheDocument();
   });
 
-  it("keeps the dashboard focused on its planning cards without a chat bar", () => {
-    at("/workspace");
-    expect(screen.getByText("Dashboard page")).toBeInTheDocument();
-    expect(screen.queryByTestId("global-chat")).not.toBeInTheDocument();
+  it("leaves room under the page so the floating button never covers its last controls", () => {
+    at("/workspace/inventory");
+    expect(screen.getByRole("main")).toHaveClass("pb-24");
   });
 });
 

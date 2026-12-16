@@ -117,7 +117,7 @@ export const PharmaBatchesPage = () => {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       <PageHeader
         title="GxP Batches"
         eyebrow={<Badge variant="success">21 CFR Part 11</Badge>}

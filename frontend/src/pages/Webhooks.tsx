@@ -294,7 +294,7 @@ export const WebhooksPage = () => {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       <PageHeader
         title="Webhooks"
         description="Manage developer endpoint routes, monitor live telemetry, and review delivery history."
@@ -349,7 +349,7 @@ export const WebhooksPage = () => {
           <Button onClick={() => setRevealedSecret(null)}>I've Saved It Safely</Button>
         }
       >
-        <div className="space-y-4">
+        <div className="space-y-2">
           <p className="text-sm text-content-muted leading-relaxed">
             This secret signature will <strong className="font-semibold text-content">only be shown once</strong>. Copy and save it immediately to securely verify the HMAC signature header on incoming payloads.
           </p>
@@ -404,7 +404,7 @@ export const WebhooksPage = () => {
         }
       >
         {selectedDelivery && (
-          <div className="space-y-4">
+          <div className="space-y-2">
             <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <InspectorCell label="Event Trigger"><span className="font-mono">{selectedDelivery.event_type}</span></InspectorCell>
               <InspectorCell label="Status"><Badge variant={STATUS_VARIANT[selectedDelivery.status]}>{selectedDelivery.status}</Badge></InspectorCell>
@@ -527,7 +527,7 @@ const CreateModal = ({
         </>
       }
     >
-      <div className="space-y-4">
+      <div className="space-y-2">
         <Input
           label="Endpoint URL (HTTPS only)"
           placeholder="https://your-domain.com/webhooks/sanket"

@@ -165,15 +165,6 @@ export const inventoryApi = {
 
 // ── CSV import helpers ─────────────────────────────────────────────────────
 
-export const INVENTORY_REQUIRED_COLUMNS = ["sku_code", "on_hand_units"] as const;
-
-export const INVENTORY_OPTIONAL_COLUMNS = [
-  "inbound_units",
-  "reserved_units",
-  "location",
-  "source",
-] as const;
-
 export function validateInventoryRows(
   rows: ParsedRow[],
   skuCodeToId: Record<string, string>,

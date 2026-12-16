@@ -1,5 +1,5 @@
 import { render, screen, within } from "@testing-library/react";
-import { Outlet } from "react-router-dom";
+import { Outlet } from "react-router";
 import { beforeEach, expect, it, vi } from "vitest";
 
 vi.mock("@/components/layout/AppShell", () => ({ AppShell: () => <Outlet /> }));

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router";
 import clsx from "clsx";
 import { BrandLogo, LogoMark } from "../ui/Logo";
 import { ChevronDown, ChevronLeft, ChevronRight, X, type AppIcon } from "@/components/ui/icons";
-import { leafActive, navForIndustry, type NavEntry, type NavLeaf } from "@/config/navigation";
+import { leafActive, navForIndustry, type NavEntry, type NavGroup, type NavLeaf } from "@/config/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { useWorkspaceIndustry } from "@/hooks/useWorkspaceIndustry";
 import { useAuthStore } from "@/stores/auth";
@@ -74,6 +74,24 @@ function readOpenGroups(): string[] {
 function writeOpenGroups(ids: string[]) {
   try { localStorage.setItem(OPEN_KEY, JSON.stringify(ids)); } catch { /* storage blocked: this session still works */ }
 }
+// The group of the last page this tab showed. Per tab (sessionStorage) so a refresh keeps a
+// fold the person chose, while arriving at a group from elsewhere opens it again.
+const LAST_KEY = "sanket.nav.lastGroup";
+function readLastGroup(): string | null {
+  try { return sessionStorage.getItem(LAST_KEY); } catch { return null; }
+}
+function writeLastGroup(id: string | null) {
+  try { if (id) sessionStorage.setItem(LAST_KEY, id); else sessionStorage.removeItem(LAST_KEY); } catch { /* storage blocked */ }
+}
+function groupOfPath(groups: NavGroup[], pathname: string): string | null {
+  return groups.flatMap((group) => group.entries).find((entry) => entry.children?.some((child) => leafActive(child, pathname)))?.id ?? null;
+}
+/** The remembered open groups, plus the current page's group when the page has just entered it. */
+function initialOpenGroups(groups: NavGroup[], pathname: string): string[] {
+  const ids = readOpenGroups();
+  const current = groupOfPath(groups, pathname);
+  return current && current !== readLastGroup() && !ids.includes(current) ? [...ids, current] : ids;
+}
 
 /** The visible count is decorative; screen readers hear the exact count and what it counts. */
 const CountBadge = ({ count, noun }: { count: number; noun: string }) => (
@@ -100,11 +118,11 @@ function NavLeafLink({ leaf, icon: Icon, collapsed = false, nested = false, path
       className={clsx(
         "group relative flex items-center rounded-xl text-sm font-medium transition-colors duration-fast ease-standard",
         collapsed ? "mx-auto h-10 w-10 justify-center" : nested ? "w-full gap-2 px-3 py-2" : "w-full gap-3 px-3 py-2.5",
-        active ? "bg-accent-soft font-semibold text-accent" : "text-content-muted hover:bg-surface-3/70 hover:text-content",
+        active ? "tone-soft font-semibold text-content" : "text-content-muted hover:bg-surface-3/70 hover:text-content",
       )}
     >
-      {active && !collapsed && !nested && <span aria-hidden="true" className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-accent" />}
-      {Icon && <Icon size={18} aria-hidden="true" className="shrink-0" />}
+      {active && !collapsed && !nested && <span aria-hidden="true" className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full tone-fill" />}
+      {Icon && <Icon size={18} aria-hidden="true" className="shrink-0 tone-icon" />}
       {!collapsed && <span className="min-w-0 flex-1 truncate">{leaf.label}</span>}
       {!collapsed && badge && noun ? <CountBadge count={badge} noun={noun} /> : null}
       {collapsed && badge ? <span aria-hidden="true" className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-rose-600" /> : null}
@@ -143,8 +161,8 @@ function RailFlyout({ entry, pathname, badge, noun, onNavigate }: { entry: NavEn
       {/* Hover or focus has usually opened it already, so a click (or a tap, or Enter) only ever opens. */}
       <button ref={trigger} type="button" aria-label={railName(entry.label, badge, noun)} aria-expanded={open} aria-controls={`rail-${entry.id}`} onClick={() => setOpen(true)}
         className={clsx("relative mx-auto grid h-10 w-10 place-items-center rounded-xl transition-colors duration-fast ease-standard",
-          active ? "bg-accent-soft text-accent" : "text-content-muted hover:bg-surface-3/70 hover:text-content")}>
-        <Icon size={18} aria-hidden="true" />
+          active ? "tone-soft text-content" : "text-content-muted hover:bg-surface-3/70 hover:text-content")}>
+        <Icon size={18} aria-hidden="true" className="tone-icon" />
         {badge ? <span aria-hidden="true" className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-rose-600" /> : null}
       </button>
       {open && (
@@ -160,7 +178,11 @@ function RailFlyout({ entry, pathname, badge, noun, onNavigate }: { entry: NavEn
   );
 }
 
-/** A folded group: opens like an accordion, and stays open while you are on one of its pages. */
+/**
+ * A folded group: an accordion that every click toggles, including while you are on one of its
+ * pages. Arriving at one of its pages opens it (see Sidebar); a folded group that holds the
+ * current page keeps the accent so you can still see where you are.
+ */
 function NavParent({ entry, collapsed, pathname, badge, noun, open, onToggle, onNavigate }: {
   entry: NavEntry; collapsed: boolean; pathname: string; badge?: number; noun?: string; open: boolean; onToggle: () => void; onNavigate?: () => void;
 }) {
@@ -168,13 +190,15 @@ function NavParent({ entry, collapsed, pathname, badge, noun, open, onToggle, on
   const Icon = entry.icon;
   const children = entry.children ?? [];
   const childActive = children.some((child) => leafActive(child, pathname));
-  const expanded = childActive || open;
+  const expanded = open;
   return (
     <div>
-      <button type="button" aria-expanded={expanded} aria-controls={`nav-${entry.id}`} onClick={() => { if (!childActive) onToggle(); }}
+      <button type="button" aria-expanded={expanded} aria-controls={`nav-${entry.id}`} data-active={childActive ? "true" : undefined} onClick={onToggle}
         className={clsx("flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors duration-fast ease-standard",
-          childActive ? "font-semibold text-content" : "text-content-muted hover:bg-surface-3/70 hover:text-content")}>
-        <Icon size={18} aria-hidden="true" className="shrink-0" />
+          childActive
+            ? expanded ? "font-semibold text-content hover:bg-surface-3/70" : "tone-soft font-semibold text-content"
+            : "text-content-muted hover:bg-surface-3/70 hover:text-content")}>
+        <Icon size={18} aria-hidden="true" className="shrink-0 tone-icon" />
         <span className="min-w-0 flex-1 truncate text-left">{entry.label}</span>
         {badge && noun ? <CountBadge count={badge} noun={noun} /> : null}
         <ChevronDown size={14} aria-hidden="true" className={clsx("shrink-0 text-content-subtle transition-transform duration-base ease-standard", !expanded && "-rotate-90")} />
@@ -212,12 +236,26 @@ export const Sidebar = () => {
   const { pathname } = useLocation();
   const role = useAuthStore((s) => s.role);
   const groups = navForIndustry(industry, role);
-  const [openGroups, setOpenGroups] = useState<string[]>(readOpenGroups);
+  const [openGroups, setOpenGroups] = useState<string[]>(() => initialOpenGroups(groups, pathname));
   const toggleGroup = (id: string) => setOpenGroups((ids) => {
     const next = ids.includes(id) ? ids.filter((value) => value !== id) : [...ids, id];
     writeOpenGroups(next);
     return next;
   });
+  // Entering a group's page from outside the group opens it once; after that the person's
+  // clicks decide. Staying in the group, or reloading on it, keeps their choice.
+  const currentGroup = groupOfPath(groups, pathname);
+  useEffect(() => {
+    const entered = currentGroup !== null && currentGroup !== readLastGroup();
+    writeLastGroup(currentGroup);
+    if (!entered) return;
+    setOpenGroups((ids) => {
+      if (ids.includes(currentGroup)) return ids;
+      const next = [...ids, currentGroup];
+      writeOpenGroups(next);
+      return next;
+    });
+  }, [currentGroup]);
   const badgeFor = (entry: NavEntry) => entry.badge === "decisions" ? openDecisionCount : entry.badge === "risk" ? riskCount : undefined;
   const renderEntry = (entry: NavEntry) => entry.children
     ? <NavParent key={entry.id} entry={entry} collapsed={c} pathname={pathname} badge={badgeFor(entry)} noun={entry.badge && BADGE_NOUN[entry.badge]} open={openGroups.includes(entry.id)} onToggle={() => toggleGroup(entry.id)} onNavigate={closeMobile} />
@@ -335,8 +373,8 @@ export const Sidebar = () => {
           gutter as the cards below. */}
       <div
         className={clsx(
-          "flex h-14 shrink-0 items-center border-b border-line transition-all duration-300",
-          c ? "px-3 justify-center" : "px-4 gap-3",
+          "relative flex h-14 shrink-0 items-center justify-center border-b border-line transition-all duration-300",
+          c ? "px-3" : "px-4 gap-3",
         )}
       >
         {c ? (
@@ -346,16 +384,14 @@ export const Sidebar = () => {
             className="shrink-0 rounded-xl shadow-md"
           />
         ) : (
-          // The wordmark PNG carries ~2px of transparent margin on its left at
-          // this height; pull it back so the "S" sits on the card's left edge.
-          <BrandLogo height={48} className="-ml-0.5 animate-slide-in" />
+          <BrandLogo height={22} className="animate-slide-in" />
         )}
         {drawerOpen && (
           <button
             type="button"
             onClick={closeMobile}
             aria-label="Close navigation"
-            className="ml-auto grid h-9 w-9 place-items-center rounded-lg text-content-muted hover:bg-surface-3 hover:text-content lg:hidden"
+            className="absolute right-3 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-lg text-content-muted hover:bg-surface-3 hover:text-content lg:hidden"
           >
             <X size={18} aria-hidden="true" />
           </button>
@@ -365,7 +401,7 @@ export const Sidebar = () => {
       {/* Navigation: groups from src/config/navigation.ts, forecasting first */}
       <nav className={clsx("flex-1 px-3 py-2", c ? "overflow-visible" : "overflow-y-auto overflow-x-hidden")}>
         {groups.filter((group) => group.placement === "main").map((group) => (
-          <div key={group.id} className="space-y-0.5">
+          <div key={group.id} className={clsx("space-y-0.5", `tone-${group.tone}`)}>
             {group.label && (c
               ? <div aria-hidden="true" className="mx-2 my-2.5 border-t border-line" />
               : <p className="px-3 pb-1.5 pt-4 text-[11px] font-semibold text-content-subtle">{group.label}</p>)}
@@ -376,7 +412,9 @@ export const Sidebar = () => {
 
       {/* Footer: data and settings, then Collapse */}
       <div className="flex flex-col gap-0.5 border-t border-line p-3">
-        {groups.filter((group) => group.placement === "footer").flatMap((group) => group.entries).map(renderEntry)}
+        {groups.filter((group) => group.placement === "footer").map((group) => (
+          <div key={group.id} className={clsx("flex flex-col gap-0.5", `tone-${group.tone}`)}>{group.entries.map(renderEntry)}</div>
+        ))}
 
         <button
           onClick={toggle}

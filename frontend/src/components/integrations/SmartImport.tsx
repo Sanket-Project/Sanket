@@ -1,5 +1,4 @@
 import { useId, useRef, useState, type DragEvent } from "react";
-import toast from "react-hot-toast";
 import clsx from "clsx";
 import {
   integrationsApi,
@@ -17,6 +16,8 @@ import { DataTable, type Column } from "@/components/ui/Table";
 import { AlertTriangle, CheckCircle, Sparkles, UploadCloud } from "@/components/ui/icons";
 import { useAuthStore } from "@/stores/auth";
 import { getErrorMessage } from "@/utils/errors";
+import { ImportOutcomeModal } from "@/components/imports/ImportOutcomeModal";
+import { combineSummaries, summarizeFailure, summarizePlan, type ImportSummary } from "@/components/imports/importOutcome";
 
 const MAX_FILES = 10;
 const DESTINATIONS: { key: PlanDestination; label: string }[] = [
@@ -25,9 +26,10 @@ const DESTINATIONS: { key: PlanDestination; label: string }[] = [
   { key: "sales", label: "Dated sales" },
   { key: "period_sales", label: "Period sales totals" },
 ];
-// Mirrors backend import_plan.DESTINATION_FIELDS (style/cogs are planner-only fields).
+// Mirrors backend import_plan.DESTINATION_FIELDS (cogs is a planner-only field).
 const FIELDS: Record<PlanDestination, string[]> = {
-  products: ["sku", "name", "brand", "category", "description", "gtin", "price", "size", "color", "currency"],
+  // product / style name the parent product a SKU belongs to.
+  products: ["sku", "name", "brand", "category", "description", "gtin", "price", "size", "color", "currency", "product", "style"],
   inventory: ["sku", "available", "reserved", "inbound", "warehouse"],
   sales: ["sku", "name", "quantity", "timestamp", "price", "revenue", "discount", "channel", "region",
     "order_id", "line_id", "in_stock", "stockout", "returns", "warehouse", "currency"],
@@ -79,7 +81,8 @@ function summary(result: PlanConfirmResult): string {
 const ALERT = "flex gap-2 text-xs text-rose-700 dark:text-rose-300";
 type PreviewRow = { index: number; values: Record<string, unknown> };
 
-export function SmartImport({ onImported }: { onImported?: () => void }) {
+/** `onImported` runs on the result screen's Done, with the page that shows what was imported. */
+export function SmartImport({ onImported }: { onImported?: (destination?: string) => void }) {
   const role = useAuthStore((s) => s.role);
   const inputId = useId();
   const input = useRef<HTMLInputElement>(null);
@@ -87,6 +90,7 @@ export function SmartImport({ onImported }: { onImported?: () => void }) {
   const [failed, setFailed] = useState<{ filename: string; error: string }[]>([]);
   const [planning, setPlanning] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [outcome, setOutcome] = useState<ImportSummary | null>(null);
   const canImport = role !== "viewer";
 
   async function plan(list: File[]) {
@@ -126,20 +130,34 @@ export function SmartImport({ onImported }: { onImported?: () => void }) {
     }
   }
 
-  async function confirm(index: number, card: Card = cards[index]) {
+  // Each file is written all or nothing; the result screen opens only after the server answers.
+  async function confirm(index: number, card: Card = cards[index]): Promise<ImportSummary> {
     patch(index, { busy: true, error: null });
     try {
       const result = await integrationsApi.confirmPlan(card.file, card.plan.plan_token, card.decision);
       patch(index, { busy: false, result });
-      toast.success(`${card.plan.filename}: ${summary(result)}`);
-      onImported?.();
+      return summarizePlan(result);
     } catch (e) {
-      patch(index, { busy: false, error: getErrorMessage(e, "Import failed. Nothing from this file was saved.") });
+      const message = getErrorMessage(e, "Import failed. Nothing from this file was saved.");
+      patch(index, { busy: false, error: message });
+      return summarizeFailure(`${card.plan.filename}: ${message}`);
     }
   }
 
+  async function confirmOne(index: number) {
+    setOutcome(await confirm(index));
+  }
+
   async function confirmAll() {
-    for (const [index, card] of cards.entries()) if (ready(card)) await confirm(index, card);
+    const results: ImportSummary[] = [];
+    for (const [index, card] of cards.entries()) if (ready(card)) results.push(await confirm(index, card));
+    if (results.length) setOutcome(combineSummaries(results));
+  }
+
+  function finish() {
+    const done = outcome;
+    setOutcome(null);
+    if (done && done.outcome !== "failed") onImported?.(done.destination);
   }
 
   const fileCount = cards.length + failed.length;
@@ -169,9 +187,10 @@ export function SmartImport({ onImported }: { onImported?: () => void }) {
       <p className="text-xs text-content-muted">{f.error}</p>
     </section>)}
     {cards.map((card, index) => <PlanCard key={card.plan.file_index} card={card} canImport={canImport}
-      onEdit={(c) => edit(index, c)} onRefresh={() => void refresh(index)} onConfirm={() => void confirm(index)} />)}
+      onEdit={(c) => edit(index, c)} onRefresh={() => void refresh(index)} onConfirm={() => void confirmOne(index)} />)}
     {cards.filter(ready).length > 1 && canImport &&
       <Button size="sm" onClick={() => void confirmAll()}>Import all ready files ({cards.filter(ready).length})</Button>}
+    {outcome && <ImportOutcomeModal summary={outcome} onDone={finish} />}
   </div>;
 }
 

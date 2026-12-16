@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import clsx from "clsx";
 import { DollarSign, Package, Receipt, Clock, Plug } from "@/components/ui/icons";
 import { integrationsApi } from "@/api/integrations";
@@ -29,7 +29,7 @@ export const LiveSalesPage = () => {
   useEffect(() => subscribe((evt) => { if (evt.type === "sale.created") void qc.invalidateQueries({ queryKey: LIVE_KEY }); }), [subscribe, qc]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       <PageHeader title="Live Sales" description="Real-time order activity from your connected Shopify store."
         actions={<span className="inline-flex items-center gap-1.5 rounded-lg bg-surface-2 px-2.5 py-1 text-xs font-medium text-content-muted">
           <span aria-hidden="true" className={clsx("h-2 w-2 rounded-full", isConnected ? "bg-emerald-500" : "bg-surface-3")} />{isConnected ? "Live" : "Polling"}</span>} />
@@ -39,13 +39,13 @@ export const LiveSalesPage = () => {
             reason="Connect a Shopify store to start monitoring live sales. Orders flow in automatically every few minutes, or instantly via webhooks once deployed."
             action={<Link to="/workspace/integrations" className="focus-ring inline-flex items-center gap-2 rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-medium text-[var(--accent-fg)]"><Plug size={15} aria-hidden="true" />Connect Shopify</Link>} />
         ) : (<>
-          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
             <MetricTile label="Revenue today" provenance="recorded" icon={<DollarSign size={16} aria-hidden="true" />} value={data.today_revenue.toLocaleString(undefined, { maximumFractionDigits: 0 })} hint="In your store's currency" />
             <MetricTile label="Units sold today" provenance="recorded" icon={<Package size={16} aria-hidden="true" />} value={fmtCompact(data.today_units)} />
             <MetricTile label="Orders today" provenance="recorded" icon={<Receipt size={16} aria-hidden="true" />} value={fmtCompact(data.today_orders)} />
             <MetricTile label="Last sale" provenance="recorded" icon={<Clock size={16} aria-hidden="true" />} value={data.last_sale_at ? fmtRelative(data.last_sale_at) : null} unavailableReason="No sale recorded yet today" />
           </div>
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
             <Section className="lg:col-span-2" title="Units — last 24 hours" description="Hourly order volume" divider={false}>
               {data.sparkline_hourly.some((v) => v > 0) ? <Sparkline data={data.sparkline_hourly} /> : <p className="t-body py-8 text-center">No sales in the last 24 hours yet.</p>}
             </Section>

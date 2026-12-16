@@ -70,16 +70,18 @@ test.beforeEach(async ({ page }) => {
   await page.route("https://fonts.googleapis.com/**", (route) => route.fulfill({ contentType: "text/css", body: "" }));
 });
 
-test("viewer cannot open release admin or discover it in the sidebar", async ({ page }) => {
+test("viewer cannot open release admin or discover it in Settings", async ({ page }) => {
   let requestedAdmin = false;
   await authenticate(page, "viewer");
   await page.route("**/api/v1/**", (route) => {
     requestedAdmin ||= route.request().url().includes("/release-admin/");
     return route.fulfill({ json: workspaceResponse(new URL(route.request().url()).pathname) });
   });
+  // The old page now redirects to Settings > Administration, which a viewer is not offered.
   await page.goto("/workspace/admin", { waitUntil: "domcontentloaded" });
-  await expect(page.getByRole("heading", { name: "Release admin access required" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Release admin" })).toHaveCount(0);
+  await expect(page).toHaveURL(/\/workspace\/settings\?tab=admin/);
+  await expect(page.getByRole("tab", { name: "Profile" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: "Administration" })).toHaveCount(0);
   expect(requestedAdmin).toBe(false);
 });
 
@@ -88,8 +90,8 @@ test("admin reads observations, queues a scoped job and inspects lineage and aud
   await authenticate(page, "admin");
   const posts = await mockReleaseApi(page);
 
-  await page.goto("/workspace/admin", { waitUntil: "domcontentloaded" });
-  await expect(page.getByRole("heading", { name: "Release admin" })).toBeVisible();
+  await page.goto("/workspace/settings?tab=admin", { waitUntil: "domcontentloaded" });
+  await expect(page.getByRole("heading", { name: "Model releases" })).toBeVisible();
   await expect(page.getByRole("tab", { name: "Overview" })).not.toHaveCSS("padding-inline-start", "0px");
   await expect(page.getByRole("button", { name: "Refresh" })).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await expect(page.getByText("Chronos-2", { exact: true })).toBeVisible();
@@ -117,7 +119,8 @@ test("owner confirms promotion and rollback against the currently active version
   await authenticate(page, "owner");
   const posts = await mockReleaseApi(page);
   await page.goto("/workspace/admin?view=models", { waitUntil: "domcontentloaded" });
-  await expect(page.getByRole("link", { name: "Release admin" })).toBeVisible();
+  await expect(page).toHaveURL(/\/workspace\/settings\?tab=admin&view=models/);
+  await expect(page.getByRole("tab", { name: "Administration" })).toHaveAttribute("aria-selected", "true");
   await page.getByRole("button", { name: "Promote candidate" }).click();
   await expect(page.getByRole("dialog").getByText("active-12", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Confirm" }).click();

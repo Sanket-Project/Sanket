@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 
 /** A data-readiness score; never a probability of forecast accuracy. */
 export function ConfidenceGauge({ score, band, pending, failed, reason }: {

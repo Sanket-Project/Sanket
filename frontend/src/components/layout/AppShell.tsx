@@ -1,4 +1,4 @@
-import { Outlet, useMatch } from "react-router-dom";
+import { Outlet } from "react-router";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { TopBar } from "@/components/layout/TopBar";
 import { useWorkspaceIndustry } from "@/hooks/useWorkspaceIndustry";
@@ -6,14 +6,13 @@ import { useSidebarStore } from "@/stores/sidebar";
 import { SubscriptionGate } from "@/components/auth/SubscriptionGate";
 import { SetupBanner } from "@/components/onboarding/SetupBanner";
 import { ScrollManager } from "@/components/layout/ScrollManager";
-import { DataChat } from "@/components/ai/DataChat";
+import { AssistantLauncher } from "@/components/ai/AssistantLauncher";
 import { QuickActions } from "@/components/layout/QuickActions";
+import { PageActionsScope } from "@/components/ui/PageActions";
 
 export const AppShell = () => {
   const industry = useWorkspaceIndustry();
   const { collapsed } = useSidebarStore();
-  // Keep the dashboard focused on stock actions and business metrics.
-  const onDashboard = useMatch({ path: "/workspace", end: true }) !== null;
 
   return (
     <div
@@ -42,13 +41,15 @@ export const AppShell = () => {
         <main
           id="main-content"
           tabIndex={-1}
-          className="min-w-0 flex-1 overflow-y-auto px-4 pb-6 pt-4 md:px-6 lg:px-5 lg:pt-4 animate-fade-in relative z-10 outline-none"
+          // pb-24 keeps the last page controls clear of the floating Sanket AI button.
+          className="min-w-0 flex-1 overflow-y-auto px-2 pb-24 pt-2 md:px-3 lg:px-2.5 lg:pt-2 animate-fade-in relative z-10 outline-none"
         >
           <div className="workspace-page mx-auto w-full max-w-[1480px]">
             <SetupBanner />
             <SubscriptionGate>
-              {!onDashboard && <DataChat />}
-              <Outlet />
+              <PageActionsScope><Outlet /></PageActionsScope>
+              {/* Inside the gate like the chat bar it replaces; it portals itself to the viewport corner. */}
+              <AssistantLauncher />
             </SubscriptionGate>
           </div>
         </main>

@@ -115,42 +115,5 @@ export const INDIA_STATE_DISTRICTS: Record<string, string[]> = {
   ],
 };
 
-// Districts that behave like Tier-1 metros (big urban demand, premium mix).
-const METRO_KEYWORDS = [
-  "mumbai", "pune", "bengaluru urban", "new delhi", "central delhi", "chennai",
-  "hyderabad", "kolkata", "ahmedabad", "surat", "thane", "rangereddy",
-  "rangareddy", "kamrup metropolitan",
-];
-
-// Districts that behave like Tier-2 growth hubs.
-const TIER2_KEYWORDS = [
-  "nagpur", "nashik", "jaipur", "lucknow", "kanpur", "ghaziabad", "gautam buddha nagar",
-  "vadodara", "rajkot", "ludhiana", "amritsar", "patna", "bhopal", "indore",
-  "coimbatore", "madurai", "tiruchirappalli", "ernakulam", "kozhikode", "thrissur",
-  "thiruvananthapuram", "visakhapatnam", "vijayawada", "krishna", "guntur",
-  "bhubaneswar", "khordha", "cuttack", "raipur", "durg", "ranchi", "jamshedpur",
-  "east singhbhum", "dehradun", "haridwar", "gurugram", "faridabad", "mysuru",
-  "mangaluru", "agra", "varanasi", "meerut", "prayagraj", "jodhpur", "udaipur",
-  "warangal", "dibrugarh", "howrah", "jalandhar", "gandhinagar", "mohali", "srinagar", "jammu",
-];
-
-/** Classify a district into a demand tier from its name. */
-export function districtTier(name: string): "TIER1" | "TIER2" | "TIER3" {
-  const n = name.toLowerCase();
-  if (METRO_KEYWORDS.some((k) => n.includes(k))) return "TIER1";
-  if (TIER2_KEYWORDS.some((k) => n.includes(k))) return "TIER2";
-  return "TIER3";
-}
-
-/** Stable, fast string hash (FNV-ish) → non-negative int, for deterministic demand. */
-export function hashStr(s: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return Math.abs(h | 0);
-}
-
 /** All states we can drill into, sorted for the dropdown. */
 export const ALL_STATES: string[] = Object.keys(INDIA_STATE_DISTRICTS).sort();

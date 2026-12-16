@@ -1,6 +1,6 @@
 import { useDeferredValue, useState, type ReactNode } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router";
 import toast from "react-hot-toast";
 import { decisionsApi } from "@/api/decisions";
 import { exportApi } from "@/api/export";
@@ -119,7 +119,12 @@ export function ForecastBoard({ source = "baseline", onRefreshForecast }: { sour
   const [filter, setFilter] = useState<BoardFilter | null>(null);
   const [selected, setSelected] = useState<BoardCard | null>(null);
   const term = useDeferredValue(search.trim());
-  const request: BoardParams = { source, search: term, needsAction, filter };
+  // React Router 7 applies the page reset as a transition. Deferring the
+  // filters, like the search, lands them in that same render, so no request
+  // ever pairs a new filter with the old page number.
+  const appliedNeedsAction = useDeferredValue(needsAction);
+  const appliedFilter = useDeferredValue(filter);
+  const request: BoardParams = { source, search: term, needsAction: appliedNeedsAction, filter: appliedFilter };
   const query = useQuery({
     queryKey: ["forecast-board", "summary", tenant, industry, request],
     queryFn: () => forecastBoardApi.get(request),

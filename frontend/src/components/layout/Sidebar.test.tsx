@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useSidebarStore } from "@/stores/sidebar";
 import { decisionsApi } from "@/api/decisions";
@@ -201,7 +201,7 @@ describe("Sidebar feature visibility", () => {
 });
 
 describe("Sidebar groups", () => {
-  beforeEach(() => { setViewport(true); localStorage.clear(); useSidebarStore.setState({ collapsed: false, mobileOpen: false }); });
+  beforeEach(() => { setViewport(true); localStorage.clear(); sessionStorage.clear(); useSidebarStore.setState({ collapsed: false, mobileOpen: false }); });
   const renderAt = (path: string) => render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter initialEntries={[path]}><Sidebar /></MemoryRouter>
@@ -213,6 +213,17 @@ describe("Sidebar groups", () => {
     for (const label of ["Forecasting", "Stock", "Insights"]) expect(screen.getByText(label)).toBeInTheDocument();
     expect(screen.getAllByRole("link").slice(0, 4).map((a) => a.textContent)).toEqual(["Dashboard", "Forecasts", "Buying sheet", "Decisions"]);
     expect(screen.getByRole("link", { name: "Dashboard" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("gives each section its own colour", () => {
+    renderAt("/workspace");
+    // The selected link also carries `tone-soft`, so look for a section colour by name.
+    const sections = ".tone-bronze, .tone-teal, .tone-plum, .tone-slate, .tone-olive";
+    const tone = (element: HTMLElement) => element.closest(sections)?.className.match(/tone-(bronze|teal|plum|slate|olive)/)?.[1];
+    expect(tone(screen.getByRole("link", { name: "Dashboard" }))).toBe("bronze");
+    expect(tone(screen.getByRole("button", { name: /Inventory/ }))).toBe("teal");
+    expect(tone(screen.getByRole("button", { name: /Analytics/ }))).toBe("plum");
+    expect(tone(screen.getByRole("link", { name: "Settings" }))).toBe("slate");
   });
 
   it("opens the group of the page you are on and marks the page", () => {
@@ -228,6 +239,57 @@ describe("Sidebar groups", () => {
     fireEvent.click(screen.getByRole("button", { name: /Catalog/ }));
     expect(screen.getByRole("link", { name: "SKUs" })).toBeInTheDocument();
     expect(JSON.parse(localStorage.getItem("sanket.nav.open") ?? "[]")).toContain("catalog");
+  });
+
+  it("folds the group of the page you are on when you click it, and opens it again", () => {
+    renderAt("/workspace/products");
+    const catalog = screen.getByRole("button", { name: /Catalog/ });
+    expect(catalog).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(catalog);
+    expect(catalog).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("link", { name: "SKUs" })).not.toBeInTheDocument();
+    fireEvent.click(catalog);
+    expect(catalog).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("link", { name: "Products" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it.each([
+    ["/workspace/alerts", /Inventory/],
+    ["/workspace/trends", /Analytics/],
+    ["/workspace/integrations", /Data & connections/],
+  ])("folds every group the same way (%s)", (path, name) => {
+    renderAt(path);
+    const button = screen.getByRole("button", { name });
+    expect(button).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(button);
+    expect(button).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("keeps a folded group marked when it holds the current page", () => {
+    renderAt("/workspace/skus");
+    const catalog = screen.getByRole("button", { name: /Catalog/ });
+    fireEvent.click(catalog);
+    expect(catalog).toHaveAttribute("aria-expanded", "false");
+    expect(catalog).toHaveAttribute("data-active", "true");
+    expect(screen.getByRole("button", { name: /Inventory/ })).not.toHaveAttribute("data-active");
+  });
+
+  it("remembers a folded current group across a refresh of the same page", () => {
+    const first = renderAt("/workspace/products");
+    fireEvent.click(screen.getByRole("button", { name: /Catalog/ }));
+    first.unmount();
+    renderAt("/workspace/products");
+    expect(screen.getByRole("button", { name: /Catalog/ })).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("opens a folded group again when you arrive at one of its pages from elsewhere", () => {
+    const first = renderAt("/workspace/products");
+    fireEvent.click(screen.getByRole("button", { name: /Catalog/ }));
+    first.unmount();
+    const second = renderAt("/workspace/inventory");
+    second.unmount();
+    renderAt("/workspace/skus");
+    expect(screen.getByRole("button", { name: /Catalog/ })).toHaveAttribute("aria-expanded", "true");
   });
 
   it("keeps Hybrid inside the Forecasts page, not the sidebar", () => {

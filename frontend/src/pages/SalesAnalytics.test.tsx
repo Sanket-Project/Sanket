@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SalesBucket, SalesSummaryResponse } from "@/api/salesAnalytics";
@@ -304,6 +304,17 @@ describe("Sales Analytics overview", () => {
     renderPage();
     expect(await screen.findByRole("heading", { level: 1, name: "Sales Analytics" })).toBeInTheDocument();
     expect(screen.getByText(/Turn your sales data into decisions/)).toBeInTheDocument();
+  });
+
+  it("leads with one overview card: range, actions and the four headline numbers together", async () => {
+    api.timeseries.mockResolvedValue(trend());
+    renderPage();
+    const overview = await screen.findByRole("region", { name: "Sales overview" });
+    expect(within(overview).getByLabelText("Sales date range")).toBeInTheDocument();
+    for (const name of ["Sales (before returns)", "Items sold", "This month", "Average order value"]) {
+      expect(within(overview).getByRole("group", { name })).toBeInTheDocument();
+    }
+    expect(screen.getByRole("region", { name: "Where and what sells" })).toBeInTheDocument();
   });
 
   it("shows the date range it actually covers beside a range picker", async () => {

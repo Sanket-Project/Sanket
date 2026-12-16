@@ -1,3 +1,4 @@
+import { Package, Calendar, Target } from "@/components/ui/icons";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { periodProjectionApi, type ProjectionRow } from "@/api/periodProjection";
@@ -62,9 +63,9 @@ export function AverageSalesProjection() {
     <QueryBoundary query={query} loading={<LoadingState variant="table" rows={6} label="Loading projection" />} errorTitle="Projection could not be loaded" retryLabel="Retry projection">
       {(data) => <>
         <div className="grid gap-4 sm:grid-cols-3">
-          <MetricTile label="Projected units" provenance="estimated" value={number(data.projected_units)} hint="Eligible SKUs matching the current search" />
-          <MetricTile label="Projection window" provenance="estimated" value={<span className="text-lg">{date(data.projection_start)}–{date(data.projection_end)}</span>} />
-          <MetricTile label="Method" provenance="estimated" value={<span className="text-base font-medium">Average rate</span>} hint="Reported units ÷ source days × future days. Point estimate only." />
+          <MetricTile icon={<Package size={16} aria-hidden="true" />} label="Projected units" provenance="estimated" value={number(data.projected_units)} hint="Eligible SKUs matching the current search" />
+          <MetricTile icon={<Calendar size={16} aria-hidden="true" />} label="Projection window" provenance="estimated" value={<span className="text-lg">{date(data.projection_start)}–{date(data.projection_end)}</span>} />
+          <MetricTile icon={<Target size={16} aria-hidden="true" />} label="Method" provenance="estimated" value={<span className="text-base font-medium">Average rate</span>} hint="Reported units ÷ source days × future days. Point estimate only." />
         </div>
         <Section title="Coverage and assumptions">
           <p className="t-card">{number(data.eligible_skus)} of {number(data.catalogue_skus)} catalogue SKUs have a usable reported average.</p>

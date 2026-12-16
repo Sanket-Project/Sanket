@@ -1,14 +1,13 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format, parseISO } from "date-fns";
-import { ArrowRight, BarChart2, MapPin, RefreshCw, Upload } from "@/components/ui/icons";
+import { ArrowRight, BarChart2, MapPin, RefreshCw, Upload, Package, Calendar, TrendingUp } from "@/components/ui/icons";
 import { trendsApi, type CompanyTrends } from "@/api/trends";
 import { Button } from "@/components/ui/Button";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { PageActionsSlot } from "@/components/ui/PageActions";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
-import { Section } from "@/components/ui/Section";
-import { MetricTile } from "@/components/ui/MetricTile";
 import { DataTable } from "@/components/ui/Table";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState, LoadingState, UnavailableState } from "@/components/ui/StateViews";
@@ -17,6 +16,10 @@ import { useWorkspaceIndustry } from "@/hooks/useWorkspaceIndustry";
 import { useAuthStore } from "@/stores/auth";
 import { ALL_STATES, INDIA_STATE_DISTRICTS } from "@/utils/indiaRegions";
 import type { IndustryCode } from "@/types/api";
+import { MetricTile } from "@/components/ui/MetricTile";
+import { SanketAstryx } from "@/components/astryx/SanketAstryx";
+import { BandCard } from "@/components/astryx/BandCard";
+import { Grid } from "@astryxdesign/core/Grid";
 
 // Kept available for other evidence-focused surfaces and its regression tests.
 export { TrendScoreGauge } from "@/components/charts/TrendScoreGauge";
@@ -49,7 +52,7 @@ function SalesChart({ series }: { series: CompanyTrends["sales"]["series"] }) {
 
 function CompanySales({ data }: { data: CompanyTrends }) {
   const { sales, period } = data;
-  return <Section title="Company sales" description="Actual units from your uploaded sales history." divider={false}>
+  return <BandCard title="Company sales" subtitle="Actual units from your uploaded sales history.">
     {sales.status !== "available" ? <div className="rounded-2xl border border-dashed border-line-strong bg-surface-2">
       <UnavailableState
         title={sales.status === "unmapped_geography" ? "Location mapping needed" : "No sales history for this selection"}
@@ -57,11 +60,12 @@ function CompanySales({ data }: { data: CompanyTrends }) {
         action={sales.status === "no_history" ? <Link to="/workspace/integrations" className="focus-ring inline-flex items-center gap-2 rounded text-sm font-medium text-accent">Manage data imports <ArrowRight size={15} aria-hidden="true" /></Link> : undefined}
       />
     </div> : <>
-      <div className="grid grid-cols-1 gap-4 min-[480px]:grid-cols-3">
-        <MetricTile label={`Selected ${period.days} days · units`} provenance="recorded" value={sales.current_units == null ? null : count(sales.current_units)} unavailableReason="No sales recorded in this period" />
-        <MetricTile label={`Previous ${period.days} days · units`} provenance="recorded" value={sales.previous_units == null ? null : count(sales.previous_units)} unavailableReason="No sales recorded in the prior period" />
-        <MetricTile label="Change in sold units" provenance="recorded" value={sales.change_pct == null ? null : changeLabel(sales.change_pct)} hint="Against the preceding equal period." unavailableReason="A non-zero prior period is needed." />
-      </div>
+      <Grid columns={{ minWidth: 200, repeat: "fit" }} gap={3}>
+        <MetricTile icon={<Package size={16} aria-hidden="true" />} label={`Selected ${period.days} days · units`} provenance="recorded" value={sales.current_units == null ? null : count(sales.current_units)} unavailableReason="No sales recorded in this period" />
+        <MetricTile icon={<Calendar size={16} aria-hidden="true" />} label={`Previous ${period.days} days · units`} provenance="recorded" value={sales.previous_units == null ? null : count(sales.previous_units)} unavailableReason="No sales recorded in the prior period" />
+        <MetricTile icon={<TrendingUp size={16} aria-hidden="true" />} label="Change in sold units" provenance="recorded" value={sales.change_pct == null ? null : changeLabel(sales.change_pct)} hint="Against the preceding equal period." unavailableReason="A non-zero prior period is needed."
+          tone={sales.change_pct == null || sales.change_pct === 0 ? "default" : sales.change_pct > 0 ? "success" : "danger"} />
+      </Grid>
       <p className="mt-4 text-xs leading-relaxed text-content-subtle">{dateLabel(period.start)} – {dateLabel(period.end)} · Comparison window ends: {dateLabel(period.end)}. Latest sale in selection: {dateLabel(sales.as_of)}.</p>
       {sales.series.length > 0 && <SalesChart series={sales.series} />}
       {sales.leaders.length > 0 && <div className="mt-6">
@@ -72,11 +76,11 @@ function CompanySales({ data }: { data: CompanyTrends }) {
         ]} />
       </div>}
     </>}
-  </Section>;
+  </BandCard>;
 }
 
 function ExternalInterest({ data, district, onRefresh, refreshing, notice }: { data: CompanyTrends; district: string; onRefresh: () => void; refreshing: boolean; notice: string }) {
-  return <Section title="External market interest" description="Relative search interest matched to your catalogue. This index does not measure your sales or market growth.">
+  return <BandCard title="External market interest" subtitle="Relative search interest matched to your catalogue. This index does not measure your sales or market growth.">
     {data.external.items.length === 0 ? <div className="rounded-2xl border border-dashed border-line-strong bg-surface-2">
       <UnavailableState
         title={district ? "No external data for this district" : "No matching external evidence yet"}
@@ -84,13 +88,13 @@ function ExternalInterest({ data, district, onRefresh, refreshing, notice }: { d
       />
     </div> : <>
       <div className="space-y-3">{data.external.items.map((item) => <article key={item.id} className="rounded-xl border border-line bg-surface p-4">
-        <div className="flex items-start justify-between gap-4"><div className="min-w-0"><h3 className="break-words text-sm font-medium text-content">{item.term}</h3><p className="mt-1 break-words text-xs text-content-muted">Matches: {item.matched_products.join(", ")}</p></div><span className="shrink-0 whitespace-nowrap rounded-lg bg-surface-3 px-2.5 py-1.5 font-mono text-sm font-medium text-accent">{item.relative_interest == null ? "Index unavailable" : `${count(item.relative_interest)} / 100`}</span></div>
+        <div className="flex items-start justify-between gap-2"><div className="min-w-0"><h3 className="break-words text-sm font-medium text-content">{item.term}</h3><p className="mt-1 break-words text-xs text-content-muted">Matches: {item.matched_products.join(", ")}</p></div><span className="shrink-0 whitespace-nowrap rounded-lg bg-surface-3 px-2.5 py-1.5 font-mono text-sm font-medium text-accent">{item.relative_interest == null ? "Index unavailable" : `${count(item.relative_interest)} / 100`}</span></div>
         <p className="mt-3 text-xs leading-relaxed text-content-subtle">{item.source.replace(/_/g, " ")} · {dateLabel(item.captured_at)} · {item.geography_level === "unknown" ? "Geography not reported" : `${item.geography_level[0].toUpperCase()}${item.geography_level.slice(1)}: ${item.district ?? item.city ?? item.state ?? item.region ?? "Not reported"}`}</p>
       </article>)}</div>
       <p className="mt-4 text-xs text-content-subtle">Latest matched evidence: {dateLabel(data.external.as_of)}. Missing signals are never replaced with estimates.</p>
     </>}
     <div className="mt-5 border-t border-line pt-4"><Button variant="secondary" size="sm" icon={<RefreshCw size={14} aria-hidden="true" />} loading={refreshing} onClick={onRefresh}>Refresh market interest</Button>{notice && <p role="status" className="mt-3 text-xs leading-relaxed text-content-muted">{notice}</p>}</div>
-  </Section>;
+  </BandCard>;
 }
 
 export const TrendAnalysisPage = () => {
@@ -135,16 +139,21 @@ function CompanyTrendWorkspace({ industry, tenantId }: { industry: IndustryCode;
   const productOptions = [{ value: "", label: "All products" }, ...(products.data?.items ?? []).map((item) => ({ value: item.id, label: item.label, description: item.category }))];
   const skuOptions = [{ value: "", label: "All SKUs" }, ...(skus.data?.items ?? []).map((item) => ({ value: item.id, label: item.label, description: item.product_name }))];
 
-  return <div className="space-y-6" data-industry={industry}>
+  return <SanketAstryx><div className="space-y-3" data-industry={industry}>
     <PageHeader eyebrow="Trends & insights" title="Understand demand for your products"
       description="See what your company is selling and which market signals match your catalogue."
       actions={<Button variant="secondary" size="sm" icon={<RefreshCw size={15} aria-hidden="true" />} loading={company.isFetching} onClick={() => { void company.refetch(); void products.refetch(); void skus.refetch(); }}>Refresh</Button>} />
-    {/* Two views of the same filters, so a segmented control rather than tabs that swap panels. */}
-    <SegmentedControl label="Trend views" value={tab} onChange={setTab} options={[
-      { value: "company", label: <span className="inline-flex items-center gap-2"><BarChart2 size={15} aria-hidden="true" />Company trends</span> },
-      { value: "regional", label: <span className="inline-flex items-center gap-2"><MapPin size={15} aria-hidden="true" />Regional insights</span> },
-    ]} />
-    <div role="group" aria-label="Trend filters" className="relative z-10 grid grid-cols-1 gap-4 rounded-2xl surface-glass p-4 sm:grid-cols-2 xl:grid-cols-3">
+    {/* The main card: view switch and Refresh on top, then the filters both views share. */}
+    <div className="relative z-10 space-y-3 rounded-2xl surface-glass p-4">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      {/* Two views of the same filters, so a segmented control rather than tabs that swap panels. */}
+      <SegmentedControl label="Trend views" value={tab} onChange={setTab} options={[
+        { value: "company", label: <span className="inline-flex items-center gap-2"><BarChart2 size={15} aria-hidden="true" />Company trends</span> },
+        { value: "regional", label: <span className="inline-flex items-center gap-2"><MapPin size={15} aria-hidden="true" />Regional insights</span> },
+      ]} />
+      <PageActionsSlot />
+    </div>
+    <div role="group" aria-label="Trend filters" className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
       <SearchableSelect label="Product" value={productId} selectedLabel={productLabel} options={productOptions} loading={products.isFetching} onSearch={setProductSearch} onChange={(value) => { setProductId(value); setProductLabel(productOptions.find((option) => option.value === value)?.label ?? "All products"); setSkuId(""); setSkuLabel("All SKUs"); }} />
       <SearchableSelect label="SKU" value={skuId} selectedLabel={skuLabel} options={skuOptions} loading={skus.isFetching} onSearch={setSkuSearch} onChange={(value) => { setSkuId(value); setSkuLabel(skuOptions.find((option) => option.value === value)?.label ?? "All SKUs"); }} />
       <SearchableSelect label="Period" value={days} options={[{ value: "28", label: "28-day window" }, { value: "56", label: "56-day window" }, { value: "84", label: "84-day window" }]} onChange={setDays} />
@@ -154,15 +163,16 @@ function CompanyTrendWorkspace({ industry, tenantId }: { industry: IndustryCode;
       </>}
       {(products.isError || skus.isError) && <p role="status" className="text-sm text-amber-700 dark:text-amber-300 sm:col-span-2 xl:col-span-3">Catalogue options could not be loaded. Try Refresh.</p>}
     </div>
+    </div>
     {company.isLoading ? <LoadingState variant="card" label="Loading company trends" />
       : company.isError ? <div className="rounded-2xl surface-glass"><ErrorState title="Company trends could not be loaded" message="Your catalogue and sales evidence are currently unavailable." onRetry={() => void company.refetch()} /></div>
       : company.data && (company.data.catalogue.sku_count === 0
-        ? <div className="rounded-2xl surface-glass"><EmptyState icon={<Upload size={22} aria-hidden="true" />} title="Start with your company catalogue" description="Add your products and SKUs, then upload sales to see trends for your business."
+        ? <div className="rounded-2xl surface-glass"><EmptyState art="new-folder" icon={<Upload size={22} aria-hidden="true" />} title="Start with your company catalogue" description="Add your products and SKUs, then upload sales to see trends for your business."
             action={<Link to="/workspace/products" className="btn-primary focus-ring inline-flex items-center gap-2">Add products and SKUs <ArrowRight size={16} aria-hidden="true" /></Link>} /></div>
         : <>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-content-muted"><span>{count(company.data.catalogue.product_count)} products · {count(company.data.catalogue.sku_count)} SKUs in your catalogue</span>{tab === "regional" && <span className="inline-flex items-center gap-1"><MapPin size={13} aria-hidden="true" />{district ? `${district}, ${state}` : state || "All regions"}</span>}</div>
           <CompanySales data={company.data} />
           <ExternalInterest data={company.data} district={tab === "regional" ? district : ""} onRefresh={() => refreshMarket.mutate()} refreshing={refreshMarket.isPending} notice={refreshNotice} />
         </>)}
-  </div>;
+  </div></SanketAstryx>;
 }

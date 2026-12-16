@@ -39,6 +39,11 @@ export function OverviewView({ data, openJobs }: { data: ReleaseOverview; openJo
         </ReleasePanel>
       </VStack>
       <ReleasePanel title="Service health">
+        {data.services.some((item) => item.name === "Release worker" && item.status !== "ready") && (
+          <Text as="p" role="note" color="secondary">
+            The release worker is not running, so training and evaluation jobs wait in the queue. Forecasts are not affected.
+          </Text>
+        )}
         <DataRows label="Service observations" headers={["Service", "Status", "Observation time", "Scope"]} empty="Service observations are unavailable."
           rows={data.services.map((item) => ({ id: item.name, cells: [item.name, <Status value={item.status} />, displayDate(item.observed_at), displayCode(item.scope)] }))} />
       </ReleasePanel>

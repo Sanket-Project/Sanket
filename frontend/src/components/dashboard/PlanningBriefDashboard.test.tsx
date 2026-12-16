@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { weeklyHistory } from "@/components/dashboard/dashboardData";
 
@@ -35,7 +35,6 @@ vi.mock("@/api/integrations", () => ({ integrationsApi: { catalog: api.catalog }
 vi.mock("@/api/salesAnalytics", () => ({ salesAnalyticsApi: { timeseries: api.timeseries, topProducts: api.topProducts } }));
 vi.mock("@/api/inventory", () => ({ inventoryApi: { coverage: api.coverage } }));
 vi.mock("@/api/buyingSheet", () => ({ buyingSheetApi: { get: api.buyingSheet } }));
-vi.mock("@/components/dashboard/WhatsAppStatus", () => ({ WhatsAppStatus: () => null }));
 // The chat has its own tests (Interactive.test.tsx); here only its placement matters.
 vi.mock("@/components/ai/DataChat", () => ({ DataChat: ({ variant }: { variant?: string }) => <div data-testid="assistant" data-variant={variant} /> }));
 vi.mock("@/hooks/useWorkspaceIndustry", () => ({ useWorkspaceIndustry: () => "fashion" }));
@@ -135,6 +134,15 @@ describe("PlanningBriefDashboard", () => {
   beforeEach(() => {
     Object.values(api).forEach((fn) => fn.mockReset());
     happyPath();
+  });
+
+  it("opens on the forecast card, with Refresh brief inside it and no greeting row", async () => {
+    renderDashboard();
+    expect(screen.getByRole("heading", { level: 1, name: "Dashboard" })).toHaveClass("sr-only");
+    expect(screen.queryByText(/Good morning/)).not.toBeInTheDocument();
+    const predict = await screen.findByRole("region", { name: "What we predict" });
+    expect(within(predict).getByRole("heading", { level: 2, name: "What we predict" })).toHaveClass("sr-only");
+    expect(within(predict).getByRole("button", { name: "Refresh brief" })).toBeInTheDocument();
   });
 
   it("leads with what we predict, in plain words", async () => {

@@ -1,3 +1,4 @@
+import { ShoppingCart } from "@/components/ui/icons";
 import clsx from 'clsx';
 import { CardLink } from '@/components/dashboard/CardLink';
 import { Card } from '@/components/ui/Card';
@@ -70,7 +71,7 @@ function Headline({ summary }: { summary: PlanSummary }) {
 
 /** The dashboard's answer to "what should I buy?", matching the Buying sheet's own summary. */
 export function BuyPlanBrief({ className, headingLevel = 2 }: { className?: string; headingLevel?: 2 | 3 }) {
-  return <Card as="section" headingLevel={headingLevel} title="Buy plan" description={`What to make in the next ${HORIZON} days`} className={clsx('flex flex-col', className)}>
+  return <Card icon={<ShoppingCart size={17} aria-hidden="true" />} hue="teal" as="section" headingLevel={headingLevel} title="Buy plan" description={`What to make in the next ${HORIZON} days`} className={clsx('flex flex-col', className)}>
     <div className="space-y-1"><Body /></div>
     <CardLink to="/workspace/buying-sheet">Open buying sheet</CardLink>
   </Card>;

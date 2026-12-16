@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { RoiLine, RoiSummary, WorkingCapitalAuditResult } from "@/api/roi";
@@ -157,6 +157,16 @@ describe("ROI dashboard (audit F10)", () => {
     expect(screen.getByText(/derived — not additional/i)).toBeInTheDocument();
     const text = document.body.textContent ?? "";
     expect(text).not.toMatch(/not modelled, not projected|Total value realised|What SANKET saved you/i);
+  });
+
+  it("gives each ledger tier its own named band, with its status beside the title", async () => {
+    api.summary.mockResolvedValue(summary([
+      line({ key: "working_capital_vs_baseline", label: "Working capital below baseline", value: 8000,
+        values_by_currency: { INR: 8000 } }),
+    ]));
+    renderPage();
+    const band = await screen.findByRole("region", { name: "Estimated when you approved — not observed savings" });
+    expect(within(band).getByText("Working capital below baseline")).toBeInTheDocument();
   });
 
   it("shows money per currency rather than one total", async () => {

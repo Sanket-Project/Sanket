@@ -6,8 +6,10 @@ import type { IndustryCode, UserRole } from "@/types/api";
 
 export interface NavLeaf { id: string; label: string; to: string; exact?: boolean; keywords?: string[]; longLabel?: string }
 export interface NavEntry extends NavLeaf { icon: AppIcon; badge?: "decisions" | "risk"; children?: NavLeaf[]; tabs?: NavLeaf[]; industries?: IndustryCode[]; roles?: UserRole[] }
-export interface NavGroup { id: string; label: string | null; placement: "main" | "footer"; entries: NavEntry[] }
-export interface HiddenRoute extends NavLeaf { group: string; parent?: string; icon: AppIcon }
+/** A section's colour; the matching `.tone-*` class is in index.css. */
+export type NavTone = "bronze" | "teal" | "plum" | "olive" | "slate";
+export interface NavGroup { id: string; label: string | null; placement: "main" | "footer"; tone: NavTone; entries: NavEntry[] }
+export interface HiddenRoute extends NavLeaf { group: string; parent?: string; icon: AppIcon; roles?: UserRole[] }
 export interface Crumb { label: string; href?: string }
 export interface Destination { id: string; label: string; to: string; groupLabel: string; icon: AppIcon; keywords: string[] }
 
@@ -15,14 +17,14 @@ export const RELEASE_ADMIN_ROLES: UserRole[] = ["owner", "admin"];
 
 /** The one source for the sidebar, breadcrumbs and quick actions (spec §5.1). Forecasting leads: it is what customers buy. */
 export const NAV_GROUPS: NavGroup[] = [
-  { id: "forecasting", label: "Forecasting", placement: "main", entries: [
+  { id: "forecasting", label: "Forecasting", placement: "main", tone: "bronze", entries: [
     { id: "dashboard", label: "Dashboard", to: "/workspace", exact: true, icon: LayoutDashboard, keywords: ["home", "brief"] },
     { id: "forecasts", label: "Forecasts", to: "/workspace/forecasts", icon: LineChart, keywords: ["demand", "chronos", "prediction", "standard forecast"],
       tabs: [{ id: "hybrid", label: "Hybrid", longLabel: "Hybrid forecast", to: "/workspace/forecasts/hybrid", keywords: ["scenario", "trends"] }] },
     { id: "buying-sheet", label: "Buying sheet", to: "/workspace/buying-sheet", icon: ShoppingBag, keywords: ["buy plan", "replenishment", "production"] },
     { id: "decisions", label: "Decisions", to: "/workspace/decisions", icon: Target, badge: "decisions", keywords: ["orders", "recommendations"] },
   ] },
-  { id: "stock", label: "Stock", placement: "main", entries: [
+  { id: "stock", label: "Stock", placement: "main", tone: "teal", entries: [
     { id: "catalog", label: "Catalog", to: "/workspace/products", icon: Boxes, children: [
       { id: "products", label: "Products", to: "/workspace/products" },
       { id: "skus", label: "SKUs", to: "/workspace/skus" },
@@ -32,24 +34,23 @@ export const NAV_GROUPS: NavGroup[] = [
       { id: "alerts", label: "Shortage alerts", to: "/workspace/alerts", keywords: ["stockout", "risk"] },
     ] },
   ] },
-  { id: "insights", label: "Insights", placement: "main", entries: [
+  { id: "insights", label: "Insights", placement: "main", tone: "plum", entries: [
     { id: "analytics", label: "Analytics", to: "/workspace/sales-analytics", icon: BarChart3, children: [
       { id: "sales", label: "Sales", to: "/workspace/sales-analytics", keywords: ["revenue", "sales analytics"] },
       { id: "trends", label: "Market trends", to: "/workspace/trends", keywords: ["signals", "trend analysis"] },
       { id: "roi", label: "ROI", to: "/workspace/roi", keywords: ["savings", "return"] },
     ] },
   ] },
-  { id: "compliance", label: "Compliance", placement: "main", entries: [
+  { id: "compliance", label: "Compliance", placement: "main", tone: "olive", entries: [
     { id: "gxp", label: "GxP batches", to: "/workspace/pharma/batches", icon: ShieldCheck, industries: ["pharma"], keywords: ["batches", "lots"] },
   ] },
-  { id: "workspace", label: null, placement: "footer", entries: [
+  { id: "workspace", label: null, placement: "footer", tone: "slate", entries: [
     { id: "data", label: "Data & connections", to: "/workspace/data-quality", icon: Database, children: [
       { id: "data-quality", label: "Data quality", to: "/workspace/data-quality" },
       { id: "integrations", label: "Integrations", to: "/workspace/integrations", keywords: ["upload", "import", "connect"] },
       { id: "whatsapp", label: "WhatsApp digest", to: "/workspace/notifications", keywords: ["notifications"] },
     ] },
     { id: "settings", label: "Settings", to: "/workspace/settings", icon: Settings },
-    { id: "release-admin", label: "Release admin", to: "/workspace/admin", icon: ShieldCheck, roles: RELEASE_ADMIN_ROLES, keywords: ["models", "jobs", "release", "audits"] },
   ] },
 ];
 
@@ -60,6 +61,9 @@ export const HIDDEN_ROUTES: HiddenRoute[] = [
   { id: "webhooks", label: "Webhooks", to: "/workspace/webhooks", group: "Data & connections", icon: Webhook },
   { id: "billing", label: "Billing", to: "/workspace/billing", group: "Account", icon: CreditCard },
   { id: "profile", label: "Profile", to: "/workspace/profile", group: "Account", icon: User },
+  // Release admin lives in Settings > Administration; /workspace/admin redirects there.
+  { id: "model-releases", label: "Model releases", to: "/workspace/settings?tab=admin", group: "Settings", icon: ShieldCheck, roles: RELEASE_ADMIN_ROLES,
+    keywords: ["release admin", "models", "jobs", "release", "audits", "administration"] },
 ];
 
 const clean = (pathname: string) => pathname.replace(/\/+$/, "") || "/";
@@ -121,6 +125,7 @@ export function allDestinations(industry: IndustryCode, role: UserRole | null = 
       for (const tab of entry.tabs ?? []) out.push({ id: tab.id, label: tab.longLabel ?? tab.label, to: tab.to, groupLabel: entry.label, icon: entry.icon, keywords: tab.keywords ?? [] });
     }
   }
-  for (const hidden of HIDDEN_ROUTES) out.push({ id: hidden.id, label: hidden.label, to: hidden.to, groupLabel: hidden.parent ?? hidden.group, icon: hidden.icon, keywords: hidden.keywords ?? [] });
+  const allowed = HIDDEN_ROUTES.filter((hidden) => !hidden.roles || (role !== null && hidden.roles.includes(role)));
+  for (const hidden of allowed) out.push({ id: hidden.id, label: hidden.label, to: hidden.to, groupLabel: hidden.parent ?? hidden.group, icon: hidden.icon, keywords: hidden.keywords ?? [] });
   return out;
 }

@@ -13,16 +13,16 @@
    ================================================================== */
 
 .lc {
-  --lc-bg: #fbf7ef;
+  --lc-bg: #fdf7f0;
   --lc-bg-alt: #f4eee2;
   --lc-card: #fffdf8;
   --lc-panel: #f8f3e9;
   --lc-line: rgba(58, 48, 34, 0.13);
   --lc-line-soft: rgba(58, 48, 34, 0.07);
-  --lc-ink: #16292b;
-  --lc-body: #4c5f60;
-  --lc-muted: #8b9899;
-  --lc-teal: #03363d;
+  --lc-ink: #1a1714;
+  --lc-body: #564f46;
+  --lc-muted: #8f877b;
+  --lc-brand: #1a1714;
   --lc-amber: #b9822f;
   --lc-ok: #3f7a55;
   --lc-warn: #b06a2c;
@@ -49,7 +49,7 @@
 
 .lc button { cursor: pointer; font: inherit; }
 .lc :where(button, a):focus-visible {
-  outline: 2px solid var(--lc-teal);
+  outline: 2px solid var(--lc-brand);
   outline-offset: 3px;
   border-radius: 6px;
 }
@@ -446,7 +446,7 @@
   font-size: 14px;
 }
 
-.lc-note-row svg { color: var(--lc-teal); opacity: 0.65; }
+.lc-note-row svg { color: var(--lc-brand); opacity: 0.65; }
 
 /* ---------- split sections --------------------------------------- */
 
@@ -470,7 +470,7 @@
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--lc-teal);
+  color: var(--lc-brand);
   font-family: var(--lc-font-mono);
   font-size: 13px;
   font-weight: 500;
@@ -508,7 +508,7 @@
   font-size: 12px;
 }
 
-.lc-surface-tag { color: var(--lc-teal); opacity: 0.8; text-align: right; }
+.lc-surface-tag { color: var(--lc-brand); opacity: 0.8; text-align: right; }
 
 .lc-surface-foot {
   margin: 0;
@@ -551,8 +551,8 @@
   height: 26px;
   padding-inline: 8px;
   border-radius: 8px;
-  background: rgba(3, 54, 61, 0.08);
-  color: var(--lc-teal);
+  background: rgba(26, 23, 20, 0.08);
+  color: var(--lc-brand);
   font-family: var(--lc-font-mono);
   font-size: 12px;
   font-weight: 600;
@@ -583,7 +583,7 @@
   display: block;
   height: 100%;
   border-radius: 999px;
-  background: var(--lc-teal);
+  background: var(--lc-brand);
   opacity: 0.72;
 }
 
@@ -700,10 +700,10 @@
     border-color 220ms var(--lc-ease);
 }
 
-.lc-tabs button:hover { border-color: rgba(3, 54, 61, 0.32); color: var(--lc-teal); }
+.lc-tabs button:hover { border-color: rgba(26, 23, 20, 0.32); color: var(--lc-brand); }
 .lc-tabs button.is-active {
-  background: var(--lc-teal);
-  border-color: var(--lc-teal);
+  background: var(--lc-brand);
+  border-color: var(--lc-brand);
   color: #f3ece0;
 }
 
@@ -740,8 +740,8 @@
 }
 
 .lc-industry-cards article.is-accent {
-  background: var(--lc-teal);
-  border-color: var(--lc-teal);
+  background: var(--lc-brand);
+  border-color: var(--lc-brand);
 }
 
 .lc-card-label {
@@ -853,7 +853,7 @@
 .lc-stats span {
   display: block;
   margin: 12px 0 10px;
-  color: var(--lc-teal);
+  color: var(--lc-brand);
   font-family: var(--lc-font-mono);
   font-size: 12px;
   letter-spacing: 0.11em;
@@ -898,11 +898,11 @@
   white-space: nowrap;
 }
 
-.lc-btn:hover { border-color: rgba(3, 54, 61, 0.38); }
+.lc-btn:hover { border-color: rgba(26, 23, 20, 0.38); }
 
 .lc-btn-primary {
-  background: var(--lc-teal);
-  border-color: var(--lc-teal);
+  background: var(--lc-brand);
+  border-color: var(--lc-brand);
   color: #f3ece0;
 }
 
@@ -969,7 +969,7 @@
 }
 
 .lc-footer nav a:hover,
-.lc-footer nav button:hover { color: var(--lc-teal); }
+.lc-footer nav button:hover { color: var(--lc-brand); }
 
 .lc-footer-bottom {
   display: flex;
@@ -1117,12 +1117,12 @@
 }
 .lc-module-grid > li > button:hover,
 .lc-signal-grid > li > button:hover {
-  border-color: var(--lc-teal);
+  border-color: var(--lc-brand);
   transform: translateY(-1px);
 }
 .lc-module-grid > li > button.is-active,
 .lc-signal-grid > li > button.is-active {
-  border-color: var(--lc-teal);
+  border-color: var(--lc-brand);
   background: var(--lc-panel);
 }
 
@@ -1192,11 +1192,11 @@
   cursor: pointer;
   transition: all 0.18s var(--lc-ease);
 }
-.lc-chips button:hover { border-color: var(--lc-teal); }
+.lc-chips button:hover { border-color: var(--lc-brand); }
 .lc-chips button.is-active {
-  background: var(--lc-teal);
-  border-color: var(--lc-teal);
-  color: #fbf7ef;
+  background: var(--lc-brand);
+  border-color: var(--lc-brand);
+  color: #fdf7f0;
 }
 
 .lc-connector {
@@ -1287,7 +1287,7 @@
 .lc button:focus-visible,
 .lc input:focus-visible,
 .lc a:focus-visible {
-  outline: 2px solid var(--lc-teal);
+  outline: 2px solid var(--lc-brand);
   outline-offset: 2px;
   border-radius: 6px;
 }

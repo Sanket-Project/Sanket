@@ -47,6 +47,10 @@ let pending: Array<(t: string | null) => void> = [];
 apiClient.interceptors.response.use(
   (r) => r,
   async (error: AxiosError) => {
+    // A request the caller cancelled (TanStack Query aborting a superseded poll,
+    // a closed panel, leaving the page) never reached a verdict from the server.
+    // Reporting it as "backend unreachable" was the Release Admin false alarm.
+    if (axios.isCancel(error)) return Promise.reject(error);
     const original = error.config as InternalAxiosRequestConfig & {
       _retry?: boolean;
     };
@@ -66,6 +70,19 @@ apiClient.interceptors.response.use(
     }
     const status = error.response.status;
     const isAuthEndpoint = (original.url ?? "").startsWith("/auth/");
+
+    // The member was deactivated or removed: a fresh token will not help, and
+    // "Session expired" would send them round in circles. Say what happened
+    // and sign out.
+    const code = (error.response.data as { code?: unknown } | undefined)?.code;
+    if (status === 401 && code === "access_removed") {
+      await useAuthStore.getState().logout();
+      dedupeToast(
+        "access_removed",
+        getErrorMessage(error, "Your access to this workspace has been removed."),
+      );
+      return Promise.reject(error);
+    }
 
     if (status === 401 && !original._retry && !isAuthEndpoint) {
       original._retry = true;

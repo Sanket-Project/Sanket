@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -25,7 +25,7 @@ describe("integrations", () => {
       analysis_token: "token", fields: ["sku", "quantity", "timestamp"], tables: [{ id: "t", sheet: "Sales", header_start: 2, header_end: 2,
         rows_total: 1, columns: [], mapping: { sku: "c1", quantity: "c2", timestamp: "c3" }, mapping_source: "saved",
         confidence: {}, provenance: {}, ai_state: "disabled", sample_rows: [], exclusions: [], review_rows: [], warnings: [], warning_count: 0 }] });
-    const { container } = render(<QueryClientProvider client={new QueryClient()}><UploadPanel onDone={vi.fn()} /></QueryClientProvider>);
+    const { container } = render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><UploadPanel onDone={vi.fn()} /></MemoryRouter></QueryClientProvider>);
     await userEvent.upload(container.querySelector('input[type="file"]') as HTMLInputElement, new File(["data"], "sales.csv"));
     expect(await screen.findByText(/Saved workspace format/)).toBeInTheDocument();
   });
@@ -38,14 +38,21 @@ describe("integrations", () => {
     const client = new QueryClient();
     client.setQueryData(["dashboard-forecast", "fashion"], { rows: [{ p50: 10 }] });
     client.setQueryData(["dashboard-history", "fashion"], { series: [] });
-    const { container } = render(<QueryClientProvider client={client}><UploadPanel onDone={done} /></QueryClientProvider>);
+    const Where = () => <output aria-label="location">{useLocation().pathname}</output>;
+    const { container } = render(<QueryClientProvider client={client}><MemoryRouter initialEntries={["/workspace/integrations"]}><UploadPanel onDone={done} /><Where /></MemoryRouter></QueryClientProvider>);
     const user = userEvent.setup();
     await user.upload(container.querySelector('input[type="file"]') as HTMLInputElement, new File(["sku,qty,date"], "sales.csv"));
     await user.click(await screen.findByLabelText(/Daily or weekly totals/));
     await user.click(screen.getByRole("button", { name: /^import$/i }));
-    await waitFor(() => expect(done).toHaveBeenCalled());
+    // A replayed file is called what it is, on a result screen rather than a toast.
+    const dialog = await screen.findByRole("dialog", { name: "Nothing new to import" });
+    expect(within(dialog).getByText("Already imported").nextElementSibling).toHaveTextContent("459");
+    expect(done).not.toHaveBeenCalled();
     expect(api.upload).toHaveBeenCalledWith(expect.any(File), "sales", expect.any(Object), { identity: "period", currency: undefined });
-    expect(api.success).toHaveBeenCalledWith("0 new · 459 already imported · 0 corrected");
+    await user.click(within(dialog).getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(done).toHaveBeenCalled());
+    expect(api.success).not.toHaveBeenCalled();
+    expect(screen.getByRole("status", { name: "location" })).toHaveTextContent("/workspace/sales-analytics");
     expect(client.getQueryState(["dashboard-forecast", "fashion"])?.isInvalidated).toBe(true);
     expect(client.getQueryState(["dashboard-history", "fashion"])?.isInvalidated).toBe(true);
   });

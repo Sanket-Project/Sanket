@@ -1,7 +1,7 @@
 import { useState, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useNavigate } from "react-router-dom";
-import { Play, Download, RefreshCw } from "@/components/ui/icons";
+import { Link, useNavigate } from "react-router";
+import { Play, Download, RefreshCw, Calendar, Gauge, Clock } from "@/components/ui/icons";
 import toast from "react-hot-toast";
 import { exportApi } from "@/api/export";
 import { forecastConfidenceApi } from "@/api/forecasts";
@@ -14,6 +14,7 @@ import { aggregateForecast, busiestWeek, describeChange, weekStartLabel, weeksTe
 import { forecastOutlook, weeklyHistory } from "@/components/dashboard/dashboardData";
 import { ChangeLede } from "@/components/forecast/ChangeLede";
 import { ForecastHero, type HeroState } from "@/components/forecast/ForecastHero";
+import { ForecastAreaActions } from "@/components/forecast/ForecastAreaActions";
 import { confidenceFact, runSourceLabel } from "@/components/forecast/heroFacts";
 import { useWorkspaceIndustry } from "@/hooks/useWorkspaceIndustry";
 import { getErrorMessage } from "@/utils/errors";
@@ -32,6 +33,7 @@ import { Disclosure } from "@/components/ui/Disclosure";
 import { StepSection } from "@/components/ui/StepSection";
 import { WinButton } from "@/components/ui/WinButton";
 import { ErrorState } from "@/components/ui/StateViews";
+import { historyGapText } from "@/components/forecast/historyGap";
 import { useAuthStore } from "@/stores/auth";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -121,12 +123,12 @@ function ForecastMethods() {
   const query = useQuery({ queryKey: ["average-sales", tenant, industry, "availability"],
     queryFn: () => periodProjectionApi.get({ limit: 1 }), retry: false });
   if (query.isLoading) return <PageLoader />;
-  if (query.isError && method !== "model") return <div className="space-y-6">
+  if (query.isError && method !== "model") return <div className="space-y-3">
     <ErrorState title="Forecast methods could not be loaded" message="The report-based projection did not respond. You can retry, or open the Chronos model forecast directly." retryLabel="Retry methods" onRetry={() => void query.refetch()} />
     <div className="flex justify-center"><Button variant="secondary" onClick={() => setMethod("model")}>Open Chronos model</Button></div>
   </div>;
   if (query.data?.status !== "available") return <ChronosForecastPage />;
-  return <div className="space-y-5">
+  return <div className="space-y-2.5">
     <SegmentedControl label="Forecast method" value={method === "model" ? "model" : "average"} onChange={setMethod}
       options={[{ value: "average", label: "Average-sales projection" }, { value: "model", label: "Chronos model" }]} />
     {method === "model" ? <ChronosForecastPage /> : <AverageSalesProjection />}
@@ -154,7 +156,7 @@ const ChronosForecastPage = () => {
   const skuLookup = useMemo(() => new Map(Object.entries(result?.sku_labels ?? {})), [result?.sku_labels]);
   const actualHorizon = result?.horizon_weeks;
   const rows = aggregateForecast(result?.rows ?? []);
-  const historyRows = history.data ? weeklyHistory(history.data) : [];
+  const historyRows = history.data ? weeklyHistory(history.data, result?.history_end) : [];
   const outlook = forecastOutlook(rows, historyRows);
   const peak = busiestWeek(rows);
   const confidenceSkus = confidence.data?.skus ?? [];
@@ -163,15 +165,17 @@ const ChronosForecastPage = () => {
   const coverageText = result?.omitted_count == null ? "coverage not recorded" : `${fmtCompact(result.omitted_count)} not`;
 
   return (
-    <div className="space-y-5" data-industry={industry}>
+    <div className="space-y-2.5" data-industry={industry}>
       {result && (
+        <ForecastAreaActions>
         <div role="group" aria-label="Export" className="flex flex-wrap justify-end gap-2">
           <Button variant="secondary" size="sm" icon={<Download size={14} aria-hidden="true" />} onClick={() => exportApi.forecastXlsx(industry).catch(() => toast.error("Export failed"))}>Excel</Button>
           <Button variant="secondary" size="sm" icon={<Download size={14} aria-hidden="true" />} onClick={() => exportApi.signalsCsv(industry).catch(() => toast.error("Export failed"))}>Signals CSV</Button>
         </div>
+        </ForecastAreaActions>
       )}
 
-      <StepSection step={1} title="The answer">
+      <StepSection step={1} title="The answer" hideTitle>
         <ForecastHero
           sourceLabel={runSourceLabel(result, { isPending: run.isPending, isError: run.isError })}
           meta={result ? `${weeksText(actualHorizon ?? 0)} · saved ${fmtRelative(result.completed_at)} · ${fmtCompact(result.total_skus)} SKUs forecast, ${coverageText}` : undefined}
@@ -184,11 +188,12 @@ const ChronosForecastPage = () => {
           lede={<ChangeLede change={describeChange(outlook.change, rows.length, history.isError, history.isPending)} peak={peak} />}
           chart={<ForecastChart rows={rows} history={historyRows} height={260} unitLabel="units / week" compact rangeDescription={RANGE_NOTE} />}
           facts={[
-            { label: "Busiest week", value: peak ? `${fmtNumber(Math.round(peak.units))} units` : null, note: peak ? `w/c ${weekStartLabel(peak.date)}` : undefined },
-            confidenceFact({ isPending: confidence.isPending, isError: confidence.isError, skus: confidenceSkus }),
-            { label: "Horizon", value: actualHorizon ? weeksText(actualHorizon) : null,
+            { label: "Busiest week", icon: <Calendar size={14} aria-hidden="true" />, value: peak ? `${fmtNumber(Math.round(peak.units))} units` : null, note: peak ? `w/c ${weekStartLabel(peak.date)}` : undefined },
+            { ...confidenceFact({ isPending: confidence.isPending, isError: confidence.isError, skus: confidenceSkus }), icon: <Gauge size={14} aria-hidden="true" /> },
+            { label: "Horizon", icon: <Clock size={14} aria-hidden="true" />, value: actualHorizon ? weeksText(actualHorizon) : null,
               note: actualHorizon === recommendedWeeks ? `recommended for ${displayName}` : `${recommendedWeeks} weeks recommended for ${displayName}` },
           ]}
+          notice={historyGapText(result?.history_end, result?.bridged_weeks, result?.first_forecast_week) ?? undefined}
           primaryAction={<WinButton winLabel="You're ahead of demand" className="w-full" onClick={() => navigate("/workspace/buying-sheet")}>Plan my next order</WinButton>}
           status={<>
             <ForecastRunStatus forecast={result} stale={run.stale} refreshing={run.refreshing} generating={run.generating}
@@ -199,15 +204,15 @@ const ChronosForecastPage = () => {
       </StepSection>
 
       {result && (
-        <StepSection step={2} title="Product by product">
+        <StepSection step={2} title="Product by product" hint="Each SKU's forecast, and which to order or move">
           <ForecastBoard onRefreshForecast={() => run.requestRefresh()} />
         </StepSection>
       )}
 
-      <StepSection step={result ? 3 : 2} title="Settings and fine print">
+      <StepSection step={result ? 3 : 2} title="Settings and fine print" hint="Horizon, confidence, skipped SKUs and how to read the range">
         <div className="space-y-2">
           <Disclosure title="Forecast settings" summary={`${weeksText(horizon)} · ${result ? source.short : "Chronos zero-shot (pretrained model)"}`} persistKey="forecasts.settings">
-            <div className="space-y-5">
+            <div className="space-y-2.5">
               <div>
                 <p className="t-label mb-2">Forecast horizon</p>
                 <SegmentedControl label="Forecast horizon" value={String(horizon)} onChange={(v) => setHorizon(Number(v))}
@@ -237,7 +242,7 @@ const ChronosForecastPage = () => {
             </Disclosure>
           )}
           <Disclosure title="How to read the range" summary="Model, history used, what the shading means" persistKey="forecasts.range">
-            <div className="space-y-4 text-sm text-content-muted">
+            <div className="space-y-2 text-sm text-content-muted">
               <p>{source.detail}</p>
               {result?.history_end && <p>History used: complete weeks before {result.history_end} (weeks start Monday, UTC).</p>}
               <p>Chronos has not been shown to beat simple baselines on every SKU. Validate forecasts against your own sales before relying on them.</p>

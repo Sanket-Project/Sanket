@@ -1,4 +1,4 @@
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { BestSellers } from "@/components/dashboard/BestSellers";
@@ -16,10 +16,9 @@ import { ForecastHero, type HeroState } from "@/components/forecast/ForecastHero
 import { confidenceFact, runSourceLabel } from "@/components/forecast/heroFacts";
 import { Button } from "@/components/ui/Button";
 import { Disclosure } from "@/components/ui/Disclosure";
-import { PageHeader } from "@/components/ui/PageHeader";
 import { StepSection } from "@/components/ui/StepSection";
 import { WinButton } from "@/components/ui/WinButton";
-import { RefreshCw } from "@/components/ui/icons";
+import { RefreshCw, Calendar, Gauge, Cpu } from "@/components/ui/icons";
 import { decisionsApi } from "@/api/decisions";
 import { forecastConfidenceApi } from "@/api/forecasts";
 import { dataQualityApi } from "@/api/dataQuality";
@@ -31,7 +30,6 @@ import { useFormattedCurrency } from "@/hooks/useFormattedCurrency";
 import { usePersistedForecast } from "@/hooks/usePersistedForecast";
 import { useRouteIntent } from "@/hooks/useRouteIntent";
 import { useWorkspaceIndustry } from "@/hooks/useWorkspaceIndustry";
-import { useAuthStore } from "@/stores/auth";
 import { getProductImage, useProductImagesStore } from "@/stores/productImages";
 import { getErrorMessage } from "@/utils/errors";
 import { describeSource } from "@/utils/forecastPresentation";
@@ -56,10 +54,8 @@ export const PlanningBriefDashboard = () => {
   const industry = useWorkspaceIndustry();
   const navigate = useNavigate();
   const images = useProductImagesStore((state) => state.images);
-  const { decodeToken } = useAuthStore();
   const { formatPrice } = useFormattedCurrency();
   const queryClient = useQueryClient();
-  const decoded = decodeToken();
 
   const decisions = useQuery({ queryKey: ["decisions", industry, "open"], queryFn: () => decisionsApi.list({ status: "open", limit: 20 }) });
   const forecast = usePersistedForecast({ horizon: 12, view: "summary" });
@@ -104,7 +100,7 @@ export const PlanningBriefDashboard = () => {
   }).length);
   const fmt = (value: number) => formatPrice(value, totals?.currency ?? "INR", { compact: true });
 
-  const historyRows = history.data ? weeklyHistory(history.data) : [];
+  const historyRows = history.data ? weeklyHistory(history.data, forecast.data?.history_end) : [];
   const hasHistory = historyRows.some((point) => point.actual !== null);
   const forecastRows = aggregateForecast(forecast.data?.rows ?? []);
   const outlook = forecastOutlook(forecastRows, historyRows);
@@ -125,7 +121,6 @@ export const PlanningBriefDashboard = () => {
   const how = madeOf(forecast.data?.source);
   const metaWeeks = weeks || forecast.data?.horizon_weeks || 0;
   const productImage = primary ? getProductImage(primary.sku_id, industry, images, primary.sku_code ?? undefined) : null;
-  const plannerName = (decoded?.name as string | undefined)?.split(" ")[0] ?? "Sanket";
   const stockSummary = coverage.isError ? "Inventory unavailable" : coverage.isPending ? "Checking stock…"
     : `${fmtNumber(lowCover)} SKU${lowCover === 1 ? "" : "s"} low on cover`;
   const toReview = (warnings ?? 0) + lowConfidenceSkus;
@@ -138,28 +133,13 @@ export const PlanningBriefDashboard = () => {
     : "No warnings";
 
   return (
-    <div className="animate-fade-in min-w-0 space-y-5">
-      <PageHeader
-        title="Dashboard"
-        description={<>
-          <span className="block font-medium text-content">
-            {decisionsFailed ? `Good morning, ${plannerName} — part of your planning brief is unavailable`
-              : primary ? `Good morning, ${plannerName} — ${open.length} decision${open.length === 1 ? "" : "s"} need you`
-              : `Good morning, ${plannerName} — your planning brief is ready`}
-          </span>
-          <span className="block" role={decisionsFailed ? "alert" : undefined}>
-            {decisionsFailed ? "Decisions could not be loaded — the queue is unknown, not empty. Use Refresh brief to retry."
-              : decisions.isPending ? "Loading decisions…"
-              : primary ? "Start with the forecast, then the most important action."
-              : "No open order decision currently requires approval."}
-          </span>
-        </>}
-        actions={<Button variant="secondary" icon={<RefreshCw size={14} />} onClick={refreshBrief}
-          loading={decisions.isFetching || forecast.isFetching || quality.isFetching || coverage.isFetching}>Refresh brief</Button>}
-      />
+    <div className="animate-fade-in min-w-0 space-y-2.5">
+      <h1 className="sr-only">Dashboard</h1>
 
-      <StepSection step={1} title="What we predict">
+      <StepSection step={1} title="What we predict" hideTitle>
         <ForecastHero
+          action={<Button variant="secondary" size="sm" icon={<RefreshCw size={14} />} onClick={refreshBrief}
+            loading={decisions.isFetching || forecast.isFetching || quality.isFetching || coverage.isFetching}>Refresh brief</Button>}
           sourceLabel={runSourceLabel(forecast.data, { isPending: forecast.isPending, isError: forecast.isError })}
           meta={forecast.data?.completed_at ? `Next ${plural(metaWeeks, "week")} · saved ${fmtRelative(forecast.data.completed_at)}` : undefined}
           state={heroState}
@@ -170,9 +150,9 @@ export const PlanningBriefDashboard = () => {
           lede={<ChangeLede change={describeChange(outlook.change, weeks, history.isError, history.isPending)} peak={peak} />}
           chart={<ForecastChart rows={forecastRows} history={historyRows} height={260} unitLabel="units / week" compact rangeDescription={RANGE_NOTE} />}
           facts={[
-            { label: "Busiest week", value: peak ? `${fmtNumber(Math.round(peak.units))} units` : null, note: peak ? `w/c ${weekStartLabel(peak.date)}` : undefined },
-            confidenceFact({ isPending: confidence.isPending, isError: confidence.isError, skus: confidenceSkus }),
-            { label: "How it's made", value: how.value, note: how.note },
+            { label: "Busiest week", icon: <Calendar size={14} aria-hidden="true" />, value: peak ? `${fmtNumber(Math.round(peak.units))} units` : null, note: peak ? `w/c ${weekStartLabel(peak.date)}` : undefined },
+            { ...confidenceFact({ isPending: confidence.isPending, isError: confidence.isError, skus: confidenceSkus }), icon: <Gauge size={14} aria-hidden="true" /> },
+            { label: "How it's made", icon: <Cpu size={14} aria-hidden="true" />, value: how.value, note: how.note },
           ]}
           primaryAction={<WinButton winLabel="You're ahead of demand" className="w-full" onClick={() => navigate("/workspace/buying-sheet")}>Plan my next order</WinButton>}
           secondaryAction={<Link to="/workspace/forecasts" className="focus-ring inline-flex h-9 items-center justify-center rounded-xl text-sm font-semibold text-accent hover:underline">Open forecasts</Link>}
@@ -187,7 +167,7 @@ export const PlanningBriefDashboard = () => {
       </StepSection>
 
       <StepSection step={2} title="What to do about it">
-        <div className="grid min-w-0 gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid min-w-0 gap-2 md:grid-cols-2 xl:grid-cols-3">
           <BuyPlanBrief headingLevel={3} className="h-full" />
           <TopDecision decision={primary} totals={totals} failed={decisionsFailed} pending={decisions.isPending} image={productImage} formatMoney={fmt}
             readiness={{
@@ -201,9 +181,9 @@ export const PlanningBriefDashboard = () => {
         </div>
       </StepSection>
 
-      <div className="space-y-2">
+      <div className="space-y-1">
         <Disclosure title="Stock check" headingLevel={2} summary={stockSummary} persistKey="dashboard.stock">
-          <div className="grid min-w-0 gap-4 xl:grid-cols-12">
+          <div className="grid min-w-0 gap-2 xl:grid-cols-12">
             <InventorySnapshot headingLevel={3} skus={coverage.data?.skus} confidence={confidence.data?.skus} unavailable={coverage.isError} className="xl:col-span-8" />
             <BestSellers headingLevel={3} className="xl:col-span-4" />
           </div>
@@ -211,7 +191,7 @@ export const PlanningBriefDashboard = () => {
         <Disclosure title="Can you trust this forecast?" headingLevel={2} summary={trustSummary} persistKey="dashboard.trust">
           <DataHealth headingLevel={3} warnings={warnings} qualityFailed={quality.isError} confidenceFailed={confidence.isError}
             lowConfidenceSkus={lowConfidenceSkus} criticalIssues={quality.data?.critical ?? 0} leadTimeAssumed={leadTimeAssumed} />
-          <p className="mt-4 text-xs leading-relaxed text-content-muted">
+          <p className="mt-2 text-xs leading-relaxed text-content-muted">
             The shaded range on the forecast adds up each product's lower and upper estimate. That is wider than a true portfolio range,
             because it assumes every product lands at its extreme together. Recorded sales use complete Monday–Sunday weeks (UTC).
           </p>

@@ -1,7 +1,7 @@
 import clsx from "clsx";
 import type { ReactNode } from "react";
-import { Link } from "react-router-dom";
-import { ArrowRight } from "@/components/ui/icons";
+import { Link } from "react-router";
+import { ArrowRight, ShieldCheck } from "@/components/ui/icons";
 import { Card } from "@/components/ui/Card";
 
 interface Props {
@@ -32,7 +32,7 @@ function Row({ to, kind = "neutral", children }: { to: string; kind?: keyof type
 /** What the confidence and warning figures are made of, each opening the screen that explains it. */
 export function DataHealth({ warnings, qualityFailed, confidenceFailed, lowConfidenceSkus, criticalIssues, leadTimeAssumed, className, headingLevel = 2 }: Props) {
   return (
-    <Card as="section" headingLevel={headingLevel} title="Data health" description="Confidence is a data-quality heuristic, not a held-out accuracy score." className={clsx("flex flex-col", className)}>
+    <Card icon={<ShieldCheck size={17} aria-hidden="true" />} hue="olive" as="section" headingLevel={headingLevel} title="Data health" description="Confidence is a data-quality heuristic, not a held-out accuracy score." className={clsx("flex flex-col", className)}>
       <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
         <Row to="/workspace/data-quality">
           Data warnings: <span data-testid="summary-data-warnings">{qualityFailed ? "Unavailable" : warnings == null ? "Checking…" : warnings}</span>

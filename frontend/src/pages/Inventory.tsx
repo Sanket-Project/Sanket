@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Warehouse, Upload, RefreshCw, Search, ChevronDown, ChevronRight, Trash2 } from "@/components/ui/icons";
+import { Warehouse, Upload, RefreshCw, Search, ChevronDown, ChevronRight, Trash2, Boxes, PackageCheck, Truck } from "@/components/ui/icons";
 import { format, parseISO } from "date-fns";
 import toast from "react-hot-toast";
 import clsx from "clsx";
@@ -21,6 +21,7 @@ import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { FilterBar } from "@/components/ui/FilterBar";
+import { PageActionsSlot } from "@/components/ui/PageActions";
 import { MetricTile } from "@/components/ui/MetricTile";
 import { DataTable, type Column } from "@/components/ui/Table";
 import { ErrorState, LoadingState } from "@/components/ui/StateViews";
@@ -227,7 +228,7 @@ const InventoryWorkspace = () => {
   const clearFilters = () => { setSearch(""); setLocation(""); setAttention("all"); setOffset(0); };
 
   if (isLoading) return <LoadingState variant="table" label="Loading stock" />;
-  return <div className="space-y-6">
+  return <div className="space-y-3">
     <PageHeader eyebrow={<><Warehouse size={14} aria-hidden="true" /> Stock overview</>} title="Inventory"
       description={`See what you have, where it is, and which ${word.many} need attention.`}
       actions={<>
@@ -238,7 +239,10 @@ const InventoryWorkspace = () => {
       </>} />
     {isError ? <div className="rounded-2xl surface-glass"><ErrorState title="Stock could not be loaded" message="An empty position has not been confirmed." retryLabel="Retry stock" onRetry={() => void refresh()} /></div>
       : isTrulyEmpty ? <section className="rounded-2xl surface-glass p-6 sm:p-8">
-        <Warehouse size={30} aria-hidden="true" className="text-accent" />
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <Warehouse size={30} aria-hidden="true" className="text-accent" />
+          <PageActionsSlot />
+        </div>
         <h2 className="t-section mt-4">Build your stock picture</h2>
         <p className="t-body mt-2 max-w-xl">Start with your catalogue, add sales history, then upload the quantities at each warehouse. Your own data will appear here.</p>
         <ol className="mt-6 grid gap-3 lg:grid-cols-3">
@@ -249,13 +253,13 @@ const InventoryWorkspace = () => {
       </section> : <>
         {warehouses.isError && <div className="rounded-2xl surface-glass"><ErrorState title="Warehouse totals could not be loaded" retryLabel="Retry warehouses" onRetry={() => void warehouses.refetch()} /></div>}
         {places.length >= 2 && <WarehouseCards rows={places} selected={location} onSelect={(next) => { setLocation(next); setOffset(0); }} />}
-        <section className="grid gap-4 sm:grid-cols-3" aria-label="Stock totals for current search and location">
-          <MetricTile label="Stock in scope" provenance="recorded" value={data ? fmt(data.total_skus) : null} unit="SKUs" hint={data ? `Across ${fmt(data.total_positions)} stock positions` : undefined} />
-          <MetricTile label="Available units" provenance="recorded" value={data ? fmt(data.totals.available_units) : null} hint="After reservations" />
-          <MetricTile label="Arriving units" provenance="recorded" value={data ? fmt(data.totals.inbound_units) : null} hint="Open inbound quantities" />
+        <section className="grid gap-2 sm:grid-cols-3" aria-label="Stock totals for current search and location">
+          <MetricTile icon={<Boxes size={16} aria-hidden="true" />} label="Stock in scope" provenance="recorded" value={data ? fmt(data.total_skus) : null} unit="SKUs" hint={data ? `Across ${fmt(data.total_positions)} stock positions` : undefined} />
+          <MetricTile icon={<PackageCheck size={16} aria-hidden="true" />} label="Available units" provenance="recorded" value={data ? fmt(data.totals.available_units) : null} hint="After reservations" />
+          <MetricTile icon={<Truck size={16} aria-hidden="true" />} label="Arriving units" provenance="recorded" value={data ? fmt(data.totals.inbound_units) : null} hint="Open inbound quantities" />
         </section>
-        <section className="space-y-4" aria-label="Stock by SKU">
-          <FilterBar label="Stock filters" activeCount={activeFilters} onClear={clearFilters}
+        <section className="space-y-2" aria-label="Stock by SKU">
+          <FilterBar main label="Stock filters" activeCount={activeFilters} onClear={clearFilters}
             filters={<>
               <div className="w-64"><Input type="search" label="Search stock" icon={<Search size={15} aria-hidden="true" />} value={search} onChange={(e) => { setSearch(e.target.value); setOffset(0); }} placeholder={`Product, SKU or ${word.one}`} /></div>
               <div className="w-48"><Select label="Location" value={location} onChange={(e) => { setLocation(e.target.value); setOffset(0); }} options={[{ value: "", label: "All locations" }, ...locationOptions]} /></div>

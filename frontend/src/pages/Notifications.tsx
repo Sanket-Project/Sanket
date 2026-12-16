@@ -80,7 +80,7 @@ const WhatsAppDigest = () => {
 
   if (!data || !draft) {
     return (
-      <div className="space-y-6">
+      <div className="space-y-3">
         {header}
         <QueryBoundary query={config} loading={<LoadingState variant="card" label="Loading digest settings" />} errorTitle="Couldn't load digest settings" retryLabel="Retry digest settings">
           {() => null}
@@ -107,7 +107,7 @@ const WhatsAppDigest = () => {
   const dirty = JSON.stringify(draft) !== JSON.stringify(data.config);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       {header}
 
       {!data.delivery.configured && (
@@ -125,8 +125,8 @@ const WhatsAppDigest = () => {
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <div className="space-y-6">
+      <div className="grid gap-3 lg:grid-cols-2">
+        <div className="space-y-3">
           <Card title="Recipients" description="Owners and buyers who should get the digest.">
             <div className="space-y-2">
               {draft.recipients.length === 0 && (
@@ -182,8 +182,8 @@ const WhatsAppDigest = () => {
           </Card>
 
           <Card title="When and what" description="Tuning that decides whether people keep reading.">
-            <div className="space-y-5">
-              <label className="flex items-center justify-between gap-4">
+            <div className="space-y-2.5">
+              <label className="flex items-center justify-between gap-2">
                 <div>
                   <p className="text-sm font-medium text-content">Send the daily digest</p>
                   <p className="text-xs text-content-subtle">
@@ -242,7 +242,7 @@ const WhatsAppDigest = () => {
                 />
               </div>
 
-              <label className="flex items-center justify-between gap-4">
+              <label className="flex items-center justify-between gap-2">
                 <span className="text-sm font-medium text-content">Include open shortage alerts</span>
                 <input
                   type="checkbox"
@@ -370,15 +370,15 @@ const BuyingSheetEmail = ({ tenantId, userId }: { tenantId: string | null; userI
     <Card title="Buying sheet email" description="Send procurement today's Excel sheet. If it cannot be built, the email explains why.">
       <QueryBoundary query={config} loading={<LoadingState label="Loading email settings" />} errorTitle="Couldn't load email settings" retryLabel="Retry email settings">
         {() => data && current ? (
-          <div className="space-y-5">
+          <div className="space-y-2.5">
             {!data.delivery.configured && <p role="status" className="text-sm text-content-muted">{data.delivery.detail}</p>}
             {!data.worker_enabled && <p className="text-sm text-content-muted">Scheduled email is switched off on the server. Ask your operator to enable it after setup.</p>}
-            <label className="flex items-center justify-between gap-4 text-sm font-medium text-content">
+            <label className="flex items-center justify-between gap-2 text-sm font-medium text-content">
               Send the daily buying sheet
               <input type="checkbox" checked={current.enabled} onChange={e => set("enabled", e.target.checked)} className="h-5 w-5 accent-[var(--accent)]" />
             </label>
             <Input label="Email recipients" name="buying-sheet-recipients" value={recipients ?? current.recipients.join(", ")} onChange={e => setRecipients(e.target.value)} hint="Up to 5 addresses, separated by commas." />
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-2 sm:grid-cols-2">
               <Select label="Email send hour" value={String(current.send_hour)} onChange={e => set("send_hour", Number(e.target.value))} options={HOURS.map(h => ({ value: String(h), label: `${String(h).padStart(2, "0")}:00` }))} />
               <Input label="Email timezone" name="buying-sheet-timezone" value={current.timezone} onChange={e => set("timezone", e.target.value)} hint="For example, Asia/Kolkata or Europe/London." />
             </div>
@@ -408,7 +408,7 @@ const BuyingSheetEmail = ({ tenantId, userId }: { tenantId: string | null; userI
 
 export const NotificationsPage = () => {
   const { role, tenantId, userId } = useAuthStore();
-  return <div className="space-y-6">
+  return <div className="space-y-3">
     <WhatsAppDigest />
     {(role === "owner" || role === "admin") && <BuyingSheetEmail key={`${tenantId}-${userId}`} tenantId={tenantId} userId={userId} />}
   </div>;

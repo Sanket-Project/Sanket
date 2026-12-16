@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { motion, useReducedMotion } from "framer-motion";
 import {
   ArrowRight,
@@ -548,7 +548,7 @@ export const LiveConsoleLanding = ({ onBook, onSandbox }: LiveConsoleLandingProp
         <div className="lc-shell">
           <div className="lc-footer-top">
             <div className="lc-footer-brand">
-              <BrandLogo height={42} />
+              <BrandLogo height={22} />
               <p>Demand forecasting and inventory decisions for supply-chain teams.</p>
             </div>
             <nav aria-label="Footer navigation">

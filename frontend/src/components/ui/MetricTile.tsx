@@ -1,6 +1,6 @@
 import clsx from "clsx";
 import type { ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { ChevronRight } from "@/components/ui/icons";
 
 export type Provenance = "recorded" | "estimated" | "forecast" | "heuristic";
@@ -42,10 +42,12 @@ export const MetricTile = ({ label, value, unit, provenance, hint, tone = "defau
   // Missing data must look neither healthy nor alarming.
   const effectiveTone = missing ? "default" : tone;
   const interactive = Boolean(href || onClick);
+  // A plain figure takes its turn in the row colours; a missing one stays neutral.
+  const chip = !missing && tone === "default" ? "tone-soft tone-icon" : TONE_ICON[effectiveTone];
   const body = (
     <>
       <div className="flex items-start gap-3">
-        {icon && <div className={clsx("grid h-10 w-10 shrink-0 place-items-center rounded-xl", TONE_ICON[effectiveTone])}>{icon}</div>}
+        {icon && <div className={clsx("grid h-10 w-10 shrink-0 place-items-center rounded-xl", chip)}>{icon}</div>}
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             {effectiveTone !== "default" && !icon && <span aria-hidden="true" className={clsx("h-1.5 w-1.5 shrink-0 rounded-full", TONE_DOT[effectiveTone])} />}
@@ -64,7 +66,7 @@ export const MetricTile = ({ label, value, unit, provenance, hint, tone = "defau
       </div>
     </>
   );
-  const cls = clsx("group block min-w-0 rounded-2xl surface-glass p-4 text-left", interactive && "focus-ring transition-colors duration-fast ease-standard hover:border-line-strong", className);
+  const cls = clsx("metric-card group block min-w-0 rounded-2xl surface-glass p-4 text-left", interactive && "focus-ring transition-colors duration-fast ease-standard hover:border-line-strong", className);
   if (href) return <Link to={href} className={cls}>{body}</Link>;
   if (onClick) return <button type="button" onClick={onClick} className={clsx(cls, "w-full")}>{body}</button>;
   return <div className={cls}>{body}</div>;

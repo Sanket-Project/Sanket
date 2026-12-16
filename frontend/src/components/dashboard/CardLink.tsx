@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { ArrowRight } from "@/components/ui/icons";
 
 /** The "go deeper" link every dashboard card ends with, pinned to the card's bottom edge. */

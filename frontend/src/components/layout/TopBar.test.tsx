@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter } from "react-router";
 import { beforeEach, expect, it, vi } from "vitest";
 
 vi.mock("@/stores/auth", () => ({ useAuthStore: () => ({ role: "owner", logout: vi.fn(), decodeToken: () => ({ name: "Test Owner", email: "owner@example.test" }) }) }));
@@ -11,9 +11,8 @@ vi.mock("@/api/shortageAlerts", () => ({ shortageAlertsApi: { list: vi.fn().mock
 vi.mock("@/api/decisions", () => ({ decisionsApi: { list: vi.fn().mockResolvedValue({ decisions: [] }) } }));
 import { TopBar } from "./TopBar";
 import { useTheme } from "@/stores/theme";
-import { useQuickActions } from "@/stores/quickActions";
 
-beforeEach(() => { localStorage.clear(); document.documentElement.classList.remove("dark"); useTheme.setState({ dark: false }); useQuickActions.setState({ open: false }); });
+beforeEach(() => { localStorage.clear(); document.documentElement.classList.remove("dark"); useTheme.setState({ dark: false }); });
 const mount = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><TopBar /></MemoryRouter></QueryClientProvider>);
 
 it("places workspace identity in the header and keeps personal controls inside profile", async () => {
@@ -45,12 +44,20 @@ it("closes profile and notifications when an alert link is selected", async () =
   expect(screen.getByRole("button", { name: "Open profile menu" })).toHaveAttribute("aria-expanded", "false");
 });
 
-it("offers a small search box with the platform shortcut that opens quick actions", () => {
+it("shows the company once, with its initials, where the search box used to be", async () => {
   mount();
-  const search = screen.getByRole("button", { name: "Search or jump to" });
-  expect(within(search).getByText("Ctrl K")).toBeInTheDocument();
-  fireEvent.click(search);
-  expect(useQuickActions.getState().open).toBe(true);
+  const company = await screen.findByRole("group", { name: "Company" });
+  expect(within(company).getByText("Test Apparel")).toBeInTheDocument();
+  expect(within(company).getByText("TA")).toBeInTheDocument();
+  expect(screen.getAllByText("Test Apparel")).toHaveLength(1);
+  expect(screen.queryByRole("button", { name: "Search or jump to" })).not.toBeInTheDocument();
+});
+
+it("centres the company in its own slot, apart from the controls on the right", async () => {
+  mount();
+  const company = await screen.findByRole("group", { name: "Company" });
+  expect(company.parentElement).toHaveClass("justify-center");
+  expect(company.parentElement).not.toContainElement(screen.getByRole("button", { name: "Open profile menu" }));
 });
 
 it("builds the breadcrumb trail from the navigation config", () => {

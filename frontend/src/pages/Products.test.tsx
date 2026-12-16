@@ -1,12 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter } from "react-router";
 import { beforeEach, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({ list: vi.fn(), listAll: vi.fn() }));
 vi.mock("@/api/products", () => ({ productsApi: api }));
 vi.mock("@/api/skus", () => ({ skusApi: { list: async () => [], listAll: async () => [] } }));
-vi.mock("@/components/products/ProductCleanup", () => ({ ProductCleanup: () => null }));
 vi.mock("@/hooks/useWorkspaceIndustry", () => ({ useWorkspaceIndustry: () => "fashion" }));
 import { ProductsPage } from "@/pages/Products";
 
@@ -49,6 +48,36 @@ it("switches views with a labelled control and keeps selection checkboxes outsid
   fireEvent.click(box);
   expect(screen.getByText(/1 of 160 product selected/)).toBeInTheDocument(); // existing copy pluralises on the selected count
   expect(screen.getByRole("checkbox", { name: "Select all products on page" })).toBeInTheDocument();
+});
+
+const catchAll = { ...rows[0], id: "catch", name: "Imported items", external_id: "__imported__", category: "Imported" };
+const sku = (id: string, product_id: string, is_active = true) => ({ id, sku_code: id, product_id, is_active, attributes: {} });
+
+it("lists imported SKUs without a product in a notice, not as a product card", async () => {
+  api.listAll.mockResolvedValue([...rows.slice(0, 3), catchAll]);
+  const skus = await import("@/api/skus");
+  const spy = vi.spyOn(skus.skusApi, "listAll").mockResolvedValue(
+    [sku("a", "catch"), sku("b", "catch"), sku("c", "catch", false), sku("d", "0")] as never);
+  show();
+  await screen.findByText("Product 0");
+  const notice = await screen.findByRole("status", { name: "SKUs without a product" });
+  expect(within(notice).getByText(/2 SKUs have no product/)).toBeInTheDocument();
+  expect(within(notice).getByRole("link", { name: "View these SKUs" })).toHaveAttribute("href", "/workspace/products/catch");
+  expect(screen.queryByRole("button", { name: "Open Imported items" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("option", { name: "Imported" })).not.toBeInTheDocument();
+  spy.mockRestore();
+});
+
+it("shows no notice once every active SKU belongs to a product", async () => {
+  api.listAll.mockResolvedValue([...rows.slice(0, 3), catchAll]);
+  const skus = await import("@/api/skus");
+  const spy = vi.spyOn(skus.skusApi, "listAll").mockResolvedValue([sku("c", "catch", false), sku("d", "0")] as never);
+  show();
+  await screen.findByText("Product 0");
+  await screen.findByText("1 SKU");
+  expect(screen.queryByRole("status", { name: "SKUs without a product" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Open Imported items" })).not.toBeInTheDocument();
+  spy.mockRestore();
 });
 
 it("shows SKU counts as unavailable when the SKU list fails, not as zero", async () => {

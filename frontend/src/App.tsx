@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect } from "react";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
 import { Toaster } from "react-hot-toast";
 
@@ -107,8 +107,9 @@ const DataQualityPage = lazy(() =>
 const NotificationsPage = lazy(() =>
   import("@/pages/Notifications").then((m) => ({ default: m.NotificationsPage }))
 );
-const ReleaseAdminPage = lazy(() =>
-  import("@/pages/ReleaseAdmin").then((m) => ({ default: m.ReleaseAdminPage }))
+// Release admin moved into Settings > Administration; old links land there.
+const LegacyReleaseAdminRedirect = lazy(() =>
+  import("@/pages/Settings").then((m) => ({ default: m.LegacyReleaseAdminRedirect }))
 );
 
 /** Consistent loading fallback for all lazy-loaded pages */
@@ -257,7 +258,7 @@ export default function App() {
             <Route path="webhooks" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><WebhooksPage /></Suspense></ErrorBoundary>} />
             <Route path="integrations" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><IntegrationsPage /></Suspense></ErrorBoundary>} />
             <Route path="settings" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><SettingsPage /></Suspense></ErrorBoundary>} />
-            <Route path="admin" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><ReleaseAdminPage /></Suspense></ErrorBoundary>} />
+            <Route path="admin" element={<Suspense fallback={<PageFallback />}><LegacyReleaseAdminRedirect /></Suspense>} />
             <Route path="profile" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><ProfilePage /></Suspense></ErrorBoundary>} />
           </Route>
           {/* 404 — show a proper page instead of silently redirecting */}

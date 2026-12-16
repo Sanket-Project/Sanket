@@ -33,9 +33,6 @@ import IconlyChevronUp from "react-iconly/dist/Icons/ChevronUp.mjs";
 import IconlyDelete from "react-iconly/dist/Icons/Delete.mjs";
 import IconlyDocument from "react-iconly/dist/Icons/Document.mjs";
 import IconlyDownload from "react-iconly/dist/Icons/Download.mjs";
-import IconlyFilter from "react-iconly/dist/Icons/Filter.mjs";
-import IconlyFilter2 from "react-iconly/dist/Icons/Filter2.mjs";
-import IconlyHeart from "react-iconly/dist/Icons/Heart.mjs";
 import IconlyHide from "react-iconly/dist/Icons/Hide.mjs";
 import IconlyImage from "react-iconly/dist/Icons/Image.mjs";
 import IconlyLocation from "react-iconly/dist/Icons/Location.mjs";
@@ -45,7 +42,6 @@ import IconlyMessage from "react-iconly/dist/Icons/Message.mjs";
 import IconlyNotification from "react-iconly/dist/Icons/Notification.mjs";
 import IconlyPlay from "react-iconly/dist/Icons/Play.mjs";
 import IconlyPlus from "react-iconly/dist/Icons/Plus.mjs";
-import IconlyScan from "react-iconly/dist/Icons/Scan.mjs";
 import IconlySearch from "react-iconly/dist/Icons/Search.mjs";
 import IconlySend from "react-iconly/dist/Icons/Send.mjs";
 import IconlySetting from "react-iconly/dist/Icons/Setting.mjs";
@@ -53,7 +49,6 @@ import IconlyShieldDone from "react-iconly/dist/Icons/ShieldDone.mjs";
 import IconlyShow from "react-iconly/dist/Icons/Show.mjs";
 import IconlyStar from "react-iconly/dist/Icons/Star.mjs";
 import IconlyTimeCircle from "react-iconly/dist/Icons/TimeCircle.mjs";
-import IconlyTimeSquare from "react-iconly/dist/Icons/TimeSquare.mjs";
 import IconlyTwoUsers from "react-iconly/dist/Icons/TwoUsers.mjs";
 import IconlyUpload from "react-iconly/dist/Icons/Upload.mjs";
 import IconlyUser from "react-iconly/dist/Icons/User.mjs";
@@ -156,15 +151,11 @@ export const ShieldCheck = fromIconly(IconlyShieldDone, "ShieldCheck");
 export const Bell = fromIconly(IconlyNotification, "Bell");
 export const Mail = fromIconly(IconlyMessage, "Mail");
 export const MessageCircle = fromIconly(IconlyChat, "MessageCircle");
-export const MessageSquare = fromIconly(IconlyChat, "MessageSquare");
 export const Send = fromIconly(IconlySend, "Send");
 
 /* Time */
 export const Clock = fromIconly(IconlyTimeCircle, "Clock");
-export const Timer = fromIconly(IconlyTimeSquare, "Timer");
 export const Calendar = fromIconly(IconlyCalendar, "Calendar");
-export const CalendarCheck = fromIconly(IconlyCalendar, "CalendarCheck");
-export const CalendarClock = fromIconly(IconlyCalendar, "CalendarClock");
 
 /* Actions */
 export const Plus = fromIconly(IconlyPlus, "Plus");
@@ -173,16 +164,12 @@ export const Download = fromIconly(IconlyDownload, "Download");
 export const Upload = fromIconly(IconlyUpload, "Upload");
 export const UploadCloud = fromIconly(IconlyUpload, "UploadCloud");
 export const Play = fromIconly(IconlyPlay, "Play");
-export const Filter = fromIconly(IconlyFilter2, "Filter");
-export const SlidersHorizontal = fromIconly(IconlyFilter, "SlidersHorizontal");
-export const ScanSearch = fromIconly(IconlyScan, "ScanSearch");
 
 /* Objects and media */
 export const FileText = fromIconly(IconlyDocument, "FileText");
 export const Image = fromIconly(IconlyImage, "Image");
 export const Camera = fromIconly(IconlyCamera, "Camera");
 export const Star = fromIconly(IconlyStar, "Star");
-export const Heart = fromIconly(IconlyHeart, "Heart");
 export const MapPin = fromIconly(IconlyLocation, "MapPin");
 
 /* Commerce */
@@ -207,7 +194,6 @@ export {
   ArrowUp,
   ArrowUpRight,
   Award,
-  Banknote,
   BookOpen,
   Boxes,
   Building,
@@ -215,26 +201,19 @@ export {
   Check,
   CheckCircle,
   CheckCircle2,
-  Circle,
   CircleAlert,
   CircleDashed,
   CircleDollarSign,
-  CircleDot,
   CloudRain,
-  CloudSun,
   Code,
   Copy,
   Cpu,
   Database,
   DollarSign,
-  DropletIcon,
   ExternalLink,
   FileCheck2,
   FileSpreadsheet,
-  Flame,
-  FlaskConical,
   Gauge,
-  GitBranch,
   Globe,
   Info,
   Layers,
@@ -243,7 +222,7 @@ export {
   List,
   Loader2,
   Maximize2,
-  Megaphone,
+  Minimize2,
   Menu,
   Minus,
   Moon,
@@ -255,20 +234,14 @@ export {
   Radio,
   Receipt,
   RefreshCw,
-  RotateCcw,
   Save,
-  Scale,
-  Server,
-  ShipIcon,
   Shirt,
   Sparkles,
   Sprout,
-  Stethoscope,
   Sun,
   Tag,
   Target,
   Terminal,
-  Thermometer,
   TrendingDown,
   TrendingUp,
   Truck,
@@ -276,7 +249,6 @@ export {
   Warehouse,
   Webhook,
   Wheat,
-  Wind,
   Workflow,
   Wrench,
   X,

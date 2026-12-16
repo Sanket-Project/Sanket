@@ -43,7 +43,7 @@ export function SalesTrendPlot({ chartType, points, partial, height, seriesLabel
     }));
     return partial ? [...rows, { bucket: partial.key, value: null, partial: partial.value, vsAverage: null }] : rows;
   }, [points, partial, stats]);
-  const dot = data.length < 16 ? { r: 3.5, fill: "var(--accent)", strokeWidth: 0 } : false;
+  const dot = data.length < 16 ? { r: 3.5, fill: "var(--chart-actual)", strokeWidth: 0 } : false;
   const barLabels = chartType === "bar" && data.length <= MAX_BAR_LABELS;
 
   return <div role="img" aria-label={ariaLabel}>
@@ -64,21 +64,21 @@ export function SalesTrendPlot({ chartType, points, partial, height, seriesLabel
           { key: "vsAverage", label: "Compared with average", kind: "other", format: describeVsAverage, hideEmpty: true },
         ]} />} cursor={{ stroke: "var(--border-strong)", strokeWidth: 1 }} />
         {chartType === "bar" ? <>
-          <Bar dataKey="value" stackId="sales" fill="var(--accent)" maxBarSize={48} radius={[3, 3, 0, 0]} isAnimationActive={false}>
+          <Bar dataKey="value" stackId="sales" fill="var(--chart-actual)" maxBarSize={48} radius={[3, 3, 0, 0]} isAnimationActive={false}>
             {barLabels && <LabelList dataKey="value" position="top" fontSize={11} fill="var(--text-muted)" formatter={(value: number | null) => value == null ? "" : formatAxisValue(value)} />}
           </Bar>
-          <Bar dataKey="partial" stackId="sales" fill="var(--accent)" fillOpacity={0.35} maxBarSize={48} radius={[3, 3, 0, 0]} isAnimationActive={false} />
+          <Bar dataKey="partial" stackId="sales" fill="var(--chart-actual)" fillOpacity={0.35} maxBarSize={48} radius={[3, 3, 0, 0]} isAnimationActive={false} />
         </> : <>
           {chartType === "line"
-            ? <Line type="linear" dataKey="value" stroke="var(--accent)" strokeWidth={2.5} dot={dot} connectNulls={false} isAnimationActive={false} />
-            : <Area type="linear" dataKey="value" stroke="var(--accent)" strokeWidth={2.5} fill={`url(#${gradientId})`} dot={dot} activeDot={{ r: 5 }} connectNulls={false} isAnimationActive={false} />}
-          <Line dataKey="partial" stroke="none" dot={{ r: 4.5, fill: "var(--surface)", stroke: "var(--accent)", strokeWidth: 2 }} legendType="none" isAnimationActive={false} />
+            ? <Line type="linear" dataKey="value" stroke="var(--chart-actual)" strokeWidth={2.5} dot={dot} connectNulls={false} isAnimationActive={false} />
+            : <Area type="linear" dataKey="value" stroke="var(--chart-actual)" strokeWidth={2.5} fill={`url(#${gradientId})`} dot={dot} activeDot={{ r: 5 }} connectNulls={false} isAnimationActive={false} />}
+          <Line dataKey="partial" stroke="none" dot={{ r: 4.5, fill: "var(--surface)", stroke: "var(--chart-actual)", strokeWidth: 2 }} legendType="none" isAnimationActive={false} />
         </>}
         {stats && <ReferenceLine y={stats.average} stroke="var(--border-strong)" strokeDasharray="4 4"
           label={<AverageLabel text={`Average ${formatValue(stats.average)}`} />} />}
-        {stats?.highest && !barLabels && <ReferenceDot x={stats.highest.key} y={stats.highest.value} r={4} fill="var(--accent)" stroke="var(--surface)"
+        {stats?.highest && !barLabels && <ReferenceDot x={stats.highest.key} y={stats.highest.value} r={4} fill="var(--chart-actual)" stroke="var(--surface)"
           label={{ ...LABEL, value: `Highest ${formatValue(stats.highest.value)}`, position: "top" }} />}
-        {stats?.lowest && !barLabels && <ReferenceDot x={stats.lowest.key} y={stats.lowest.value} r={4} fill="var(--accent)" stroke="var(--surface)"
+        {stats?.lowest && !barLabels && <ReferenceDot x={stats.lowest.key} y={stats.lowest.value} r={4} fill="var(--chart-actual)" stroke="var(--surface)"
           label={{ ...LABEL, value: `Lowest ${formatValue(stats.lowest.value)}`, position: "top" }} />}
         {partial && <ReferenceDot x={partial.key} y={partial.value} r={0} fill="none" stroke="none" label={{ ...LABEL, value: "So far", position: "top" }} />}
       </ComposedChart>

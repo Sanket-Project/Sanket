@@ -1,3 +1,4 @@
+import { Star } from "@/components/ui/icons";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { salesAnalyticsApi, type TopProductPeriod, type TopProductRow } from "@/api/salesAnalytics";
@@ -32,7 +33,7 @@ export function BestSellers({ className, headingLevel = 2 }: { className?: strin
     </> },
   ];
   return (
-    <Card as="section" headingLevel={headingLevel} title="Best selling products" description="Ranked by items sold, before returns" className={clsx("flex flex-col", className)}
+    <Card icon={<Star size={17} aria-hidden="true" />} hue="plum" as="section" headingLevel={headingLevel} title="Best selling products" description="Ranked by items sold, before returns" className={clsx("flex flex-col", className)}
       action={<Select size="sm" aria-label="Best-seller period" value={period} onChange={event => setPeriod(event.target.value as TopProductPeriod)} options={PERIODS} />}>
       {top.isLoading ? <LoadingState variant="table" rows={5} label="Loading products" />
         : top.isError ? <ErrorState title="Product sales unavailable" retryLabel="Retry products" onRetry={() => void top.refetch()} />

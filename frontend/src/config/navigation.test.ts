@@ -4,7 +4,8 @@ import { HIDDEN_ROUTES, NAV_GROUPS, allDestinations, breadcrumbsFor, leafActive,
 
 const app = readFileSync("src/App.tsx", "utf8");
 const workspace = app.slice(app.indexOf('path="/workspace"'), app.indexOf('path="*"'));
-const childPaths = [...workspace.matchAll(/<Route path="([^"]+)"/g)].map((m) => m[1]);
+// Routes that only redirect (e.g. the old /workspace/admin) have no page and no trail of their own.
+const childPaths = [...workspace.matchAll(/<Route path="([^"]+)"(.*)/g)].filter((m) => !/Redirect|<Navigate/.test(m[2])).map((m) => m[1]);
 
 describe("navigation config", () => {
   it("gives every workspace route a breadcrumb trail", () => {
@@ -60,15 +61,17 @@ describe("navigation config", () => {
     expect(allDestinations("pharma").map((d) => d.label)).toContain("GxP batches");
   });
 
-  it("lists Release admin in navigation and search only for workspace owners and admins", () => {
+  it("keeps Release admin out of the sidebar and offers it in quick actions only to owners and admins", () => {
+    for (const role of ["owner", "admin", "analyst", "viewer", "api_service", null] as const) {
+      const sidebar = navForIndustry("fashion", role).flatMap((g) => g.entries);
+      expect(sidebar.map((e) => e.to)).not.toContain("/workspace/admin");
+      expect(sidebar.map((e) => e.label)).not.toContain("Release admin");
+    }
     for (const role of ["owner", "admin"] as const) {
-      expect(navForIndustry("fashion", role).flatMap((g) => g.entries).map((e) => e.to)).toContain("/workspace/admin");
-      expect(allDestinations("fashion", role).map((e) => e.to)).toContain("/workspace/admin");
+      expect(allDestinations("fashion", role)).toContainEqual(expect.objectContaining({ label: "Model releases", to: "/workspace/settings?tab=admin" }));
     }
     for (const role of ["analyst", "viewer", "api_service", null] as const) {
-      expect(navForIndustry("fashion", role).flatMap((g) => g.entries).map((e) => e.to)).not.toContain("/workspace/admin");
-      expect(allDestinations("fashion", role).map((e) => e.to)).not.toContain("/workspace/admin");
+      expect(allDestinations("fashion", role).map((e) => e.label)).not.toContain("Model releases");
     }
-    expect(breadcrumbsFor("/workspace/admin")).toEqual([{ label: "Release admin" }]);
   });
 });

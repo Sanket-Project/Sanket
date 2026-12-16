@@ -62,9 +62,9 @@ export const StepBaseline = forwardRef<StepHandle, StepProps>(function StepBasel
   }));
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-2">
       <div className="rounded-2xl border border-line bg-surface p-6">
-        <div className="flex items-start gap-4">
+        <div className="flex items-start gap-2">
           <span
             className={clsx(
               "grid h-12 w-12 shrink-0 place-items-center rounded-2xl",

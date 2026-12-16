@@ -108,12 +108,12 @@ export const StepCalendar = forwardRef<StepHandle, StepProps>(function StepCalen
   }));
 
   return (
-    <form className="space-y-6" onSubmit={(e) => e.preventDefault()}>
+    <form className="space-y-3" onSubmit={(e) => e.preventDefault()}>
       <section>
         <h3 className="mb-3 font-heading text-sm font-semibold tracking-tight text-content">
           Calendar
         </h3>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-2 sm:grid-cols-2">
           <Select label="Fiscal year starts" {...register("calendar.fiscal_year_start_month", { valueAsNumber: true })}>
             {MONTHS.map((m, i) => (
               <option key={m} value={i + 1}>{m}</option>
@@ -135,7 +135,7 @@ export const StepCalendar = forwardRef<StepHandle, StepProps>(function StepCalen
         <h3 className="mb-3 font-heading text-sm font-semibold tracking-tight text-content">
           Planning rules
         </h3>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-2 sm:grid-cols-2">
           <Input label="Min. history (weeks)" hint="Minimum data before forecasting a SKU" type="number" min={0} max={520} error={errors.rules?.min_history_weeks && "Enter 0 to 520 weeks"} {...register("rules.min_history_weeks", { valueAsNumber: true })} />
           <Input label="Service level" hint="Target fill rate (0.50–0.999)" type="number" step="0.01" min={0.5} max={0.999} error={errors.rules?.default_service_level && "Enter 0.50 to 0.999"} {...register("rules.default_service_level", { valueAsNumber: true })} />
           <Select label="Review cadence" {...register("rules.review_cadence")}>

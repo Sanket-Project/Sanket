@@ -1,157 +1,92 @@
 import clsx from "clsx";
 
-const WORDMARK_SRC = "/sanket-wordmark.png";
-const WORDMARK_ALT = "Sanket — Supply Chain & Forecasting";
-
-interface BrandLogoProps {
-  /** Rendered height of the supplied wordmark asset in pixels. */
-  height?: number;
-  className?: string;
-  /** Always use the light surface, for layouts that stay dark in both themes. Dark mode adds it anyway. */
-  surface?: boolean;
-}
-
-export function BrandLogo({
-  height = 40,
-  className,
-  surface = false,
-}: BrandLogoProps) {
-  return (
-    <img
-      src={WORDMARK_SRC}
-      alt={WORDMARK_ALT}
-      className={clsx(
-        "block w-auto object-contain",
-        surface ? "rounded-lg bg-white px-2 py-1" : "dark:rounded-lg dark:bg-white dark:px-2 dark:py-1",
-        className,
-      )}
-      style={{ height }}
-    />
-  );
-}
-
 /**
- * SANKET brand mark — the "forecast peak".
- *
- * A single rising-and-cresting curve (a demand signal peaking) with a node dot
- * at the predicted apex. The curve also quietly reads as an "S". Drawn in the
- * brand palette: Blue Whale tile (#03363D) + Jet Stream curve (#BDD9D7).
- * See frontend/DESIGN.md for the full rationale.
+ * The SANKET logo, traced from the supplied artwork (1774×887) as vectors, so it
+ * sits on any surface with no background of its own and takes the theme's colour.
  */
 
-const BLUE_WHALE = "#03363D";
-const JET_STREAM = "#BDD9D7";
+const WORDMARK_LABEL = "Sanket — Supply Chain & Forecasting";
 
-type LogoVariant = "tile" | "bare";
+/** The "A": a chevron with no crossbar, holding a solid triangle. */
+const A_CHEVRON = "M499 485 598 320h24l98 165h-38L610 362l-73 123Z";
+const A_TRIANGLE = "m610 419 45 66h-88Z";
 
-interface LogoMarkProps {
-  /** Square size of the mark in pixels. */
-  size?: number;
-  /** "tile" = teal rounded tile with Jet Stream curve; "bare" = curve only, in currentColor. */
-  variant?: LogoVariant;
-  /** Override the curve/stroke color. */
-  curveColor?: string;
-  /** Override the tile fill (tile variant only). */
-  tileColor?: string;
+const LETTERS = [
+  // S
+  "M485.5 328.5C458 319.5 430 315 400 315c-52 0-80.5 21-80.5 52 0 31 25.5 44.500 71.5 48.500l32 3c20 2 29 7.500 29 19 0 13.500-16 21.500-48 21.500-27 0-53-6-78-17l-13.500 29.500C341 483 372 489 404 489c59 0 90-21 90-54 0-30-24-44-67-48l-33-3c-21-2-30-7-30-18 0-13 15-20.500 41-20.500 24 0 46 4 68 12Z",
+  A_CHEVRON,
+  A_TRIANGLE,
+  // N
+  "M734 320h27l115 113V320h33v165h-29L769 376v109h-35Z",
+  // K
+  "M938 320h37v74l90-74h46l-88 75 93 90h-49l-72-70-20 15v55h-37Z",
+  // E
+  "M1129 320h150v30h-113v36h112v29h-112v25c0 10 5 15 15 15h103v30h-114c-27 0-41-14-41-39Z",
+  // T
+  "M1299 320h165v29h-64v136h-39V349h-62Z",
+];
+
+const TAGLINE = [
+  { word: "PREDICT", x: 311, width: 300 },
+  { word: "OPTIMIZE", x: 734, width: 338 },
+  { word: "SUPPLY", x: 1200, width: 265 },
+];
+const TAGLINE_DOTS = [673, 1137];
+
+interface BrandLogoProps {
+  /** Rendered height in pixels; the width follows. */
+  height?: number;
   className?: string;
-  title?: string;
+  /** For layouts that stay dark in both themes: draws the logo in cream. */
+  onDark?: boolean;
+  /** Adds "Predict • Optimize • Supply". Only where it is large enough to read (40px and up). */
+  tagline?: boolean;
 }
 
-export function LogoMark({
-  size = 36,
-  variant = "tile",
-  curveColor,
-  tileColor,
-  className,
-  title = "SANKET",
-}: LogoMarkProps) {
-  const isTile = variant === "tile";
-  const stroke = curveColor ?? (isTile ? JET_STREAM : "currentColor");
-  const node = curveColor ?? (isTile ? "#ffffff" : "currentColor");
-
+export function BrandLogo({ height = 24, className, onDark = false, tagline = false }: BrandLogoProps) {
+  const box = tagline ? { width: 1156, height: 250 } : { width: 1154, height: 176 };
   return (
     <svg
-      width={size}
-      height={size}
-      viewBox="0 0 64 64"
-      fill="none"
       role="img"
-      aria-label={title}
-      className={className}
+      aria-label={WORDMARK_LABEL}
+      viewBox={`311 314 ${box.width} ${box.height}`}
+      width={Math.round((height * box.width) / box.height)}
+      height={height}
+      fill="currentColor"
+      className={clsx("block max-w-full shrink-0", onDark ? "text-[rgb(var(--cream))]" : "text-content", className)}
     >
-      {isTile && (
-        <>
-          <rect width="64" height="64" rx="14" fill={tileColor ?? BLUE_WHALE} />
-          <rect
-            x="0.75"
-            y="0.75"
-            width="62.5"
-            height="62.5"
-            rx="13.25"
-            fill="none"
-            stroke={JET_STREAM}
-            strokeOpacity="0.16"
-            strokeWidth="1.5"
-          />
-        </>
+      {LETTERS.map((d) => <path key={d} d={d} />)}
+      {tagline && (
+        <g fontSize="48" fontWeight="500" fontFamily="'DM Sans', sans-serif">
+          {TAGLINE.map(({ word, x, width }) => (
+            <text key={word} x={x} y="561" textLength={width} lengthAdjust="spacing">{word}</text>
+          ))}
+          {TAGLINE_DOTS.map((x) => <circle key={x} cx={x} cy="544" r="8" />)}
+        </g>
       )}
-      <line
-        x1="13"
-        y1="46"
-        x2="51"
-        y2="46"
-        stroke={stroke}
-        strokeWidth="1.8"
-        strokeLinecap="round"
-        opacity="0.22"
-      />
-      <path
-        d="M13 42 C22 42 24 23 32 21 C40 19 43 33 51 30"
-        fill="none"
-        stroke={stroke}
-        strokeWidth="3.4"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <circle cx="32" cy="21" r="3.4" fill={node} />
     </svg>
   );
 }
 
-interface LogoProps extends LogoMarkProps {
-  /** Show the "SANKET" wordmark next to the mark. */
-  showWordmark?: boolean;
-  /** Wordmark text. */
-  wordmark?: string;
-  /** Optional small caps kicker under the wordmark, e.g. "Predictive OS". */
-  kicker?: string;
-  /** Extra classes on the wordmark text (color, etc.). Defaults to inherit. */
-  wordmarkClassName?: string;
-  /** Extra classes on the kicker text. */
-  kickerClassName?: string;
+interface LogoMarkProps {
+  /** Square size of the mark in pixels. */
+  size?: number;
+  /** "tile" = the A on a rounded square; "bare" = the A alone, in currentColor. */
+  variant?: "tile" | "bare";
+  className?: string;
+  title?: string;
 }
 
-export default function Logo({
-  showWordmark = true,
-  className,
-  size = 36,
-  variant,
-  curveColor,
-  tileColor,
-  title,
-}: LogoProps) {
-  if (showWordmark) {
-    return <BrandLogo height={size} className={className} />;
-  }
-
+/** The compact mark for places too small for the wordmark: the A and its triangle. */
+export function LogoMark({ size = 36, variant = "tile", className, title = "SANKET" }: LogoMarkProps) {
+  const isTile = variant === "tile";
   return (
-    <LogoMark
-      size={size}
-      variant={variant}
-      curveColor={curveColor}
-      tileColor={tileColor}
-      title={title}
-      className={className}
-    />
+    <svg width={size} height={size} viewBox="0 0 64 64" role="img" aria-label={title} className={className}>
+      {isTile && <rect width="64" height="64" rx="14" fill="var(--accent)" />}
+      <g transform="translate(10 15.57) scale(0.199) translate(-499 -320)" fill={isTile ? "var(--accent-fg)" : "currentColor"}>
+        <path d={A_CHEVRON} />
+        <path d={A_TRIANGLE} />
+      </g>
+    </svg>
   );
 }

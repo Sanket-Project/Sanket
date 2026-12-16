@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { forecastBoardApi, type BoardCard, type BoardSource, type WhyResponse } from "@/api/forecastBoard";
 import { explanationDriverLabel, signedPoints } from "@/components/charts/ForecastChangeExplanation";
 import { ForecastChart } from "@/components/charts/ForecastChart";

@@ -6,6 +6,13 @@ dist-ssr
 .env.*.local
 .vite
 
+# `tsc -b` emits these from vite.config.ts (tsconfig.node.json is composite),
+# and Vite leaves timestamp bundles behind when a config load is interrupted.
+# Every script passes --config vite.config.ts, so none of them is a source file.
+vite.config.js
+vite.config.d.ts
+vite.config.*.timestamp-*
+
 # Editor
 .idea
 .vscode

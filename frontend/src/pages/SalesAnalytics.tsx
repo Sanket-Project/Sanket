@@ -1,12 +1,18 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { format, parseISO } from "date-fns";
-import { Maximize2 } from "@/components/ui/icons";
+import { Maximize2, CircleDollarSign, Package, Calendar, Receipt } from "@/components/ui/icons";
 import { salesAnalyticsApi, type SalesBucket, type SalesTimeseriesPoint, type TopProductPeriod, type TopProductRow } from "@/api/salesAnalytics";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { PageActionsSlot } from "@/components/ui/PageActions";
+import { StepSection } from "@/components/ui/StepSection";
+import { SanketAstryx } from "@/components/astryx/SanketAstryx";
+import { BandCard } from "@/components/astryx/BandCard";
+import { Grid } from "@astryxdesign/core/Grid";
+import { VStack } from "@astryxdesign/core/Stack";
 import { Select } from "@/components/ui/Select";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Section } from "@/components/ui/Section";
@@ -150,13 +156,15 @@ export const SalesAnalyticsPage = () => {
   const deleteButton = canDelete && <Button variant="danger-outline" onClick={() => setConfirmDelete(true)}>Delete all sales</Button>;
   const rangePill = summaryQuery.isSuccess && <DateRangePill label="Sales date range" text={period} value={dateRange} onChange={value => setDateRange(value as DateRange)} options={RANGES} />;
   const header = <PageHeader title="Sales Analytics" description="Turn your sales data into decisions. Explore performance, trends and key products."
-    actions={<>{rangePill}{deleteButton}</>} />;
+    actions={deleteButton || undefined} />;
   const deleteDialog = canDelete && <ConfirmDialog open={confirmDelete} onClose={() => { setConfirmDelete(false); deletion.reset(); }} title="Delete all sales?" confirmLabel="Confirm delete all sales" loading={deletion.isPending} onConfirm={() => deletion.mutate()} message={<><p>This permanently deletes sales history, related returns and imported reports for {industry}. Products and inventory are kept.</p>{deletion.isError && <p role="alert" className="mt-3 text-sm text-red-700">{getErrorMessage(deletion.error, "Sales could not be deleted. Please try again.")}</p>}</>} />;
-  const page = (body: ReactNode) => <section aria-label="Sales performance overview" className="sales-overview space-y-6">{header}{deleteDialog}{body}</section>;
+  const page = (body: ReactNode) => <SanketAstryx><section aria-label="Sales performance overview" className="sales-overview">
+    <VStack gap={3}>{header}{deleteDialog}{body}</VStack>
+  </section></SanketAstryx>;
 
   if (reports.isLoading) return page(<LoadingState variant="card" label="Loading sales" />);
   if (reports.isError) return page(<ErrorState title="Client reports unavailable" message="We couldn't load these numbers. Try again." retryLabel="Retry reports" onRetry={() => void reports.refetch()} />);
-  if (reports.data?.report) return <div className="space-y-4">{canDelete && <div className="flex justify-end">{deleteButton}</div>}{deleteDialog}<ClientReports report={reports.data.report} /></div>;
+  if (reports.data?.report) return <div className="space-y-2">{canDelete && <div className="flex justify-end">{deleteButton}</div>}{deleteDialog}<ClientReports report={reports.data.report} /></div>;
   if (summaryQuery.isLoading) return page(<LoadingState variant="card" label="Loading sales" />);
   if (summaryQuery.isError || !summaryQuery.data) return page(<ErrorState title="Sales unavailable" message="We couldn't load these numbers. Try again." retryLabel="Retry sales" onRetry={() => void summaryQuery.refetch()} />);
   const summary = summaryQuery.data;
@@ -194,21 +202,28 @@ export const SalesAnalyticsPage = () => {
   const branchPeriod = branchesQuery.data?.period_start ? `${dateLabel(branchesQuery.data.period_start)} – ${dateLabel(branchesQuery.data.as_of)}` : period;
 
   return page(<>
-    {namedBranches.length > 1 && <WarehouseSelector rows={namedBranches} value={warehouse} onChange={setWarehouse} noun={noun} />}
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      <KpiTrendCard label="Sales (before returns)" value={cardValue(periodMoney)} points={revenuePoints}
+    {/* Astryx dashboard band 1: one overview card. Range, location and page actions on top,
+        the four headline numbers below, all re-reading from that one filter. */}
+    <BandCard title="Sales overview" subtitle={`${period} · before returns`} actions={<>
+      {namedBranches.length > 1 && <WarehouseSelector rows={namedBranches} value={warehouse} onChange={setWarehouse} noun={noun} />}
+      {rangePill}
+      <PageActionsSlot />
+    </>}>
+      <Grid columns={{ minWidth: 220, repeat: "fit" }} gap={3}>
+      <KpiTrendCard bare icon={<CircleDollarSign size={16} aria-hidden="true" />} label="Sales (before returns)" value={cardValue(periodMoney)} points={revenuePoints}
         change={mixed || !seriesReady ? null : percentChange(periodRevenue, prior?.gross_revenue ?? null)} changeLabel="vs previous period"
         unavailable={noComparison(prior?.gross_revenue, true)} />
-      <KpiTrendCard label="Items sold" value={cardValue(fmtNumber(periodUnits))} note="Before returns" points={settled.map(point => point.units_sold)}
+      <KpiTrendCard bare icon={<Package size={16} aria-hidden="true" />} label="Items sold" value={cardValue(fmtNumber(periodUnits))} note="Before returns" points={settled.map(point => point.units_sold)}
         change={seriesReady ? percentChange(periodUnits, prior?.units_sold ?? null) : null} changeLabel="vs previous period"
         unavailable={noComparison(prior?.units_sold, false)} />
-      <KpiTrendCard label="This month" value={<BucketMoney bucket={summary.month} currency={summary.currency} />} points={revenuePoints}
+      <KpiTrendCard bare icon={<Calendar size={16} aria-hidden="true" />} label="This month" value={<BucketMoney bucket={summary.month} currency={summary.currency} />} points={revenuePoints}
         change={summary.month.revenue_delta} changeLabel="vs same days last month" unavailable="Comparison unavailable" />
-      <KpiTrendCard label="Average order value" value={cardValue(orderValue == null ? "Unavailable" : formatPrice(orderValue, series?.currency))}
+      <KpiTrendCard bare icon={<Receipt size={16} aria-hidden="true" />} label="Average order value" value={cardValue(orderValue == null ? "Unavailable" : formatPrice(orderValue, series?.currency))}
         points={mixed ? undefined : settled.map(point => point.transactions && point.gross_revenue != null ? point.gross_revenue / point.transactions : null)}
         change={percentChange(orderValue, priorOrderValue)} changeLabel="vs previous period"
         unavailable={seriesReady && mixed ? "Mixed currencies can't be averaged" : seriesReady && !recordsCounted ? "Sales records are not counted yet" : noComparison(priorOrderValue, true)} />
-    </div>
+    </Grid>
+    </BandCard>
 
     <div className="min-w-0 space-y-3">
       <ChartFrame title="Sales over time" description={`${GROUPING.find(group => group.value === granularity)!.label} sales trend`} height={320} summary={chartSummary}
@@ -239,7 +254,9 @@ export const SalesAnalyticsPage = () => {
         : plot(480)}
     </Modal>
 
-    <div className={hasLocations || branchesQuery.isError ? "grid items-start gap-6 lg:grid-cols-2" : undefined}>
+    {/* Astryx dashboard band 3: supporting tables, side by side when there is room. */}
+    <StepSection step={3} title="Where and what sells" hint="Sales by location and your best sellers for the period">
+    <div className={hasLocations || branchesQuery.isError ? "grid items-start gap-3 lg:grid-cols-2" : undefined}>
       {branchesQuery.isError ? <ErrorState title="Location comparison unavailable" retryLabel="Retry locations" onRetry={() => void branchesQuery.refetch()} /> : <BranchSales variant="compact" grouping="location" period={branchPeriod} rows={(branchesQuery.data?.branches ?? []).map(row => ({ name: row.name, amount: row.gross_revenue, units: row.units_sold, currency: row.currency, revenue_by_currency: row.revenue_by_currency }))} unassigned={branchesQuery.data?.unassigned_records} />}
 
       <Card title="Top selling products" description="Choose a period to see rankings"
@@ -250,21 +267,22 @@ export const SalesAnalyticsPage = () => {
           : <Table data={topQuery.data.products.map((p, i) => ({ ...p, rank: i + 1 }))} rowKey={p => p.sku_id} columns={productColumns} caption="Best-selling products" density="compact" mobile="cards" maxHeight={440} />}
       </Card>
     </div>
+    </StepSection>
     {namedBranches.length > 1 && <WarehouseSalesTable rows={namedBranches} lookbackDays={Number(dateRange)} period={branchPeriod} unassigned={branchesQuery.data?.unassigned_records ?? 0} noun={noun} />}
 
     <Section title="Today · live feed" description={`Recorded totals · updated ${format(parseISO(summary.as_of), "d MMM, HH:mm")} · times shown in your local timezone`} actions={<LiveIndicator />}>
-      <div className="grid gap-4 sm:grid-cols-3">
-        <MetricTile label="Sales before returns" provenance="recorded" value={<BucketMoney bucket={summary.today} currency={summary.currency} />} />
-        <MetricTile label="Items sold" provenance="recorded" value={fmtNumber(summary.today.units_sold)} />
-        <MetricTile label="Sales records" provenance="recorded" value={fmtNumber(summary.today.transactions)} hint={summary.today.returns ? `${fmtNumber(summary.today.returns)} items returned` : "No returns today"} />
+      <div className="grid gap-2 sm:grid-cols-3">
+        <MetricTile icon={<CircleDollarSign size={16} aria-hidden="true" />} label="Sales before returns" provenance="recorded" value={<BucketMoney bucket={summary.today} currency={summary.currency} />} />
+        <MetricTile icon={<Package size={16} aria-hidden="true" />} label="Items sold" provenance="recorded" value={fmtNumber(summary.today.units_sold)} />
+        <MetricTile icon={<Receipt size={16} aria-hidden="true" />} label="Sales records" provenance="recorded" value={fmtNumber(summary.today.transactions)} hint={summary.today.returns ? `${fmtNumber(summary.today.returns)} items returned` : "No returns today"} />
       </div>
     </Section>
 
     <details className="rounded-2xl surface-glass p-6">
       <summary className="focus-ring cursor-pointer rounded py-1 font-medium text-content">Calendar totals & comparisons</summary>
       <p className="mt-3 text-sm text-content-muted">Comparisons use the same elapsed time in the previous calendar period. Sales amounts are before returns. Sales records may contain multiple items.</p>
-      <div className="mt-5 grid gap-4 sm:grid-cols-3">{([["This year", summary.year, "the same elapsed period last year"], ["This month", summary.month, "the same elapsed period last month"], ["This week", summary.week, "the same elapsed period last week"]] as const).map(([label, b, baseline]) =>
-        <MetricTile key={label} label={label} provenance="recorded" value={<BucketMoney bucket={b} currency={summary.currency} />}
+      <div className="mt-5 grid gap-2 sm:grid-cols-3">{([["This year", summary.year, "the same elapsed period last year"], ["This month", summary.month, "the same elapsed period last month"], ["This week", summary.week, "the same elapsed period last week"]] as const).map(([label, b, baseline]) =>
+        <MetricTile icon={<Calendar size={16} aria-hidden="true" />} key={label} label={label} provenance="recorded" value={<BucketMoney bucket={b} currency={summary.currency} />}
           hint={<>{fmtNumber(b.units_sold)} items sold<span className="mt-1 block">{b.revenue_delta == null ? "Comparison unavailable" : `${Math.abs(b.revenue_delta * 100).toFixed(1)}% ${b.revenue_delta >= 0 ? "more" : "less"} sales`} · vs {baseline}</span></>} />)}</div>
       <p className="mt-4 text-sm text-content-muted">Average sales amount per record this month: {month?.gross_revenue == null || !month.transactions ? "Unavailable" : formatPrice(month.gross_revenue / month.transactions, month.currency)}</p>
     </details>

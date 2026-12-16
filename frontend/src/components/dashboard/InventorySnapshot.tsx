@@ -1,5 +1,6 @@
+import { Boxes } from "@/components/ui/icons";
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import type { SkuCoverage } from "@/api/inventory";
 import type { SkuConfidence } from "@/api/forecasts";
 import clsx from "clsx";
@@ -15,7 +16,7 @@ export function InventorySnapshot({ skus, confidence = [], unavailable = false, 
   const [view, setView] = useState<"risk" | "excess" | "all">("risk");
   const rows = (skus ?? []).filter(row => view === "all" || (view === "excess" ? row.sku_wide.status === "excess" : ["critical", "low"].includes(row.sku_wide.status)))
     .sort((a, b) => (a.sku_wide.cover_days ?? Infinity) - (b.sku_wide.cover_days ?? Infinity)).slice(0, 5);
-  return <Card as="section" headingLevel={headingLevel} title="Inventory snapshot" description="Days of stock left, closest to running out first" className={clsx("flex flex-col", className)}>
+  return <Card icon={<Boxes size={17} aria-hidden="true" />} hue="slate" as="section" headingLevel={headingLevel} title="Inventory snapshot" description="Days of stock left, closest to running out first" className={clsx("flex flex-col", className)}>
     <div aria-label="Inventory snapshot views" className="mb-3 flex flex-wrap gap-1 border-b border-line pb-2">
       {([['risk', 'At risk'], ['excess', 'Overstock'], ['all', 'All stock']] as const).map(([id, label]) => <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)} className={`rounded-lg px-2.5 py-1.5 text-xs font-medium ${view === id ? "bg-accent-soft text-accent" : "text-content-muted hover:bg-surface-2"}`}>{label}</button>)}
     </div>

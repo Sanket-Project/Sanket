@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Plus,
@@ -7,11 +7,6 @@ import {
   Upload,
   Image as ImageIcon,
   FileSpreadsheet,
-  Sprout,
-  Cpu,
-  Shirt,
-  Pill,
-  Wrench,
   LayoutGrid,
   List,
   Package,
@@ -29,7 +24,6 @@ import { skusApi } from "@/api/skus";
 import { exportApi } from "@/api/export";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { ProductCleanup } from "@/components/products/ProductCleanup";
 import { Input } from "@/components/ui/Input";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Select } from "@/components/ui/Select";
@@ -58,14 +52,6 @@ import {
 // ─────────────────────────────────────────────────────────────────────────────
 // Industry config
 // ─────────────────────────────────────────────────────────────────────────────
-const INDUSTRY_ICONS: Record<IndustryCode, React.ReactNode> = {
-  agrocenter: <Sprout size={16} />,
-  electronics: <Cpu size={16} />,
-  fashion: <Shirt size={16} />,
-  pharma: <Pill size={16} />,
-  hardware: <Wrench size={16} />,
-};
-
 const INDUSTRY_CATEGORY_HINTS: Record<IndustryCode, string[]> = {
   agrocenter: ["Fertilizers", "Seeds", "Pesticides", "Irrigation", "Soil Amendments"],
   electronics: ["Smartphones", "Laptops", "Audio", "Smart Home", "Tablets", "Accessories"],
@@ -131,6 +117,8 @@ function ProductCard({ product, images, skuCount, isSelected, onToggleSelect, on
 // Main page
 // ─────────────────────────────────────────────────────────────────────────────
 type ViewMode = "grid" | "list";
+// The backend's catch-all for imported rows that name no product (file_import.IMPORT_PRODUCT_CODE).
+const IMPORT_CATCH_ALL = "__imported__";
 type FilterStatus = "all" | ProductStatus;
 
 export const ProductsPage = () => {
@@ -138,7 +126,6 @@ export const ProductsPage = () => {
   const industry = useWorkspaceIndustry();
   const tenantId = useAuthStore((state) => state.tenantId);
   const displayName = industryDisplay[industry];
-  const icon = INDUSTRY_ICONS[industry];
   const categoryHints = INDUSTRY_CATEGORY_HINTS[industry];
 
   const [query, setQuery] = useState("");
@@ -170,7 +157,9 @@ export const ProductsPage = () => {
     retry: 1,
   });
 
-  const products: Product[] = useMemo(() => liveProducts || [], [liveProducts]);
+  // The catch-all is not a real product: its SKUs are listed in a notice instead of a card.
+  const catchAll = useMemo(() => liveProducts?.find((p) => p.external_id === IMPORT_CATCH_ALL), [liveProducts]);
+  const products: Product[] = useMemo(() => (liveProducts || []).filter((p) => p.external_id !== IMPORT_CATCH_ALL), [liveProducts]);
 
   const create = useMutation({
     mutationFn: (body: ProductCreateBody) => productsApi.create(body),
@@ -267,6 +256,10 @@ export const ProductsPage = () => {
     return map;
   }, [liveSkus]);
 
+  // Active SKUs still on the catch-all; null when the SKU list could not be loaded.
+  const unassigned: number | null = !catchAll ? 0 : skusFailed ? null
+    : (liveSkus ?? []).filter((s) => s.product_id === catchAll.id && s.is_active).length;
+
   const statuses: FilterStatus[] = ["all", "active", "seasonal", "pre_launch", "clearance", "discontinued"];
   const pageScope = JSON.stringify([tenantId, industry, query, filterStatus, filterCategory]);
   const pageCount = Math.max(1, Math.ceil(filtered.length / 24));
@@ -286,7 +279,7 @@ export const ProductsPage = () => {
   ];
 
   const header = (
-        <PageHeader eyebrow={<>{icon} {displayName}</>} title="Product Catalogue"
+        <PageHeader title="Product Catalogue"
           description="All products in this industry. Each product groups one or more SKUs that carry pricing, lead time, and stock parameters for forecasting."
           actions={<>
             <Button variant="secondary" icon={<FileSpreadsheet size={14} aria-hidden="true" />} onClick={() => exportApi.productsCsv().catch(() => toast.error("Export failed"))}>Export CSV</Button>
@@ -295,21 +288,30 @@ export const ProductsPage = () => {
             <Button variant="danger" icon={<Trash2 size={14} aria-hidden="true" />} disabled={products.length === 0} onClick={() => setConfirmDeleteAll(true)}>Delete All</Button>
           </>} />
   );
-  if (isPending) return <div className="space-y-6">{header}<LoadingState variant="table" label="Loading product catalogue" /></div>;
-  if (isError) return <div className="space-y-6">{header}<div className="rounded-2xl surface-glass"><ErrorState title="The product catalogue could not be loaded." retryLabel="Retry catalogue" onRetry={() => void refetch()} /></div></div>;
+  if (isPending) return <div className="space-y-3">{header}<LoadingState variant="table" label="Loading product catalogue" /></div>;
+  if (isError) return <div className="space-y-3">{header}<div className="rounded-2xl surface-glass"><ErrorState title="The product catalogue could not be loaded." retryLabel="Retry catalogue" onRetry={() => void refetch()} /></div></div>;
   return (
-    <div className="space-y-6" data-industry={industry}>
-      <ProductCleanup skus={liveSkus || []} />
+    <div className="space-y-3" data-industry={industry}>
       {header}
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
         <MetricTile label="Total products" provenance="recorded" value={products.length} hint="In this catalogue" icon={<Package size={16} aria-hidden="true" />} />
         <MetricTile label="Active" provenance="recorded" value={activeCount} hint="Status set to active" icon={<CheckCircle2 size={16} aria-hidden="true" />} />
         <MetricTile label="Categories" provenance="recorded" value={categories_count} hint={categories.slice(0, 2).join(", ") || undefined} icon={<Tag size={16} aria-hidden="true" />} />
         <MetricTile label="Pre-launch" provenance="recorded" value={prelaunchCount} hint="Status set to pre-launch" icon={<Star size={16} aria-hidden="true" />} />
       </div>
 
-      <FilterBar label="Catalogue filters" activeCount={(query ? 1 : 0) + (filterStatus !== "all" ? 1 : 0) + (filterCategory !== "all" ? 1 : 0)}
+      {catchAll && unassigned !== 0 && (
+        <div role="status" aria-label="SKUs without a product" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface-2 p-4 text-sm">
+          <p className="min-w-0 flex-1">
+            <strong className="text-content">{unassigned == null ? "Some imported SKUs may have no product." : `${unassigned} SKU${unassigned === 1 ? " has" : "s have"} no product.`}</strong>{" "}
+            <span className="text-content-muted">They came from imports that did not say which product they belong to. Re-import the file with a product name, product code or style column to group them; sales and stock stay with each SKU.</span>
+          </p>
+          <Link to={`/workspace/products/${catchAll.id}`} className="focus-ring shrink-0 rounded-lg font-medium text-accent hover:underline">View these SKUs</Link>
+        </div>
+      )}
+
+      <FilterBar main label="Catalogue filters" activeCount={(query ? 1 : 0) + (filterStatus !== "all" ? 1 : 0) + (filterCategory !== "all" ? 1 : 0)}
         onClear={() => { setQuery(""); setFilterStatus("all"); setFilterCategory("all"); }}
         filters={<>
           <div className="w-64"><Input icon={<Search size={14} aria-hidden="true" />} label="Search products" placeholder="Search name, brand, category…" value={query} onChange={(e) => setQuery(e.target.value)} /></div>
@@ -334,11 +336,11 @@ export const ProductsPage = () => {
       )}
 
       {products.length === 0 ? (
-        <div className="rounded-2xl surface-glass"><EmptyState icon={<Package size={22} aria-hidden="true" />} title="Your Product Catalogue is Empty" description='Import a product catalog via CSV or click "New Product" to get started.' /></div>
+        <div className="rounded-2xl surface-glass"><EmptyState art="cube" icon={<Package size={22} aria-hidden="true" />} title="Your Product Catalogue is Empty" description='Import a product catalog via CSV or click "New Product" to get started.' /></div>
       ) : filtered.length === 0 ? (
-        <div className="rounded-2xl surface-glass"><EmptyState icon={<Package size={22} aria-hidden="true" />} title="No products match your search" description="Try adjusting your filter or search term." /></div>
+        <div className="rounded-2xl surface-glass"><EmptyState art="cube" icon={<Package size={22} aria-hidden="true" />} title="No products match your search" description="Try adjusting your filter or search term." /></div>
       ) : viewMode === "grid" ? (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {visible.map((p) => <ProductCard key={p.id} product={p} images={images} skuCount={skuCount(p.id)} isSelected={selectedIds.has(p.id)} onToggleSelect={() => toggleSelect(p.id)} onOpen={() => navigate(`/workspace/products/${p.id}`)} />)}
         </div>
       ) : (
@@ -349,7 +351,7 @@ export const ProductsPage = () => {
       <p className="text-center text-xs text-content-subtle">
         Showing <strong className="text-content-muted">{visible.length}</strong> of <strong className="text-content-muted">{filtered.length}</strong> matching products
       </p>
-      <nav aria-label="Product pages" className="flex items-center justify-center gap-4">
+      <nav aria-label="Product pages" className="flex items-center justify-center gap-2">
         <Button variant="secondary" disabled={page === 0} onClick={() => setPageState({ scope: pageScope, page: page - 1 })}>Previous page</Button>
         <span className="text-sm text-content-muted">Page {page + 1} of {pageCount}</span>
         <Button variant="secondary" disabled={page + 1 >= pageCount} onClick={() => setPageState({ scope: pageScope, page: page + 1 })}>Next page</Button>
@@ -378,10 +380,8 @@ export const ProductsPage = () => {
         }}
         onImport={async (rows, onProgress) => {
           const result = await productsApi.bulkCreate(rows, onProgress);
+          // The page refreshes behind the result screen; the modal reports the counts.
           qc.invalidateQueries({ queryKey: ["products"] });
-          if (result.created > 0) {
-            toast.success(`${result.created} product${result.created !== 1 ? "s" : ""} imported`);
-          }
           return result;
         }}
         manualEntry={{
@@ -395,7 +395,7 @@ export const ProductsPage = () => {
           content: (
             <form
               id="create-product-form"
-              className="space-y-4"
+              className="space-y-2"
               onSubmit={(e) => {
                 e.preventDefault();
                 const fd = new FormData(e.currentTarget);
@@ -411,7 +411,7 @@ export const ProductsPage = () => {
               {/* Image upload */}
               <div className="space-y-2">
                 <span className="label">Product Image (optional)</span>
-                <div className="flex items-center gap-4">
+                <div className="flex items-center gap-2">
                   <div className="h-16 w-16 rounded-2xl border border-line dark:border-line overflow-hidden bg-surface dark:bg-surface/60 flex items-center justify-center shadow-inner shrink-0 relative group/upload">
                     {uploadFile ? (
                       <>

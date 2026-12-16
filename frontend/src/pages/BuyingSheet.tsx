@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router';
 import toast from 'react-hot-toast';
 import { buyingSheetApi, type BuyingSheet, type Horizon, type StyleBlock } from '@/api/buyingSheet';
 import { BUY_PLAN_HORIZON } from '@/hooks/useBuyPlan';
@@ -14,7 +14,6 @@ import { MatrixTable } from '@/components/buying/MatrixTable';
 import { lockKey } from '@/components/buying/matrixColumns';
 import { PlanSummaryPanel } from '@/components/buying/PlanSummary';
 import { Button } from '@/components/ui/Button';
-import { PageHeader } from '@/components/ui/PageHeader';
 import { FilterBar } from '@/components/ui/FilterBar';
 import { Tabs } from '@/components/ui/Tabs';
 import { QueryBoundary, UnavailableState } from '@/components/ui/StateViews';
@@ -147,21 +146,24 @@ function SheetContent({ sheet, industry, horizon, onHorizon, loading }: ContentP
       : <UnavailableState title="No matching styles" reason="Try another search or clear the filters." />}
   </div>;
 
-  return <div className="replenish min-w-0 space-y-4">
+  const freshness = <>{sheet.forecast_completed_at ? `Forecast updated ${when(sheet.forecast_completed_at)}` : 'Forecast not available'} · Sheet worked out {when(sheet.generated_at)}</>;
+  const exports = <>
+    <Button variant="secondary" size="sm" onClick={() => void download('csv')} loading={downloading === 'csv'} disabled={sheet.state !== 'ready' || loading}>CSV</Button>
+    <Button size="sm" onClick={() => void download('xlsx')} loading={downloading === 'xlsx'} disabled={sheet.state !== 'ready' || loading}
+      icon={<Download size={14} aria-hidden="true" />}>Export Daily Procurement Sheet (.xlsx)</Button>
+  </>;
+
+  return <div className="replenish min-w-0 space-y-2">
     {sheet.sample_data && <p role="status" className="rp-sample">Sample data: fictional articles for demonstration.</p>}
-    <PageHeader title="Buying sheet" description="What to produce today, by article, color and size"
-      actions={<>
-        <Button variant="secondary" onClick={() => void download('csv')} loading={downloading === 'csv'} disabled={sheet.state !== 'ready' || loading}>CSV</Button>
-        <Button onClick={() => void download('xlsx')} loading={downloading === 'xlsx'} disabled={sheet.state !== 'ready' || loading}
-          icon={<Download size={16} aria-hidden="true" />}>Export Daily Procurement Sheet (.xlsx)</Button>
-      </>} />
-    <p className="-mt-2 text-xs text-content-subtle">
-      {sheet.forecast_completed_at ? `Forecast updated ${when(sheet.forecast_completed_at)}` : 'Forecast not available'} · Sheet worked out {when(sheet.generated_at)}
-    </p>
+    {/* Like the Dashboard: the top bar's breadcrumb names the page; the plan card carries the rest. */}
+    <h1 className="sr-only">Buying sheet</h1>
     {sheet.state === 'ready' && sheet.summary
       ? <PlanSummaryPanel summary={sheet.summary} horizon={horizon} planHorizon={sheet.horizon} loading={loading}
-          onHorizon={onHorizon} onShowSoldOut={showSoldOut} />
-      : <div className="flex justify-end"><HorizonToggle value={horizon} onChange={onHorizon} /></div>}
+          onHorizon={onHorizon} onShowSoldOut={showSoldOut} meta={freshness} actions={exports} />
+      : <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs text-content-subtle">{freshness}</p>
+          <div className="flex flex-wrap items-center justify-end gap-2"><HorizonToggle value={horizon} onChange={onHorizon} />{exports}</div>
+        </div>}
     {sheet.state !== 'ready' ? <UnavailableState title="Buying sheet is not ready" reason={sheet.reason}
       action={<Link className="focus-ring rounded text-sm text-accent underline" to={sheet.state === 'no_forecast' ? '/workspace/forecasts' : '/workspace/integrations'}>
         {sheet.state === 'no_forecast' ? 'Go to Forecasts' : 'Go to Integrations'}</Link>} /> : <>

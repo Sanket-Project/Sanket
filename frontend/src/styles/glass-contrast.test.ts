@@ -30,8 +30,8 @@ const washes = ["wash-1-rgb", "wash-2-rgb", "wash-3-rgb", "wash-4-rgb"].map((nam
 
 // DESIGN.md token table: primary, body/label and supporting text.
 const TEXT: Record<"light" | "dark", Record<string, RGB>> = {
-  light: { primary: [21, 23, 28], muted: [84, 90, 104], subtle: [98, 104, 118] },
-  dark: { primary: [237, 239, 243], muted: [176, 183, 196], subtle: [140, 148, 163] },
+  light: { primary: [26, 23, 20], muted: [86, 79, 70], subtle: [108, 100, 90] },
+  dark: { primary: [246, 240, 231], muted: [194, 185, 173], subtle: [158, 149, 137] },
 };
 
 function worstCase(theme: "light" | "dark") {

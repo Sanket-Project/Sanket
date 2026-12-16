@@ -18,7 +18,7 @@ it("shows the name, code, trend, advice and reason", () => {
   render(<SkuCard card={card()} onWhy={() => {}} />);
   expect(screen.getByRole("article", { name: "Cotton kurta, Black M" })).toBeInTheDocument();
   expect(screen.getByText("KRT-BLK-M")).toBeInTheDocument();
-  expect(screen.getByText("+12%")).toBeInTheDocument();
+  expect(screen.getByTestId("sku-trend")).toHaveTextContent("↑up 12%vs prior 4 wks");
   expect(screen.getByText("Order 140 units this week")).toBeInTheDocument();
   expect(screen.getByText("Stock lasts 9 days, supplier takes 14")).toBeInTheDocument();
 });
@@ -56,4 +56,30 @@ it("shows the week under the pointer", () => {
   chart.getBoundingClientRect = () => ({ left: 0, width: 300 }) as DOMRect;
   fireEvent.mouseMove(chart, { clientX: 300 });
   expect(screen.getByText("Week of 9 Nov · about 33 units")).toBeInTheDocument();
+});
+
+it("sums past and expected sales in one plain line", () => {
+  render(<SkuCard card={card()} onWhy={() => {}} />);
+  const summary = screen.getByTestId("sku-summary");
+  expect(summary).toHaveTextContent("Last 2 wks24 sold");
+  expect(summary).toHaveTextContent("Next 2 wks~63 expected");
+});
+
+it("colours the trend by direction and says what it compares", () => {
+  const { rerender } = render(<SkuCard card={card()} onWhy={() => {}} />);
+  expect(screen.getByTestId("sku-trend")).toHaveAttribute("data-tone", "up");
+  expect(screen.getByTestId("sku-trend")).toHaveTextContent("vs prior 4 wks");
+  rerender(<SkuCard card={card({ trend_pct: -100 })} onWhy={() => {}} />);
+  expect(screen.getByTestId("sku-trend")).toHaveAttribute("data-tone", "down");
+  rerender(<SkuCard card={card({ trend_pct: 0 })} onWhy={() => {}} />);
+  expect(screen.getByTestId("sku-trend")).toHaveAttribute("data-tone", "flat");
+});
+
+it("marks now, joins past to forecast and shows the scale", () => {
+  render(<SkuCard card={card()} onWhy={() => {}} />);
+  const chart = screen.getByRole("img");
+  expect(chart.querySelector('[data-series="now"]')).toBeInTheDocument();
+  expect(chart.querySelector('[data-series="bridge"]')).toBeInTheDocument();
+  expect(chart.querySelector('[data-series="past-area"]')).toBeInTheDocument();
+  expect(screen.getByText("44/wk")).toBeInTheDocument();
 });

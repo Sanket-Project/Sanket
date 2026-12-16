@@ -3,7 +3,6 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const rootCss = readFileSync("src/styles/index.css", "utf8");
-const landingCss = readFileSync("src/styles/landing.css", "utf8");
 const liveConsoleCss = readFileSync("src/pages/landing/live-console.css", "utf8");
 const html = readFileSync("index.html", "utf8");
 
@@ -39,7 +38,6 @@ describe("application typography contract", () => {
     expect(liveConsoleCss).toContain('--lc-font-display: "DM Serif Display"');
     expect(liveConsoleCss).toContain('--lc-font-body: "DM Sans"');
     expect(liveConsoleCss).toContain('--lc-font-mono: "DM Mono"');
-    expect(landingCss).toContain("font-family: 'DM Sans'");
   });
 
   it("contains no competing font families or component-level font overrides", () => {

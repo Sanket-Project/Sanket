@@ -1,17 +1,9 @@
 import { PageHeader } from "@/components/ui/PageHeader";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import toast from "react-hot-toast";
-import {
-  AlertTriangle,
-  CheckCircle2,
-  Eye,
-  PlugZap,
-  RefreshCw,
-  Sparkles,
-  Wrench,
-} from "@/components/ui/icons";
+import { AlertTriangle, CheckCircle2, Eye, PlugZap, RefreshCw, Sparkles, Wrench, Gauge, AlertOctagon } from "@/components/ui/icons";
 import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -98,7 +90,7 @@ export const DataQualityPage = () => {
   });
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       <PageHeader
         eyebrow={<><Sparkles size={14} aria-hidden="true" /> Data quality</>}
         title="Is your data good enough?"
@@ -108,20 +100,20 @@ export const DataQualityPage = () => {
 
       <QueryBoundary query={report} loading={<LoadingState variant="card" label="Running checks" />} errorTitle="Couldn't run the checks" retryLabel="Retry checks">
         {(data) => (
-          <div className="space-y-6">
-            <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-              <MetricTile label="Dataset health" value={data.health_score} provenance="heuristic" tone={scoreTone(data.health_score)}
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+              <MetricTile icon={<Gauge size={16} aria-hidden="true" />} label="Dataset health" value={data.health_score} provenance="heuristic" tone={scoreTone(data.health_score)}
                 hint={`${data.grade} · ${data.checks_run} checks · ${data.issues_found} issue${data.issues_found === 1 ? "" : "s"}`} />
-              <MetricTile label="Critical" value={data.critical} provenance="recorded" tone={data.critical > 0 ? "danger" : "success"} />
-              <MetricTile label="Warnings" value={data.warnings} provenance="recorded" tone={data.warnings > 0 ? "warning" : "success"} />
-              <MetricTile label="Auto-fixable" value={data.fixable_automatically.length} provenance="recorded" tone={data.fixable_automatically.length > 0 ? "warning" : "success"} />
+              <MetricTile icon={<AlertOctagon size={16} aria-hidden="true" />} label="Critical" value={data.critical} provenance="recorded" tone={data.critical > 0 ? "danger" : "success"} />
+              <MetricTile icon={<AlertTriangle size={16} aria-hidden="true" />} label="Warnings" value={data.warnings} provenance="recorded" tone={data.warnings > 0 ? "warning" : "success"} />
+              <MetricTile icon={<Sparkles size={16} aria-hidden="true" />} label="Auto-fixable" value={data.fixable_automatically.length} provenance="recorded" tone={data.fixable_automatically.length > 0 ? "warning" : "success"} />
             </div>
 
             <AISummary feature="data_quality" />
 
             {data.findings.length === 0 ? (
               <Card padding="none">
-                <EmptyState
+                <EmptyState art="tick"
                   icon={<CheckCircle2 size={22} />}
                   title="Every check passed"
                   description="No duplicates, no gaps, no missing economics, no stale stock. Your forecasts are running on clean inputs."
@@ -200,7 +192,7 @@ function FindingCard({
   const isInventoryIssue = f.key === "no_inventory_record" || f.key === "stale_inventory";
   return (
     <Card padding="none">
-      <div className="flex flex-col gap-4 p-5 lg:flex-row lg:items-start">
+      <div className="flex flex-col gap-2 p-5 lg:flex-row lg:items-start">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="t-card">{f.label}</h3>
