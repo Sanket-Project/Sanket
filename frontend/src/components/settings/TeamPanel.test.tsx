@@ -67,6 +67,31 @@ it("gives the signed-in member no controls over their own row", async () => {
   expect(within(me).queryByRole("button")).not.toBeInTheDocument();
 });
 
+// Deferred minor (15 Dec): granting or removing the owner role applied on the
+// dropdown change, while the smaller step of deactivating asked first.
+it("asks before making someone an owner", async () => {
+  renderPanel();
+  const select = await screen.findByRole("combobox", { name: "Role for Asha Analyst" });
+  fireEvent.change(select, { target: { value: "owner" } });
+  const dialog = await screen.findByRole("dialog");
+  expect(within(dialog).getByText("Make Asha Analyst an owner?")).toBeInTheDocument();
+  expect(team.update).not.toHaveBeenCalled();
+  await userEvent.click(within(dialog).getByRole("button", { name: "Make owner" }));
+  await waitFor(() => expect(team.update).toHaveBeenCalledWith("a", { role: "owner" }));
+});
+
+it("asks before removing an owner role, and cancelling changes nothing", async () => {
+  renderPanel();
+  const select = await screen.findByRole("combobox", { name: "Role for Omar Owner" });
+  fireEvent.change(select, { target: { value: "admin" } });
+  const dialog = await screen.findByRole("dialog");
+  expect(within(dialog).getByText("Remove Omar Owner's owner role?")).toBeInTheDocument();
+  await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(team.update).not.toHaveBeenCalled();
+  expect(select).toHaveValue("owner");
+});
+
 it("asks before deactivating, then removes access", async () => {
   renderPanel();
   await userEvent.click(await screen.findByRole("button", { name: "Deactivate Asha Analyst" }));
@@ -86,6 +111,7 @@ it("shows the server's reason when a change is refused", async () => {
   fireEvent.change(await screen.findByRole("combobox", { name: "Role for Omar Owner" }), {
     target: { value: "admin" },
   });
+  await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Change role" }));
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "A workspace needs at least one active owner.",
   );

@@ -26,6 +26,15 @@ const ALL_ROLES: TeamRole[] = ["owner", "admin", "analyst", "viewer"];
 const lastSignIn = (iso: string | null) =>
   iso ? new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "Never";
 
+/** A member change that waits for a yes in the confirm dialog. */
+type PendingChange = {
+  member: TeamMember;
+  change: TeamMemberUpdate;
+  title: string;
+  message: string;
+  confirmLabel: string;
+};
+
 /** Settings > Team: who has access, their role, and removing or restoring it.
  *  The server enforces every rule shown here; the UI only hides what would be refused. */
 export function TeamPanel() {
@@ -33,7 +42,7 @@ export function TeamPanel() {
   const me = useAuthStore((s) => s.userId);
   const isOwner = useAuthStore((s) => s.role) === "owner";
   const [error, setError] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState<TeamMember | null>(null);
+  const [confirming, setConfirming] = useState<PendingChange | null>(null);
 
   const members = useQuery({ queryKey: ["team-members"], queryFn: teamApi.list });
   const update = useMutation({
@@ -52,6 +61,38 @@ export function TeamPanel() {
   const change = (id: string, next: TeamMemberUpdate) => {
     setError(null);
     update.mutate({ id, change: next });
+  };
+  const askToDeactivate = (m: TeamMember) =>
+    setConfirming({
+      member: m,
+      change: { is_active: false },
+      title: `Deactivate ${m.full_name}?`,
+      message:
+        "They lose access within two minutes and can't use this workspace until an owner or admin reactivates them. Nothing they created is deleted.",
+      confirmLabel: "Deactivate",
+    });
+  // Granting or removing owner asks first, like deactivating; other role changes apply at once.
+  const changeRole = (m: TeamMember, role: TeamRole) => {
+    if (role === m.role) return;
+    if (role === "owner") {
+      setConfirming({
+        member: m,
+        change: { role },
+        title: `Make ${m.full_name} an owner?`,
+        message: "Owners can manage everyone in this workspace, including other owners, and can make more owners.",
+        confirmLabel: "Make owner",
+      });
+    } else if (m.role === "owner") {
+      setConfirming({
+        member: m,
+        change: { role },
+        title: `Remove ${m.full_name}'s owner role?`,
+        message: `They become ${ROLE_LABEL[role]} and can no longer manage owners or make new ones.`,
+        confirmLabel: "Change role",
+      });
+    } else {
+      change(m.id, { role });
+    }
   };
 
   // Admins can manage everyone except owners, and cannot make an owner.
@@ -108,7 +149,7 @@ export function TeamPanel() {
                             aria-label={`Role for ${m.full_name}`}
                             value={m.role}
                             disabled={update.isPending}
-                            onChange={(e) => change(m.id, { role: e.target.value as TeamRole })}
+                            onChange={(e) => changeRole(m, e.target.value as TeamRole)}
                             options={roleOptions}
                           />
                         ) : (
@@ -129,7 +170,7 @@ export function TeamPanel() {
                               variant="danger-outline"
                               aria-label={`Deactivate ${m.full_name}`}
                               disabled={update.isPending}
-                              onClick={() => setConfirming(m)}
+                              onClick={() => askToDeactivate(m)}
                             >
                               Deactivate
                             </Button>
@@ -160,11 +201,11 @@ export function TeamPanel() {
 
       <ConfirmDialog
         open={confirming !== null}
-        title={confirming ? `Deactivate ${confirming.full_name}?` : "Deactivate member?"}
-        message="They lose access within two minutes and can't use this workspace until an owner or admin reactivates them. Nothing they created is deleted."
-        confirmLabel="Deactivate"
+        title={confirming?.title ?? "Confirm this change?"}
+        message={confirming?.message ?? ""}
+        confirmLabel={confirming?.confirmLabel ?? "Confirm"}
         loading={update.isPending}
-        onConfirm={() => confirming && change(confirming.id, { is_active: false })}
+        onConfirm={() => confirming && change(confirming.member.id, confirming.change)}
         onClose={() => setConfirming(null)}
       />
     </div>
