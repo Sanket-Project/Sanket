@@ -10,12 +10,25 @@ as they arrive, answering 413 as soon as the cap is passed.
 from __future__ import annotations
 
 import json
+import re
+import uuid
 
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 
 class _BodyTooLargeError(Exception):
     pass
+
+
+_SAFE_REQUEST_ID = re.compile(rb"[A-Za-z0-9._-]{1,128}")
+
+
+def _request_id(scope: Scope) -> bytes:
+    """Echo the caller's X-Request-ID when it is safe to put in a header, else make one."""
+    for name, value in scope.get("headers", []):
+        if name == b"x-request-id" and _SAFE_REQUEST_ID.fullmatch(value):
+            return value
+    return str(uuid.uuid4()).encode()
 
 
 class BodyLimitMiddleware:
@@ -35,7 +48,7 @@ class BodyLimitMiddleware:
                 except ValueError:
                     break
                 if declared > self.max_bytes:
-                    await self._too_large(send)
+                    await self._too_large(scope, send)
                     return
                 break
 
@@ -61,7 +74,7 @@ class BodyLimitMiddleware:
                 # 413 that says what actually happened, exactly once.
                 if not answered:
                     answered = True
-                    await self._too_large(send)
+                    await self._too_large(scope, send)
                 return
             if message["type"] == "http.response.start":
                 answered = True
@@ -72,9 +85,9 @@ class BodyLimitMiddleware:
         except _BodyTooLargeError:
             pass
         if overflowed and not answered:
-            await self._too_large(send)
+            await self._too_large(scope, send)
 
-    async def _too_large(self, send: Send) -> None:
+    async def _too_large(self, scope: Scope, send: Send) -> None:
         megabytes = self.max_bytes // (1024 * 1024)
         body = json.dumps(
             {
@@ -90,6 +103,7 @@ class BodyLimitMiddleware:
                     (b"content-type", b"application/json"),
                     (b"content-length", str(len(body)).encode()),
                     (b"connection", b"close"),
+                    (b"x-request-id", _request_id(scope)),
                 ],
             }
         )

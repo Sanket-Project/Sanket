@@ -370,9 +370,10 @@ def create_app() -> FastAPI:
     )
     if settings.metrics_enabled:
         configure_observability(app, settings)
-    app.add_middleware(SecurityHeadersMiddleware, enable_hsts=settings.is_production)
-    # Just inside CORS, so a browser can read the 413 rather than a CORS error.
+    # Inside SecurityHeaders (so the 413 carries them) and CORS (so a browser
+    # can read the 413 rather than a CORS error).
     app.add_middleware(BodyLimitMiddleware, max_bytes=settings.max_request_bytes)
+    app.add_middleware(SecurityHeadersMiddleware, enable_hsts=settings.is_production)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.allowed_origins,
