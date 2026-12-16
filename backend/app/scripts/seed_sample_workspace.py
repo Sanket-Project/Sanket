@@ -122,11 +122,16 @@ async def seed(session, tenant_id: uuid.UUID, now: datetime) -> None:
     rng = random.Random(1042)  # noqa: S311 -- repeatable sample figures, not security.
     # Separate from ``rng``, so the catalogue's stock and sales figures stay as they were.
     placement = random.Random(7)  # noqa: S311 -- repeatable sample figures, not security.
-    names, shares = zip(*WAREHOUSES, strict=True)
+    names = tuple(name for name, _ in WAREHOUSES)
+    shares = tuple(share for _, share in WAREHOUSES)
     industry = IndustryCode.fashion
     for position, article in enumerate(catalogue()):
         product = Product(
-            id=uuid.uuid4(), tenant_id=tenant_id, industry=industry, name=article.name, category="Ethnic Wear"
+            id=uuid.uuid4(),
+            tenant_id=tenant_id,
+            industry=industry,
+            name=article.name,
+            category="Ethnic Wear",
         )
         session.add(product)
         await session.flush()
@@ -158,7 +163,9 @@ async def seed(session, tenant_id: uuid.UUID, now: datetime) -> None:
                             units_sold=max(1, round(weekly * rng.uniform(0.75, 1.25))),
                         )
                     )
-                stock = RUHANI_STOCK.get(colour, {}).get(size) if article.code == "SKU-1042" else None
+                stock = (
+                    RUHANI_STOCK.get(colour, {}).get(size) if article.code == "SKU-1042" else None
+                )
                 if stock is None:
                     cover = 0 if rng.random() < 0.06 else rng.uniform(1.5, 7)
                     stock = round(weekly * cover)

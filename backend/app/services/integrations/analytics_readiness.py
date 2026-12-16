@@ -22,6 +22,8 @@ def sales_readiness(fields: Collection[str], rows: int) -> dict[str, dict[str, s
             result[name] = {
                 "status": "unavailable",
                 "label": label,
-                "reason": "No imported records" if not available else f"Missing fields: {', '.join(missing)}",
+                "reason": "No imported records"
+                if not available
+                else f"Missing fields: {', '.join(missing)}",
             }
     return result

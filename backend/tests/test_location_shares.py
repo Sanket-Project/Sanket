@@ -1,7 +1,6 @@
 """share_split_v1 maths (spec §4.1–§4.2). Pure: no database."""
 from __future__ import annotations
 
-import math
 from datetime import date, timedelta
 
 import pytest

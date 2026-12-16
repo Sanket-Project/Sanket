@@ -31,7 +31,17 @@ async def test_middleware_copies_the_second_factor(monkeypatch):
             return NormalizedIdentity(**CLAIMS, email=None, source="firebase", second_factor="totp")
 
     monkeypatch.setattr(tenant_context, "get_verifier", lambda: StubVerifier())
+
+    # This test is about copying the second factor; the member check has its
+    # own tests (test_member_access.py). There is no database here.
+    from app.core.member_access import MemberAccess
+
+    async def _active_member(db, *, user_id, tenant_id):
+        return MemberAccess(is_active=True, role="owner", tenant_status="active")
+
+    monkeypatch.setattr(tenant_context, "load_member_access", _active_member)
     app = FastAPI()
+    app.state.db = None
     app.add_middleware(TenantContextMiddleware)
 
     @app.get("/api/v1/probe")

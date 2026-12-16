@@ -171,7 +171,7 @@ def apply_levers(
     price_mult = 1.0 + scenario.price_change_pct / 100.0
     # Constant-elasticity response: a 10% price cut with ε = −1.2 lifts volume
     # by about 12%. Clamped so an extreme lever cannot produce negative demand.
-    elasticity_mult = max(0.05, price_mult ** scenario.price_elasticity) if price_mult > 0 else 1.0
+    elasticity_mult = max(0.05, price_mult**scenario.price_elasticity) if price_mult > 0 else 1.0
 
     for w in range(horizon):
         base, hi, lo = band.p50[w], band.p90[w], band.p10[w]
@@ -264,9 +264,7 @@ def simulate_sku(
     out.avg_inventory_units = inv_sum / horizon
     out.revenue = out.shipped_units * unit_price if sku.price_known else None
     out.gross_margin = (
-        out.shipped_units * (unit_price - unit_cost)
-        if sku.price_known and sku.cost_known
-        else None
+        out.shipped_units * (unit_price - unit_cost) if sku.price_known and sku.cost_known else None
     )
     out.order_cost = out.ordered_units * unit_cost if sku.cost_known else None
     out.holding_cost = (
@@ -352,9 +350,7 @@ def compare(
                     "gross_margin": _diff(s.gross_margin, b.gross_margin),
                     "units_ordered": round(s.ordered_units - b.ordered_units, 1),
                     "purchase_spend": _diff(s.order_cost, b.order_cost),
-                    "avg_inventory_units": round(
-                        s.avg_inventory_units - b.avg_inventory_units, 1
-                    ),
+                    "avg_inventory_units": round(s.avg_inventory_units - b.avg_inventory_units, 1),
                 },
                 "weekly": {
                     "demand": s.weekly_demand,
@@ -372,12 +368,15 @@ def compare(
     def lost(
         outcomes: list[SkuOutcome], sku_map: dict[str, SkuEconomics], mult: float
     ) -> float | None:
-        return _sum([
-            o.short_units * (sku_map[o.sku_id].unit_price * mult)
-            if sku_map[o.sku_id].price_known else None
-            for o in outcomes
-            if o.sku_id in sku_map
-        ])
+        return _sum(
+            [
+                o.short_units * (sku_map[o.sku_id].unit_price * mult)
+                if sku_map[o.sku_id].price_known
+                else None
+                for o in outcomes
+                if o.sku_id in sku_map
+            ]
+        )
 
     sku_map = {s.sku_id: s for s in skus}
     price_mult = 1.0 + scenario.price_change_pct / 100.0
@@ -418,9 +417,7 @@ def compare(
         "baseline": base_totals,
         "result": scen_totals,
         "impact": {
-            "fill_rate_pts": round(
-                (scen_totals["fill_rate"] - base_totals["fill_rate"]) * 100, 2
-            ),
+            "fill_rate_pts": round((scen_totals["fill_rate"] - base_totals["fill_rate"]) * 100, 2),
             "revenue": _diff(scen_totals["revenue"], base_totals["revenue"]),
             "gross_margin": _diff(scen_totals["gross_margin"], base_totals["gross_margin"]),
             "lost_revenue": _diff(scen_totals["lost_revenue"], base_totals["lost_revenue"]),

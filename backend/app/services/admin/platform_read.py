@@ -45,10 +45,14 @@ FUNCTIONS: Final[dict[str, ReadFunction]] = {
         ":from_at, :to_at, :limit, :offset)",
         ("actor", "action", "tenant", "outcome", "from_at", "to_at", "limit", "offset"),
     ),
-    "jobs": ReadFunction("SELECT * FROM public.sanket_platform_jobs(:since, :limit)", ("since", "limit")),
+    "jobs": ReadFunction(
+        "SELECT * FROM public.sanket_platform_jobs(:since, :limit)", ("since", "limit")
+    ),
     "models": ReadFunction("SELECT * FROM public.sanket_platform_models()", ()),
     "usage": ReadFunction("SELECT * FROM public.sanket_platform_usage()", ()),
-    "module_usage": ReadFunction("SELECT * FROM public.sanket_platform_module_usage(:days)", ("days",)),
+    "module_usage": ReadFunction(
+        "SELECT * FROM public.sanket_platform_module_usage(:days)", ("days",)
+    ),
     "api_metrics": ReadFunction(
         "SELECT * FROM public.sanket_platform_api_metrics(:from_at, :to_at)", ("from_at", "to_at")
     ),
@@ -96,7 +100,9 @@ async def call(request, principal: PlatformPrincipal, name: str, **params: Any) 
         problems = ["the platform read role was not checked at startup"]
     engine = request.app.state.db.platform_engine
     if problems or engine is None:
-        raise PlatformReadUnavailable("; ".join(problems) or "PLATFORM_DATABASE_URL is not configured")
+        raise PlatformReadUnavailable(
+            "; ".join(problems) or "PLATFORM_DATABASE_URL is not configured"
+        )
     key = (name, tuple(sorted((k, repr(v)) for k, v in params.items())))
     now = time.monotonic()
     hit = _cache.get(key)

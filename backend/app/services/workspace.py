@@ -76,7 +76,8 @@ async def create_tenant(
     # A fresh workspace's generated ID is its RLS scope from its first insert.
     # The caller does not gain read access to any existing workspace.
     await session.execute(
-        text("SELECT set_config('app.current_tenant_id',:tid,true)"), {"tid": str(tenant.id)},
+        text("SELECT set_config('app.current_tenant_id',:tid,true)"),
+        {"tid": str(tenant.id)},
     )
     session.add(tenant)
     await session.flush()

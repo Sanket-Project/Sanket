@@ -21,24 +21,26 @@ import hashlib
 import io
 import json
 import re
+import typing
 import uuid
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
 import structlog
-from sqlalchemy import cast, func, select, text
+from sqlalchemy import Table, cast, func, select, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
+from app.core.database import advisory_xact_lock
 from app.models.enums import IndustryCode, ProductStatus
 from app.models.inventory import InventoryLevel
 from app.models.product import Product, Sku
 from app.models.sales import HistoricalSale
 from app.services import sales_identity as si
 from app.services.industry_context import get_industry_context
-from app.services.integrations.file_limits import bounded_rows, validate_size, validate_workbook
 from app.services.integrations.analytics_readiness import sales_readiness
+from app.services.integrations.file_limits import bounded_rows, validate_size, validate_workbook
 
 log = structlog.get_logger(__name__)
 
@@ -88,25 +90,25 @@ _ALIASES: dict[str, set[str]] = {
         "units",
         "unitssold",
         "unitvelocity",
-        "unitsvelocity",       # "Units Velocity" variant
+        "unitsvelocity",  # "Units Velocity" variant
         "sold",
         "count",
         "volume",
         "qtyordered",
         "ordered",
-        "quantitysold",        # "Quantity Sold"
-        "quantityordered",     # "Quantity Ordered"
-        "orderqty",            # "Order Qty"
-        "orderedqty",          # "Ordered Qty"
-        "salesqty",            # "Sales Qty"
-        "itemssold",           # "Items Sold"
-        "totalunits",          # "Total Units"
-        "numberofunits",       # "Number of Units"
-        "noofunits",           # "No. of Units"
-        "unitsordered",        # "Units Ordered"
-        "piecesordered",       # "Pieces Ordered"
-        "pieces",              # "Pieces"
-        "pcs",                 # "Pcs"
+        "quantitysold",  # "Quantity Sold"
+        "quantityordered",  # "Quantity Ordered"
+        "orderqty",  # "Order Qty"
+        "orderedqty",  # "Ordered Qty"
+        "salesqty",  # "Sales Qty"
+        "itemssold",  # "Items Sold"
+        "totalunits",  # "Total Units"
+        "numberofunits",  # "Number of Units"
+        "noofunits",  # "No. of Units"
+        "unitsordered",  # "Units Ordered"
+        "piecesordered",  # "Pieces Ordered"
+        "pieces",  # "Pieces"
+        "pcs",  # "Pcs"
     },
     "price": {
         "sellingprice",
@@ -242,6 +244,19 @@ _ALIASES: dict[str, set[str]] = {
     "currency": {"currency", "currencycode", "cur", "ccy"},
     "description": {"description", "desc", "variant", "option"},
     "gtin": {"gtin", "barcode", "ean", "upc"},
+    # The parent product a SKU row belongs to: its code in the customer's own catalogue
+    # (skus.csv carries product_external_id), or a style/design number shared by its sizes.
+    "product": {
+        "productexternalid",
+        "productid",
+        "parentsku",
+        "parentid",
+        "parentcode",
+        "parentproduct",
+        "productref",
+        "productreference",
+    },
+    "style": {"style", "styleno", "stylecode", "stylenumber", "designno", "designnumber"},
 }
 
 
@@ -290,10 +305,14 @@ def _parse_csv(content: bytes, delimiter: str | None) -> tuple[list[str], list[d
     if not rows:
         raise ValueError("File is empty")
     headers = [h.strip() for h in rows[0]]
-    if any(not _norm(header) for header in headers) or len({_norm(h) for h in headers}) != len(headers):
+    if any(not _norm(header) for header in headers) or len({_norm(h) for h in headers}) != len(
+        headers
+    ):
         raise ValueError("Blank or duplicate headers require the analyzed column-review flow")
     if any(len(row) > len(headers) for row in rows[1:]):
-        raise ValueError("A data row has more cells than the header; review the delimiter and columns")
+        raise ValueError(
+            "A data row has more cells than the header; review the delimiter and columns"
+        )
     records = [
         {
             headers[i]: (cell.strip() if isinstance(cell, str) else cell)
@@ -335,11 +354,7 @@ def _parse_xlsx(content: bytes) -> tuple[list[str], list[dict[str, Any]]]:
             return 0
         if first_row is None:
             return 0
-        return sum(
-            1
-            for h in first_row
-            if h is not None and _norm(str(h)) in _all_aliases
-        )
+        return sum(1 for h in first_row if h is not None and _norm(str(h)) in _all_aliases)
 
     def _read_sheet(ws) -> tuple[list[str], list[dict[str, Any]]]:
         rows_iter = ws.iter_rows(values_only=True)
@@ -347,10 +362,10 @@ def _parse_xlsx(content: bytes) -> tuple[list[str], list[dict[str, Any]]]:
             first = next(rows_iter)
         except StopIteration as exc:
             raise ValueError("Worksheet is empty") from exc
-        headers = [
-            str(h).strip() if h is not None else f"col{i}" for i, h in enumerate(first)
-        ]
-        if any(not _norm(header) for header in headers) or len({_norm(h) for h in headers}) != len(headers):
+        headers = [str(h).strip() if h is not None else f"col{i}" for i, h in enumerate(first)]
+        if any(not _norm(header) for header in headers) or len({_norm(h) for h in headers}) != len(
+            headers
+        ):
             raise ValueError("Blank or duplicate headers require the analyzed column-review flow")
         records: list[dict[str, Any]] = []
         for row in bounded_rows(rows_iter):
@@ -448,7 +463,7 @@ def _to_decimal(value: Any) -> Decimal | None:
             if not re.fullmatch(r"[+-]?\d{1,3}(?:,\d{3})+\.\d+", s):
                 return None
             s = s.replace(",", "")
-            
+
     try:
         number = Decimal(s)
         return number if number.is_finite() else None
@@ -474,11 +489,11 @@ _DATE_FORMATS = (
     "%d-%m-%Y",
     "%m/%d/%Y %H:%M",
     "%d/%m/%Y %H:%M",
-    "%b %d, %Y",      # Jul 15, 2026
-    "%d-%b-%Y",      # 15-Jul-2026
+    "%b %d, %Y",  # Jul 15, 2026
+    "%d-%b-%Y",  # 15-Jul-2026
     "%Y/%m/%d",
     "%Y/%m/%d %H:%M:%S",
-    "%Y%m%d",        # 20260715
+    "%Y%m%d",  # 20260715
 )
 
 
@@ -491,7 +506,12 @@ def _to_datetime(value: Any) -> datetime | None:
         return datetime(value.year, value.month, value.day, tzinfo=UTC)
     s = str(value).strip()
     # Strip common day names and timezones
-    s = re.sub(r"^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),\s*", "", s, flags=re.IGNORECASE)
+    s = re.sub(
+        r"^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),\s*",
+        "",
+        s,
+        flags=re.IGNORECASE,
+    )
     s = re.sub(r"\s+(EST|EDT|PST|PDT|CST|CDT|MST|MDT|GMT|UTC)$", "", s, flags=re.IGNORECASE)
 
     # Standardize trailing Z/z to +00:00 for robust parsing across Python versions
@@ -546,7 +566,9 @@ def _decimal_field(row: dict, hmap: dict, field: str, sku: str) -> Decimal | Non
         return None
     value = _to_decimal(raw)
     if value is None:
-        raise RowError(f"invalid {field} for SKU {sku} — remove ambiguous thousands separators or use a numeric workbook cell")
+        raise RowError(
+            f"invalid {field} for SKU {sku} — remove ambiguous thousands separators or use a numeric workbook cell"
+        )
     return value
 
 
@@ -583,7 +605,7 @@ def map_sales_row(row: dict[str, Any], hmap: dict[str, str]) -> dict[str, Any]:
     if not sku and not name:
         raise RowError("missing SKU or product name")
     if not sku:
-        digest = hashlib.sha1(name.encode("utf-8")).hexdigest()[:6]
+        digest = hashlib.sha1(name.encode("utf-8"), usedforsecurity=False).hexdigest()[:6]
         sku = f"{_slugify(name)}-{digest}"
     qty = _to_int(row.get(hmap.get("quantity", "")))
     if qty is None:
@@ -667,9 +689,35 @@ def map_inventory_row(row: dict[str, Any], hmap: dict[str, str]) -> dict[str, An
     }
 
 
+# Separators between a product name and its variant in a label: "Shirt - Black / L",
+# "Shirt — Black — Small", "Shirt | Navy | XL". Spaces are required so "T-Shirt" stays whole.
+_LABEL_SEP = re.compile(r"(\s+[-–—/|]\s+)")
+
+
+def product_name_from_label(
+    label: str, *, size: str | None = None, color: str | None = None
+) -> str:
+    """The product part of a SKU label: trailing colour and size segments removed.
+
+    A trailing segment is dropped when it is the row's own size or colour, or a recognised
+    size. Colour words are never guessed, and the whole label is never removed.
+    """
+    from app.services.fashion_sizes import normalize_size
+
+    parts = _LABEL_SEP.split(label.strip())  # [text, sep, text, sep, text, ...]
+    own = {value.strip().casefold() for value in (size, color) if value and value.strip()}
+    while len(parts) >= 3:
+        last = parts[-1].strip()
+        if last.casefold() not in own and normalize_size(last) is None:
+            break
+        del parts[-2:]
+    return "".join(parts).strip()
+
+
 def map_product_row(row: dict[str, Any], hmap: dict[str, str]) -> dict[str, Any]:
     sku = str(row.get(hmap.get("sku", ""), "") or "").strip()
     name = str(row.get(hmap.get("name", ""), "") or "").strip()
+    name_supplied = bool(name)
     if not sku and not name:
         raise RowError("missing SKU or product name")
     if not sku:
@@ -680,21 +728,37 @@ def map_product_row(row: dict[str, Any], hmap: dict[str, str]) -> dict[str, Any]
         # function of the name, so re-importing the same file upserts the same
         # sku_code (idempotent) instead of creating duplicate SKUs each run,
         # while still keeping distinct full names that slugify alike apart.
-        digest = hashlib.sha1(name.encode("utf-8")).hexdigest()[:6]
+        digest = hashlib.sha1(name.encode("utf-8"), usedforsecurity=False).hexdigest()[:6]
         sku = f"{_slugify(name)}-{digest}"
     name = name or sku
+    description = str(row.get(hmap.get("description", ""), "") or "").strip() or None
+    size = str(row.get(hmap.get("size", ""), "") or "").strip() or None
+    color = str(row.get(hmap.get("color", ""), "") or "").strip() or None
+    brand = str(row.get(hmap.get("brand", ""), "") or "").strip() or None
+    style = str(row.get(hmap.get("style", ""), "") or "").strip() or None
+    # An explicit product code is used as given. A style number is only unique within its
+    # brand (multi-brand stock reports reuse vendor style numbers), so it is brand-qualified.
+    product_code = str(row.get(hmap.get("product", ""), "") or "").strip() or (
+        f"{brand}-{style}" if brand and style else style
+    )
+    # The product a row belongs to is read from its name, else its description; a row that
+    # gives only a SKU code says nothing about its product.
+    label = name if name_supplied else description
     return {
         "_sku_code": sku,
+        "_product_code": product_code,
+        "_product_name": product_name_from_label(label, size=size, color=color) if label else None,
         "name": name,
-        "brand": (str(row.get(hmap.get("brand", ""), "") or "").strip() or None),
+        "brand": brand,
         "category": (str(row.get(hmap.get("category", ""), "") or "").strip() or "Uncategorized"),
-        "description": (str(row.get(hmap.get("description", ""), "") or "").strip() or None),
+        # The full label describes the SKU when the file has no description of its own.
+        "description": description or (name if name_supplied else None),
         "gtin": (str(row.get(hmap.get("gtin", ""), "") or "").strip() or None),
         "unit_price": _decimal_field(row, hmap, "price", sku),
         # Variant attributes, validated per industry by the importer (each size
         # is its own SKU; a bad size is a row error, never merged into another).
-        "size": (str(row.get(hmap.get("size", ""), "") or "").strip() or None),
-        "color": (str(row.get(hmap.get("color", ""), "") or "").strip() or None),
+        "size": size,
+        "color": color,
         "currency": _clean_currency(row.get(hmap.get("currency", ""))),
         "source_columns": _source_columns(row, hmap),
     }
@@ -719,7 +783,7 @@ async def _ensure_import_product(
     existing = await session.scalar(
         select(Product.id).where(
             Product.tenant_id == tenant_id,
-            Product.external_id == "__imported__",
+            Product.external_id == IMPORT_PRODUCT_CODE,
         )
     )
     if existing:
@@ -729,7 +793,7 @@ async def _ensure_import_product(
         .values(
             tenant_id=tenant_id,
             industry=industry,
-            external_id="__imported__",
+            external_id=IMPORT_PRODUCT_CODE,
             name="Imported items",
             category="Imported",
             status=ProductStatus.active,
@@ -743,6 +807,115 @@ async def _ensure_import_product(
         .returning(Product.id)
     )
     return (await session.execute(stmt)).scalar_one()
+
+
+IMPORT_PRODUCT_CODE = "__imported__"
+_UNCATEGORIZED = "Uncategorized"
+
+
+async def resolve_products(
+    session, tenant_id: uuid.UUID, industry: IndustryCode, rows: list[dict[str, Any]]
+) -> tuple[list[uuid.UUID | None], int]:
+    """The parent product of each row (None when the row names none), creating what is missing.
+
+    1. A product or style code: the product with that ``external_id``; else a product of the
+       same name that has no code adopts it; else a new product with that code.
+    2. Otherwise the product name read from the row: an existing product with that name
+       (case-insensitive); else a new product.
+    A product only gains values it lacks (category, brand); a file never overwrites one.
+    Runs inside the tenant's session, so RLS limits every lookup to this workspace.
+    """
+    existing = (
+        await session.execute(
+            select(Product.id, Product.external_id, Product.name, Product.category, Product.brand)
+            .where(
+                Product.tenant_id == tenant_id,
+                Product.external_id.is_distinct_from(IMPORT_PRODUCT_CODE),
+            )
+            .order_by(Product.created_at, Product.id)
+        )
+    ).all()
+    known: dict[uuid.UUID, dict[str, Any]] = {}
+    by_code: dict[str, uuid.UUID] = {}
+    by_name: dict[str, uuid.UUID] = {}
+    for pid, code, name, category, brand in existing:
+        known[pid] = {"code": code, "category": category, "brand": brand}
+        if code:
+            by_code.setdefault(code, pid)
+        by_name.setdefault(name.casefold(), pid)
+
+    created = 0
+    changes: dict[uuid.UUID, dict[str, Any]] = {}
+
+    def fill(pid: uuid.UUID, row: dict[str, Any]) -> None:
+        current = known[pid]
+        if (not current["category"] or current["category"] == _UNCATEGORIZED) and row[
+            "category"
+        ] != _UNCATEGORIZED:
+            current["category"] = row["category"]
+            changes.setdefault(pid, {})["category"] = row["category"]
+        if not current["brand"] and row["brand"]:
+            current["brand"] = row["brand"]
+            changes.setdefault(pid, {})["brand"] = row["brand"]
+
+    async def create(code: str | None, name: str, row: dict[str, Any]) -> uuid.UUID:
+        nonlocal created
+        insert = pg_insert(Product).values(
+            tenant_id=tenant_id,
+            industry=industry,
+            external_id=code,
+            name=name,
+            category=row["category"],
+            brand=row["brand"],
+            status=ProductStatus.active,
+            attributes={"source": SOURCE},
+        )
+        if code:
+            # Another writer may have added this code since the lookup: use theirs.
+            insert = insert.on_conflict_do_update(
+                index_elements=[Product.tenant_id, Product.external_id],
+                index_where=Product.external_id.isnot(None),
+                set_={"external_id": insert.excluded.external_id},
+            )
+        pid = (await session.execute(insert.returning(Product.id))).scalar_one()
+        if pid not in known:
+            created += 1
+            known[pid] = {"code": code, "category": row["category"], "brand": row["brand"]}
+        if code:
+            by_code[code] = pid
+        by_name.setdefault(name.casefold(), pid)
+        return pid
+
+    parents: list[uuid.UUID | None] = []
+    for row in rows:
+        code, name = row.get("_product_code"), row.get("_product_name")
+        parent: uuid.UUID | None = None
+        if code:
+            parent = by_code.get(code)
+            if parent is None and name:
+                candidate = by_name.get(name.casefold())
+                if candidate is not None and not known[candidate]["code"]:
+                    parent = candidate
+                    known[parent]["code"] = code
+                    by_code[code] = parent
+                    changes.setdefault(parent, {})["external_id"] = code
+            if parent is None:
+                parent = await create(code, name or code, row)
+        elif name:
+            parent = by_name.get(name.casefold()) or await create(None, name, row)
+        if parent is not None:
+            fill(parent, row)
+        parents.append(parent)
+
+    # A declarative model always maps a Table; SQLAlchemy only types __table__ as FromClause.
+    products = typing.cast(Table, Product.__table__)
+    for pid, values in changes.items():
+        await session.execute(
+            products.update()
+            .where(Product.id == pid, Product.tenant_id == tenant_id)
+            .values(**values)
+        )
+    return parents, created
 
 
 async def _load_sku_map(session, tenant_id: uuid.UUID) -> dict[str, uuid.UUID]:
@@ -767,7 +940,9 @@ def _resolve_sku_codes(rows: list[dict], sku_map: dict) -> None:
 _IN_CHUNK = 10_000
 
 
-async def _sku_currencies(session, tenant_id: uuid.UUID, ids: list[uuid.UUID]) -> dict[uuid.UUID, str]:
+async def _sku_currencies(
+    session, tenant_id: uuid.UUID, ids: list[uuid.UUID]
+) -> dict[uuid.UUID, str]:
     # ``ids`` has one entry per row; a two-year multi-store export repeats each SKU
     # thousands of times, so look each SKU up once and in bounded batches.
     unique = list(dict.fromkeys(ids))
@@ -868,10 +1043,7 @@ async def _lock_sales_import(session, tenant_id: uuid.UUID) -> None:
     "not imported yet" and both insert. The second now waits for the first to
     commit, then finds its rows already present.
     """
-    await session.execute(
-        text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"),
-        {"k": f"sanket:sales-import:{tenant_id}"},
-    )
+    await advisory_xact_lock(session, f"sanket:sales-import:{tenant_id}")
 
 
 async def _existing_by_key(
@@ -1087,7 +1259,7 @@ async def import_rows(
         elif kind == "products":
             if "sku" not in mapped_keys and "name" not in mapped_keys:
                 raise ValueError("Must map either SKU or Product Name")
-        
+
         header_set = set(headers)
         hmap = {k: v for k, v in column_mapping.items() if v in header_set}
     else:
@@ -1104,6 +1276,7 @@ async def import_rows(
         # Confirmed review already supplies ISO dates. Direct uploads and
         # connector rows must not guess the order of ambiguous numeric dates.
         from app.services.integrations.import_dates import resolve_dates
+
         records = resolve_dates(records, hmap["timestamp"], None)
     mapped: list[dict[str, Any]] = []
     errors: list[str] = []
@@ -1138,9 +1311,7 @@ async def import_rows(
             bool(row.get("source_columns") or row.get("metadata_", {}).get("source_columns"))
             for row in mapped
         ),
-        "analytics_readiness": (
-            sales_readiness(set(hmap), len(mapped)) if kind == "sales" else {}
-        ),
+        "analytics_readiness": (sales_readiness(set(hmap), len(mapped)) if kind == "sales" else {}),
         "warnings": [],
         "errors": errors,
     }
@@ -1167,7 +1338,10 @@ async def import_rows(
             default_currency = _clean_currency(currency) or await _workspace_currency(
                 session, tenant_id
             )
-            for m in mapped:
+            parents, stats["products_created"] = await resolve_products(
+                session, tenant_id, industry, mapped
+            )
+            for m, parent in zip(mapped, parents, strict=True):
                 variant = {k: m[k] for k in ("size", "color") if m.get(k)}
                 variant = ctx.normalize_sku_attributes(variant)
                 problems = ctx.validate_sku_attributes(variant)
@@ -1195,10 +1369,9 @@ async def import_rows(
                 supplied = {k: v for k, v in attrs.items() if v is not None}
                 insert = pg_insert(Sku)
                 stmt = (
-                    insert
-                    .values(
+                    insert.values(
                         tenant_id=tenant_id,
-                        product_id=import_product_id,
+                        product_id=parent or import_product_id,
                         industry=industry,
                         sku_code=m["_sku_code"],
                         description=m["description"],
@@ -1210,11 +1383,17 @@ async def import_rows(
                     .on_conflict_do_update(
                         index_elements=[Sku.tenant_id, Sku.sku_code],
                         set_={
-                            "description": func.coalesce(insert.excluded.description, Sku.description),
+                            "description": func.coalesce(
+                                insert.excluded.description, Sku.description
+                            ),
                             "unit_price": func.coalesce(insert.excluded.unit_price, Sku.unit_price),
                             "attributes": Sku.attributes.op("||")(cast(supplied, JSONB)),
                             # Only an explicit currency column re-prices an existing SKU.
                             **({"currency": m["currency"]} if m["currency"] else {}),
+                            # A row that names its product moves the SKU there (sales, stock and
+                            # forecasts follow the SKU id, so they move with it); a row that
+                            # names none leaves the SKU where it is.
+                            **({"product_id": parent} if parent else {}),
                         },
                     )
                     .returning(Sku.id)
@@ -1225,7 +1404,12 @@ async def import_rows(
         elif kind == "inventory":
             for m in mapped:
                 sku_id = await _get_or_create_sku(
-                    session, tenant_id, industry, m["_sku_code"], sku_map, import_product_id,
+                    session,
+                    tenant_id,
+                    industry,
+                    m["_sku_code"],
+                    sku_map,
+                    import_product_id,
                     allow_new=allow_new_skus,
                 )
                 await session.execute(
@@ -1261,16 +1445,19 @@ async def import_rows(
 
         else:  # sales
             upload_currency = _clean_currency(currency)
-            default_currency = upload_currency or await _workspace_currency(
-                session, tenant_id
-            )
+            default_currency = upload_currency or await _workspace_currency(session, tenant_id)
             created_without_currency: set[str] = set()
             for m in mapped:
                 code = m["_sku_code"]
                 if code not in sku_map and not (m.get("_currency") or default_currency):
                     created_without_currency.add(code)
                 m["sku_id"] = await _get_or_create_sku(
-                    session, tenant_id, industry, code, sku_map, import_product_id,
+                    session,
+                    tenant_id,
+                    industry,
+                    code,
+                    sku_map,
+                    import_product_id,
                     currency=m.get("_currency") or default_currency,
                     allow_new=allow_new_skus,
                 )

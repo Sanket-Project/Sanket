@@ -31,5 +31,5 @@ async def create_demo_request(
         session.add(new_lead)
         await session.flush()
 
-    log.info("demo_request.created", lead_id=str(new_lead.id), email=new_lead.email)
+    log.info("demo_request.created", lead_id=str(new_lead.id))
     return new_lead

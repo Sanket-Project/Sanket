@@ -80,7 +80,11 @@ async def list_presets() -> dict[str, Any]:
     """The scenarios people actually ask about, one click each."""
     return {
         "presets": [
-            {"key": key, **{k: v for k, v in spec.items() if k != "scenario"}, "scenario": spec["scenario"]}
+            {
+                "key": key,
+                **{k: v for k, v in spec.items() if k != "scenario"},
+                "scenario": spec["scenario"],
+            }
             for key, spec in sim.PRESETS.items()
         ]
     }
@@ -145,27 +149,35 @@ async def simulate(
 
         ids = list(bands)[: get_settings().forecast_max_skus]
         sku_rows = (
-            await session.execute(
-                select(Sku).where(
-                    Sku.tenant_id == tenant_id,
-                    Sku.industry == industry,
-                    Sku.id.in_(ids),
-                    Sku.is_active.is_(True),
+            (
+                await session.execute(
+                    select(Sku).where(
+                        Sku.tenant_id == tenant_id,
+                        Sku.industry == industry,
+                        Sku.id.in_(ids),
+                        Sku.is_active.is_(True),
+                    )
                 )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         if not sku_rows:
             raise HTTPException(status_code=422, detail="No active SKUs matched the forecast run.")
 
         levels = (
-            await session.execute(
-                select(InventoryLevel).where(
-                    InventoryLevel.tenant_id == tenant_id,
-                    InventoryLevel.industry == industry,
-                    InventoryLevel.sku_id.in_([s.id for s in sku_rows]),
+            (
+                await session.execute(
+                    select(InventoryLevel).where(
+                        InventoryLevel.tenant_id == tenant_id,
+                        InventoryLevel.industry == industry,
+                        InventoryLevel.sku_id.in_([s.id for s in sku_rows]),
+                    )
                 )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
 
     by_sku: dict[uuid.UUID, list[InventoryLevel]] = {}
     for lvl in levels:
@@ -227,11 +239,18 @@ async def simulate(
         from app.services.llm.errors import AIError
         from app.services.llm.interactive_service import explain_result
         from app.services.llm.policy import AIContext
+
         try:
             from app.services.notifications.communications import read_preferences
+
             language = (await read_preferences(db, tenant_id, request.state.user_id)).language
-            payload["ai_explanation"] = await explain_result(request, getattr(request.app.state, "ai", None),
-                AIContext(tenant_id, request.state.user_id, industry, "scenario_explanation"), payload, language)
+            payload["ai_explanation"] = await explain_result(
+                request,
+                getattr(request.app.state, "ai", None),
+                AIContext(tenant_id, request.state.user_id, industry, "scenario_explanation"),
+                payload,
+                language,
+            )
         except (AIError, ValueError, TimeoutError):
             payload["ai_explanation"] = {"state": "unavailable", "blocks": []}
     return payload
@@ -245,7 +264,8 @@ def _readiness(
     codes = sorted(sku_rows, key=lambda s: s.sku_code)
     missing_stock = [s.sku_code for s in codes if not by_sku.get(s.id)]
     stale_stock = [
-        s.sku_code for s in codes
+        s.sku_code
+        for s in codes
         if by_sku.get(s.id) and any(stock_is_stale(r.as_of, now) for r in by_sku[s.id])
     ]
     lead_assumed = [s.sku_code for s in codes if s.lead_time_days is None]

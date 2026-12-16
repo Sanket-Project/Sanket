@@ -38,46 +38,99 @@ router = APIRouter(prefix="/analytics/sales", tags=["sales-analytics"])
 
 
 @router.delete("/all")
-async def clear_sales(request: Request, ctx: ActiveIndustry, tenant_id: TenantId,
-                      user_id: UserId, _rbac: Annotated[None, require_admin_db]) -> dict[str, Any]:
+async def clear_sales(
+    request: Request,
+    ctx: ActiveIndustry,
+    tenant_id: TenantId,
+    user_id: UserId,
+    _rbac: Annotated[None, require_admin_db],
+) -> dict[str, Any]:
     """Permanently clear the active industry's sales and related import identities."""
     async with request.app.state.db.session(str(tenant_id)) as session:
         params = {"tenant": tenant_id, "industry": ctx.code}
         # V2 events lack an industry field; a unique SKU match is required to scope them.
-        ambiguous = await session.scalar(sa_text("""
+        ambiguous = await session.scalar(
+            sa_text("""
             SELECT count(*) FROM v2_sales_events e WHERE e.tenant_id=:tenant
               AND (SELECT count(*) FROM skus s WHERE s.tenant_id=e.tenant_id
                    AND lower(s.sku_code)=lower(e.sku_code)) <> 1
-        """), params)
-        unlinked_returns = await session.scalar(sa_text("""SELECT count(*) FROM v2_return_events
-            WHERE tenant_id=:tenant AND sale_event_id IS NULL"""), params)
+        """),
+            params,
+        )
+        unlinked_returns = await session.scalar(
+            sa_text("""SELECT count(*) FROM v2_return_events
+            WHERE tenant_id=:tenant AND sale_event_id IS NULL"""),
+            params,
+        )
         if ambiguous or unlinked_returns:
-            raise ConflictError("Some imported sales cannot be matched uniquely to an industry; sales were not deleted.")
-        ids = (await session.execute(sa_text("""
+            raise ConflictError(
+                "Some imported sales cannot be matched uniquely to an industry; sales were not deleted."
+            )
+        ids = (
+            (
+                await session.execute(
+                    sa_text("""
             SELECT e.id FROM v2_sales_events e JOIN skus s ON s.tenant_id=e.tenant_id
               AND lower(s.sku_code)=lower(e.sku_code)
             WHERE e.tenant_id=:tenant AND s.industry=CAST(:industry AS industry_code)
-        """), params)).scalars().all()
+        """),
+                    params,
+                )
+            )
+            .scalars()
+            .all()
+        )
         if ids:
             params["ids"] = ids
-            await session.execute(sa_text("""DELETE FROM event_identity_registry WHERE tenant_id=:tenant AND entity_kind='return'
-                AND target_id IN (SELECT id FROM v2_return_events WHERE tenant_id=:tenant AND sale_event_id=ANY(:ids))"""), params)
-            await session.execute(sa_text("DELETE FROM v2_return_events WHERE tenant_id=:tenant AND sale_event_id=ANY(:ids)"), params)
-            await session.execute(sa_text("DELETE FROM event_identity_registry WHERE tenant_id=:tenant AND entity_kind='sale' AND target_id=ANY(:ids)"), params)
-            await session.execute(sa_text("DELETE FROM v2_sales_events WHERE tenant_id=:tenant AND id=ANY(:ids)"), params)
-        deleted = await session.scalar(sa_text("SELECT sanket_clear_sales(CAST(:industry AS industry_code))"), params)
-        tenant = await session.scalar(select(Tenant).where(Tenant.id == tenant_id).with_for_update())
+            await session.execute(
+                sa_text("""DELETE FROM event_identity_registry WHERE tenant_id=:tenant AND entity_kind='return'
+                AND target_id IN (SELECT id FROM v2_return_events WHERE tenant_id=:tenant AND sale_event_id=ANY(:ids))"""),
+                params,
+            )
+            await session.execute(
+                sa_text(
+                    "DELETE FROM v2_return_events WHERE tenant_id=:tenant AND sale_event_id=ANY(:ids)"
+                ),
+                params,
+            )
+            await session.execute(
+                sa_text(
+                    "DELETE FROM event_identity_registry WHERE tenant_id=:tenant AND entity_kind='sale' AND target_id=ANY(:ids)"
+                ),
+                params,
+            )
+            await session.execute(
+                sa_text("DELETE FROM v2_sales_events WHERE tenant_id=:tenant AND id=ANY(:ids)"),
+                params,
+            )
+        deleted = await session.scalar(
+            sa_text("SELECT sanket_clear_sales(CAST(:industry AS industry_code))"), params
+        )
+        tenant = await session.scalar(
+            select(Tenant).where(Tenant.id == tenant_id).with_for_update()
+        )
         settings = dict(tenant.settings or {})
-        if isinstance(settings.get("client_reports"), dict) and settings["client_reports"].get("industry") == ctx.code:
+        if (
+            isinstance(settings.get("client_reports"), dict)
+            and settings["client_reports"].get("industry") == ctx.code
+        ):
             del settings["client_reports"]
             tenant.settings = settings
     await get_response_cache(request).invalidate_tenant(tenant_id)
-    log.info("sales.all_deleted", tenant=str(tenant_id), industry=ctx.code, user=str(user_id), deleted=deleted)
+    log.info(
+        "sales.all_deleted",
+        tenant=str(tenant_id),
+        industry=ctx.code,
+        user=str(user_id),
+        deleted=deleted,
+    )
     return {"deleted": deleted, "industry": ctx.code}
 
 
 @router.get("/client-reports")
-async def client_reports(request: Request, ctx: ActiveIndustry, tenant_id: TenantId) -> dict[str, Any]:
+async def client_reports(
+    request: Request, ctx: ActiveIndustry, tenant_id: TenantId
+) -> dict[str, Any]:
     """Return imported aggregate reports without treating them as SKU transactions."""
     async with request.app.state.db.session(str(tenant_id)) as session:
         settings = await session.scalar(select(Tenant.settings).where(Tenant.id == tenant_id))
@@ -128,8 +181,9 @@ _SKU_CURRENCY = func.coalesce(Sku.currency, "unknown").label("currency")
 # Do not exclude aggregate sales rows merely because they also report returns.
 _RETURN_EVENT = or_(
     func.coalesce(HistoricalSale.metadata_["event_kind"].astext, "sale") == "return",
-    and_(HistoricalSale.units_sold == 0, HistoricalSale.returns > 0,
-         HistoricalSale.gross_revenue < 0),
+    and_(
+        HistoricalSale.units_sold == 0, HistoricalSale.returns > 0, HistoricalSale.gross_revenue < 0
+    ),
 )
 _GROSS_BEFORE_RETURNS = case((_RETURN_EVENT, 0), else_=HistoricalSale.gross_revenue)
 #: Sales records, not items: a return event is not an order, so it stays out of the count.
@@ -208,9 +262,7 @@ async def sales_summary(
                     func.coalesce(func.sum(_GROSS_BEFORE_RETURNS), 0).label("gross"),
                     func.coalesce(func.sum(HistoricalSale.net_revenue), 0).label("net"),
                     func.coalesce(func.sum(HistoricalSale.returns), 0).label("returns"),
-                    func.count().filter(
-                        ~func.coalesce(_RETURN_EVENT, False)
-                    ).label("transactions"),
+                    func.count().filter(~func.coalesce(_RETURN_EVENT, False)).label("transactions"),
                 )
                 .select_from(HistoricalSale)
                 .outerjoin(Sku, Sku.id == HistoricalSale.sku_id)
@@ -241,9 +293,8 @@ async def sales_summary(
                 current = await _aggregate(session, start, now)
                 previous = await _aggregate(session, prev_start, prev_start + elapsed)
                 seen.update(current["revenue_by_currency"])
-                comparable = (
-                    current["currency"] is not None
-                    and current["currency"] == (previous["currency"] or current["currency"])
+                comparable = current["currency"] is not None and current["currency"] == (
+                    previous["currency"] or current["currency"]
                 )
                 result[period] = {
                     **current,
@@ -378,9 +429,7 @@ async def sales_timeseries(
                     )
                 ).fetchall()
 
-        first_bucket = (
-            _trunc_start(first_sale.astimezone(UTC), granularity) if first_sale else None
-        )
+        first_bucket = _trunc_start(first_sale.astimezone(UTC), granularity) if first_sale else None
         by_bucket: dict[datetime, list[Any]] = {}
         for r in rows:
             key = _day_start(r.bucket.replace(tzinfo=UTC) if r.bucket.tzinfo is None else r.bucket)
@@ -455,7 +504,12 @@ async def sales_timeseries(
     return await cache.get_or_set(
         tenant_id=tenant_id,
         name="sales:timeseries:v3",
-        params={"industry": ctx.code, "granularity": granularity, "lookback_days": lookback_days, "location": location},
+        params={
+            "industry": ctx.code,
+            "granularity": granularity,
+            "lookback_days": lookback_days,
+            "location": location,
+        },
         ttl_s=get_settings().api_cache_ttl_s,
         producer=_compute,
     )
@@ -483,29 +537,48 @@ async def branch_sales(
 
     async def _compute() -> dict[str, Any]:
         async with request.app.state.db.session(str(tenant_id)) as session:
-            rows = (await session.execute(
-                select(
-                    code, func.min(func.btrim(HistoricalSale.location)).label("raw"), _SKU_CURRENCY,
-                    func.sum(HistoricalSale.units_sold).label("units"),
-                    func.sum(_GROSS_BEFORE_RETURNS).label("gross"),
-                    func.sum(HistoricalSale.net_revenue).label("net"),
-                    func.count(_GROSS_BEFORE_RETURNS).label("gross_count"),
-                    func.count().label("records"),
+            rows = (
+                await session.execute(
+                    select(
+                        code,
+                        func.min(func.btrim(HistoricalSale.location)).label("raw"),
+                        _SKU_CURRENCY,
+                        func.sum(HistoricalSale.units_sold).label("units"),
+                        func.sum(_GROSS_BEFORE_RETURNS).label("gross"),
+                        func.sum(HistoricalSale.net_revenue).label("net"),
+                        func.count(_GROSS_BEFORE_RETURNS).label("gross_count"),
+                        func.count().label("records"),
+                    )
+                    .select_from(HistoricalSale)
+                    .outerjoin(
+                        Sku, (Sku.id == HistoricalSale.sku_id) & (Sku.tenant_id == tenant_id)
+                    )
+                    .where(
+                        *scope, HistoricalSale.sale_time >= start, HistoricalSale.sale_time < now
+                    )
+                    .group_by(code, _SKU_CURRENCY)
                 )
-                .select_from(HistoricalSale)
-                .outerjoin(Sku, (Sku.id == HistoricalSale.sku_id) & (Sku.tenant_id == tenant_id))
-                .where(*scope, HistoricalSale.sale_time >= start, HistoricalSale.sale_time < now)
-                .group_by(code, _SKU_CURRENCY)
-            )).all()
-            first_sale = await session.scalar(select(func.min(HistoricalSale.sale_time)).where(*scope))
+            ).all()
+            first_sale = await session.scalar(
+                select(func.min(HistoricalSale.sale_time)).where(*scope)
+            )
             # A partly empty earlier window would read "not trading yet" as growth.
             previous: dict[str, float] = {}
             if first_sale is not None and first_sale <= previous_start:
-                previous = {row.code: float(row.units or 0) for row in (await session.execute(
-                    select(code, func.sum(HistoricalSale.units_sold).label("units"))
-                    .where(*scope, HistoricalSale.sale_time >= previous_start, HistoricalSale.sale_time < start)
-                    .group_by(code)
-                )).all()}
+                previous = {
+                    row.code: float(row.units or 0)
+                    for row in (
+                        await session.execute(
+                            select(code, func.sum(HistoricalSale.units_sold).label("units"))
+                            .where(
+                                *scope,
+                                HistoricalSale.sale_time >= previous_start,
+                                HistoricalSale.sale_time < start,
+                            )
+                            .group_by(code)
+                        )
+                    ).all()
+                }
             places = await load_locations(session, tenant_id)
         stored = {place.code: place.name for place in places}
         grouped: dict[str, list[Any]] = {}
@@ -520,7 +593,9 @@ async def branch_sales(
         def _branch(location: str, group: list[Any]) -> dict[str, Any]:
             # NULL amounts are unavailable, not zero. Do not present a partial
             # currency total as the full branch revenue either.
-            gross = {row.currency: float(row.gross) for row in group if row.gross_count == row.records}
+            gross = {
+                row.currency: float(row.gross) for row in group if row.gross_count == row.records
+            }
             currencies = {row.currency for row in group}
             complete = all(row.gross_count == row.records for row in group)
             if not complete:
@@ -549,9 +624,11 @@ async def branch_sales(
         }
 
     return await get_response_cache(request).get_or_set(
-        tenant_id=tenant_id, name="sales:branches:v2",
+        tenant_id=tenant_id,
+        name="sales:branches:v2",
         params={"industry": ctx.code, "lookback_days": lookback_days, "granularity": granularity},
-        ttl_s=get_settings().api_cache_ttl_s, producer=_compute,
+        ttl_s=get_settings().api_cache_ttl_s,
+        producer=_compute,
     )
 
 
@@ -571,29 +648,54 @@ async def branch_skus(
     lookback_days = max(1, min(lookback_days, 730))
     now = datetime.now(UTC)
     start = now - timedelta(days=lookback_days)
-    where = (HistoricalSale.tenant_id == tenant_id, HistoricalSale.industry == IndustryCode(ctx.code),
-             HistoricalSale.sale_time >= start, HistoricalSale.sale_time < now, *_at_location(location))
+    where = (
+        HistoricalSale.tenant_id == tenant_id,
+        HistoricalSale.industry == IndustryCode(ctx.code),
+        HistoricalSale.sale_time >= start,
+        HistoricalSale.sale_time < now,
+        *_at_location(location),
+    )
     units = func.sum(HistoricalSale.units_sold)
 
     async def _compute() -> dict[str, Any]:
         async with request.app.state.db.session(str(tenant_id)) as session:
-            total = await session.scalar(select(func.count(func.distinct(HistoricalSale.sku_id))).where(*where))
-            rows = (await session.execute(
-                select(
-                    HistoricalSale.sku_id, units.label("units"), func.sum(_GROSS_BEFORE_RETURNS).label("gross"),
-                    func.count(_GROSS_BEFORE_RETURNS).label("gross_count"), func.count().label("records"),
-                    func.sum(HistoricalSale.returns).label("returns"),
+            total = await session.scalar(
+                select(func.count(func.distinct(HistoricalSale.sku_id))).where(*where)
+            )
+            rows = (
+                await session.execute(
+                    select(
+                        HistoricalSale.sku_id,
+                        units.label("units"),
+                        func.sum(_GROSS_BEFORE_RETURNS).label("gross"),
+                        func.count(_GROSS_BEFORE_RETURNS).label("gross_count"),
+                        func.count().label("records"),
+                        func.sum(HistoricalSale.returns).label("returns"),
+                    )
+                    .where(*where)
+                    .group_by(HistoricalSale.sku_id)
+                    .order_by(units.desc(), HistoricalSale.sku_id)
+                    .offset(offset)
+                    .limit(limit)
                 )
-                .where(*where)
-                .group_by(HistoricalSale.sku_id)
-                .order_by(units.desc(), HistoricalSale.sku_id)
-                .offset(offset).limit(limit)
-            )).all()
-            company = await company_ranking(session, tenant_id=tenant_id, industry=ctx.code, now=now)
+            ).all()
+            company = await company_ranking(
+                session, tenant_id=tenant_id, industry=ctx.code, now=now
+            )
             ids = [row.sku_id for row in rows]
-            currencies = dict((await session.execute(
-                select(Sku.id, Sku.currency).where(Sku.tenant_id == tenant_id, Sku.id.in_(ids))
-            )).all()) if ids else {}
+            currencies = (
+                dict(
+                    (
+                        await session.execute(
+                            select(Sku.id, Sku.currency).where(
+                                Sku.tenant_id == tenant_id, Sku.id.in_(ids)
+                            )
+                        )
+                    ).all()
+                )
+                if ids
+                else {}
+            )
 
         def _row(row: Any) -> dict[str, Any]:
             meta = company.meta.get(str(row.sku_id))
@@ -611,14 +713,26 @@ async def branch_skus(
                 "group": rank.group if rank else None,
             }
 
-        return {"location": location, "total": int(total or 0), "offset": offset, "limit": limit,
-                "skus": [_row(row) for row in rows]}
+        return {
+            "location": location,
+            "total": int(total or 0),
+            "offset": offset,
+            "limit": limit,
+            "skus": [_row(row) for row in rows],
+        }
 
     return await get_response_cache(request).get_or_set(
-        tenant_id=tenant_id, name="sales:branch-skus",
-        params={"industry": ctx.code, "location": location, "lookback_days": lookback_days,
-                "offset": offset, "limit": limit},
-        ttl_s=get_settings().api_cache_ttl_s, producer=_compute,
+        tenant_id=tenant_id,
+        name="sales:branch-skus",
+        params={
+            "industry": ctx.code,
+            "location": location,
+            "lookback_days": lookback_days,
+            "offset": offset,
+            "limit": limit,
+        },
+        ttl_s=get_settings().api_cache_ttl_s,
+        producer=_compute,
     )
 
 

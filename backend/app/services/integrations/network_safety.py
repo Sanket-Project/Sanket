@@ -3,6 +3,7 @@
 This applies only to customer-supplied connector endpoints, never the platform's
 own database. Private customer networks require an operator-controlled gateway.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -22,7 +23,9 @@ def _public_address(value: str) -> str:
         raise UnsafeDestinationError("Connector destination is not allowed") from exc
     mapped = getattr(address, "ipv4_mapped", None)
     if (
-        not address.is_global or address.is_multicast or address.is_reserved
+        not address.is_global
+        or address.is_multicast
+        or address.is_reserved
         or (mapped is not None and not mapped.is_global)
         or getattr(address, "sixtofour", None) is not None
         or getattr(address, "teredo", None) is not None
@@ -64,6 +67,7 @@ class ConnectorTLSContext(ssl.SSLContext):
     original hostname here retains certificate validation and SNI without a
     second DNS lookup. No CA or hostname-verification bypass is permitted.
     """
+
     def __new__(cls, hostname: str):
         return super().__new__(cls, ssl.PROTOCOL_TLS_CLIENT)
 
@@ -74,6 +78,9 @@ class ConnectorTLSContext(ssl.SSLContext):
 
     def wrap_bio(self, incoming, outgoing, server_side=False, server_hostname=None, session=None):
         return super().wrap_bio(
-            incoming, outgoing, server_side=server_side,
-            server_hostname=self.hostname, session=session,
+            incoming,
+            outgoing,
+            server_side=server_side,
+            server_hostname=self.hostname,
+            session=session,
         )

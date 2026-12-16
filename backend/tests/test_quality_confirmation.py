@@ -30,7 +30,6 @@ async def test_quality_fix_preview_rejects_stale_record_set(app_role_db):
 
 async def test_confirmed_future_sale_repair_uses_rls_role_and_atomic_audit(app_role_db, monkeypatch):
     from app.services.llm.quality_review import preview_fix, confirm_fix
-    from app.services import audit
     ctx = await seed(app_role_db)
     await future_sale(app_role_db, ctx)
     other = await seed(app_role_db)

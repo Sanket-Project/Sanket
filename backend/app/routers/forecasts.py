@@ -32,32 +32,57 @@ router = APIRouter(prefix="/forecasts", tags=["forecast"])
 
 @router.get("/average-sales")
 async def average_sales_projection(
-    request: Request, tenant_id: TenantId, industry: ActiveIndustry,
+    request: Request,
+    tenant_id: TenantId,
+    industry: ActiveIndustry,
     horizon_weeks: int = Query(default=12, ge=1, le=52),
-    offset: int = Query(default=0, ge=0), limit: int = Query(default=25, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=25, ge=1, le=100),
     search: str = Query(default="", max_length=200),
 ) -> dict[str, Any]:
     from app.services.period_projection import projection
-    return await projection(request.app.state.db, tenant_id, industry.code,
-                            horizon_weeks=horizon_weeks, offset=offset, limit=limit, search=search)
+
+    return await projection(
+        request.app.state.db,
+        tenant_id,
+        industry.code,
+        horizon_weeks=horizon_weeks,
+        offset=offset,
+        limit=limit,
+        search=search,
+    )
+
+
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 
 
 def _forecast_queue(request: Request):
-    return getattr(request.app.state, 'arq', None)
+    return getattr(request.app.state, "arq", None)
 
 
-@router.get('/latest')
+@router.get("/latest")
 async def latest_forecast(
-    request: Request, tenant_id: TenantId, industry: ActiveIndustry,
-    view: Literal['summary', 'skus'] = 'skus',
-    offset: int = Query(default=0, ge=0), limit: int = Query(default=6, ge=1, le=100),
+    request: Request,
+    tenant_id: TenantId,
+    industry: ActiveIndustry,
+    view: Literal["summary", "skus"] = "skus",
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=6, ge=1, le=100),
     search: str = Query(default="", max_length=200),
     run_id: uuid.UUID | None = None,
 ) -> dict[str, Any]:
     from app.services.persisted_forecasts import read_latest
-    return await read_latest(request.app.state.db, tenant_id, industry.code,
-                             view=view, offset=offset, limit=limit, search=search, run_id=run_id)
+
+    return await read_latest(
+        request.app.state.db,
+        tenant_id,
+        industry.code,
+        view=view,
+        offset=offset,
+        limit=limit,
+        search=search,
+        run_id=run_id,
+    )
 
 
 class RefreshForecastBody(BaseModel):
@@ -66,16 +91,26 @@ class RefreshForecastBody(BaseModel):
     force_zero_shot: bool = False
 
 
-@router.post('/refresh', status_code=202)
+@router.post("/refresh", status_code=202)
 async def refresh_forecast(
-    body: RefreshForecastBody, request: Request, tenant_id: TenantId, industry: ActiveIndustry,
+    body: RefreshForecastBody,
+    request: Request,
+    tenant_id: TenantId,
+    industry: ActiveIndustry,
 ) -> dict[str, Any]:
     from app.services.persisted_forecasts import request_refresh
+
     async with request.app.state.db.session(str(tenant_id)) as session:
         await assert_forecastable(session, tenant_id=tenant_id, industry=industry.code)
-    return await request_refresh(request.app.state.db, _forecast_queue(request), tenant_id,
-                                 industry.code, horizon=body.horizon, force=body.force,
-                                 force_zero_shot=body.force_zero_shot)
+    return await request_refresh(
+        request.app.state.db,
+        _forecast_queue(request),
+        tenant_id,
+        industry.code,
+        horizon=body.horizon,
+        force=body.force,
+        force_zero_shot=body.force_zero_shot,
+    )
 
 
 class GenerateForecastBody(BaseModel):
@@ -185,12 +220,23 @@ async def _forecast_via_ml(
             async with request.app.state.db.session(str(tenant_id)) as session:
                 run = await session.get(ForecastRun, uuid.UUID(result["run_id"]))
                 if run is None:
-                    result["location_reason"] = "The forecast run was not persisted; location split unavailable"
+                    result["location_reason"] = (
+                        "The forecast run was not persisted; location split unavailable"
+                    )
                 else:
                     history_end = (run.metrics or {}).get("history_end")
-                    cutoff = datetime.fromisoformat(history_end).replace(tzinfo=UTC) if history_end else datetime.now(UTC)
-                    await ensure_location_split(session, tenant_id=tenant_id,
-                        industry=payload["industry"], run=run, now=cutoff)
+                    cutoff = (
+                        datetime.fromisoformat(history_end).replace(tzinfo=UTC)
+                        if history_end
+                        else datetime.now(UTC)
+                    )
+                    await ensure_location_split(
+                        session,
+                        tenant_id=tenant_id,
+                        industry=payload["industry"],
+                        run=run,
+                        now=cutoff,
+                    )
         except Exception as exc:
             log.warning("forecasts.location_split_failed", error=str(exc))
             result["location_reason"] = "Location split failed; the SKU forecast is still available"
@@ -305,9 +351,7 @@ async def forecast_confidence(
             r.id: r.sku_code
             for r in (
                 await session.execute(
-                    select(Sku.id, Sku.sku_code).where(
-                        Sku.tenant_id == tenant_id, Sku.id.in_(ids)
-                    )
+                    select(Sku.id, Sku.sku_code).where(Sku.tenant_id == tenant_id, Sku.id.in_(ids))
                 )
             ).fetchall()
         }
@@ -339,7 +383,9 @@ async def forecast_confidence(
         "scored": len(rows),
         "score_kind": "data_readiness",
         "score_basis": "A rule-based 0–100 input-readiness score, not a probability of forecast accuracy.",
-        "portfolio_confidence": round(sum(r["confidence"] for r in rows) / len(rows)) if rows else 0,
+        "portfolio_confidence": round(sum(r["confidence"] for r in rows) / len(rows))
+        if rows
+        else 0,
         "by_band": bands_count,
         "skus": rows[:limit],
     }

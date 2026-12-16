@@ -40,7 +40,6 @@ dependencies = [
     # Utilities
     "python-multipart>=0.0.12",
     "email-validator>=2.2.0",
-    "orjson>=3.10.0",
     # Excel file uploads (CSV uses stdlib; .xlsx needs openpyxl)
     "openpyxl>=3.1.0",
     "defusedxml>=0.7.1",
@@ -51,9 +50,8 @@ dependencies = [
     # Firebase SDK
     "firebase-admin>=6.5.0",
 
-    # Real-time + billing + webhook delivery
+    # Real-time + webhook delivery
     "redis>=5.1.0",
-    "razorpay>=1.4.2",
     "websockets>=13.1",
 
     # Async job queue (durable background forecast runs)

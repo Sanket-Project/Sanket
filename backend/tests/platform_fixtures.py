@@ -21,8 +21,22 @@ OPERATOR_PASSWORD = "OperatorPass123!"  # noqa: S105 - disposable test container
 
 @pytest_asyncio.fixture
 async def operator_tenant(db_session) -> uuid.UUID:
-    existing = await db_session.scalar(text("SELECT id FROM tenants WHERE account_kind = 'operator'"))
+    slug = get_settings().platform_operator_tenant_slug
+    existing = await db_session.scalar(
+        text("SELECT id FROM tenants WHERE slug = :slug"), {"slug": slug}
+    )
     if existing is not None:
+        # Migration round-trip tests downgrade below 0044 and upgrade again, which
+        # re-adds account_kind with its 'customer' default. The workspace survives
+        # under its slug, so restore its kind rather than insert a duplicate slug.
+        await db_session.execute(
+            text(
+                "UPDATE tenants SET account_kind = 'operator' "
+                "WHERE id = :id AND account_kind <> 'operator'"
+            ),
+            {"id": existing},
+        )
+        await db_session.commit()
         return existing
     tenant_id = uuid.uuid4()
     await db_session.execute(
@@ -30,7 +44,7 @@ async def operator_tenant(db_session) -> uuid.UUID:
             "INSERT INTO tenants (id, slug, display_name, tier, status, industry, account_kind) "
             "VALUES (:id, :slug, 'SANKET Platform', 'enterprise', 'active', 'fashion', 'operator')"
         ),
-        {"id": tenant_id, "slug": get_settings().platform_operator_tenant_slug},
+        {"id": tenant_id, "slug": slug},
     )
     await db_session.commit()
     return tenant_id

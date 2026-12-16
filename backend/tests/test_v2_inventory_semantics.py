@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from datetime import datetime
-from decimal import Decimal
 import pytest
 
 from app.services.integrations.v2 import inventory as v2_inventory

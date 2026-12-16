@@ -105,7 +105,7 @@ async def run_weekly_summary(job, tenant_id, user_id, industry, due_iso):
     if result.state != "success":
         return {"state": result.state}
     blocks = render_narrative(data, result.value)
-    origin = get_settings().billing_callback_base
+    origin = get_settings().app_origin
     body = (
         translate("AI-generated", prefs.language)
         + "\n\n"

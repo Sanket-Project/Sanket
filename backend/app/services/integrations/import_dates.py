@@ -1,4 +1,5 @@
 """Date interpretation is a local, explicitly confirmed parsing choice."""
+
 import re
 from datetime import date, datetime
 
@@ -29,7 +30,11 @@ def date_preview(rows, column, row_numbers):
                 interpretations[order] = _interpret(value, order)
             except ValueError:
                 interpretations[order] = None
-        if interpretations["dmy"] and interpretations["mdy"] and interpretations["dmy"] != interpretations["mdy"]:
+        if (
+            interpretations["dmy"]
+            and interpretations["mdy"]
+            and interpretations["dmy"] != interpretations["mdy"]
+        ):
             result.append({"row": number, "value": value, **interpretations})
     return result
 
@@ -47,7 +52,9 @@ def resolve_dates(rows, column, order):
                 try:
                     item[column] = _interpret(value, order)
                 except ValueError:
-                    raise ValueError("A source date is invalid for the selected date order") from None
+                    raise ValueError(
+                        "A source date is invalid for the selected date order"
+                    ) from None
             else:
                 choices = set()
                 row_orders = set()
@@ -58,7 +65,9 @@ def resolve_dates(rows, column, order):
                     except ValueError:
                         pass
                 if len(choices) != 1:
-                    raise ValueError("Select a date order before importing ambiguous or invalid dates")
+                    raise ValueError(
+                        "Select a date order before importing ambiguous or invalid dates"
+                    )
                 viable_orders &= row_orders
                 if not viable_orders:
                     raise ValueError("Source dates use conflicting date orders; review the file")

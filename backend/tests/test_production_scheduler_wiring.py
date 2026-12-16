@@ -81,6 +81,7 @@ def test_scheduler_engine_is_safe_behind_the_transaction_pooler(monkeypatch):
         db_pgbouncer_mode=True,
         database_url="postgresql+asyncpg://sanket_app:unit@pooler:5432/sanket",
         scheduler_database_url="postgresql+asyncpg://sanket_scheduler:unit@pooler:5432/sanket",
+        platform_database_url=None,
         db_pool_size=1,
         db_max_overflow=0,
         db_pool_timeout=5,

@@ -26,7 +26,9 @@ def _round_paise(d: Decimal) -> Decimal:
     return d.quantize(_TWO_DP, rounding=ROUND_HALF_UP)
 
 
-def _to_decimal(value: Any, field_name: str, required: bool = False, default: Decimal = Decimal("0.00")) -> Decimal:
+def _to_decimal(
+    value: Any, field_name: str, required: bool = False, default: Decimal = Decimal("0.00")
+) -> Decimal:
     val_str = "" if value is None else str(value).strip()
     if not val_str:
         if required:
@@ -38,7 +40,9 @@ def _to_decimal(value: Any, field_name: str, required: bool = False, default: De
             raise ValidationError(f"{field_name} must be finite", code="INVALID_TYPE")
         return value
     except InvalidOperation as exc:
-        raise ValidationError(f"{field_name} must be a valid decimal number", code="INVALID_TYPE") from exc
+        raise ValidationError(
+            f"{field_name} must be a valid decimal number", code="INVALID_TYPE"
+        ) from exc
 
 
 def _to_int(value: Any, field_name: str, required: bool = False, default: int = 0) -> int:
@@ -50,7 +54,9 @@ def _to_int(value: Any, field_name: str, required: bool = False, default: int = 
     try:
         f = float(val_str)
         if not f.is_integer():
-            raise ValidationError(f"{field_name} must be an integer piece quantity", code="INVALID_TYPE")
+            raise ValidationError(
+                f"{field_name} must be an integer piece quantity", code="INVALID_TYPE"
+            )
         return int(f)
     except (ValueError, OverflowError) as exc:
         raise ValidationError(f"{field_name} must be an integer", code="INVALID_TYPE") from exc
@@ -136,9 +142,13 @@ def validate_sale_row(row: dict[str, Any]) -> ValidatedSale:
     try:
         txn_at = datetime.fromisoformat(txn_at_str)
     except ValueError as exc:
-        raise ValidationError(f"invalid transaction_at '{txn_at_str}'", code="INVALID_TIMESTAMP") from exc
+        raise ValidationError(
+            f"invalid transaction_at '{txn_at_str}'", code="INVALID_TIMESTAMP"
+        ) from exc
     if txn_at.tzinfo is None or txn_at.utcoffset() is None:
-        raise ValidationError("transaction_at must include a timezone offset", code="NAIVE_TIMESTAMP")
+        raise ValidationError(
+            "transaction_at must include a timezone offset", code="NAIVE_TIMESTAMP"
+        )
 
     sku = str(row.get("sku_code") or "").strip()
     if not sku:
@@ -170,7 +180,9 @@ def validate_sale_row(row: dict[str, Any]) -> ValidatedSale:
         raise ValidationError(f"invalid order_status '{order_status}'", code="INVALID_STATUS")
 
     if order_status == "completed" and qty_sold <= 0:
-        raise ValidationError("completed sales must have quantity_sold > 0", code="INVALID_SALE_STATUS")
+        raise ValidationError(
+            "completed sales must have quantity_sold > 0", code="INVALID_SALE_STATUS"
+        )
 
     unit_price = _to_decimal(row.get("unit_price_ex_tax"), "unit_price_ex_tax", required=True)
     if unit_price < Decimal("0"):
@@ -185,7 +197,9 @@ def validate_sale_row(row: dict[str, Any]) -> ValidatedSale:
 
     gross = _round_paise(Decimal(qty_sold) * unit_price)
     if discount > gross:
-        raise ValidationError("discount_ex_tax cannot exceed gross_sales_ex_tax", code="FINANCIAL_MISMATCH")
+        raise ValidationError(
+            "discount_ex_tax cannot exceed gross_sales_ex_tax", code="FINANCIAL_MISMATCH"
+        )
 
     net_sale = _round_paise(gross - discount)
 
@@ -272,7 +286,9 @@ def validate_return_row(row: dict[str, Any]) -> ValidatedReturn:
     try:
         ret_at = datetime.fromisoformat(ret_at_str)
     except ValueError as exc:
-        raise ValidationError(f"invalid return_at '{ret_at_str}'", code="INVALID_TIMESTAMP") from exc
+        raise ValidationError(
+            f"invalid return_at '{ret_at_str}'", code="INVALID_TIMESTAMP"
+        ) from exc
     if ret_at.tzinfo is None or ret_at.utcoffset() is None:
         raise ValidationError("return_at must include a timezone offset", code="NAIVE_TIMESTAMP")
 
@@ -280,7 +296,9 @@ def validate_return_row(row: dict[str, Any]) -> ValidatedReturn:
     orig_txn = str(row.get("original_transaction_id") or "").strip()
     orig_line = str(row.get("original_order_line_id") or "").strip()
     if not orig_src or not orig_txn or not orig_line:
-        raise ValidationError("original_transaction_id is required for linked returns", code="MISSING_ORIGINAL_LINK")
+        raise ValidationError(
+            "original_transaction_id is required for linked returns", code="MISSING_ORIGINAL_LINK"
+        )
 
     sku = str(row.get("sku_code") or "").strip()
     if not sku:
@@ -292,7 +310,9 @@ def validate_return_row(row: dict[str, Any]) -> ValidatedReturn:
 
     returned_units = _to_int(row.get("returns"), "returns", required=True)
     if returned_units <= 0:
-        raise ValidationError("returns quantity must be strictly positive", code="INVALID_RETURN_QTY")
+        raise ValidationError(
+            "returns quantity must be strictly positive", code="INVALID_RETURN_QTY"
+        )
 
     val_ex_tax = _to_decimal(row.get("return_value_ex_tax"), "return_value_ex_tax", required=True)
     if val_ex_tax < Decimal("0"):
@@ -324,7 +344,11 @@ def validate_return_row(row: dict[str, Any]) -> ValidatedReturn:
 
     refund_ref = str(row.get("refund_reference") or "").strip() or None
     refund_amt_raw = row.get("refund_amount")
-    refund_amt = _to_decimal(refund_amt_raw, "refund_amount") if refund_amt_raw is not None and str(refund_amt_raw).strip() else None
+    refund_amt = (
+        _to_decimal(refund_amt_raw, "refund_amount")
+        if refund_amt_raw is not None and str(refund_amt_raw).strip()
+        else None
+    )
     if refund_amt is not None and refund_amt < 0:
         raise ValidationError("refund_amount cannot be negative", code="NEGATIVE_REFUND")
 
@@ -333,11 +357,15 @@ def validate_return_row(row: dict[str, Any]) -> ValidatedReturn:
     try:
         refund_at = datetime.fromisoformat(refund_at_str) if refund_at_str else None
     except ValueError as exc:
-        raise ValidationError("refund_at must be a valid timestamp", code="INVALID_TIMESTAMP") from exc
+        raise ValidationError(
+            "refund_at must be a valid timestamp", code="INVALID_TIMESTAMP"
+        ) from exc
     if refund_at is not None and (refund_at.tzinfo is None or refund_at.utcoffset() is None):
         raise ValidationError("refund_at must include a timezone offset", code="NAIVE_TIMESTAMP")
     if refund_amt is not None and refund_amt != _round_paise(val_ex_tax + tax_amount):
-        raise ValidationError("refund_amount must equal the credited value including tax", code="REFUND_MISMATCH")
+        raise ValidationError(
+            "refund_amount must equal the credited value including tax", code="REFUND_MISMATCH"
+        )
 
     return ValidatedReturn(
         source_system=str(row.get("source_system") or "upload").strip(),

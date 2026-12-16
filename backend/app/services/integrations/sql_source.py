@@ -101,7 +101,9 @@ def normalize_dsn(provider: str, dsn: str) -> str:
             f"{provider} expects a {'/'.join(accepted)} connection string, got {url.drivername!r}"
         )
     if url.query:
-        raise SqlSourceError("Connection string options are not supported; use host, port and database fields")
+        raise SqlSourceError(
+            "Connection string options are not supported; use host, port and database fields"
+        )
     if not url.host or not url.database:
         raise SqlSourceError("A connection destination and database are required")
     return url.set(drivername=drivername).render_as_string(hide_password=False)
@@ -125,13 +127,18 @@ async def _open(provider: str, dsn: str):
     host = url.host
     assert host is not None  # normalize_dsn requires a destination
     try:
-        address = await resolve_connector_host(host, url.port or (5432 if provider == "postgres" else 3306))
+        address = await resolve_connector_host(
+            host, url.port or (5432 if provider == "postgres" else 3306)
+        )
     except UnsafeDestinationError as exc:
         raise SqlSourceError(f"Could not connect: {exc}") from exc
     # Numeric host prevents a driver from doing a second, attacker-controlled
     # DNS lookup. TLS still checks the customer's original DNS name.
     return create_async_engine(
-        url.set(host=address), pool_pre_ping=True, pool_size=1, max_overflow=0,
+        url.set(host=address),
+        pool_pre_ping=True,
+        pool_size=1,
+        max_overflow=0,
         connect_args={"ssl": ConnectorTLSContext(host)},
     )
 
@@ -152,7 +159,9 @@ async def validate_connection(provider: str, dsn: str) -> None:
     except TimeoutError as exc:
         raise SqlSourceError(f"Connection to {provider} timed out") from exc
     except Exception as exc:
-        raise SqlSourceError("Could not connect to the configured source; check credentials and TLS settings") from exc
+        raise SqlSourceError(
+            "Could not connect to the configured source; check credentials and TLS settings"
+        ) from exc
     finally:
         await engine.dispose()
 
@@ -177,7 +186,9 @@ async def fetch_rows(provider: str, dsn: str, query: str) -> tuple[list[str], li
     except TimeoutError as exc:
         raise SqlSourceError(f"Query timed out after {_QUERY_TIMEOUT_S}s") from exc
     except Exception as exc:
-        raise SqlSourceError("Query failed; check source permissions and query configuration") from exc
+        raise SqlSourceError(
+            "Query failed; check source permissions and query configuration"
+        ) from exc
     finally:
         await engine.dispose()
 

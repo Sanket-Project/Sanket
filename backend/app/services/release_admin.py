@@ -21,6 +21,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
+from app.core.database import advisory_xact_lock
 from app.models.enums import IndustryCode
 from app.services.audit import record
 from app.services.industry_config import resolve_effective_config
@@ -86,12 +87,7 @@ async def check_industry(request: Request, scope: Scope) -> None:
 
 
 async def _lock_scope(session: AsyncSession, scope: Scope) -> None:
-    await session.execute(
-        text("SELECT pg_advisory_xact_lock(hashtextextended(:scope, 0))"),
-        {
-            "scope": f"model-release:{scope.tenant}:{scope.industry}",
-        },
-    )
+    await advisory_xact_lock(session, f"model-release:{scope.tenant}:{scope.industry}")
 
 
 async def _state(session: AsyncSession, scope: Scope) -> dict:

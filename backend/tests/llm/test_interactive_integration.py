@@ -1,6 +1,5 @@
 """Real app-role RLS and disposable Redis; provider transport always mocked."""
 import json
-import uuid
 from dataclasses import replace
 from decimal import Decimal
 from types import SimpleNamespace
@@ -120,8 +119,10 @@ async def test_authenticated_http_question_and_scenario_journey(client, signed_i
             "sharing": "headers_only", "aggregate_context": True, "product_names": False,
         })
         assert enabled.status_code == 200, enabled.text
-        answer_response = await client.post("/api/v1/ai/data-qa", headers=headers, json={"text": "Show available inventory"})
+        answer_response = await client.post("/api/v1/ai/data-qa", headers=headers, json={"text": "Show available inventory", "page": "inventory"})
         assert answer_response.status_code == 200, answer_response.text
+        # The screen the question came from reaches the planner, and only the planner.
+        assert calls[0]["page"] == "inventory"
         assert answer_response.json()["state"] == "success", answer_response.text
         assert "17" in answer_response.json()["blocks"][0]["text"]
         assert answer_response.headers["cache-control"] == "no-store"

@@ -50,13 +50,20 @@ def validate_workbook(content: bytes) -> None:
                 raise ValueError("Workbook exceeds 1,000 archive entries")
             if sum(info.file_size for info in infos) > MAX_EXPANDED_BYTES:
                 raise ValueError("Expanded workbook exceeds 100 MiB")
-            if any(info.file_size > 100_000 and info.file_size > 100 * max(info.compress_size, 1) for info in infos):
+            if any(
+                info.file_size > 100_000 and info.file_size > 100 * max(info.compress_size, 1)
+                for info in infos
+            ):
                 raise ValueError("Workbook expansion ratio exceeds 100:1")
             if any(info.flag_bits & 1 for info in infos):
                 raise ValueError("Encrypted workbooks are not supported")
             if "[Content_Types].xml" not in archive.namelist():
                 raise ValueError("Invalid Excel workbook")
-            sheets = [info.filename for info in infos if re.fullmatch(r"xl/worksheets/(?!_rels/).+\.xml", info.filename)]
+            sheets = [
+                info.filename
+                for info in infos
+                if re.fullmatch(r"xl/worksheets/(?!_rels/).+\.xml", info.filename)
+            ]
             if not sheets:
                 raise ValueError("Invalid Excel workbook")
             if len(sheets) > 20:
@@ -108,5 +115,12 @@ def validate_workbook(content: bytes) -> None:
                     examined_grid_cells += max_row * max_column
                     if examined_grid_cells > MAX_CELLS:
                         raise ValueError("Workbook exceeds 3,000,000 examined cells across sheets")
-    except (zipfile.BadZipFile, KeyError, OSError, ParseError, RuntimeError, DefusedXmlException) as exc:
+    except (
+        zipfile.BadZipFile,
+        KeyError,
+        OSError,
+        ParseError,
+        RuntimeError,
+        DefusedXmlException,
+    ) as exc:
         raise ValueError("Invalid Excel workbook") from exc

@@ -98,3 +98,30 @@ def test_explicit_analytics_period_cannot_be_changed_or_guessed():
     with pytest.raises((AIError, ValueError)):
         validate_plan('{"steps":[{"operation":"analytics","period":"month"}]}', question_input("Show sales last month"))
     assert validate_plan('{"steps":[{"operation":"analytics","period":"week"}]}', question_input("Show sales this week")).steps[0].period == "week"
+
+
+def test_question_carries_the_screen_it_was_asked_from_as_a_closed_value():
+    # The floating assistant tells the planner which screen the person is on, so
+    # "here" and "this" resolve; only known screen names are accepted.
+    from pydantic import ValidationError
+
+    from app.services.llm.interactive import QA_SYSTEM, question_input
+    from app.services.llm.tasks import request_for
+    task = question_input("How much stock is available here?", page="inventory")
+    assert task.page == "inventory"
+    planned = request_for("data_qa_plan", task.model_dump(mode="json"))
+    assert planned.input.page == "inventory"
+    assert question_input("How much stock is available?").page is None
+    assert "page" in QA_SYSTEM
+    with pytest.raises(ValidationError):
+        question_input("How much stock is available?", page="../../admin")
+
+
+def test_data_qa_request_body_accepts_only_known_screens():
+    from pydantic import ValidationError
+
+    from app.routers.ai_interactive import InteractiveBody
+    assert InteractiveBody(text="How much stock?", page="sales").page == "sales"
+    assert InteractiveBody(text="How much stock?").page is None
+    with pytest.raises(ValidationError):
+        InteractiveBody(text="How much stock?", page="settings?tab=admin")

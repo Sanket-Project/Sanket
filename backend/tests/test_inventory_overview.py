@@ -4,7 +4,6 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 
-import pytest
 from sqlalchemy import text
 
 from app.services.inventory_overview import inventory_overview

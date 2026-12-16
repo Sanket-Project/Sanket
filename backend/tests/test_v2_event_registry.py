@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-import uuid
 from datetime import UTC, datetime
 from decimal import Decimal
 import pytest
-from sqlalchemy import text
 from test_import_confirmation import seed
 
 from app.services.integrations.v2.catalog import ValidationError

@@ -17,7 +17,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.services.data_quality_audit import confirmed_duplicate_count
 
 
-async def assert_forecastable(session: AsyncSession, *, tenant_id: uuid.UUID, industry: str) -> None:
+async def assert_forecastable(
+    session: AsyncSession, *, tenant_id: uuid.UUID, industry: str
+) -> None:
     """Raise 409 while confirmed duplicate sales exist for this tenant/industry."""
     extra = await confirmed_duplicate_count(session, tenant_id=tenant_id, industry=industry)
     if extra:

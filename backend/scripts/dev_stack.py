@@ -169,6 +169,9 @@ def service_environment(settings, *, api_port: int, ml_port: int) -> dict[str, s
             "PUBLIC_SIGNUP_ENABLED": "false",
             "SANDBOX_ENABLED": "false",
             "REDIS_URL": settings.redis_url or "redis://127.0.0.1:6379/0",
+            # The model-release worker (Release Admin's train/evaluate queue)
+            # refuses to start without its own Redis URL; use the stack's Redis.
+            "ML_RELEASE_REDIS_URL": settings.redis_url or "redis://127.0.0.1:6379/0",
             "VITE_API_BASE_URL": "/api/v1",
             "VITE_PROXY_TARGET": f"http://127.0.0.1:{api_port}",
             "VITE_WS_BASE_URL": f"ws://127.0.0.1:{api_port}",
@@ -182,6 +185,74 @@ def service_environment(settings, *, api_port: int, ml_port: int) -> dict[str, s
     if scheduler_url := getattr(settings, "scheduler_database_url", None):
         env["SCHEDULER_DATABASE_URL"] = scheduler_url
     return env
+
+
+def service_specs(
+    *, api_port: int, ml_port: int, web_port: int, ml_python: Path, npm: str
+) -> list[tuple[str, Path, list[str], str | None]]:
+    """Every service the launcher supervises: (name, cwd, argv, readiness URL or None)."""
+    return [
+        (
+            "backend",
+            ROOT / "backend",
+            [
+                sys.executable,
+                "-m",
+                "uvicorn",
+                "app.main:app",
+                "--host",
+                "127.0.0.1",
+                "--port",
+                str(api_port),
+                "--reload",
+            ],
+            f"http://127.0.0.1:{api_port}/health",
+        ),
+        (
+            "ml",
+            ROOT / "backend/ml",
+            [
+                str(ml_python),
+                "-m",
+                "uvicorn",
+                "sanket_ml.inference.api:app",
+                "--host",
+                "127.0.0.1",
+                "--port",
+                str(ml_port),
+            ],
+            f"http://127.0.0.1:{ml_port}/health",
+        ),
+        (
+            "worker",
+            ROOT / "backend",
+            [sys.executable, "-m", "arq", "app.workers.forecast_worker.WorkerSettings"],
+            None,
+        ),
+        (
+            # Runs Release Admin's queued train and evaluate jobs (sanket:release).
+            "release-worker",
+            ROOT / "backend/ml",
+            [str(ml_python), "-m", "arq", "sanket_ml.inference.release_worker.WorkerSettings"],
+            None,
+        ),
+        (
+            "frontend",
+            ROOT / "frontend",
+            [
+                npm,
+                "run",
+                "dev",
+                "--",
+                "--host",
+                "127.0.0.1",
+                "--port",
+                str(web_port),
+                "--strictPort",
+            ],
+            f"http://127.0.0.1:{web_port}",
+        ),
+    ]
 
 
 def wait_ready(url: str, process: subprocess.Popen, seconds: int = 180) -> None:
@@ -257,61 +328,13 @@ def main() -> int:
         asyncio.run(verify_database())
         log_dir = ROOT / "tmp/dev-stack"
         log_dir.mkdir(parents=True, exist_ok=True)
-        specs = [
-            (
-                "backend",
-                ROOT / "backend",
-                [
-                    sys.executable,
-                    "-m",
-                    "uvicorn",
-                    "app.main:app",
-                    "--host",
-                    "127.0.0.1",
-                    "--port",
-                    str(args.api_port),
-                    "--reload",
-                ],
-                f"http://127.0.0.1:{args.api_port}/health",
-            ),
-            (
-                "ml",
-                ROOT / "backend/ml",
-                [
-                    str(ml_python),
-                    "-m",
-                    "uvicorn",
-                    "sanket_ml.inference.api:app",
-                    "--host",
-                    "127.0.0.1",
-                    "--port",
-                    str(args.ml_port),
-                ],
-                f"http://127.0.0.1:{args.ml_port}/health",
-            ),
-            (
-                "worker",
-                ROOT / "backend",
-                [sys.executable, "-m", "arq", "app.workers.forecast_worker.WorkerSettings"],
-                None,
-            ),
-            (
-                "frontend",
-                ROOT / "frontend",
-                [
-                    npm,
-                    "run",
-                    "dev",
-                    "--",
-                    "--host",
-                    "127.0.0.1",
-                    "--port",
-                    str(args.web_port),
-                    "--strictPort",
-                ],
-                f"http://127.0.0.1:{args.web_port}",
-            ),
-        ]
+        specs = service_specs(
+            api_port=args.api_port,
+            ml_port=args.ml_port,
+            web_port=args.web_port,
+            ml_python=ml_python,
+            npm=npm,
+        )
         for name, cwd, command, url in specs:
             handle = (log_dir / f"{name}.log").open("w", encoding="utf-8")
             handles.append(handle)

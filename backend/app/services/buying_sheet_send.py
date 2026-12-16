@@ -32,8 +32,14 @@ class SendSettings(BaseModel):
 
 def send_settings(settings):
     stored = ((settings or {}).get("buying_sheet") or {}).get("send") or {}
-    return {**SendSettings().model_dump(), "configured_by": None,
-            "last_attempt_on": None, "last_sent_on": None, "last_status": None, **stored}
+    return {
+        **SendSettings().model_dump(),
+        "configured_by": None,
+        "last_attempt_on": None,
+        "last_sent_on": None,
+        "last_status": None,
+        **stored,
+    }
 
 
 def merge_send(tenant, updates):

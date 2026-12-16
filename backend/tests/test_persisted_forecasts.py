@@ -300,3 +300,18 @@ async def test_import_committed_after_forecast_snapshot_is_stale(app_role_db, db
                                  {'r': run, 'f': str(queued['refresh']['id'])})
         await db_session.commit()
     assert (await read_latest(app_role_db, tenant, 'fashion'))['stale'] is True
+
+
+async def test_latest_reports_weeks_bridged_since_history_ended(app_role_db, db_session, make_tenant):
+    """Sales that end weeks ago are forecast through to this week (2026-12-01);
+    the page must be able to say how many weeks had no sales data."""
+    from app.services.persisted_forecasts import read_latest
+    tenant = await make_tenant()
+    sku = await _sku(db_session, tenant)
+    run = await _forecast(db_session, tenant, sku, completed=datetime.now(UTC), weekly_p50=4)
+    await db_session.execute(text("UPDATE forecast_runs SET metrics=metrics || "
+                                  "jsonb_build_object('bridged_weeks', 5, 'history_end', '2026-10-26') "
+                                  "WHERE id=:r"), {'r': run})
+    await db_session.commit()
+    f = (await read_latest(app_role_db, tenant, 'fashion'))['forecast']
+    assert (f['bridged_weeks'], f['history_end']) == (5, '2026-10-26')

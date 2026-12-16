@@ -72,6 +72,26 @@ _PLATFORM_ROLE_PROBE = """SELECT r.rolsuper AS superuser, r.rolbypassrls AS bypa
     FROM pg_roles r WHERE r.rolname = current_user"""
 
 
+async def advisory_xact_lock(session: AsyncSession, key: str) -> None:
+    """Take a transaction-scoped advisory lock, waiting as long as the holder needs.
+
+    Imports, forecast refreshes and model releases queue behind each other on
+    these locks. The per-session statement timeout would cancel a long wait
+    and turn an orderly queue into errors, so it is lifted for the wait alone
+    and restored (to this transaction's value) once the lock is held.
+    """
+    # Separate statements: within one statement PostgreSQL may run set_config
+    # before reading the old value.
+    previous = await session.scalar(text("SELECT current_setting('statement_timeout')"))
+    await session.execute(text("SELECT set_config('statement_timeout', '0', true)"))
+    await session.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"), {"key": key}
+    )
+    await session.execute(
+        text("SELECT set_config('statement_timeout', :prev, true)"), {"prev": previous}
+    )
+
+
 class Database:
     def __init__(self, settings: Settings) -> None:
         self._settings = settings
@@ -92,6 +112,9 @@ class Database:
             pool_timeout=settings.db_pool_timeout,
             pool_pre_ping=True,
             echo=settings.db_echo,
+            # SQL errors in logs and tracebacks name the statement, never the
+            # bound values (customer data, tokens) — audit 2026-12-15, P2-5.
+            hide_parameters=True,
             connect_args=connect_args,
         )
         self._sessionmaker: async_sessionmaker[AsyncSession] = async_sessionmaker(
@@ -107,9 +130,11 @@ class Database:
                 pool_pre_ping=True,
                 pool_size=1,
                 max_overflow=0,
+                hide_parameters=True,
                 connect_args=connect_args,
             )
-            if settings.scheduler_database_url else None
+            if settings.scheduler_database_url
+            else None
         )
         # Cross-tenant platform reads (spec 2026-11-27 §5.4). Connects as
         # sanket_platform_read, which may only EXECUTE sanket_platform_* functions.
@@ -119,9 +144,11 @@ class Database:
                 pool_pre_ping=True,
                 pool_size=2,
                 max_overflow=0,
+                hide_parameters=True,
                 connect_args=connect_args,
             )
-            if settings.platform_database_url else None
+            if settings.platform_database_url
+            else None
         )
 
     @property
@@ -138,14 +165,25 @@ class Database:
         only lives for the transaction (LOCAL), so connection pool reuse is
         safe.
         """
+        # Every setting is transaction-local (is_local = true), so pooled
+        # connections never carry one to the next caller. One round trip.
+        settings_sql: list[str] = []
+        params: dict[str, str] = {}
+        if tenant_id is not None:
+            settings_sql.append("set_config('app.current_tenant_id', :tid, true)")
+            params["tid"] = str(tenant_id)
+        if self._settings.db_statement_timeout_ms > 0:
+            settings_sql.append("set_config('statement_timeout', :stmt_ms, true)")
+            params["stmt_ms"] = str(self._settings.db_statement_timeout_ms)
+        if self._settings.db_idle_in_transaction_timeout_ms > 0:
+            settings_sql.append("set_config('idle_in_transaction_session_timeout', :idle_ms, true)")
+            params["idle_ms"] = str(self._settings.db_idle_in_transaction_timeout_ms)
         async with self._sessionmaker() as session:
             try:
                 async with session.begin():
-                    if tenant_id is not None:
-                        await session.execute(
-                            text("SELECT set_config('app.current_tenant_id', :tid, true)"),
-                            {"tid": str(tenant_id)},
-                        )
+                    if settings_sql:
+                        # Fixed fragments only; every value is a bound parameter.
+                        await session.execute(text("SELECT " + ", ".join(settings_sql)), params)  # noqa: S608
                     yield session
             except Exception:
                 # session.begin() context handles rollback automatically
@@ -180,19 +218,30 @@ class Database:
             raise RuntimeError("SCHEDULER_DATABASE_URL is required for background tenant discovery")
         engine = self._scheduler_engine or self._engine
         async with engine.begin() as conn:
-            role = (await conn.execute(text("""SELECT r.rolsuper,r.rolbypassrls,
+            role = (
+                await conn.execute(
+                    text("""SELECT r.rolsuper,r.rolbypassrls,
                 EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
                     WHERE n.nspname='public' AND c.relrowsecurity
                       AND (has_table_privilege(current_user,c.oid,'SELECT,INSERT,UPDATE,DELETE')
                            OR has_any_column_privilege(current_user,c.oid,'SELECT,INSERT,UPDATE'))),
                 pg_has_role(current_user,'sanket_app','MEMBER'),
                 pg_has_role(current_user,'sanket_identity_lookup','MEMBER')
-                FROM pg_roles r WHERE r.rolname=current_user"""))).first()
+                FROM pg_roles r WHERE r.rolname=current_user""")
+                )
+            ).first()
             if role is None or any(value is not False for value in role):
-                raise RuntimeError("Unsafe scheduler role: use a dedicated NOSUPERUSER NOBYPASSRLS discovery-only connection")
-            return list((await conn.execute(
-                text("SELECT * FROM public.sanket_worker_tenants(:purpose)"), {"purpose": purpose},
-            )).scalars())
+                raise RuntimeError(
+                    "Unsafe scheduler role: use a dedicated NOSUPERUSER NOBYPASSRLS discovery-only connection"
+                )
+            return list(
+                (
+                    await conn.execute(
+                        text("SELECT * FROM public.sanket_worker_tenants(:purpose)"),
+                        {"purpose": purpose},
+                    )
+                ).scalars()
+            )
 
     async def platform_role_problems(self) -> list[str]:
         """Why the platform read connection is unusable or unsafe; empty when it is safe.
@@ -205,9 +254,15 @@ class Database:
             return ["PLATFORM_DATABASE_URL is not configured"]
         try:
             async with engine.connect() as conn:
-                row = (await conn.execute(
-                    text(_PLATFORM_ROLE_PROBE), {"functions": list(PLATFORM_READ_FUNCTIONS)}
-                )).mappings().first()
+                row = (
+                    (
+                        await conn.execute(
+                            text(_PLATFORM_ROLE_PROBE), {"functions": list(PLATFORM_READ_FUNCTIONS)}
+                        )
+                    )
+                    .mappings()
+                    .first()
+                )
         except Exception as exc:
             return [f"the platform read role could not be inspected ({type(exc).__name__})"]
         if row is None:
@@ -228,9 +283,12 @@ class Database:
     async def email_registered(self, email: str | None) -> bool:
         """Existence is distinct from unambiguous identity resolution."""
         async with self.session() as session:
-            return bool(await session.scalar(
-                text("SELECT public.sanket_email_registered(:email)"), {"email": email},
-            ))
+            return bool(
+                await session.scalar(
+                    text("SELECT public.sanket_email_registered(:email)"),
+                    {"email": email},
+                )
+            )
 
     async def healthcheck(self) -> bool:
         try:
@@ -275,7 +333,8 @@ class Database:
                 # transaction; connection close rolls the LOCAL value back.
                 await conn.execute(text("SELECT set_config('app.bypass_rls','true',true)"))
                 policy_bypass = await conn.scalar(text("SELECT public.bypass_rls()"))
-                capability_access = await conn.scalar(text("""
+                capability_access = await conn.scalar(
+                    text("""
                     SELECT pg_has_role(current_user,'sanket_identity_lookup','MEMBER')
                         OR pg_has_role(current_user,'sanket_scheduler','MEMBER')
                         OR pg_has_role(current_user,'sanket_platform_reader','MEMBER')
@@ -284,7 +343,8 @@ class Database:
                         OR EXISTS (SELECT 1 FROM pg_class c
                             WHERE c.relrowsecurity AND c.relowner=(
                                 SELECT oid FROM pg_roles WHERE rolname=current_user))
-                """))
+                """)
+                )
         except Exception as exc:
             if strict:
                 raise RuntimeError(
@@ -304,9 +364,13 @@ class Database:
         if is_bypass:
             problems.append("the role has BYPASSRLS (bypasses RLS)")
         if policy_bypass is not False:
-            problems.append("RLS policies permit or could not rule out a caller-controlled bypass; apply migration 0040")
+            problems.append(
+                "RLS policies permit or could not rule out a caller-controlled bypass; apply migration 0040"
+            )
         if capability_access is not False:
-            problems.append("runtime capability membership or customer-table ownership permits cross-tenant access")
+            problems.append(
+                "runtime capability membership or customer-table ownership permits cross-tenant access"
+            )
         if forced is None:
             problems.append("the 'tenants' table's FORCE RLS setting could not be verified")
         elif forced is False:

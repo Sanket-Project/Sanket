@@ -131,7 +131,7 @@ async def create_invite(
         await session.flush()
         out = InviteOut.model_validate(invite)
 
-    log.info("invite.created", tenant_id=str(tenant_id), email=email, role=body.role)
+    log.info("invite.created", tenant_id=str(tenant_id), invite_id=str(out.id), role=body.role)
     return InviteCreated(**out.model_dump(), invite_url=f"/accept-invite?token={raw_token}")
 
 

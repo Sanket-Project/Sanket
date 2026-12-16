@@ -24,7 +24,7 @@ EXPECTED_RESULTS = {
         f"integrations_connected integer, integrations_in_error integer)",
     "sanket_platform_subscriptions()":
         f"TABLE(subscription_id uuid, tenant_id uuid, plan_id text, plan_name text, plan_price_cents integer, "
-        f"billing_interval text, razorpay_billed boolean, status text, current_period_start {TS}, "
+        f"billing_interval text, status text, current_period_start {TS}, "
         f"current_period_end {TS}, cancel_at_period_end boolean, cancelled_at {TS}, created_at {TS}, "
         f"contract_reference text, is_current boolean)",
     "sanket_platform_users(text,uuid,text,boolean,integer,integer)":

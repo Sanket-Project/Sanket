@@ -164,15 +164,17 @@ async def test_owner_promotion_rechecks_artifact_and_audits_rollback(
     client, db_session, signed_in_workspace, monkeypatch
 ):
     tenant, admin = await signed_in_workspace()
-    owner = await owner_headers(client, db_session, tenant)
-    other_tenant, _ = await signed_in_workspace()
     command = {
         "idempotency_key": str(uuid4()),
         "reason": "model_validation",
         "expected_active_version": None,
         "version": VERSION,
     }
+    # Checked before owner_headers promotes this same member: the database
+    # role, not the token's, decides access (production remediation P1-3).
     assert (await client.post(f"{ADMIN}/promote", headers=admin, json=command)).status_code == 403
+    owner = await owner_headers(client, db_session, tenant)
+    other_tenant, _ = await signed_in_workspace()
     await db_session.execute(
         text("""
         INSERT INTO model_release_jobs (tenant_id, industry, kind, status, horizon_weeks, artifact_version, report)

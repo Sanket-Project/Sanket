@@ -78,12 +78,21 @@ async def require_platform_admin(request: Request) -> PlatformPrincipal:
         raise HTTPException(status_code=401, detail="Authentication required")
     db = request.app.state.db
     async with db.session() as session:
-        row = (await session.execute(_PRINCIPAL, {"user_id": user_id, "tenant_id": tenant_id})).mappings().first()
+        row = (
+            (await session.execute(_PRINCIPAL, {"user_id": user_id, "tenant_id": tenant_id}))
+            .mappings()
+            .first()
+        )
     if row is None:
         await platform_audit.record_best_effort(
-            db, actor_user_id=user_id, action="platform.access.denied", target_type="console",
-            target_id=request.url.path, outcome="denied",
-            detail={"reason": "not_platform_admin", "method": request.method}, request=request,
+            db,
+            actor_user_id=user_id,
+            action="platform.access.denied",
+            target_type="console",
+            target_id=request.url.path,
+            outcome="denied",
+            detail={"reason": "not_platform_admin", "method": request.method},
+            request=request,
         )
         raise HTTPException(status_code=404, detail="Not Found")
     mfa_required = get_settings().platform_mfa_required
@@ -94,11 +103,16 @@ async def require_platform_admin(request: Request) -> PlatformPrincipal:
         full_name=row["full_name"],
         role=row["platform_role"],
         mfa_required=mfa_required,
-        mfa_satisfied=(not mfa_required) or bool(getattr(request.state, "auth_second_factor", None)),
+        mfa_satisfied=(not mfa_required)
+        or bool(getattr(request.state, "auth_second_factor", None)),
         issued_by=_ISSUED,
     )
     request.state.platform_principal = principal
-    if principal.mfa_required and not principal.mfa_satisfied and not request.url.path.endswith("/admin/me"):
+    if (
+        principal.mfa_required
+        and not principal.mfa_satisfied
+        and not request.url.path.endswith("/admin/me")
+    ):
         raise PlatformAccessError("Multi-factor authentication is required", "mfa_required")
     return principal
 
@@ -113,9 +127,14 @@ def require_permission(permission: str):
     async def _check(request: Request, principal: CurrentPrincipal) -> PlatformPrincipal:
         if not principal.can(permission):
             await platform_audit.record_best_effort(
-                request.app.state.db, actor_user_id=principal.user_id, action="platform.access.denied",
-                target_type="permission", target_id=permission, outcome="denied",
-                detail={"path": request.url.path, "method": request.method}, request=request,
+                request.app.state.db,
+                actor_user_id=principal.user_id,
+                action="platform.access.denied",
+                target_type="permission",
+                target_id=permission,
+                outcome="denied",
+                detail={"path": request.url.path, "method": request.method},
+                request=request,
             )
             raise PlatformAccessError("Your platform role does not allow this", "permission_denied")
         return principal

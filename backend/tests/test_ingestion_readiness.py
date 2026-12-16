@@ -153,7 +153,7 @@ def test_sparse_cells_without_declared_dimensions_are_bounded(xml):
     import io
     import zipfile
 
-    from app.services.integrations.file_limits import MAX_CELLS, validate_workbook
+    from app.services.integrations.file_limits import validate_workbook
     stream = io.BytesIO()
     with zipfile.ZipFile(stream, "w") as archive:
         archive.writestr("[Content_Types].xml", "<Types/>")

@@ -1,4 +1,5 @@
 """Authenticated settings; business-data endpoints are registered behind entitlement."""
+
 from typing import Literal
 from uuid import UUID
 
@@ -48,16 +49,29 @@ class QualityFixBody(BaseModel):
 
 
 @router.post("/data-quality/fix")
-async def quality_fix(body: QualityFixBody, request: Request, tenant_id: TenantId, user_id: UserId, industry: ActiveIndustry):
+async def quality_fix(
+    body: QualityFixBody,
+    request: Request,
+    tenant_id: TenantId,
+    user_id: UserId,
+    industry: ActiveIndustry,
+):
     from app.config import get_settings
     from app.models.enums import IndustryCode
     from app.services.llm.quality_review import confirm_fix, preview_fix
+
     ctx = AIContext(tenant_id, user_id, IndustryCode(industry.code), task_name="data_quality")
     try:
         if body.confirm:
             if not body.preview_token:
                 raise ValueError("Preview the affected records before confirming")
-            return await confirm_fix(request.app.state.db, ctx, get_settings().jwt_secret, body.action, body.preview_token)
+            return await confirm_fix(
+                request.app.state.db,
+                ctx,
+                get_settings().jwt_secret,
+                body.action,
+                body.preview_token,
+            )
         return await preview_fix(request.app.state.db, ctx, get_settings().jwt_secret, body.action)
     except AIError as exc:
         raise error_response(exc) from None
@@ -66,25 +80,48 @@ async def quality_fix(body: QualityFixBody, request: Request, tenant_id: TenantI
 
 
 @router.post("/product-cleanup")
-async def product_cleanup(body: CleanupBody, request: Request, tenant_id: TenantId, user_id: UserId, industry: ActiveIndustry):
+async def product_cleanup(
+    body: CleanupBody,
+    request: Request,
+    tenant_id: TenantId,
+    user_id: UserId,
+    industry: ActiveIndustry,
+):
     from app.models.enums import IndustryCode
     from app.services.llm.product_cleanup import suggest_cleanup
+
     ctx = AIContext(tenant_id, user_id, IndustryCode(industry.code), task_name="product_cleanup")
     try:
-        return await suggest_cleanup(request.app.state.db, getattr(request.app.state, "ai", None), ctx, body.sku_ids)
+        return await suggest_cleanup(
+            request.app.state.db, getattr(request.app.state, "ai", None), ctx, body.sku_ids
+        )
     except AIError as exc:
         raise error_response(exc) from None
     except ValueError:
-        raise HTTPException(status_code=400, detail="Products cannot be safely suggested; review them manually") from None
+        raise HTTPException(
+            status_code=400, detail="Products cannot be safely suggested; review them manually"
+        ) from None
 
 
 @router.post("/product-cleanup/confirm")
-async def confirm_cleanup(body: CleanupConfirmation, request: Request, tenant_id: TenantId, user_id: UserId, industry: ActiveIndustry):
+async def confirm_cleanup(
+    body: CleanupConfirmation,
+    request: Request,
+    tenant_id: TenantId,
+    user_id: UserId,
+    industry: ActiveIndustry,
+):
     from app.models.enums import IndustryCode
     from app.services.llm.product_cleanup import apply_cleanup
+
     ctx = AIContext(tenant_id, user_id, IndustryCode(industry.code), task_name="product_cleanup")
     try:
-        return await apply_cleanup(request.app.state.db, ctx, [c.model_dump(mode="json") for c in body.changes], confirm=body.confirm)
+        return await apply_cleanup(
+            request.app.state.db,
+            ctx,
+            [c.model_dump(mode="json") for c in body.changes],
+            confirm=body.confirm,
+        )
     except AIError as exc:
         raise error_response(exc) from None
     except ValueError as exc:
@@ -94,24 +131,52 @@ async def confirm_cleanup(body: CleanupConfirmation, request: Request, tenant_id
 async def _summary(feature, body, request, tenant_id, user_id, industry):
     from app.models.enums import IndustryCode
     from app.services.llm.context import generate_summary
+
     ctx = AIContext(tenant_id, user_id, IndustryCode(industry.code), task_name=feature)
     try:
-        return await generate_summary(request.app.state.db, getattr(request.app.state, "ai", None), ctx,
-                                      entity_id=body.entity_id, connector=body.connector, language=body.language, run_id=body.run_id)
+        return await generate_summary(
+            request.app.state.db,
+            getattr(request.app.state, "ai", None),
+            ctx,
+            entity_id=body.entity_id,
+            connector=body.connector,
+            language=body.language,
+            run_id=body.run_id,
+        )
     except AIError as exc:
         raise error_response(exc) from None
     except ValueError:
-        raise HTTPException(status_code=400, detail="Summary source is unavailable or invalid") from None
+        raise HTTPException(
+            status_code=400, detail="Summary source is unavailable or invalid"
+        ) from None
 
 
 @settings_router.post("/summary/onboarding")
-async def onboarding_summary(body: SummaryBody, request: Request, tenant_id: TenantId, user_id: UserId, industry: ActiveIndustry):
+async def onboarding_summary(
+    body: SummaryBody,
+    request: Request,
+    tenant_id: TenantId,
+    user_id: UserId,
+    industry: ActiveIndustry,
+):
     return await _summary("onboarding", body, request, tenant_id, user_id, industry)
 
 
 @router.post("/summary/{feature}")
-async def business_summary(feature: Literal["data_quality", "decision_explanation", "alert_explanation", "planning_brief", "industry_advice"], body: SummaryBody, request: Request,
-                           tenant_id: TenantId, user_id: UserId, industry: ActiveIndustry):
+async def business_summary(
+    feature: Literal[
+        "data_quality",
+        "decision_explanation",
+        "alert_explanation",
+        "planning_brief",
+        "industry_advice",
+    ],
+    body: SummaryBody,
+    request: Request,
+    tenant_id: TenantId,
+    user_id: UserId,
+    industry: ActiveIndustry,
+):
     return await _summary(feature, body, request, tenant_id, user_id, industry)
 
 
@@ -131,26 +196,47 @@ class FormatChange(BaseModel):
 
 
 @settings_router.get("/import-formats")
-async def import_formats(request: Request, tenant_id: TenantId, user_id: UserId, industry: ActiveIndustry):
+async def import_formats(
+    request: Request, tenant_id: TenantId, user_id: UserId, industry: ActiveIndustry
+):
     from app.models.enums import IndustryCode
     from app.services.integrations.import_profiles import list_profiles
+
     try:
-        return await list_profiles(request.app.state.db, AIContext(tenant_id, user_id, IndustryCode(industry.code)))
+        return await list_profiles(
+            request.app.state.db, AIContext(tenant_id, user_id, IndustryCode(industry.code))
+        )
     except (AIError, ValueError):
-        raise HTTPException(status_code=403, detail="Only workspace owners and admins can manage saved formats") from None
+        raise HTTPException(
+            status_code=403, detail="Only workspace owners and admins can manage saved formats"
+        ) from None
 
 
 @settings_router.post("/import-formats/{profile_id}")
-async def change_import_format(profile_id: UUID, body: FormatChange, request: Request,
-                                tenant_id: TenantId, user_id: UserId, industry: ActiveIndustry):
+async def change_import_format(
+    profile_id: UUID,
+    body: FormatChange,
+    request: Request,
+    tenant_id: TenantId,
+    user_id: UserId,
+    industry: ActiveIndustry,
+):
     from app.models.enums import IndustryCode
     from app.services.integrations.import_profiles import manage_profile
+
     try:
-        await manage_profile(request.app.state.db, AIContext(tenant_id, user_id, IndustryCode(industry.code)), profile_id,
-                             expected_revision=body.expected_revision, disabled=body.disabled)
+        await manage_profile(
+            request.app.state.db,
+            AIContext(tenant_id, user_id, IndustryCode(industry.code)),
+            profile_id,
+            expected_revision=body.expected_revision,
+            disabled=body.disabled,
+        )
         return {"updated": True}
     except (AIError, ValueError):
-        raise HTTPException(status_code=409, detail="Saved format is unavailable or changed; refresh the list") from None
+        raise HTTPException(
+            status_code=409, detail="Saved format is unavailable or changed; refresh the list"
+        ) from None
 
 
 def error_response(exc):
@@ -158,8 +244,11 @@ def error_response(exc):
 
 
 @settings_router.get("/settings")
-async def settings(request: Request, tenant_id: TenantId, user_id: UserId, industry: ActiveIndustry):
+async def settings(
+    request: Request, tenant_id: TenantId, user_id: UserId, industry: ActiveIndustry
+):
     from app.models.enums import IndustryCode
+
     ctx = AIContext(tenant_id, user_id, IndustryCode(industry.code))
     try:
         return await PolicyStore(request.app.state.db).describe(ctx)
@@ -168,8 +257,15 @@ async def settings(request: Request, tenant_id: TenantId, user_id: UserId, indus
 
 
 @settings_router.put("/settings")
-async def update_settings(body: AISettingsBody, request: Request, tenant_id: TenantId, user_id: UserId, industry: ActiveIndustry):
+async def update_settings(
+    body: AISettingsBody,
+    request: Request,
+    tenant_id: TenantId,
+    user_id: UserId,
+    industry: ActiveIndustry,
+):
     from app.models.enums import IndustryCode
+
     ctx = AIContext(tenant_id, user_id, IndustryCode(industry.code))
     store = PolicyStore(request.app.state.db)
     try:

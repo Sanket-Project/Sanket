@@ -70,6 +70,17 @@ def mock_env():
     os.environ["FIREBASE_WEB_API_KEY"] = ""
 
 
+@pytest.fixture(autouse=True)
+def _fresh_member_access_cache():
+    """The per-request member check caches for 60 s in-process; tests that
+    change a member or workspace mid-test must not see another test's entry."""
+    from app.core.member_access import reset_member_access_cache
+
+    reset_member_access_cache()
+    yield
+    reset_member_access_cache()
+
+
 @pytest.fixture(scope="session")
 def event_loop():
     loop = asyncio.new_event_loop()

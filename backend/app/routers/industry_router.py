@@ -335,9 +335,7 @@ async def activate_industry(
                     )
                 await run_in_threadpool(get_verifier().revoke_refresh_tokens, uid)
             except Exception as exc:  # one member's failure must not strand the rest
-                log.warning(
-                    "industry.corrected.revoke_failed", uid=uid, error=str(exc)
-                )
+                log.warning("industry.corrected.revoke_failed", uid=uid, error=str(exc))
         result["reauth_required"] = True
     elif user_role is not None:
         token, expires_in = get_verifier().mint_dev_token(

@@ -1,8 +1,6 @@
 """locations: tenant-isolated, unique per (tenant, code), kind constrained (spec §3.1)."""
 from __future__ import annotations
 
-import uuid
-
 import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError

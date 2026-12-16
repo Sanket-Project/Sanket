@@ -43,6 +43,7 @@ async def run_baseline_forecast(ctx: dict, refresh_id: str, tenant_id: str) -> s
 
 async def run_company_trends(ctx: dict, tenant_id: str, industry_code: str) -> dict:
     from app.services.company_trends import refresh_company_interest
+
     return await refresh_company_interest(ctx["db"], tenant_id, industry_code)
 
 
@@ -63,11 +64,16 @@ async def run_hybrid_forecast(
         async with ctx["db"].session(str(tenant_id)) as session:
             await session.execute(
                 update(HybridForecastRun)
-                .where(HybridForecastRun.id == uuid.UUID(run_id),
-                       HybridForecastRun.tenant_id == uuid.UUID(tenant_id),
-                       HybridForecastRun.status.in_(("pending", "running")))
-                .values(status="failed", completed_at=datetime.now(UTC),
-                        error="Queued forecast is incompatible with the current scenario-only policy; review and rerun it.")
+                .where(
+                    HybridForecastRun.id == uuid.UUID(run_id),
+                    HybridForecastRun.tenant_id == uuid.UUID(tenant_id),
+                    HybridForecastRun.status.in_(("pending", "running")),
+                )
+                .values(
+                    status="failed",
+                    completed_at=datetime.now(UTC),
+                    error="Queued forecast is incompatible with the current scenario-only policy; review and rerun it.",
+                )
             )
         log.warning("forecast_worker.request_rejected", run_id=run_id)
         return run_id
@@ -94,8 +100,14 @@ async def startup(ctx: dict) -> None:
     from app.services.llm.service import AIService
     from app.services.llm.state import AIState
     from app.services.llm.telemetry import Telemetry
-    ctx["ai"] = AIService(settings, PolicyStore(ctx["db"]), AIState(ctx["redis"], settings),
-                           ProviderClient(settings), Telemetry(ctx["db"], settings))
+
+    ctx["ai"] = AIService(
+        settings,
+        PolicyStore(ctx["db"]),
+        AIState(ctx["redis"], settings),
+        ProviderClient(settings),
+        Telemetry(ctx["db"], settings),
+    )
     ctx["http"] = httpx.AsyncClient(
         timeout=settings.ml_api_timeout_s,
         limits=httpx.Limits(max_keepalive_connections=10, max_connections=20),

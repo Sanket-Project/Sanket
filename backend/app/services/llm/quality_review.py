@@ -1,4 +1,5 @@
 """A reviewed repair is bound to the current source-record snapshot."""
+
 from datetime import UTC, datetime, timedelta
 
 import jwt
@@ -17,28 +18,50 @@ async def _authorize(session, db, ctx):
 
 
 async def _fingerprint(session, ctx):
-    return await session.scalar(text("""SELECT md5(COALESCE(string_agg(md5(h::text), '' ORDER BY h.id,h.sale_time),''))
+    return await session.scalar(
+        text("""SELECT md5(COALESCE(string_agg(md5(h::text), '' ORDER BY h.id,h.sale_time),''))
         FROM historical_sales h WHERE h.tenant_id=:t AND h.industry=CAST(:i AS industry_code)"""),
-        {"t": ctx.tenant_id, "i": ctx.industry.value})
+        {"t": ctx.tenant_id, "i": ctx.industry.value},
+    )
 
 
 async def preview_fix(db, ctx, secret, action):
     async with db.session(str(ctx.tenant_id)) as session:
         await _authorize(session, db, ctx)
-        result = await data_quality_audit.apply_fix(session, tenant_id=ctx.tenant_id, industry=ctx.industry.value,
-                                                   action=action, dry_run=True)
+        result = await data_quality_audit.apply_fix(
+            session,
+            tenant_id=ctx.tenant_id,
+            industry=ctx.industry.value,
+            action=action,
+            dry_run=True,
+        )
         fingerprint = await _fingerprint(session, ctx)
-        result["preview_token"] = jwt.encode({"purpose": "quality_fix", "tenant": str(ctx.tenant_id),
-            "actor": str(ctx.user_id), "industry": ctx.industry.value, "action": action, "fingerprint": fingerprint,
-            "exp": datetime.now(UTC) + timedelta(minutes=10)}, secret, algorithm="HS256")
+        result["preview_token"] = jwt.encode(
+            {
+                "purpose": "quality_fix",
+                "tenant": str(ctx.tenant_id),
+                "actor": str(ctx.user_id),
+                "industry": ctx.industry.value,
+                "action": action,
+                "fingerprint": fingerprint,
+                "exp": datetime.now(UTC) + timedelta(minutes=10),
+            },
+            secret,
+            algorithm="HS256",
+        )
         return result
 
 
 async def confirm_fix(db, ctx, secret, action, token):
     try:
         claims = jwt.decode(token, secret, algorithms=["HS256"], options={"require": ["exp"]})
-        expected = {"purpose": "quality_fix", "tenant": str(ctx.tenant_id), "actor": str(ctx.user_id),
-                    "industry": ctx.industry.value, "action": action}
+        expected = {
+            "purpose": "quality_fix",
+            "tenant": str(ctx.tenant_id),
+            "actor": str(ctx.user_id),
+            "industry": ctx.industry.value,
+            "action": action,
+        }
         if any(claims.get(key) != value for key, value in expected.items()):
             raise ValueError()
     except (jwt.PyJWTError, ValueError, TypeError):
@@ -47,9 +70,21 @@ async def confirm_fix(db, ctx, secret, action, token):
         await _authorize(session, db, ctx)
         if await _fingerprint(session, ctx) != claims["fingerprint"]:
             raise ValueError("Source records changed; preview the repair again")
-        result = await data_quality_audit.apply_fix(session, tenant_id=ctx.tenant_id, industry=ctx.industry.value,
-                                                   action=action, dry_run=False)
-        await audit.record(session, tenant_id=ctx.tenant_id, user_id=ctx.user_id, industry=ctx.industry,
-                           action="data_quality.fix", entity_type="historical_sales", strict=True,
-                           new_value={"action": action, "rows_affected": result["rows_affected"]})
+        result = await data_quality_audit.apply_fix(
+            session,
+            tenant_id=ctx.tenant_id,
+            industry=ctx.industry.value,
+            action=action,
+            dry_run=False,
+        )
+        await audit.record(
+            session,
+            tenant_id=ctx.tenant_id,
+            user_id=ctx.user_id,
+            industry=ctx.industry,
+            action="data_quality.fix",
+            entity_type="historical_sales",
+            strict=True,
+            new_value={"action": action, "rows_affected": result["rows_affected"]},
+        )
         return result

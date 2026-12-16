@@ -131,7 +131,9 @@ async def readiness(
                     Sku.tenant_id == tenant_id, Sku.industry == ind, Sku.is_active.is_(True)
                 )
             )
-        ).scalars().all()
+        )
+        .scalars()
+        .all()
     )
     milestones.append(
         Milestone(
@@ -187,9 +189,7 @@ async def readiness(
     )
 
     # ── Day 3: SKU economics ─────────────────────────────────────────────────
-    complete = [
-        s for s in skus if s.unit_cost and s.unit_price and s.lead_time_days is not None
-    ]
+    complete = [s for s in skus if s.unit_cost and s.unit_price and s.lead_time_days is not None]
     coverage = (len(complete) / len(skus)) if skus else 0.0
     milestones.append(
         Milestone(

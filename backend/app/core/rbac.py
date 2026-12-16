@@ -46,7 +46,6 @@ from sqlalchemy import select
 
 from app.core.exceptions import AuthenticationError, PermissionDeniedError
 
-
 #: Write requests a viewer may still make: their own session and preferences,
 #: and requests that compute an answer without storing anything.
 _VIEWER_WRITABLE = (
@@ -160,9 +159,7 @@ def require_role_db(roles: list[str]) -> Any:
         except Exception:
             # If the DB is unreachable, fail closed — do not grant access based
             # solely on a potentially-stale token claim for sensitive mutations.
-            raise PermissionDeniedError(
-                "Unable to verify current role — please retry"
-            )
+            raise PermissionDeniedError("Unable to verify current role — please retry")
 
         if db_role_val is None:
             raise AuthenticationError()  # user deactivated / not found

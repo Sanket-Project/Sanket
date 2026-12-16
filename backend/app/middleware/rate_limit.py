@@ -95,6 +95,20 @@ _HEAVY_PREFIXES: tuple[str, ...] = (
     "/api/v1/integrations",  # covers /upload sub-paths
 )
 
+# Public writes that create accounts or issue tokens. They run before any
+# authentication, so they get their own small per-IP bucket on top of the
+# general one (audit 2026-12-15, P2-11). /auth/session is not here: it needs
+# an already-verified token and runs on every sign-in.
+_AUTH_WRITE_PATHS: frozenset[str] = frozenset(
+    {
+        "/api/v1/auth/signup",
+        "/api/v1/auth/google-signup",
+        "/api/v1/auth/accept-invite",
+        "/api/v1/auth/sandbox-session",
+        "/api/v1/auth/dev-login",
+    }
+)
+
 # ---------------------------------------------------------------------------
 # Redis sliding-window implementation
 # ---------------------------------------------------------------------------
@@ -219,6 +233,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         heavy_fail_closed: bool = True,
         burst: int | None = None,
         trusted_proxy_count: int = 1,
+        auth_write_per_minute: int = 10,
     ) -> None:
         super().__init__(app)
         self._ip_only = ip_only
@@ -229,6 +244,12 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         self._trusted_proxy_count = trusted_proxy_count
         # In-process fallback only used for the IP bucket (ip_only=True instance)
         self._fallback = _InProcessBucket(per_minute, burst) if ip_only else None
+        self._auth_write_per_minute = auth_write_per_minute
+        # Used without Redis, and when Redis errors: account creation should
+        # stay limited per process rather than fail open.
+        self._auth_write_fallback = (
+            _InProcessBucket(auth_write_per_minute, None) if ip_only else None
+        )
         self._redis_client = None  # resolved on first request via app.state
         self._rl_script = None  # registered AsyncScript, built once Redis is known
 
@@ -275,10 +296,14 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
     ) -> Response:
         client_ip = client_ip_from_request(request, self._trusted_proxy_count)
 
+        if request.method == "POST" and path in _AUTH_WRITE_PATHS:
+            limited, retry_after = await self._auth_write_limited(client_ip)
+            if limited:
+                log.warning("rate_limit.auth_write.exceeded", ip=client_ip, path=path)
+                return _rate_limited(retry_after)
+
         if self._redis_client is not None and self._rl_script is not None:
-            result = await _redis_check(
-                self._rl_script, f"rl:ip:{client_ip}", self._per_minute
-            )
+            result = await _redis_check(self._rl_script, f"rl:ip:{client_ip}", self._per_minute)
             if result is _REDIS_ERROR:
                 # Fail-open: a Redis blip must not stop all API traffic
                 log.warning("rate_limit.ip.redis_error_fail_open", ip=client_ip)
@@ -293,6 +318,18 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
                 return _rate_limited(retry_after)
 
         return await call_next(request)
+
+    async def _auth_write_limited(self, client_ip: str) -> tuple[bool, int]:
+        if self._redis_client is not None and self._rl_script is not None:
+            result = await _redis_check(
+                self._rl_script, f"rl:auth_write:{client_ip}", self._auth_write_per_minute
+            )
+            if result is not _REDIS_ERROR:
+                return result  # type: ignore[return-value]
+            log.warning("rate_limit.auth_write.redis_error_in_process", ip=client_ip)
+        if self._auth_write_fallback is None:  # only the ip_only instance has one
+            return False, 0
+        return self._auth_write_fallback.is_limited(client_ip)
 
     # ── Buckets 2 & 3: per-user + heavy (ip_only=False instance) ─────────────
     # Runs AFTER TenantContextMiddleware, so request.state.user_id is populated.
@@ -349,9 +386,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
                     )
                 elif result[0]:  # type: ignore[index]
                     _, retry_after = result  # type: ignore[misc]
-                    log.warning(
-                        "rate_limit.heavy.exceeded", user_id=str(user_id), path=path
-                    )
+                    log.warning("rate_limit.heavy.exceeded", user_id=str(user_id), path=path)
                     return _rate_limited(retry_after)
             else:
                 # No Redis in dev/single-node — skip heavy bucket; log once so it's visible

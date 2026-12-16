@@ -1,4 +1,3 @@
-import pytest
 
 
 async def test_authenticated_analysis_and_confirmed_import_use_same_payload(client, signed_in_workspace):

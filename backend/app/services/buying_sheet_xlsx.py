@@ -22,7 +22,8 @@ SKIP_REASONS = {
 
 def procurement_rows(sheet: BuyingSheet) -> tuple[list[str], list[list], list[list[str]]]:
     """Sizes in order, one row per colour that needs stock, and what could not be calculated."""
-    needed_rows, skipped = [], []
+    needed_rows = []
+    skipped: list[list[str]] = []
     for style in (*sheet.winning, *sheet.moderate):
         for colour in style.colours:
             needed = {size: cell.to_order for size, cell in colour.cells.items() if cell.to_order}
@@ -35,7 +36,9 @@ def procurement_rows(sheet: BuyingSheet) -> tuple[list[str], list[list], list[li
                 for cell in colour.cells.values()
                 if cell.status != "ok"
             )
-    sizes = sorted({size for *_, needed in needed_rows for size in needed}, key=lambda s: (size_rank(s), s))
+    sizes = sorted(
+        {size for *_, needed in needed_rows for size in needed}, key=lambda s: (size_rank(s), s)
+    )
     rows = [
         [code, name, colour, *[needed.get(size) for size in sizes], sum(needed.values())]
         for code, name, colour, needed in needed_rows
@@ -59,7 +62,10 @@ def _notes(sheet: BuyingSheet, skipped: list[list[str]]) -> list[list]:
             else "No forecast",
         ],
         ["Horizon", f"{sheet.horizon} days"],
-        ["Quantity", "Forecast minus current stock minus on order, rounded up per size, never below 0."],
+        [
+            "Quantity",
+            "Forecast minus current stock minus on order, rounded up per size, never below 0.",
+        ],
         ["On order", "Units reported as inbound. A source that reports none counts as 0."],
         ["Left out", "Articles in production, and colours that need no stock."],
         [],

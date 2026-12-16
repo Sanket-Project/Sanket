@@ -3,7 +3,6 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from app.services.llm.contracts import AIResult
 from test_rls import seed_workspace
 
 

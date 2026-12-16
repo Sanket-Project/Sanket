@@ -9,12 +9,34 @@ from app.config import Settings
 from app.services.llm.errors import AIError, TokenUsage
 
 
-def cache_key(*, tenant: str, policy: str, payload: dict, config: Settings,
-              task_name: str = "import_mapping", schema_version: str = "1", language: str = "en",
-              actor_scope: str = "", snapshot: str = "") -> str:
-    identity = [task_name, schema_version, language, actor_scope, snapshot, policy, config.llm_base_url, config.llm_model,
-                config.llm_compatibility, config.llm_cache_generation, payload]
-    digest = hashlib.sha256(json.dumps(identity, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+def cache_key(
+    *,
+    tenant: str,
+    policy: str,
+    payload: dict,
+    config: Settings,
+    task_name: str = "import_mapping",
+    schema_version: str = "1",
+    language: str = "en",
+    actor_scope: str = "",
+    snapshot: str = "",
+) -> str:
+    identity = [
+        task_name,
+        schema_version,
+        language,
+        actor_scope,
+        snapshot,
+        policy,
+        config.llm_base_url,
+        config.llm_model,
+        config.llm_compatibility,
+        config.llm_cache_generation,
+        payload,
+    ]
+    digest = hashlib.sha256(
+        json.dumps(identity, sort_keys=True, ensure_ascii=False).encode()
+    ).hexdigest()
     return f"sanket:ai:{{{tenant}}}:cache:{digest}"
 
 
@@ -118,41 +140,69 @@ class AIState:
         return await self._call("get", key)
 
     async def acquire(self, key, owner):
-        return bool(await self._call("set", key + ":lease", owner, nx=True,
-                                     px=int((self.settings.llm_deadline_s + 5) * 1000)))
+        return bool(
+            await self._call(
+                "set",
+                key + ":lease",
+                owner,
+                nx=True,
+                px=int((self.settings.llm_deadline_s + 5) * 1000),
+            )
+        )
 
     async def release(self, key, owner):
         await self._eval(_RELEASE, [key + ":lease"], owner)
 
     async def put(self, key, owner, content):
-        if not await self._eval(_PUT, [key + ":lease", key], owner, content, self.settings.llm_cache_ttl_s):
+        if not await self._eval(
+            _PUT, [key + ":lease", key], owner, content, self.settings.llm_cache_ttl_s
+        ):
             raise AIError("infrastructure_unavailable")
 
     async def admit(self, tenant):
         now = int(self.clock())
         prefix = f"sanket:ai:{{{tenant}}}:requests:"
-        if not await self._eval(_ADMIT, [prefix + f"m:{now // 60}", prefix + f"d:{now // 86400}"],
-                                self.settings.llm_requests_per_minute, self.settings.llm_requests_per_day):
+        if not await self._eval(
+            _ADMIT,
+            [prefix + f"m:{now // 60}", prefix + f"d:{now // 86400}"],
+            self.settings.llm_requests_per_minute,
+            self.settings.llm_requests_per_day,
+        ):
             raise AIError("request_limit")
 
     async def reserve(self, tenant, attempt) -> Reservation:
         key = f"sanket:ai:{{{tenant}}}:tokens:{int(self.clock()) // 86400}"
         receipt = key + ":" + attempt
         amount = self.settings.llm_max_input_bytes + self.settings.llm_max_output_tokens
-        if not await self._eval(_RESERVE, [key, receipt], amount, self.settings.llm_daily_token_limit):
+        if not await self._eval(
+            _RESERVE, [key, receipt], amount, self.settings.llm_daily_token_limit
+        ):
             raise AIError("token_limit")
         return Reservation(key, receipt, amount)
 
     async def settle(self, reservation: Reservation, usage: TokenUsage | None):
         if usage is not None:
-            await self._eval(_SETTLE, [reservation.key, reservation.receipt],
-                             usage.input_tokens + usage.output_tokens, reservation.amount)
+            await self._eval(
+                _SETTLE,
+                [reservation.key, reservation.receipt],
+                usage.input_tokens + usage.output_tokens,
+                reservation.amount,
+            )
 
     async def breaker_enter(self, owner):
-        if not await self._eval(_ENTER, [self.breaker_key], owner, self.clock(), self.settings.llm_deadline_s + 5):
+        if not await self._eval(
+            _ENTER, [self.breaker_key], owner, self.clock(), self.settings.llm_deadline_s + 5
+        ):
             raise AIError("circuit_open")
 
     async def breaker_finish(self, owner, *, failed: bool | None):
         status = "neutral" if failed is None else "failure" if failed else "success"
-        await self._eval(_FINISH, [self.breaker_key], owner, status, self.clock(),
-                         self.settings.llm_breaker_failures, self.settings.llm_breaker_cooldown_s)
+        await self._eval(
+            _FINISH,
+            [self.breaker_key],
+            owner,
+            status,
+            self.clock(),
+            self.settings.llm_breaker_failures,
+            self.settings.llm_breaker_cooldown_s,
+        )

@@ -130,6 +130,34 @@ def test_services_share_database_and_ml_auth_without_exposing_public_signup():
     assert env["VITE_PROXY_TARGET"] == "http://127.0.0.1:8010"
 
 
+def test_release_worker_reads_the_stacks_redis_queue():
+    # Release Admin's "Release worker: Unavailable" came from a worker the launcher never
+    # started; it refuses to start without ML_RELEASE_REDIS_URL.
+    settings = SimpleNamespace(
+        database_url="postgresql+asyncpg://sanket_app:unit@localhost:5432/sanket",
+        scheduler_database_url=None,
+        ml_service_token_effective="unit-service-token",  # noqa: S106 — synthetic unit-test secret
+        redis_url="redis://localhost:6390/2",
+    )
+    env = service_environment(settings, api_port=8010, ml_port=8001)
+    assert env["ML_RELEASE_REDIS_URL"] == "redis://localhost:6390/2"
+
+
+def test_launcher_starts_the_model_release_worker_from_the_ml_runtime():
+    ml_python = Path("ml-venv/python")
+    specs = {
+        name: (cwd, command, url)
+        for name, cwd, command, url in module.service_specs(
+            api_port=8010, ml_port=8001, web_port=5173, ml_python=ml_python, npm="npm"
+        )
+    }
+    assert set(specs) == {"backend", "ml", "worker", "release-worker", "frontend"}
+    cwd, command, url = specs["release-worker"]
+    assert cwd == REPO / "backend/ml"
+    assert command == [str(ml_python), "-m", "arq", "sanket_ml.inference.release_worker.WorkerSettings"]
+    assert url is None
+
+
 def test_api_and_worker_get_the_scheduler_discovery_login_the_launcher_verified():
     scheduler_url = "postgresql+asyncpg://sanket_scheduler:unit@localhost:5432/sanket"
     settings = SimpleNamespace(

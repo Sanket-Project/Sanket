@@ -30,7 +30,6 @@ _REGION_FREE_PATHS = (
     "/ws",
     "/api/v1/auth/login",
     "/api/v1/auth/refresh",
-    "/api/v1/billing/razorpay/webhook",
 )
 
 

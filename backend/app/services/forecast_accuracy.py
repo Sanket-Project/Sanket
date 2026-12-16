@@ -37,7 +37,9 @@ MAX_RESULTS = 50_000
 MAX_BACKTESTS = 5
 
 
-def mase(actual: list[float], forecast: list[float], history: list[float], season: int) -> float | None:
+def mase(
+    actual: list[float], forecast: list[float], history: list[float], season: int
+) -> float | None:
     """Mean absolute scaled error against an in-sample seasonal-naive scale."""
     if not actual or len(actual) != len(forecast):
         return None
@@ -57,28 +59,40 @@ async def compute_location_accuracy(
     result: dict[str, Any] = {"method": "share_split_v1", "weighted_mase": None, "locations": []}
     if run_id is None:
         return result
-    forecasts = (await session.execute(
-        select(Location.code, LocationForecastResult.forecast_date,
-               func.sum(LocationForecastResult.p50).label("p50"))
-        .join(Location, Location.id == LocationForecastResult.location_id)
-        .where(LocationForecastResult.tenant_id == tenant_id, Location.tenant_id == tenant_id,
-               LocationForecastResult.run_id == run_id,
-               LocationForecastResult.forecast_date < current_week_start())
-        .group_by(Location.code, LocationForecastResult.forecast_date)
-    )).all()
+    forecasts = (
+        await session.execute(
+            select(
+                Location.code,
+                LocationForecastResult.forecast_date,
+                func.sum(LocationForecastResult.p50).label("p50"),
+            )
+            .join(Location, Location.id == LocationForecastResult.location_id)
+            .where(
+                LocationForecastResult.tenant_id == tenant_id,
+                Location.tenant_id == tenant_id,
+                LocationForecastResult.run_id == run_id,
+                LocationForecastResult.forecast_date < current_week_start(),
+            )
+            .group_by(Location.code, LocationForecastResult.forecast_date)
+        )
+    ).all()
     if not forecasts:
         return result
     first = min(r.forecast_date for r in forecasts)
     bucket = week_bucket(HistoricalSale.sale_time.expression).label("week")
     code = func.lower(func.btrim(HistoricalSale.location)).label("code")
-    sales = (await session.execute(
-        select(code, bucket, func.sum(HistoricalSale.units_sold).label("units"))
-        .where(HistoricalSale.tenant_id == tenant_id,
-               HistoricalSale.industry == IndustryCode(industry),
-               HistoricalSale.sale_time >= week_start_instant(first - 104 * WEEK),
-               HistoricalSale.sale_time < week_start_instant(current_week_start()))
-        .group_by(code, bucket)
-    )).all()
+    sales = (
+        await session.execute(
+            select(code, bucket, func.sum(HistoricalSale.units_sold).label("units"))
+            .where(
+                HistoricalSale.tenant_id == tenant_id,
+                HistoricalSale.industry == IndustryCode(industry),
+                HistoricalSale.sale_time >= week_start_instant(first - 104 * WEEK),
+                HistoricalSale.sale_time < week_start_instant(current_week_start()),
+            )
+            .group_by(code, bucket)
+        )
+    ).all()
     actuals: dict[str, dict[date, float]] = defaultdict(dict)
     for r in sales:
         actuals[r.code][r.week.date()] = float(r.units)
@@ -102,17 +116,20 @@ async def compute_location_accuracy(
     valid = [r for r in rows if r["mase"] is not None]
     units = sum(r["units"] for r in valid)
     result["locations"] = rows
-    result["weighted_mase"] = round(sum(r["mase"] * r["units"] for r in valid) / units, 4) if units else None
+    result["weighted_mase"] = (
+        round(sum(r["mase"] * r["units"] for r in valid) / units, 4) if units else None
+    )
     return result
 
+
 EXCLUSION_REASONS = (
-    "unvalidated_scenario",         # hand-set signal adjustments are not operational forecasts
-    "legacy_calendar",              # run predates the Monday-UTC calendar; dates unreliable
-    "period_not_complete",          # the week has not finished yet
-    "trained_on_period",            # the model's history included the week it predicts
-    "generated_after_period_start", # made after the week began: not a real forecast
-    "awaiting_actuals",             # the sales feed has not reached the end of the week
-    "missing_observation",          # later sales do not prove this SKU-week's coverage
+    "unvalidated_scenario",  # hand-set signal adjustments are not operational forecasts
+    "legacy_calendar",  # run predates the Monday-UTC calendar; dates unreliable
+    "period_not_complete",  # the week has not finished yet
+    "trained_on_period",  # the model's history included the week it predicts
+    "generated_after_period_start",  # made after the week began: not a real forecast
+    "awaiting_actuals",  # the sales feed has not reached the end of the week
+    "missing_observation",  # later sales do not prove this SKU-week's coverage
 )
 
 
@@ -213,7 +230,9 @@ def baseline_comparison(
             "excluded_missing_history": len(pairs) - len(eligible),
             "wape": round(baseline_error / units * 100, 2) if units > 0 else None,
             "forecast_wape": round(model_error / units * 100, 2) if units > 0 else None,
-            "wape_skill": round(1 - model_error / baseline_error, 4) if units > 0 and baseline_error > 0 else None,
+            "wape_skill": round(1 - model_error / baseline_error, 4)
+            if units > 0 and baseline_error > 0
+            else None,
         }
     return output
 
@@ -221,22 +240,29 @@ def baseline_comparison(
 async def _baseline_history(
     session: AsyncSession, tenant_id: uuid.UUID, industry: IndustryCode, points: list[_Point]
 ) -> dict[tuple[uuid.UUID, date], float]:
-    origins = [min(p.run.history_end, current_week_start(p.run.completed_at))
-               for p in points if p.run.history_end is not None]
+    origins = [
+        min(p.run.history_end, current_week_start(p.run.completed_at))
+        for p in points
+        if p.run.history_end is not None
+    ]
     if not origins:
         return {}
     bucket = week_bucket(HistoricalSale.sale_time.expression).label("week")
-    rows = (await session.execute(
-        select(HistoricalSale.sku_id, bucket, func.sum(HistoricalSale.units_sold).label("units"))
-        .where(
-            HistoricalSale.tenant_id == tenant_id,
-            HistoricalSale.industry == industry,
-            HistoricalSale.sku_id.in_({p.sku_id for p in points}),
-            HistoricalSale.sale_time >= week_start_instant(min(origins) - 52 * WEEK),
-            HistoricalSale.sale_time < week_start_instant(max(origins)),
+    rows = (
+        await session.execute(
+            select(
+                HistoricalSale.sku_id, bucket, func.sum(HistoricalSale.units_sold).label("units")
+            )
+            .where(
+                HistoricalSale.tenant_id == tenant_id,
+                HistoricalSale.industry == industry,
+                HistoricalSale.sku_id.in_({p.sku_id for p in points}),
+                HistoricalSale.sale_time >= week_start_instant(min(origins) - 52 * WEEK),
+                HistoricalSale.sale_time < week_start_instant(max(origins)),
+            )
+            .group_by(HistoricalSale.sku_id, bucket)
         )
-        .group_by(HistoricalSale.sku_id, bucket)
-    )).all()
+    ).all()
     return {(r.sku_id, r.week.date()): float(r.units) for r in rows}
 
 
@@ -289,8 +315,13 @@ async def compute_accuracy(
                     ForecastResult.tenant_id == tenant_id,
                     ForecastResult.run_id.in_(list(runs)),
                 )
-                .order_by(ForecastResult.forecast_date.desc(), ForecastResult.sku_id,
-                          ForecastResult.run_id, ForecastResult.model_name, ForecastResult.id)
+                .order_by(
+                    ForecastResult.forecast_date.desc(),
+                    ForecastResult.sku_id,
+                    ForecastResult.run_id,
+                    ForecastResult.model_name,
+                    ForecastResult.id,
+                )
                 .limit(MAX_RESULTS + 1)
             )
         ).all()
@@ -313,8 +344,9 @@ async def compute_accuracy(
             if run.history_end > week:
                 excluded["trained_on_period"] += 1
                 continue
-            point = _Point(run, r.sku_id, r.model_name, week,
-                           float(r.p10), float(r.p50), float(r.p90))
+            point = _Point(
+                run, r.sku_id, r.model_name, week, float(r.p10), float(r.p50), float(r.p90)
+            )
             if run.mode == "backtest":
                 backtests[run.id].append(point)
                 continue
@@ -326,9 +358,9 @@ async def compute_accuracy(
             if current is None or run.completed_at > current.run.completed_at:
                 production[key] = point
 
-    kept_backtests = sorted(
-        backtests, key=lambda rid: runs[rid].completed_at, reverse=True
-    )[:MAX_BACKTESTS]
+    kept_backtests = sorted(backtests, key=lambda rid: runs[rid].completed_at, reverse=True)[
+        :MAX_BACKTESTS
+    ]
     all_points = list(production.values()) + [p for rid in kept_backtests for p in backtests[rid]]
     actuals, feed_end = await _actuals(session, tenant_id, ind, all_points)
     baseline_history = await _baseline_history(session, tenant_id, ind, all_points)
@@ -371,7 +403,9 @@ async def compute_accuracy(
                     "p50": p.p50,
                     "p90": p.p90,
                     "run_id": str(p.run.id),
-                    "lead_weeks": (p.week - p.run.history_end).days // 7 if p.run.history_end else None,
+                    "lead_weeks": (p.week - p.run.history_end).days // 7
+                    if p.run.history_end
+                    else None,
                 }
                 for p, a in sorted(pairs, key=lambda x: x[0].week)
             ],
@@ -403,10 +437,14 @@ async def compute_accuracy(
         "calendar": CALENDAR,
         "truncated": runs_truncated or results_truncated,
         "scope": {
-            "run_limit": MAX_RUNS, "result_limit": MAX_RESULTS,
-            "runs_considered": len(runs), "results_considered": result_count,
-            "runs_truncated": runs_truncated, "results_truncated": results_truncated,
-            "detail_rows_total": len(rows), "detail_rows_returned": len(rows[:limit]),
+            "run_limit": MAX_RUNS,
+            "result_limit": MAX_RESULTS,
+            "runs_considered": len(runs),
+            "results_considered": result_count,
+            "runs_truncated": runs_truncated,
+            "results_truncated": results_truncated,
+            "detail_rows_total": len(rows),
+            "detail_rows_returned": len(rows[:limit]),
             "detail_truncated": len(rows) > limit,
         },
         "basis": (
@@ -451,7 +489,9 @@ async def _actuals(
     bucket = week_bucket(HistoricalSale.sale_time.expression).label("week")
     rows = (
         await session.execute(
-            select(HistoricalSale.sku_id, bucket, func.sum(HistoricalSale.units_sold).label("units"))
+            select(
+                HistoricalSale.sku_id, bucket, func.sum(HistoricalSale.units_sold).label("units")
+            )
             .where(
                 HistoricalSale.tenant_id == tenant_id,
                 HistoricalSale.industry == industry,

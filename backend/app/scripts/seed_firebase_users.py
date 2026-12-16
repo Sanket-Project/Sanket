@@ -57,7 +57,7 @@ async def seed_firebase_users(default_password: str | None, reset_password: bool
                 for user in users:
                     tenant = tenants.get(user.tenant_id)
                     if tenant is None:
-                        log.warning("seed_firebase_users.tenant_missing", email=user.email)
+                        log.warning("seed_firebase_users.tenant_missing", user_id=str(user.id))
                         continue
                     uid = verifier.create_or_get_user(
                         email=user.email,
@@ -78,7 +78,7 @@ async def seed_firebase_users(default_password: str | None, reset_password: bool
                     provisioned += 1
                     log.info(
                         "seed_firebase_users.provisioned",
-                        email=user.email,
+                        user_id=str(user.id),
                         uid=uid,
                         role=user.role.value,
                     )

@@ -9,6 +9,7 @@ import structlog
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.database import advisory_xact_lock
 from app.models.billing import MeterKind, Plan, Subscription, UsageEvent
 from app.realtime import RealtimeEvent, get_connection_manager
 from app.realtime.events import EVENT_USAGE_QUOTA, UsageQuotaData
@@ -34,12 +35,11 @@ async def record(
         if idempotency_key is not None:
             # ON CONFLICT is incompatible with this append-only table's UPDATE
             # rules. Serialize by tenant/key, then check under the same RLS scope.
-            await session.execute(
-                text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
-                {"key": f"usage:{tenant_id}:{idempotency_key}"},
-            )
+            await advisory_xact_lock(session, f"usage:{tenant_id}:{idempotency_key}")
             if await session.scalar(
-                text("SELECT 1 FROM usage_events WHERE tenant_id=:tid AND idempotency_key=:key LIMIT 1"),
+                text(
+                    "SELECT 1 FROM usage_events WHERE tenant_id=:tid AND idempotency_key=:key LIMIT 1"
+                ),
                 {"tid": str(tenant_id), "key": idempotency_key},
             ):
                 return

@@ -56,15 +56,23 @@ async def _read_csv(request: Request) -> bytes:
     if media_type != "multipart/form-data":
         raise HTTPException(status_code=422, detail="Attach one CSV file as multipart field file")
     try:
-        form = await MultiPartParser(request.headers, _bounded_stream(request), max_files=1, max_fields=0).parse()
+        form = await MultiPartParser(
+            request.headers, _bounded_stream(request), max_files=1, max_fields=0
+        ).parse()
     except _OversizeUpload as exc:
         raise HTTPException(status_code=413, detail=exc.message) from exc
     except (MultiPartException, MultipartParseError) as exc:
-        raise HTTPException(status_code=422, detail="Attach one valid CSV file as multipart field file") from exc
+        raise HTTPException(
+            status_code=422, detail="Attach one valid CSV file as multipart field file"
+        ) from exc
     try:
         attachment = form.get("file")
-        if not isinstance(attachment, UploadFile) or not (attachment.filename or "").lower().endswith(".csv"):
-            raise HTTPException(status_code=422, detail="Attach one CSV file as multipart field file")
+        if not isinstance(attachment, UploadFile) or not (
+            attachment.filename or ""
+        ).lower().endswith(".csv"):
+            raise HTTPException(
+                status_code=422, detail="Attach one CSV file as multipart field file"
+            )
         content = await attachment.read(audit.MAX_UPLOAD_BYTES + 1)
     finally:
         await form.close()
@@ -73,13 +81,28 @@ async def _read_csv(request: Request) -> bytes:
     return content
 
 
-@router.post("/working-capital-audit", openapi_extra={
-    "requestBody": {"required": True, "content": {"multipart/form-data": {"schema": {
-        "type": "object", "properties": {"file": {"type": "string", "format": "binary"}}, "required": ["file"],
-    }}}},
-})
+@router.post(
+    "/working-capital-audit",
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {
+                "multipart/form-data": {
+                    "schema": {
+                        "type": "object",
+                        "properties": {"file": {"type": "string", "format": "binary"}},
+                        "required": ["file"],
+                    }
+                }
+            },
+        },
+    },
+)
 async def working_capital_audit(
-    request: Request, ctx: ActiveIndustry, tenant_id: TenantId, user_id: UserId,
+    request: Request,
+    ctx: ActiveIndustry,
+    tenant_id: TenantId,
+    user_id: UserId,
 ) -> dict[str, Any]:
     """Forecast an authenticated workspace's upload and replay both order policies in memory."""
     run = AuditRun(tenant_id, ctx.code, user_id)
@@ -95,8 +118,11 @@ async def working_capital_audit(
         return result
     except HTTPException as exc:
         run.error_code = {
-            413: "upload_too_large", 422: "invalid_upload", 429: "forecast_busy",
-            503: "forecast_unavailable", 504: "forecast_timeout",
+            413: "upload_too_large",
+            422: "invalid_upload",
+            429: "forecast_busy",
+            503: "forecast_unavailable",
+            504: "forecast_timeout",
         }.get(exc.status_code, "audit_unavailable")
         raise
     except Exception as exc:
@@ -128,15 +154,23 @@ async def _run_audit(request: Request, run: AuditRun) -> dict[str, Any]:
         response.raise_for_status()
         predictions = response.json()
     except httpx.TimeoutException as exc:
-        raise HTTPException(status_code=504, detail="The audit forecast timed out. Try a CSV with fewer SKUs.") from exc
+        raise HTTPException(
+            status_code=504, detail="The audit forecast timed out. Try a CSV with fewer SKUs."
+        ) from exc
     except httpx.HTTPStatusError as exc:
         if exc.response.status_code == 429:
-            raise HTTPException(status_code=429, detail="The forecast service is busy. Try again shortly.") from exc
+            raise HTTPException(
+                status_code=429, detail="The forecast service is busy. Try again shortly."
+            ) from exc
         log.warning("roi.audit_forecast.unavailable", status=exc.response.status_code)
-        raise HTTPException(status_code=503, detail="Audit forecasts are currently unavailable") from exc
+        raise HTTPException(
+            status_code=503, detail="Audit forecasts are currently unavailable"
+        ) from exc
     except (httpx.RequestError, ValueError) as exc:
         log.warning("roi.audit_forecast.unavailable", error_type=type(exc).__name__)
-        raise HTTPException(status_code=503, detail="Audit forecasts are currently unavailable") from exc
+        raise HTTPException(
+            status_code=503, detail="Audit forecasts are currently unavailable"
+        ) from exc
 
     try:
         return await run_in_threadpool(audit.run_audit, inputs, predictions)

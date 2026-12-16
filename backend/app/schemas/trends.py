@@ -82,6 +82,13 @@ class HybridForecastSeriesOut(BaseModel):
     p50: list[float]
     p90: list[float]
     baseline_p50: list[float]
+    #: How the baseline was made: the SKU's own history (8+ weeks), a short
+    #: history, or the forecasts of similar SKUs (it has never sold).
+    #: Known values: history, short_history, comparable_skus. A plain string, so
+    #: a newer ML service's label never fails a run on an older backend.
+    basis: str = "history"
+    peer_scope: str | None = None
+    peer_count: int | None = None
 
 
 class ForecastExplanationDriverOut(BaseModel):
@@ -123,6 +130,12 @@ class HybridForecastOut(BaseModel):
     #: Weekly calendar of the series dates and where the baseline's history ended.
     calendar: str | None = None
     history_end: date | None = None
+    #: First forecast week (this week, live). Weeks between ``history_end`` and
+    #: it had no sales data and were forecast through (``bridged_weeks``).
+    first_forecast_week: date | None = None
+    bridged_weeks: int = 0
+    #: Series count per basis: history / short_history / comparable_skus.
+    coverage: dict[str, int] = Field(default_factory=dict)
     #: Active SKUs the baseline did not forecast, with the reason.
     omitted: list[dict] = Field(default_factory=list)
 

@@ -84,7 +84,10 @@ async def list_decisions(
     ctx: ActiveIndustry,
     tenant_id: TenantId,
     status: str = Query(default="open", pattern="^(open|accepted|dismissed|expired|all)$"),
-    kind: str | None = Query(default=None, pattern="^(purchase_order|excess_stock|safety_stock_update|allocation|transfer)$"),
+    kind: str | None = Query(
+        default=None,
+        pattern="^(purchase_order|excess_stock|safety_stock_update|allocation|transfer)$",
+    ),
     limit: int = Query(default=100, ge=1, le=500),
 ) -> dict[str, Any]:
     """The decision queue for the active industry, most urgent first."""
@@ -114,14 +117,25 @@ async def list_decisions(
         if kind:
             stmt = stmt.where(Recommendation.kind == kind)
         rows = (
-            await session.execute(stmt.order_by(Recommendation.created_at.desc()).limit(limit))
-        ).scalars().all()
+            (await session.execute(stmt.order_by(Recommendation.created_at.desc()).limit(limit)))
+            .scalars()
+            .all()
+        )
         codes = await _sku_codes(session, tenant_id, [r.sku_id for r in rows])
         location_ids = {lid for r in rows for lid in (r.location_id, r.source_location_id) if lid}
-        location_codes = dict((await session.execute(
-            select(Location.id, Location.code).where(
-                Location.tenant_id == tenant_id, Location.id.in_(location_ids))
-        )).all()) if location_ids else {}
+        location_codes = (
+            dict(
+                (
+                    await session.execute(
+                        select(Location.id, Location.code).where(
+                            Location.tenant_id == tenant_id, Location.id.in_(location_ids)
+                        )
+                    )
+                ).all()
+            )
+            if location_ids
+            else {}
+        )
 
     urgency_rank = {"critical": 0, "high": 1, "normal": 2, "low": 3}
     items = [_serialize(r, now, sku_code=codes.get(r.sku_id)) for r in rows]

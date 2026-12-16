@@ -36,8 +36,11 @@ async def record_sign_in(
 ) -> AdminSignInRecorded:
     async with request.app.state.db.session() as session:
         await platform_audit.record_platform_event(
-            session, actor_user_id=principal.user_id, action="platform.console.sign_in",
-            target_type="console", request=request,
+            session,
+            actor_user_id=principal.user_id,
+            action="platform.console.sign_in",
+            target_type="console",
+            request=request,
         )
         recorded_at = await session.scalar(text("SELECT now()"))
     return AdminSignInRecorded(recorded_at=recorded_at)

@@ -84,14 +84,18 @@ class ShopifySalesPoller:
         conns: list[IntegrationConnection] = []
         for tenant_id in await self.db.worker_tenant_ids("shopify"):
             async with self.db.session(str(tenant_id)) as session:
-                conns.extend((await session.scalars(
-                    select(IntegrationConnection).where(
-                        IntegrationConnection.tenant_id == tenant_id,
-                        IntegrationConnection.provider == "shopify",
-                        IntegrationConnection.status.in_(("connected", "syncing")),
-                        IntegrationConnection.access_token_encrypted.isnot(None),
-                    )
-                )).all())
+                conns.extend(
+                    (
+                        await session.scalars(
+                            select(IntegrationConnection).where(
+                                IntegrationConnection.tenant_id == tenant_id,
+                                IntegrationConnection.provider == "shopify",
+                                IntegrationConnection.status.in_(("connected", "syncing")),
+                                IntegrationConnection.access_token_encrypted.isnot(None),
+                            )
+                        )
+                    ).all()
+                )
 
         done = 0
         for conn in conns:

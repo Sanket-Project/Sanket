@@ -4,6 +4,7 @@ The AI planner may switch these on; it never supplies their logic. Each step is
 a pure function over row dicts keyed by column id, so a preview and the
 confirmed import run exactly the same code.
 """
+
 from __future__ import annotations
 
 import re
@@ -15,7 +16,9 @@ from decimal import Decimal, InvalidOperation
 from app.services.fashion_sizes import normalize_size, size_meaning
 
 _SUMMARY = {"total", "subtotal", "grandtotal"}
-_RANGE = re.compile(r"date\s*range\s*:\s*(\d{2})-(\d{2})-(\d{4})\s*-\s*(\d{2})-(\d{2})-(\d{4})", re.IGNORECASE)
+_RANGE = re.compile(
+    r"date\s*range\s*:\s*(\d{2})-(\d{2})-(\d{4})\s*-\s*(\d{2})-(\d{2})-(\d{4})", re.IGNORECASE
+)
 
 
 def _norm(value: object) -> str:
@@ -42,8 +45,17 @@ def _parts(description: str | None) -> list[str]:
 
 
 def parse_variant(description: str | None) -> tuple[str | None, str | None]:
-    """(colour, size code) from a POS description's last two parts. ``NA`` means no colour."""
+    """(colour, size code) from a POS description's last two parts. ``NA`` means no colour.
+
+    Catalogue exports write "Product Name - Colour / Size": two spaced-dash
+    parts, the second holding colour and size around a spaced slash. Only
+    that shape is split here; a size such as "S/M" has no spaces, and the
+    style is still never read from the product name (``parse_style``).
+    """
     parts = _parts(description)
+    if len(parts) == 2 and " - " in str(description) and " / " in parts[1]:
+        colour, _, size = parts[1].rpartition(" / ")
+        parts = [parts[0], colour.strip(), size.strip()]
     if len(parts) < 2:
         return None, None
     colour, size = parts[-2].upper(), parts[-1].upper()
@@ -59,8 +71,15 @@ def parse_style(description: str | None) -> str | None:
 def size_codes(codes: Iterable[str | None]) -> list[dict]:
     """Distinct size codes with counts, and the canonical size only when it is recognised."""
     counts = Counter(str(c).strip().upper() for c in codes if not _blank(c))
-    return [{"code": code, "count": n, "suggestion": normalize_size(code), "meaning": size_meaning(code)}
-            for code, n in counts.most_common()]
+    return [
+        {
+            "code": code,
+            "count": n,
+            "suggestion": normalize_size(code),
+            "meaning": size_meaning(code),
+        }
+        for code, n in counts.most_common()
+    ]
 
 
 def _part(value: object) -> str:
@@ -82,9 +101,17 @@ def _plain(value: Decimal) -> int | float:
     return int(value) if value == value.to_integral_value() else float(value)
 
 
-def group_pieces(records: list[dict], *, brand: str | None, style: str, colour: str | None,
-                 size: str | None, location: str | None, sums: list[str],
-                 compare: list[str] | None = None) -> tuple[list[dict], int]:
+def group_pieces(
+    records: list[dict],
+    *,
+    brand: str | None,
+    style: str,
+    colour: str | None,
+    size: str | None,
+    location: str | None,
+    sums: list[str],
+    compare: list[str] | None = None,
+) -> tuple[list[dict], int]:
     """Merge per-piece rows into one row per (brand-style-colour-size, location).
 
     ``sums`` columns are added; every other column takes its most common value.
@@ -93,8 +120,12 @@ def group_pieces(records: list[dict], *, brand: str | None, style: str, colour: 
     """
     groups: dict[tuple[str, object], list[dict]] = {}
     for record in records:
-        sku = variant_sku(record.get(brand) if brand else None, record.get(style),
-                          record.get(colour) if colour else None, record.get(size) if size else None)
+        sku = variant_sku(
+            record.get(brand) if brand else None,
+            record.get(style),
+            record.get(colour) if colour else None,
+            record.get(size) if size else None,
+        )
         key = (sku, record.get(location) if location else None)
         groups.setdefault(key, []).append(record)
     out, conflicts = [], 0

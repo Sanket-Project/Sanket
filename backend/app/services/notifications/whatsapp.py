@@ -237,8 +237,7 @@ class MetaCloudProvider:
                             {
                                 "type": "body",
                                 "parameters": [
-                                    {"type": "text", "text": p}
-                                    for p in message.template_params
+                                    {"type": "text", "text": p} for p in message.template_params
                                 ],
                             }
                         ]
@@ -267,9 +266,7 @@ class MetaCloudProvider:
                 )
             else:
                 async with httpx.AsyncClient(timeout=self._timeout) as client:
-                    r = await client.post(
-                        self._url, json=self._payload(message), headers=headers
-                    )
+                    r = await client.post(self._url, json=self._payload(message), headers=headers)
             r.raise_for_status()
             data = r.json()
             mid = (data.get("messages") or [{}])[0].get("id")
@@ -316,7 +313,9 @@ class TwilioProvider:
     ) -> None:
         self._sid = account_sid
         self._token = auth_token
-        self._from = from_number if from_number.startswith("whatsapp:") else f"whatsapp:{from_number}"
+        self._from = (
+            from_number if from_number.startswith("whatsapp:") else f"whatsapp:{from_number}"
+        )
         self._url = f"{api_base.rstrip('/')}/2010-04-01/Accounts/{account_sid}/Messages.json"
         self._timeout = timeout_s
         self._client = client
@@ -327,9 +326,7 @@ class TwilioProvider:
         auth = (self._sid, self._token)
         try:
             if self._client is not None:
-                r = await self._client.post(
-                    self._url, data=data, auth=auth, timeout=self._timeout
-                )
+                r = await self._client.post(self._url, data=data, auth=auth, timeout=self._timeout)
             else:
                 async with httpx.AsyncClient(timeout=self._timeout) as client:
                     r = await client.post(self._url, data=data, auth=auth)
@@ -401,8 +398,6 @@ async def send_all(
     results: list[WhatsAppResult] = []
     for r in recipients:
         results.append(
-            await provider.send(
-                WhatsAppMessage(to=r.phone, body=body, template_name=template_name)
-            )
+            await provider.send(WhatsAppMessage(to=r.phone, body=body, template_name=template_name))
         )
     return results

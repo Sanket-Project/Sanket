@@ -36,7 +36,9 @@ from typing import Literal
 
 from app.services.forecast_confidence import ConfidenceScore
 
-DecisionKind = Literal["purchase_order", "excess_stock", "safety_stock_update", "allocation", "transfer"]
+DecisionKind = Literal[
+    "purchase_order", "excess_stock", "safety_stock_update", "allocation", "transfer"
+]
 Urgency = Literal["critical", "high", "normal", "low"]
 
 #: p90 − p10 spans this many standard deviations for a normal distribution.
@@ -249,7 +251,8 @@ def _model_assumptions_reason(weekly_interval_validation: str | None) -> Reason:
     )
     return Reason(
         "model_assumptions",
-        "Safety stock assumes normally distributed demand and independent weekly errors. " + validation,
+        "Safety stock assumes normally distributed demand and independent weekly errors. "
+        + validation,
     )
 
 
@@ -278,7 +281,9 @@ def _urgency(days_of_cover: float, lead_time_days: int) -> Urgency:
 
 
 def _service_level(
-    sku: SkuEconomics, policy: PolicyConfig, protection_days: int,
+    sku: SkuEconomics,
+    policy: PolicyConfig,
+    protection_days: int,
 ) -> tuple[float, Literal["policy", "inventory_costs"]]:
     """Treat the workspace target as a floor for the cost-based target."""
     target = min(0.9999, max(0.5, policy.service_level))
@@ -293,7 +298,10 @@ def _service_level(
 
 
 def plan_inventory(
-    *, sku: SkuEconomics, band: DemandBand, policy: PolicyConfig | None = None,
+    *,
+    sku: SkuEconomics,
+    band: DemandBand,
+    policy: PolicyConfig | None = None,
 ) -> InventoryPlan:
     """Size a periodic order and report the separate lead-time reorder point.
 
@@ -303,11 +311,18 @@ def plan_inventory(
     recorded stock position. Open inbound stock is treated as arriving by then.
     """
     if not band.p50 or any(
-        not (math.isfinite(lo) and math.isfinite(mid) and math.isfinite(hi) and 0 <= lo <= mid <= hi)
+        not (
+            math.isfinite(lo) and math.isfinite(mid) and math.isfinite(hi) and 0 <= lo <= mid <= hi
+        )
         for lo, mid, hi in zip(band.p10, band.p50, band.p90, strict=True)
     ):
-        raise ValueError("Inventory planning requires finite, nonnegative, ordered forecast quantiles.")
-    for label, value in (("lead-time variability", sku.lead_time_std_days), ("stockout cost", sku.stockout_cost_per_unit)):
+        raise ValueError(
+            "Inventory planning requires finite, nonnegative, ordered forecast quantiles."
+        )
+    for label, value in (
+        ("lead-time variability", sku.lead_time_std_days),
+        ("stockout cost", sku.stockout_cost_per_unit),
+    ):
         if value is not None and (not math.isfinite(value) or value < 0):
             raise ValueError(f"Recorded {label} must be finite and nonnegative.")
     if sku.shelf_life_days is not None and sku.shelf_life_days <= 0:
@@ -335,9 +350,19 @@ def plan_inventory(
 
     warnings: list[Reason] = []
     if sku.lead_time_std_days is None:
-        warnings.append(Reason("missing_lead_time_variability", "Supplier lead-time variability is unavailable. This plan uses a fixed lead time."))
+        warnings.append(
+            Reason(
+                "missing_lead_time_variability",
+                "Supplier lead-time variability is unavailable. This plan uses a fixed lead time.",
+            )
+        )
     if protection_days > forecast_days:
-        warnings.append(Reason("forecast_horizon_extended", f"The forecast covers {forecast_days} days. The plan extends its last week through the {protection_days}-day protection window."))
+        warnings.append(
+            Reason(
+                "forecast_horizon_extended",
+                f"The forecast covers {forecast_days} days. The plan extends its last week through the {protection_days}-day protection window.",
+            )
+        )
 
     blocking_reason = None
     shelf_cap = None
@@ -352,27 +377,54 @@ def plan_inventory(
             baseline_order = min(baseline_order, feasible_order)
             if order > feasible_order:
                 if feasible_order:
-                    warnings.append(Reason("shelf_life_limit", f"Estimated sell-through before expiry limits this order to {feasible_order:,} units after MOQ rounding.", feasible_order - order))
+                    warnings.append(
+                        Reason(
+                            "shelf_life_limit",
+                            f"Estimated sell-through before expiry limits this order to {feasible_order:,} units after MOQ rounding.",
+                            feasible_order - order,
+                        )
+                    )
                 elif shelf_cap > 0:
-                    blocking_reason = Reason("shelf_life_moq_conflict", f"The supplier MOQ of {moq:,} exceeds the {shelf_cap:,.1f} units expected to sell before expiry.")
+                    blocking_reason = Reason(
+                        "shelf_life_moq_conflict",
+                        f"The supplier MOQ of {moq:,} exceeds the {shelf_cap:,.1f} units expected to sell before expiry.",
+                    )
                 else:
-                    blocking_reason = Reason("shelf_life_no_room", "Expected stock at delivery already covers demand through the shelf-life window.")
+                    blocking_reason = Reason(
+                        "shelf_life_no_room",
+                        "Expected stock at delivery already covers demand through the shelf-life window.",
+                    )
                 order = feasible_order
         elif order > 0:
-            blocking_reason = Reason("shelf_life_horizon", f"Assessing sell-through through expiry needs {expiry_day} forecast days. Extend the forecast before ordering.")
+            blocking_reason = Reason(
+                "shelf_life_horizon",
+                f"Assessing sell-through through expiry needs {expiry_day} forecast days. Extend the forecast before ordering.",
+            )
             order = 0
             baseline_order = 0
     if blocking_reason:
         warnings.append(blocking_reason)
 
     return InventoryPlan(
-        lead_time_days=lead_days, protection_days=protection_days, lead_time_demand_units=lead_demand,
-        demand_p50_over_window=demand_p50, demand_p90_over_window=demand_p90, sigma_over_window=sigma,
-        service_level=service_level, service_level_source=service_level_source, z=z, safety_stock_units=safety_stock,
-        protection_safety_stock_units=order_buffer, reorder_point_units=lead_demand + safety_stock,
-        order_up_to_units=order_up_to, position_units=position, suggested_po_units=order,
-        baseline_po_units=baseline_order, shelf_life_cap_units=shelf_cap,
-        warnings=tuple(warnings), blocking_reason=blocking_reason,
+        lead_time_days=lead_days,
+        protection_days=protection_days,
+        lead_time_demand_units=lead_demand,
+        demand_p50_over_window=demand_p50,
+        demand_p90_over_window=demand_p90,
+        sigma_over_window=sigma,
+        service_level=service_level,
+        service_level_source=service_level_source,
+        z=z,
+        safety_stock_units=safety_stock,
+        protection_safety_stock_units=order_buffer,
+        reorder_point_units=lead_demand + safety_stock,
+        order_up_to_units=order_up_to,
+        position_units=position,
+        suggested_po_units=order,
+        baseline_po_units=baseline_order,
+        shelf_life_cap_units=shelf_cap,
+        warnings=tuple(warnings),
+        blocking_reason=blocking_reason,
     )
 
 
@@ -406,7 +458,9 @@ def decide(
     recent_weeks = band.p50[:4]
     daily = sum(recent_weeks) / len(recent_weeks) / 7.0
     days_of_cover = (sku.available_units / daily) if daily > 0 else float("inf")
-    inputs = _inputs_blob(sku, policy, plan, days_of_cover, band.horizon_weeks, weekly_interval_validation)
+    inputs = _inputs_blob(
+        sku, policy, plan, days_of_cover, band.horizon_weeks, weekly_interval_validation
+    )
 
     # ── Purchase order ───────────────────────────────────────────────────────
     if recommended > 0:
@@ -447,9 +501,7 @@ def decide(
                         max(0.0, baseline_capital - capital), sku.cost_known
                     ),
                     "holding_cost_over_window": _money(holding, sku.cost_known),
-                    "revenue_protected": _money(
-                        units_protected * sku.unit_price, sku.price_known
-                    ),
+                    "revenue_protected": _money(units_protected * sku.unit_price, sku.price_known),
                     "units_at_risk_without_order": round(unmet_without_order, 1),
                 },
                 inputs=inputs | {"baseline_policy": "p90_cover_every_week"},
@@ -589,7 +641,12 @@ def _order_reasons(
         *plan.warnings,
     ]
     if plan.service_level_source == "inventory_costs":
-        reasons.append(Reason("cost_based_service_target", "The recorded cost of a missed unit raises the service target above the workspace minimum."))
+        reasons.append(
+            Reason(
+                "cost_based_service_target",
+                "The recorded cost of a missed unit raises the service target above the workspace minimum.",
+            )
+        )
 
     if position > 0:
         reasons.append(
@@ -638,7 +695,11 @@ def _order_reasons(
             Reason(
                 "low_confidence",
                 f"Forecast data readiness is only {confidence.score}/100 — "
-                + ("; ".join(confidence.reasons[:2]) if confidence.reasons else "review before ordering"),
+                + (
+                    "; ".join(confidence.reasons[:2])
+                    if confidence.reasons
+                    else "review before ordering"
+                ),
             )
         )
 

@@ -7,10 +7,33 @@ from pydantic import BaseModel, ConfigDict, Field, SerializeAsAny, ValidationErr
 from app.services.llm.errors import AIError, Reason
 
 CanonicalField = Literal[
-    "sku", "name", "quantity", "timestamp", "price", "revenue", "discount", "channel",
-    "region", "order_id", "line_id", "in_stock", "stockout", "returns", "warehouse",
-    "available", "reserved", "inbound", "brand", "category", "description", "gtin",
-    "size", "color", "currency",
+    "sku",
+    "name",
+    "quantity",
+    "timestamp",
+    "price",
+    "revenue",
+    "discount",
+    "channel",
+    "region",
+    "order_id",
+    "line_id",
+    "in_stock",
+    "stockout",
+    "returns",
+    "warehouse",
+    "available",
+    "reserved",
+    "inbound",
+    "brand",
+    "category",
+    "description",
+    "gtin",
+    "size",
+    "color",
+    "currency",
+    "product",
+    "style",
 ]
 
 
@@ -69,8 +92,12 @@ def validate_output(content: str, task: TaskInput) -> MappingOutput:
         output = MappingOutput.model_validate_json(content)
         ids = [selection.column_id for selection in output.selections]
         fields = [selection.field for selection in output.selections if selection.field]
-        if (len(ids) != len(set(ids)) or set(ids) != {c.id for c in task.columns}
-                or len(fields) != len(set(fields)) or not set(fields) <= set(task.allowed_fields)):
+        if (
+            len(ids) != len(set(ids))
+            or set(ids) != {c.id for c in task.columns}
+            or len(fields) != len(set(fields))
+            or not set(fields) <= set(task.allowed_fields)
+        ):
             raise ValueError("Output references invalid or duplicate identifiers")
         return output
     except (ValueError, ValidationError, TypeError):

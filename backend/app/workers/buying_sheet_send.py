@@ -41,14 +41,28 @@ async def _message(db, tenant_id, industry, today):
     if sheet.state != "ready":
         return f"Today's buying sheet is unavailable. {sheet.reason or sheet.state}", None
     attachment = await asyncio.to_thread(render_procurement_xlsx, sheet)
-    return f"Your buying sheet for {today} is attached. Review its Notes sheet before ordering.", attachment
+    return (
+        f"Your buying sheet for {today} is attached. Review its Notes sheet before ordering.",
+        attachment,
+    )
 
 
-async def _deliver(db, app_settings, tenant_id, user_id, key, recipient, industry, today, body, attachment):
+async def _deliver(
+    db, app_settings, tenant_id, user_id, key, recipient, industry, today, body, attachment
+):
     return await deliver_email(
-        db, tenant_id, user_id, key, recipient, f"SANKET buying sheet — {today}", body,
-        confirm=True, config=EmailConfig.from_settings(app_settings), attachment=attachment,
-        attachment_name=f"sanket_procurement_{industry}_{today}_45d.xlsx", attachment_mime=XLSX_MIME,
+        db,
+        tenant_id,
+        user_id,
+        key,
+        recipient,
+        f"SANKET buying sheet — {today}",
+        body,
+        confirm=True,
+        config=EmailConfig.from_settings(app_settings),
+        attachment=attachment,
+        attachment_name=f"sanket_procurement_{industry}_{today}_45d.xlsx",
+        attachment_mime=XLSX_MIME,
     )
 
 
@@ -62,13 +76,25 @@ async def send_test(db, app_settings, tenant_id, user_id, industry):
         timezone = send_settings(tenant.settings)["timezone"]
     today = _now().astimezone(ZoneInfo(timezone)).date().isoformat()
     body, attachment = await _message(db, tenant_id, industry, today)
-    return await _deliver(db, app_settings, tenant_id, user_id,
-                          f"buying-sheet-test:{uuid.uuid4()}", recipient, industry, today, body, attachment)
+    return await _deliver(
+        db,
+        app_settings,
+        tenant_id,
+        user_id,
+        f"buying-sheet-test:{uuid.uuid4()}",
+        recipient,
+        industry,
+        today,
+        body,
+        attachment,
+    )
 
 
 async def _finish(db, tenant_id, today, status, all_sent=False):
     async with db.session(str(tenant_id)) as session:
-        tenant = await session.scalar(select(Tenant).where(Tenant.id == tenant_id).with_for_update())
+        tenant = await session.scalar(
+            select(Tenant).where(Tenant.id == tenant_id).with_for_update()
+        )
         if tenant is not None and send_settings(tenant.settings)["last_attempt_on"] == today:
             updates = {"last_status": status}
             if all_sent:
@@ -78,11 +104,15 @@ async def _finish(db, tenant_id, today, status, all_sent=False):
 
 async def _send_tenant(db, app_settings, tenant_id):
     async with db.session(str(tenant_id)) as session:
-        tenant = await session.scalar(select(Tenant).where(Tenant.id == tenant_id).with_for_update())
+        tenant = await session.scalar(
+            select(Tenant).where(Tenant.id == tenant_id).with_for_update()
+        )
         if tenant is None:
             return 0
         stored = send_settings(tenant.settings)
-        config = SendSettings.model_validate({key: stored[key] for key in SendSettings.model_fields})
+        config = SendSettings.model_validate(
+            {key: stored[key] for key in SendSettings.model_fields}
+        )
         if not config.enabled or not config.recipients:
             return 0
         local = _now().astimezone(ZoneInfo(config.timezone))
@@ -96,8 +126,16 @@ async def _send_tenant(db, app_settings, tenant_id):
         user_id = uuid.UUID(stored["configured_by"] or "")
         await _admin(db, tenant_id, user_id)
     except ValueError:
-        await _finish(db, tenant_id, today, {"state": "unauthorized", "recipients": [],
-                      "detail": "The saving administrator is no longer an active owner or admin. Save settings as an active administrator."})
+        await _finish(
+            db,
+            tenant_id,
+            today,
+            {
+                "state": "unauthorized",
+                "recipients": [],
+                "detail": "The saving administrator is no longer an active owner or admin. Save settings as an active administrator.",
+            },
+        )
         return 0
     try:
         body, attachment = await _message(db, tenant_id, industry, today)
@@ -105,20 +143,43 @@ async def _send_tenant(db, app_settings, tenant_id):
         for recipient in config.recipients:
             key = f"buying-sheet:{today}:{hashlib.sha256(recipient.encode()).hexdigest()[:16]}"
             try:
-                result = await _deliver(db, app_settings, tenant_id, user_id, key, recipient,
-                                        industry, today, body, attachment)
+                result = await _deliver(
+                    db,
+                    app_settings,
+                    tenant_id,
+                    user_id,
+                    key,
+                    recipient,
+                    industry,
+                    today,
+                    body,
+                    attachment,
+                )
                 state = result["state"]
             except Exception:  # A recipient failure must not stop the remaining recipients.
                 state = "failed"
             outcomes.append({"recipient": recipient, "state": state})
         sent = sum(item["state"] == "sent" for item in outcomes)
         all_sent = sent == len(outcomes)
-        await _finish(db, tenant_id, today, {"state": "sent" if all_sent else "failed",
-                      "recipients": outcomes}, all_sent)
+        await _finish(
+            db,
+            tenant_id,
+            today,
+            {"state": "sent" if all_sent else "failed", "recipients": outcomes},
+            all_sent,
+        )
         return sent
     except Exception:
-        await _finish(db, tenant_id, today, {"state": "failed", "recipients": [],
-                      "detail": "The buying sheet could not be prepared or its delivery recorded. No automatic retry."})
+        await _finish(
+            db,
+            tenant_id,
+            today,
+            {
+                "state": "failed",
+                "recipients": [],
+                "detail": "The buying sheet could not be prepared or its delivery recorded. No automatic retry.",
+            },
+        )
         raise
 
 

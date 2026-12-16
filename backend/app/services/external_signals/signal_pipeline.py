@@ -145,12 +145,17 @@ class SignalIngestionPipeline:
                 log.error("signal_pipeline.persist.failed", industry=industry, error=str(exc))
                 counts[industry] = 0
                 per_industry[industry] = {
-                    "samples": len(samples), "persisted": 0, "error": str(exc)[:300]
+                    "samples": len(samples),
+                    "persisted": 0,
+                    "error": str(exc)[:300],
                 }
                 continue
             counts[industry] = len(samples)
-            per_industry[industry] = {"samples": len(samples), "persisted": len(samples),
-                                      "error": None}
+            per_industry[industry] = {
+                "samples": len(samples),
+                "persisted": len(samples),
+                "error": None,
+            }
             await self._broadcast(industry, samples)
         self.last_run = {"finished_at": datetime.now(UTC).isoformat(), "industries": per_industry}
         log.info("signal_pipeline.tick", counts=counts)

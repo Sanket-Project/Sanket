@@ -35,7 +35,3 @@ def hash_password(plain: str, settings: Settings) -> str:
 
 def verify_password(plain: str, hashed: str, settings: Settings) -> bool:
     return _get_pwd_context(settings).verify(plain, hashed)
-
-
-def needs_rehash(hashed: str, settings: Settings) -> bool:
-    return _get_pwd_context(settings).needs_update(hashed)

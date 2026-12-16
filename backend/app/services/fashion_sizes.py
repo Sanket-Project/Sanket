@@ -13,7 +13,17 @@ import re
 
 #: Smallest to largest. ``FREE`` (free / one size) sorts last.
 CANONICAL_SIZES: tuple[str, ...] = (
-    "XS", "S", "M", "L", "XL", "XXL", "3XL", "4XL", "5XL", "6XL", "FREE",
+    "XS",
+    "S",
+    "M",
+    "L",
+    "XL",
+    "XXL",
+    "3XL",
+    "4XL",
+    "5XL",
+    "6XL",
+    "FREE",
 )
 
 _FREE = {"FREE", "FREESIZE", "FS", "ONESIZE", "OS", "FR", "FRE"}
@@ -57,7 +67,13 @@ def size_meaning(raw: str) -> str:
     parts = token.split("TO")
     if len(parts) == 2:
         start, end = (normalize_size(p) for p in parts)
-        if start and end and start != "FREE" and end != "FREE" and size_rank(start) <= size_rank(end):
+        if (
+            start
+            and end
+            and start != "FREE"
+            and end != "FREE"
+            and size_rank(start) <= size_rank(end)
+        ):
             return f"Size range: {start} to {end}"
     return "Source-specific code — review required"
 

@@ -1,4 +1,5 @@
 """Good / Mid / Low sales-speed groups (SKU board spec section 3). Pure: no database."""
+
 from __future__ import annotations
 
 from collections.abc import Iterable

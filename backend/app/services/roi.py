@@ -339,7 +339,10 @@ async def _forecast_improvement(
     # Use exactly the date-matched production points shown on the accuracy
     # page. Averaging historical runs would invent a forecast nobody used.
     accuracy = await compute_accuracy(
-        session, tenant_id=tenant_id, industry=industry.value, limit=MAX_RESULTS,
+        session,
+        tenant_id=tenant_id,
+        industry=industry.value,
+        limit=MAX_RESULTS,
     )
     fc_rows = [
         (row, week)
@@ -356,16 +359,36 @@ async def _forecast_improvement(
     # A last-value forecast is frozen at its origin; using last week's actual
     # for later horizon weeks would leak sales the forecaster had not seen.
     run_ids = {uuid.UUID(week["run_id"]) for _, week in fc_rows}
-    run_rows = (await session.execute(select(
-        ForecastRun.id, ForecastRun.completed_at, ForecastRun.metrics,
-    ).where(ForecastRun.tenant_id == tenant_id, ForecastRun.id.in_(run_ids),
-            ForecastRun.completed_at.isnot(None)))).all()
+    run_rows = (
+        await session.execute(
+            select(
+                ForecastRun.id,
+                ForecastRun.completed_at,
+                ForecastRun.metrics,
+            ).where(
+                ForecastRun.tenant_id == tenant_id,
+                ForecastRun.id.in_(run_ids),
+                ForecastRun.completed_at.isnot(None),
+            )
+        )
+    ).all()
     runs = {row.id: _parse_run(row.id, row.completed_at, row.metrics) for row in run_rows}
-    pairs = [(_Point(
-        run=runs[uuid.UUID(week["run_id"])], sku_id=uuid.UUID(row["sku_id"]),
-        model_name=row["model_name"], week=date.fromisoformat(week["week"]),
-        p10=week["p10"], p50=week["p50"], p90=week["p90"],
-    ), float(week["actual"])) for row, week in fc_rows if uuid.UUID(week["run_id"]) in runs]
+    pairs = [
+        (
+            _Point(
+                run=runs[uuid.UUID(week["run_id"])],
+                sku_id=uuid.UUID(row["sku_id"]),
+                model_name=row["model_name"],
+                week=date.fromisoformat(week["week"]),
+                p10=week["p10"],
+                p50=week["p50"],
+                p90=week["p90"],
+            ),
+            float(week["actual"]),
+        )
+        for row, week in fc_rows
+        if uuid.UUID(week["run_id"]) in runs
+    ]
     history = await _baseline_history(session, tenant_id, industry, [point for point, _ in pairs])
     comparison = baseline_comparison(pairs, history)["last_value"]
     matched = comparison["n_obs"]

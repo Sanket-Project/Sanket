@@ -16,6 +16,7 @@ from app.core.exceptions import SanketBaseError
 from app.core.industry_scope import require_industry
 from app.core.logging import configure_logging
 from app.core.observability import configure_observability
+from app.middleware.body_limit import BodyLimitMiddleware
 from app.middleware.idempotency import IdempotencyMiddleware
 from app.middleware.rate_limit import RateLimitMiddleware
 from app.middleware.region_router import RegionRouterMiddleware
@@ -269,8 +270,13 @@ async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
     from app.services.llm.state import AIState
     from app.services.llm.telemetry import Telemetry
 
-    ai_service = AIService(settings, PolicyStore(db), AIState(redis_client, settings),
-                           ProviderClient(settings), Telemetry(db, settings))
+    ai_service = AIService(
+        settings,
+        PolicyStore(db),
+        AIState(redis_client, settings),
+        ProviderClient(settings),
+        Telemetry(db, settings),
+    )
     fastapi_app.state.ai = ai_service
     try:
         yield
@@ -359,11 +365,14 @@ def create_app() -> FastAPI:
         RateLimitMiddleware,
         ip_only=True,
         per_minute=settings.rate_limit_per_minute,
+        auth_write_per_minute=settings.rate_limit_auth_write_per_minute,
         trusted_proxy_count=settings.trusted_proxy_count,
     )
     if settings.metrics_enabled:
         configure_observability(app, settings)
     app.add_middleware(SecurityHeadersMiddleware, enable_hsts=settings.is_production)
+    # Just inside CORS, so a browser can read the 413 rather than a CORS error.
+    app.add_middleware(BodyLimitMiddleware, max_bytes=settings.max_request_bytes)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.allowed_origins,
@@ -422,7 +431,9 @@ def create_app() -> FastAPI:
     from app.services.admin.platform_read import PlatformReadUnavailable
 
     @app.exception_handler(PlatformAccessError)
-    async def platform_access_error_handler(request: Request, exc: PlatformAccessError) -> JSONResponse:
+    async def platform_access_error_handler(
+        request: Request, exc: PlatformAccessError
+    ) -> JSONResponse:
         return JSONResponse(status_code=403, content={"detail": exc.detail, "code": exc.code})
 
     @app.exception_handler(PlatformReadUnavailable)
@@ -474,6 +485,7 @@ def create_app() -> FastAPI:
     from app.routers.shortage_alerts import router as shortage_alerts_router
     from app.routers.signals import router as signals_router
     from app.routers.skus import router as skus_router
+    from app.routers.team import router as team_router
     from app.routers.trends import router as trends_router
     from app.routers.webhooks import router as webhooks_router
     from app.routers.websocket import router as ws_router
@@ -492,10 +504,11 @@ def create_app() -> FastAPI:
     #   industry      the shell and the paywall render from /industry/profile
     #   onboarding    setup precedes purchase
     #   invites       onboarding's team step calls it
+    #   team          removing a member must not depend on having paid
     #   planning      onboarding's calendar step reads and writes /planning/config;
     #                 it is tenant configuration and returns no product value
     #   demo_request  public lead capture, pre-tenant
-    #   billing       gating the checkout behind a subscription is a deadlock
+    #   billing       choosing a plan cannot require already having one
     #   websocket     realtime is push-only and carries no data the REST API
     #                 does not already gate; see docs/audit/05
     #
@@ -508,13 +521,16 @@ def create_app() -> FastAPI:
 
     from app.routers.ai import router as ai_business_router
     from app.routers.ai import settings_router as ai_settings_router
+
     app.include_router(ai_settings_router, prefix=api_prefix)
     app.include_router(ai_business_router, prefix=api_prefix, dependencies=gated)
     from app.routers.ai_interactive import router as ai_interactive_router
+
     app.include_router(ai_interactive_router, prefix=api_prefix, dependencies=gated)
     from app.routers.communications import preferences_router
     from app.routers.communications import router as communications_router
     from app.routers.management_reports import router as management_reports_router
+
     app.include_router(preferences_router, prefix=api_prefix)
     app.include_router(communications_router, prefix=api_prefix, dependencies=gated)
     app.include_router(management_reports_router, prefix=api_prefix, dependencies=gated)
@@ -523,6 +539,7 @@ def create_app() -> FastAPI:
     app.include_router(onboarding_router, prefix=api_prefix)
     app.include_router(planning_router, prefix=api_prefix)
     app.include_router(invites_router, prefix=api_prefix)
+    app.include_router(team_router, prefix=api_prefix)
     app.include_router(products_router, prefix=api_prefix, dependencies=gated)
     app.include_router(skus_router, prefix=api_prefix, dependencies=gated)
     app.include_router(signals_router, prefix=api_prefix, dependencies=gated)
@@ -598,14 +615,18 @@ def create_app() -> FastAPI:
     # WebSocket is mounted at /ws, not under /api/v1
     app.include_router(ws_router)
 
-    # Standard Web Checkout direct /api/ routes
-    from app.routers.billing import create_order as _create_order_handler
-    from app.routers.billing import verify_payment as _verify_payment_handler
-
-    app.post("/api/create-order", tags=["billing"])(_create_order_handler)
-    app.post("/api/verify-payment", tags=["billing"])(_verify_payment_handler)
-
     # ── Health endpoints ─────────────────────────────────────────────────────
+    @app.get("/livez", tags=["ops"], include_in_schema=False)
+    async def livez() -> dict[str, str]:
+        """Liveness: the process is up and serving. Touches nothing else.
+
+        Kubernetes restarts a pod whose liveness probe fails. Probing /health
+        (which checks the database) for liveness meant a database blip
+        restarted every healthy API pod at once (audit 2026-12-15, P2-7).
+        Readiness stays on /health, which takes a pod out of rotation instead.
+        """
+        return {"status": "alive"}
+
     @app.get("/health", tags=["ops"])
     async def health(request: Request) -> JSONResponse:
         """Minimal liveness probe for load balancer health checks.

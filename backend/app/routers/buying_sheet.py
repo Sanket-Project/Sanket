@@ -56,7 +56,10 @@ async def current_sheet(db, tenant_id, industry, horizon=DEFAULT_HORIZON) -> Buy
 
 @router.get("")
 async def get_sheet(
-    request: Request, ctx: ActiveIndustry, tenant_id: TenantId, horizon: int = Depends(valid_horizon)
+    request: Request,
+    ctx: ActiveIndustry,
+    tenant_id: TenantId,
+    horizon: int = Depends(valid_horizon),
 ) -> BuyingSheet:
     return await current_sheet(request.app.state.db, tenant_id, ctx.code, horizon)
 
@@ -172,10 +175,16 @@ async def update_settings(
 def _send_response(settings):
     app_settings = get_settings()
     configured = EmailConfig.from_settings(app_settings).configured
-    return {"config": send_settings(settings), "delivery": {
-        "configured": configured,
-        "detail": "Email delivery is configured." if configured else "Email is not configured. Ask your operator to configure SMTP.",
-    }, "worker_enabled": app_settings.buying_sheet_send_worker_enabled}
+    return {
+        "config": send_settings(settings),
+        "delivery": {
+            "configured": configured,
+            "detail": "Email delivery is configured."
+            if configured
+            else "Email is not configured. Ask your operator to configure SMTP.",
+        },
+        "worker_enabled": app_settings.buying_sheet_send_worker_enabled,
+    }
 
 
 @router.get("/send")
@@ -188,10 +197,17 @@ async def get_send_settings(request: Request, tenant_id: TenantId, _rbac: None =
 
 
 @router.put("/send")
-async def update_send_settings(body: SendSettings, request: Request, tenant_id: TenantId,
-                               user_id: UserId, _rbac: None = require_admin):
+async def update_send_settings(
+    body: SendSettings,
+    request: Request,
+    tenant_id: TenantId,
+    user_id: UserId,
+    _rbac: None = require_admin,
+):
     async with request.app.state.db.session(str(tenant_id)) as session:
-        tenant = await session.scalar(select(Tenant).where(Tenant.id == tenant_id).with_for_update())
+        tenant = await session.scalar(
+            select(Tenant).where(Tenant.id == tenant_id).with_for_update()
+        )
         if tenant is None:
             raise AuthenticationError()
         merge_send(tenant, {**body.model_dump(), "configured_by": str(user_id)})
@@ -205,8 +221,14 @@ class TestSend(BaseModel):
 
 
 @router.post("/send/test")
-async def send_test_email(body: TestSend, request: Request, tenant_id: TenantId,
-                    user_id: UserId, ctx: ActiveIndustry, _rbac: None = require_admin):
+async def send_test_email(
+    body: TestSend,
+    request: Request,
+    tenant_id: TenantId,
+    user_id: UserId,
+    ctx: ActiveIndustry,
+    _rbac: None = require_admin,
+):
     if body.confirm is not True:
         raise HTTPException(400, "Confirm the test email before sending")
     from app.workers.buying_sheet_send import SendForbiddenError, send_test
@@ -214,6 +236,8 @@ async def send_test_email(body: TestSend, request: Request, tenant_id: TenantId,
     try:
         return await send_test(request.app.state.db, get_settings(), tenant_id, user_id, ctx.code)
     except SendForbiddenError:
-        raise HTTPException(403, "An active administrator with a valid email address is required") from None
+        raise HTTPException(
+            403, "An active administrator with a valid email address is required"
+        ) from None
     except Exception:
         raise HTTPException(503, "The buying sheet test email could not be sent") from None

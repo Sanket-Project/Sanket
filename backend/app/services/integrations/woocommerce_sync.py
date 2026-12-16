@@ -91,7 +91,9 @@ def _parse_woocommerce_dt(value: str | None) -> datetime:
 
 #: Order statuses that are not demand: unpaid, failed, undone or never placed.
 #: A denylist, because shops add their own paid statuses ("shipped", ...).
-NOT_DEMAND_STATUSES = frozenset({"pending", "failed", "cancelled", "refunded", "checkout-draft", "draft", "trash"})
+NOT_DEMAND_STATUSES = frozenset(
+    {"pending", "failed", "cancelled", "refunded", "checkout-draft", "draft", "trash"}
+)
 
 
 def order_to_sale_rows(

@@ -1,4 +1,5 @@
 """Product cleanup is an evidence-bound proposal, never an automatic merge."""
+
 from typing import Literal
 
 from pydantic import Field, field_validator, model_validator
@@ -59,7 +60,11 @@ def validate_cleanup(content, task: CleanupInput):
     for item in output.suggestions:
         product = products.get(item.product_id)
         identity = (item.product_id, item.field)
-        if product is None or identity in seen or item.evidence.casefold() not in product.name.casefold():
+        if (
+            product is None
+            or identity in seen
+            or item.evidence.casefold() not in product.name.casefold()
+        ):
             raise AIError("invalid_output")
         seen.add(identity)
         if item.field == "category":

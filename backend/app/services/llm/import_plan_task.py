@@ -4,6 +4,7 @@ Structure only. The model chooses from supplied column ids, a closed field list
 and a closed destination list; it never sees or returns cell values, and its
 choices are suggestions the planner merges under deterministic mappings.
 """
+
 from __future__ import annotations
 
 from typing import Literal
@@ -14,10 +15,34 @@ from app.services.llm.contracts import Column, StrictModel
 from app.services.llm.errors import AIError
 
 PlanField = Literal[
-    "sku", "name", "quantity", "timestamp", "price", "revenue", "discount", "channel",
-    "region", "order_id", "line_id", "in_stock", "stockout", "returns", "warehouse",
-    "available", "reserved", "inbound", "brand", "category", "description", "gtin",
-    "size", "color", "currency", "style", "cogs",
+    "sku",
+    "name",
+    "quantity",
+    "timestamp",
+    "price",
+    "revenue",
+    "discount",
+    "channel",
+    "region",
+    "order_id",
+    "line_id",
+    "in_stock",
+    "stockout",
+    "returns",
+    "warehouse",
+    "available",
+    "reserved",
+    "inbound",
+    "brand",
+    "category",
+    "description",
+    "gtin",
+    "size",
+    "color",
+    "currency",
+    "style",
+    "cogs",
+    "product",
 ]
 Destination = Literal["products", "inventory", "sales", "period_sales"]
 UnusableReason = Literal["no_item_column", "no_quantity_or_catalogue", "summary_only"]
@@ -68,10 +93,14 @@ def validate_plan(content: str, task: PlanInput) -> PlanOutput:
         output = PlanOutput.model_validate_json(content)
         ids = [s.column_id for s in output.selections]
         fields = [s.field for s in output.selections if s.field]
-        if (len(ids) != len(set(ids)) or set(ids) != {c.id for c in task.columns}
-                or len(fields) != len(set(fields)) or not set(fields) <= set(task.allowed_fields)
-                or len(output.destinations) != len(set(output.destinations))
-                or (not output.destinations and output.reason is None)):
+        if (
+            len(ids) != len(set(ids))
+            or set(ids) != {c.id for c in task.columns}
+            or len(fields) != len(set(fields))
+            or not set(fields) <= set(task.allowed_fields)
+            or len(output.destinations) != len(set(output.destinations))
+            or (not output.destinations and output.reason is None)
+        ):
             raise ValueError("Output references invalid or duplicate identifiers")
         return output
     except (ValueError, ValidationError, TypeError):

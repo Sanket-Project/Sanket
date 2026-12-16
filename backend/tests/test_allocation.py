@@ -1,7 +1,6 @@
 """DC→store allocation (spec §5.2). Pure."""
 from __future__ import annotations
 
-import pytest
 from hypothesis import given, strategies as st
 
 from app.services.allocation import StoreNeed, allocate

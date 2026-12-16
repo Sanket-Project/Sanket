@@ -62,18 +62,21 @@ async def record_platform_event(
     request: Request | None = None,
 ) -> int:
     """Insert in the caller's transaction. Errors propagate so the action fails with it."""
-    event_id = await session.scalar(_RECORD, {
-        "actor": actor_user_id,
-        "action": action,
-        "target_type": target_type,
-        "target_id": target_id,
-        "tenant": tenant_id,
-        "outcome": outcome,
-        "detail": json.dumps(detail or {}, default=str),
-        "ip": _client_ip(request),
-        "user_agent": _user_agent(request),
-        "request_id": _request_id(request),
-    })
+    event_id = await session.scalar(
+        _RECORD,
+        {
+            "actor": actor_user_id,
+            "action": action,
+            "target_type": target_type,
+            "target_id": target_id,
+            "tenant": tenant_id,
+            "outcome": outcome,
+            "detail": json.dumps(detail or {}, default=str),
+            "ip": _client_ip(request),
+            "user_agent": _user_agent(request),
+            "request_id": _request_id(request),
+        },
+    )
     if event_id is None:
         raise RuntimeError("platform audit event was not recorded")
     return int(event_id)
@@ -95,8 +98,14 @@ async def record_tenant_mutation(
 ) -> None:
     """Both logs, same transaction, both strict: the customer sees what staff changed."""
     await record_platform_event(
-        session, actor_user_id=actor.user_id, action=action, target_type=entity_type,
-        target_id=entity_id, tenant_id=tenant_id, detail={"reason": reason, **details}, request=request,
+        session,
+        actor_user_id=actor.user_id,
+        action=action,
+        target_type=entity_type,
+        target_id=entity_id,
+        tenant_id=tenant_id,
+        detail={"reason": reason, **details},
+        request=request,
     )
     await tenant_audit.record(
         session,
@@ -107,7 +116,12 @@ async def record_tenant_mutation(
         entity_type=entity_type,
         entity_id=entity_id,
         old_value=old_value,
-        new_value={"actor_email": actor.email, "actor_role": actor.role, "reason": reason, **details},
+        new_value={
+            "actor_email": actor.email,
+            "actor_role": actor.role,
+            "reason": reason,
+            **details,
+        },
         ip_address=_client_ip(request),
         user_agent=_user_agent(request),
         request_id=_request_id(request),
@@ -131,8 +145,17 @@ async def record_best_effort(
     try:
         async with db.session() as session:
             await record_platform_event(
-                session, actor_user_id=actor_user_id, action=action, target_type=target_type,
-                target_id=target_id, tenant_id=tenant_id, outcome=outcome, detail=detail, request=request,
+                session,
+                actor_user_id=actor_user_id,
+                action=action,
+                target_type=target_type,
+                target_id=target_id,
+                tenant_id=tenant_id,
+                outcome=outcome,
+                detail=detail,
+                request=request,
             )
     except Exception as exc:
-        log.warning("platform.audit.best_effort_failed", action=action, error_type=type(exc).__name__)
+        log.warning(
+            "platform.audit.best_effort_failed", action=action, error_type=type(exc).__name__
+        )

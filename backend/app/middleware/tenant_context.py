@@ -11,6 +11,7 @@ from starlette.responses import JSONResponse
 
 from app.config import get_settings
 from app.core.firebase_auth import TokenVerificationError, get_verifier
+from app.core.member_access import load_member_access
 from app.core.rbac import viewer_may_write
 from app.models.enums import IndustryCode
 
@@ -19,6 +20,7 @@ log = structlog.get_logger(__name__)
 _PUBLIC_PATHS: frozenset[str] = frozenset(
     [
         "/",
+        "/livez",
         "/health",
         "/metrics",
         "/docs",
@@ -49,11 +51,6 @@ _PUBLIC_PATHS: frozenset[str] = frozenset(
         # the per-connection push token (X-Sanket-Token / Bearer), not a JWT —
         # the handler resolves the tenant from the token hash itself.
         "/api/v1/integrations/ingest",
-        # Razorpay posts subscription/payment events server-to-server signed
-        # with X-Razorpay-Signature (no bearer). The handler verifies the HMAC
-        # before doing anything; without this entry the auth middleware would
-        # 401 every callback and billing lifecycle events would never process.
-        "/api/v1/billing/razorpay/webhook",
     ]
 )
 
@@ -112,8 +109,34 @@ class TenantContextMiddleware(BaseHTTPMiddleware):
             tenant_id = uuid.UUID(identity["tid"])
         except (KeyError, ValueError):
             return self._unauthorized("Token is invalid", request_id)
-        role = identity["role"]
         industry_code = identity["ind"]
+
+        # The token proves who signed in; the database says whether they still
+        # belong. A removed member, a closed workspace or a changed role takes
+        # effect now rather than when the token expires (audit P1-3).
+        try:
+            access = await load_member_access(
+                request.app.state.db, user_id=user_id, tenant_id=tenant_id
+            )
+        except Exception as exc:
+            log.error("auth.member_access.lookup_failed", error=type(exc).__name__)
+            return JSONResponse(
+                status_code=503,
+                content={"detail": "Service temporarily unavailable"},
+                headers={"X-Request-ID": request_id},
+            )
+        if access is None or not access.is_active:
+            log.info("auth.member_access.removed", user_id=str(user_id))
+            return self._unauthorized(
+                "Your access to this workspace has been removed.", request_id, code="access_removed"
+            )
+        if access.tenant_status in ("suspended", "cancelled"):
+            return JSONResponse(
+                status_code=402,
+                content={"detail": "Tenant account is suspended. Contact support."},
+                headers={"X-Request-ID": request_id},
+            )
+        role = access.role
 
         # A workspace is scoped to exactly one industry, so this header can no
         # longer select anything: it may only agree with the token.
@@ -143,8 +166,7 @@ class TenantContextMiddleware(BaseHTTPMiddleware):
                 return JSONResponse(
                     status_code=403,
                     content={
-                        "detail": f"This workspace is not configured for the "
-                        f"{requested} industry"
+                        "detail": f"This workspace is not configured for the {requested} industry"
                     },
                     headers={"X-Request-ID": request_id},
                 )
@@ -153,8 +175,10 @@ class TenantContextMiddleware(BaseHTTPMiddleware):
             log.info("auth.viewer_write.denied", method=request.method, path=request.url.path)
             return JSONResponse(
                 status_code=403,
-                content={"detail": "Viewers have read-only access to this workspace. "
-                                   "Ask an owner or admin to change your role."},
+                content={
+                    "detail": "Viewers have read-only access to this workspace. "
+                    "Ask an owner or admin to change your role."
+                },
                 headers={"X-Request-ID": request_id},
             )
 
@@ -177,10 +201,11 @@ class TenantContextMiddleware(BaseHTTPMiddleware):
         return response
 
     @staticmethod
-    def _unauthorized(detail: str, request_id: str) -> JSONResponse:
+    def _unauthorized(detail: str, request_id: str, code: str | None = None) -> JSONResponse:
+        content = {"detail": detail} if code is None else {"detail": detail, "code": code}
         return JSONResponse(
             status_code=401,
-            content={"detail": detail},
+            content=content,
             headers={"WWW-Authenticate": "Bearer", "X-Request-ID": request_id},
         )
 

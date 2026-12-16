@@ -24,6 +24,8 @@ METRICS = ("sold", "forecast", "in_stock", "to_order")
 NOT_SPECIFIED = "Not specified"
 log = structlog.get_logger(__name__)
 
+CostReason = Literal["missing_cost", "mixed_currency", "unknown_units"]
+
 
 @dataclass(frozen=True, slots=True)
 class SkuInput:
@@ -91,7 +93,8 @@ class SizeCell:
     sold: float
     forecast: float | None
     in_stock: float | None
-    to_order: float | None
+    # Net is whole units: net_to_produce always rounds up to an int.
+    to_order: int | None
     on_order: float | None
     status: str
     broken: str | None = None
@@ -153,7 +156,7 @@ class PlanSummary:
     cost: float | None
     cost_currency: str | None
     sizes_missing_cost: int
-    cost_reason: Literal["missing_cost", "mixed_currency", "unknown_units"] | None
+    cost_reason: CostReason | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -253,7 +256,7 @@ def plan_summary(
             style_make += colour_make
         make += style_make
         articles += style_make > 0
-    reason = (
+    reason: CostReason | None = (
         "missing_cost"
         if missing
         else "mixed_currency"
@@ -317,7 +320,11 @@ def _combine(cells: list[SizeCell]) -> SizeCell:
         return None if any(v is None for v in values) else sum(values)
 
     status = next(
-        (s for s in ("no_forecast", "short_forecast", "stock_stale") if any(c.status == s for c in cells)),
+        (
+            s
+            for s in ("no_forecast", "short_forecast", "stock_stale")
+            if any(c.status == s for c in cells)
+        ),
         "ok",
     )
     values = {key: total(key) for key in (*METRICS, "on_order")}
@@ -329,8 +336,9 @@ def _combine(cells: list[SizeCell]) -> SizeCell:
     return SizeCell(
         sku_id=cells[0].sku_id if len(cells) == 1 else None,
         sku_code=cells[0].sku_code if len(cells) == 1 else None,
-        sku_ids=tuple(c.sku_id for c in cells),
-        sku_codes=tuple(c.sku_code for c in cells),
+        # Every input here is a single-SKU cell from _cell, so this lists each SKU once.
+        sku_ids=tuple(sid for c in cells for sid in c.sku_ids),
+        sku_codes=tuple(code for c in cells for code in c.sku_codes),
         **values,
         status=status,
         broken=None if stale else broken_state(values["sold"], values["in_stock"]),
@@ -349,6 +357,14 @@ def _cell(s: SkuInput, horizon: int) -> SizeCell:
         if s.stock_stale
         else "ok"
     )
+    to_order = None
+    if status == "ok":
+        # "ok" means a full forecast and fresh stock; the loader only marks stock fresh
+        # when it found a stock level, so both stock numbers are known here.
+        assert forecast is not None
+        assert s.in_stock is not None
+        assert s.on_order is not None
+        to_order = net_to_produce(forecast, s.in_stock, s.on_order)
     return SizeCell(
         s.sku_id,
         s.sku_code,
@@ -357,7 +373,7 @@ def _cell(s: SkuInput, horizon: int) -> SizeCell:
         s.sold,
         forecast if status not in {"no_forecast", "short_forecast"} else None,
         s.in_stock,
-        net_to_produce(forecast, s.in_stock, s.on_order) if status == "ok" else None,
+        to_order,
         s.on_order,
         status,
         None if s.stock_stale else broken_state(s.sold, s.in_stock),
@@ -424,7 +440,9 @@ def _in_production(
         LockedColour(
             lock.lock_id,
             lock.product_id,
-            grouped[lock.product_id][0].name if lock.product_id in grouped else "Unavailable article",
+            grouped[lock.product_id][0].name
+            if lock.product_id in grouped
+            else "Unavailable article",
             _style_code(grouped[lock.product_id]) if lock.product_id in grouped else None,
             lock.colour,
             lock.quantities,
@@ -507,7 +525,9 @@ def build_sheet(
         locked_by_product[lock.product_id].add(lock.colour)
 
     cutoff = winning_count + moderate_count
-    winning, moderate, slow = [], [], []
+    winning: list[StyleBlock] = []
+    moderate: list[StyleBlock] = []
+    slow: list[StyleBlock] = []
     for rank, (score, _, _, pid, rows) in enumerate(ranked, 1):
         ids = {s.sku_id for s in rows}
         built = _style_block(

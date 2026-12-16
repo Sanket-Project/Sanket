@@ -95,16 +95,26 @@ class EventRegistryService:
             return False, new_target_id
 
         row = (
-            await session.execute(
-                text("""
+            (
+                await session.execute(
+                    text("""
                     SELECT payload_hash, target_id
                     FROM event_identity_registry
                     WHERE tenant_id = :t AND source_system = :s AND entity_kind = :k
                       AND external_event_id = :ev AND event_line_id = :line
                 """),
-                {"t": tenant_id, "s": source_system, "k": entity_kind, "ev": external_event_id, "line": line_id},
+                    {
+                        "t": tenant_id,
+                        "s": source_system,
+                        "k": entity_kind,
+                        "ev": external_event_id,
+                        "line": line_id,
+                    },
+                )
             )
-        ).mappings().one()
+            .mappings()
+            .one()
+        )
         if row["payload_hash"] == payload_hash:
             return True, row["target_id"]
         raise ValidationError(
@@ -197,31 +207,41 @@ class EventRegistryService:
         """Post a return event with concurrency lock on original sale and cumulative returns cap."""
         async with session.begin_nested():
             registry = (
-                await session.execute(
-                    text("""
+                (
+                    await session.execute(
+                        text("""
                         SELECT payload_hash, target_id
                         FROM event_identity_registry
                         WHERE tenant_id=:t AND source_system=:s AND entity_kind='return'
                           AND external_event_id=:event AND event_line_id=:line
                         FOR UPDATE
                     """),
-                    {
-                        "t": tenant_id,
-                        "s": ret.source_system,
-                        "event": ret.return_id,
-                        "line": ret.return_line_id,
-                    },
+                        {
+                            "t": tenant_id,
+                            "s": ret.source_system,
+                            "event": ret.return_id,
+                            "line": ret.return_line_id,
+                        },
+                    )
                 )
-            ).mappings().first()
+                .mappings()
+                .first()
+            )
             existing_return = None
             lifecycle_transition = False
             if registry is not None:
                 existing_return = (
-                    await session.execute(
-                        text("SELECT status FROM v2_return_events WHERE id=:id AND tenant_id=:t"),
-                        {"id": registry["target_id"], "t": tenant_id},
+                    (
+                        await session.execute(
+                            text(
+                                "SELECT status FROM v2_return_events WHERE id=:id AND tenant_id=:t"
+                            ),
+                            {"id": registry["target_id"], "t": tenant_id},
+                        )
                     )
-                ).mappings().first()
+                    .mappings()
+                    .first()
+                )
                 incoming_hash = compute_payload_hash(ret)
                 if registry["payload_hash"] == incoming_hash:
                     if existing_return and existing_return["status"] == "approved":
@@ -233,8 +253,15 @@ class EventRegistryService:
                     )
                     if not lifecycle_transition:
                         return {"status": "skipped", "target_id": str(registry["target_id"])}
-                elif existing_return and existing_return["status"] == "draft" and ret.status == "approved":
-                    if compute_payload_hash(replace(ret, status="draft")) != registry["payload_hash"]:
+                elif (
+                    existing_return
+                    and existing_return["status"] == "draft"
+                    and ret.status == "approved"
+                ):
+                    if (
+                        compute_payload_hash(replace(ret, status="draft"))
+                        != registry["payload_hash"]
+                    ):
                         raise ValidationError(
                             f"Conflicting payload under event identity {ret.source_system}/return/{ret.return_id}/{ret.return_line_id}",
                             code="EVENT_PAYLOAD_CONFLICT",
@@ -271,16 +298,20 @@ class EventRegistryService:
             FOR UPDATE
             """)
             orig_row = (
-                await session.execute(
-                    orig_query,
-                    {
-                        "t": tenant_id,
-                        "s": ret.original_source_system,
-                        "tx": ret.original_transaction_id,
-                        "line": ret.original_order_line_id,
-                    },
+                (
+                    await session.execute(
+                        orig_query,
+                        {
+                            "t": tenant_id,
+                            "s": ret.original_source_system,
+                            "tx": ret.original_transaction_id,
+                            "line": ret.original_order_line_id,
+                        },
+                    )
                 )
-            ).mappings().first()
+                .mappings()
+                .first()
+            )
 
             if orig_row is None:
                 raise ValidationError(
@@ -288,24 +319,35 @@ class EventRegistryService:
                     code="ORIGINAL_NOT_FOUND",
                 )
             if ret.sku_code != orig_row["sku_code"]:
-                raise ValidationError("Return SKU does not match the original sale", code="RETURN_SKU_MISMATCH")
+                raise ValidationError(
+                    "Return SKU does not match the original sale", code="RETURN_SKU_MISMATCH"
+                )
             if ret.currency != orig_row["currency"]:
-                raise ValidationError("Return currency does not match the original sale", code="RETURN_CURRENCY_MISMATCH")
+                raise ValidationError(
+                    "Return currency does not match the original sale",
+                    code="RETURN_CURRENCY_MISMATCH",
+                )
             if ret.return_at < orig_row["transaction_at"]:
-                raise ValidationError("Return cannot precede the original sale", code="RETURN_DATE_INVALID")
+                raise ValidationError(
+                    "Return cannot precede the original sale", code="RETURN_DATE_INVALID"
+                )
 
             totals = (
-                await session.execute(
-                    text("""
+                (
+                    await session.execute(
+                        text("""
                     SELECT COALESCE(SUM(returns), 0) AS qty,
                            COALESCE(SUM(return_value_ex_tax), 0) AS value,
                            COALESCE(SUM(tax_amount), 0) AS tax
                     FROM v2_return_events
                     WHERE tenant_id = :t AND sale_event_id = :sale_id AND status = 'approved'
                 """),
-                    {"t": tenant_id, "sale_id": orig_row["id"]},
+                        {"t": tenant_id, "sale_id": orig_row["id"]},
+                    )
                 )
-            ).mappings().one()
+                .mappings()
+                .one()
+            )
 
             sold_qty = orig_row["quantity_sold"]
             already_returned = int(totals["qty"])
@@ -321,12 +363,20 @@ class EventRegistryService:
             remaining_value = Decimal(str(orig_row["net_sale_ex_tax"])) - prior_value
             remaining_tax = Decimal(str(orig_row["tax_amount"])) - prior_tax
             if ret.return_value_ex_tax > remaining_value:
-                raise ValidationError("Cumulative return value exceeds original sale", code="RETURN_VALUE_EXCEEDS_SOLD")
+                raise ValidationError(
+                    "Cumulative return value exceeds original sale",
+                    code="RETURN_VALUE_EXCEEDS_SOLD",
+                )
             if ret.tax_amount > remaining_tax:
-                raise ValidationError("Cumulative return tax exceeds original sale", code="RETURN_TAX_EXCEEDS_SOLD")
+                raise ValidationError(
+                    "Cumulative return tax exceeds original sale", code="RETURN_TAX_EXCEEDS_SOLD"
+                )
             if ret.returns == remaining_sold:
                 if ret.return_value_ex_tax != remaining_value or ret.tax_amount != remaining_tax:
-                    raise ValidationError("Final return must receive the original allocation remainder", code="RETURN_VALUE_MISMATCH")
+                    raise ValidationError(
+                        "Final return must receive the original allocation remainder",
+                        code="RETURN_VALUE_MISMATCH",
+                    )
             else:
                 expected_value = (
                     Decimal(str(orig_row["net_sale_ex_tax"])) * ret.returns / sold_qty
@@ -335,9 +385,15 @@ class EventRegistryService:
                     Decimal(str(orig_row["tax_amount"])) * ret.returns / sold_qty
                 ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
                 if ret.return_value_ex_tax != expected_value:
-                    raise ValidationError("Return value does not match the original quantity allocation", code="RETURN_VALUE_MISMATCH")
+                    raise ValidationError(
+                        "Return value does not match the original quantity allocation",
+                        code="RETURN_VALUE_MISMATCH",
+                    )
                 if ret.tax_amount != expected_tax:
-                    raise ValidationError("Return tax does not match the original discounted allocation", code="RETURN_TAX_MISMATCH")
+                    raise ValidationError(
+                        "Return tax does not match the original discounted allocation",
+                        code="RETURN_TAX_MISMATCH",
+                    )
 
             new_returned_qty = already_returned + ret.returns
             if ret.status == "approved":
@@ -406,37 +462,39 @@ class EventRegistryService:
                 await session.execute(
                     insert_return,
                     {
-                "id": target_id,
-                "t": tenant_id,
-                "s": ret.source_system,
-                "ret_id": ret.return_id,
-                "ret_line": ret.return_line_id,
-                "ret_at": ret.return_at,
-                "orig_src": ret.original_source_system,
-                "orig_tx": ret.original_transaction_id,
-                "orig_line": ret.original_order_line_id,
-                "sale_id": orig_row["id"],
-                "sku": ret.sku_code,
-                "loc": ret.location_code,
-                "returns": ret.returns,
-                "val": ret.return_value_ex_tax,
-                "tax_code": ret.tax_code,
-                "tax_amt": ret.tax_amount,
-                "curr": ret.currency,
-                "reason": ret.reason_code,
-                "disp": ret.disposition,
-                "status": ret.status,
-                "cn": ret.credit_note_number,
-                "ref_ref": ret.refund_reference,
-                "ref_amt": ret.refund_amount,
-                "ref_method": ret.refund_method,
-                "ref_at": ret.refund_at,
-                "exch_id": ret.exchange_order_id,
+                        "id": target_id,
+                        "t": tenant_id,
+                        "s": ret.source_system,
+                        "ret_id": ret.return_id,
+                        "ret_line": ret.return_line_id,
+                        "ret_at": ret.return_at,
+                        "orig_src": ret.original_source_system,
+                        "orig_tx": ret.original_transaction_id,
+                        "orig_line": ret.original_order_line_id,
+                        "sale_id": orig_row["id"],
+                        "sku": ret.sku_code,
+                        "loc": ret.location_code,
+                        "returns": ret.returns,
+                        "val": ret.return_value_ex_tax,
+                        "tax_code": ret.tax_code,
+                        "tax_amt": ret.tax_amount,
+                        "curr": ret.currency,
+                        "reason": ret.reason_code,
+                        "disp": ret.disposition,
+                        "status": ret.status,
+                        "cn": ret.credit_note_number,
+                        "ref_ref": ret.refund_reference,
+                        "ref_amt": ret.refund_amount,
+                        "ref_method": ret.refund_method,
+                        "ref_at": ret.refund_at,
+                        "exch_id": ret.exchange_order_id,
                     },
                 )
 
             return {
                 "status": ret.status,
                 "target_id": str(target_id),
-                "remaining_sold_qty": sold_qty - new_returned_qty if ret.status == "approved" else remaining_sold,
+                "remaining_sold_qty": sold_qty - new_returned_qty
+                if ret.status == "approved"
+                else remaining_sold,
             }

@@ -26,7 +26,9 @@ from app.services.integrations.v2.sales_returns import validate_return_row, vali
 SUPPORTED_SCHEMAS = {SCHEMA_INVENTORY, SCHEMA_SALES, SCHEMA_RETURNS}
 
 
-def _token(secret: str, tenant_id: uuid.UUID, user_id: uuid.UUID, schema: str, content: bytes) -> str:
+def _token(
+    secret: str, tenant_id: uuid.UUID, user_id: uuid.UUID, schema: str, content: bytes
+) -> str:
     now = datetime.now(UTC)
     return jwt.encode(
         {
@@ -43,9 +45,13 @@ def _token(secret: str, tenant_id: uuid.UUID, user_id: uuid.UUID, schema: str, c
     )
 
 
-def _verify(token: str, secret: str, tenant_id: uuid.UUID, user_id: uuid.UUID, schema: str, content: bytes) -> None:
+def _verify(
+    token: str, secret: str, tenant_id: uuid.UUID, user_id: uuid.UUID, schema: str, content: bytes
+) -> None:
     try:
-        claims = jwt.decode(token, secret, algorithms=["HS256"], options={"require": ["exp", "iat"]})
+        claims = jwt.decode(
+            token, secret, algorithms=["HS256"], options={"require": ["exp", "iat"]}
+        )
         expected = {
             "purpose": "retail_v2_preview",
             "tenant": str(tenant_id),
@@ -83,7 +89,9 @@ def _validated(schema: str, rows: list[dict[str, Any]]) -> tuple[list[Any], list
     return valid, errors
 
 
-def preview(content: bytes, tenant_id: uuid.UUID, user_id: uuid.UUID, secret: str) -> dict[str, Any]:
+def preview(
+    content: bytes, tenant_id: uuid.UUID, user_id: uuid.UUID, secret: str
+) -> dict[str, Any]:
     headers, rows = parse_v2_csv(content)
     schema = detect_v2_schema(headers, rows[0] if rows else None)
     if schema not in SUPPORTED_SCHEMAS:
@@ -99,7 +107,9 @@ def preview(content: bytes, tenant_id: uuid.UUID, user_id: uuid.UUID, secret: st
     }
 
 
-async def validate_tenant_references(db, tenant_id: uuid.UUID, preview_result: dict[str, Any], content: bytes) -> dict[str, Any]:
+async def validate_tenant_references(
+    db, tenant_id: uuid.UUID, preview_result: dict[str, Any], content: bytes
+) -> dict[str, Any]:
     headers, rows = parse_v2_csv(content)
     schema = preview_result["schema"]
     values, errors = _validated(schema, rows)
@@ -129,11 +139,29 @@ async def validate_tenant_references(db, tenant_id: uuid.UUID, preview_result: d
     reference_errors = []
     for row_number, value in enumerate(values, start=2):
         if value.sku_code.lower() not in skus:
-            reference_errors.append({"row": row_number, "code": "UNKNOWN_SKU", "message": f"SKU '{value.sku_code}' is not registered for this tenant"})
+            reference_errors.append(
+                {
+                    "row": row_number,
+                    "code": "UNKNOWN_SKU",
+                    "message": f"SKU '{value.sku_code}' is not registered for this tenant",
+                }
+            )
         if value.location_code.lower() not in locations:
-            reference_errors.append({"row": row_number, "code": "UNKNOWN_LOCATION", "message": f"Location '{value.location_code}' is not registered for this tenant"})
+            reference_errors.append(
+                {
+                    "row": row_number,
+                    "code": "UNKNOWN_LOCATION",
+                    "message": f"Location '{value.location_code}' is not registered for this tenant",
+                }
+            )
         if schema == SCHEMA_SALES and value.fulfillment_location_code.lower() not in locations:
-            reference_errors.append({"row": row_number, "code": "UNKNOWN_FULFILLMENT_LOCATION", "message": f"Fulfillment location '{value.fulfillment_location_code}' is not registered for this tenant"})
+            reference_errors.append(
+                {
+                    "row": row_number,
+                    "code": "UNKNOWN_FULFILLMENT_LOCATION",
+                    "message": f"Fulfillment location '{value.fulfillment_location_code}' is not registered for this tenant",
+                }
+            )
     preview_result["errors"] = [*errors, *reference_errors]
     preview_result["can_confirm"] = not preview_result["errors"]
     return preview_result
@@ -165,7 +193,10 @@ async def confirm(
             content,
         )
         if reference_preview["errors"]:
-            raise ValueError("V2 reference validation failed: " + "; ".join(error["message"] for error in reference_preview["errors"]))
+            raise ValueError(
+                "V2 reference validation failed: "
+                + "; ".join(error["message"] for error in reference_preview["errors"])
+            )
 
     service = EventRegistryService()
     async with db.session(str(tenant_id)) as session:
@@ -174,8 +205,9 @@ async def confirm(
             projected = 0
             for value in values:
                 sale = (
-                    await session.execute(
-                        text("""
+                    (
+                        await session.execute(
+                            text("""
                             SELECT e.id, e.transaction_at, e.sku_code, e.location_code,
                                    e.channel_code, e.quantity_sold, e.gross_sales_ex_tax,
                                    e.net_sale_ex_tax, s.id AS sku_id
@@ -185,17 +217,22 @@ async def confirm(
                               AND e.transaction_id=:transaction AND e.order_line_id=:line
                             FOR UPDATE OF e
                         """),
-                        {
-                            "tenant": tenant_id,
-                            "source": value.source_system,
-                            "transaction": value.transaction_id,
-                            "line": value.order_line_id,
-                        },
+                            {
+                                "tenant": tenant_id,
+                                "source": value.source_system,
+                                "transaction": value.transaction_id,
+                                "line": value.order_line_id,
+                            },
+                        )
                     )
-                ).mappings().one()
+                    .mappings()
+                    .one()
+                )
                 record_key = f"v2:sale:{sale['id']}"
                 exists = await session.scalar(
-                    text("SELECT 1 FROM historical_sales WHERE tenant_id=:tenant AND record_key=:key LIMIT 1"),
+                    text(
+                        "SELECT 1 FROM historical_sales WHERE tenant_id=:tenant AND record_key=:key LIMIT 1"
+                    ),
                     {"tenant": tenant_id, "key": record_key},
                 )
                 if exists:
@@ -223,14 +260,25 @@ async def confirm(
                         "net": sale["net_sale_ex_tax"],
                         "record_key": record_key,
                         "location": sale["location_code"],
-                        "metadata": json.dumps({"source": "retail_v2", "event_kind": "sale", "event_id": str(sale["id"])}),
+                        "metadata": json.dumps(
+                            {
+                                "source": "retail_v2",
+                                "event_kind": "sale",
+                                "event_id": str(sale["id"]),
+                            }
+                        ),
                     },
                 )
                 projected += 1
             stats["read_model_inserted"] = projected
         elif schema == SCHEMA_RETURNS:
-            results = [await service.post_return_event(session, tenant_id, value) for value in values]
-            stats = {"inserted": sum(result["status"] != "skipped" for result in results), "skipped": sum(result["status"] == "skipped" for result in results)}
+            results = [
+                await service.post_return_event(session, tenant_id, value) for value in values
+            ]
+            stats = {
+                "inserted": sum(result["status"] != "skipped" for result in results),
+                "skipped": sum(result["status"] == "skipped" for result in results),
+            }
             for _value, result in zip(values, results):
                 if result["status"] != "approved":
                     continue
@@ -266,8 +314,9 @@ async def confirm(
             skipped = 0
             for value in values:
                 existing = (
-                    await session.execute(
-                        text("""
+                    (
+                        await session.execute(
+                            text("""
                             SELECT as_of, on_hand_qty, reserved_qty, damaged_qty, quarantine_qty,
                                    in_transit_qty, open_po_qty, source_system, count_reference,
                                    reported_stock_value_ex_tax, currency
@@ -275,14 +324,17 @@ async def confirm(
                             WHERE tenant_id=:tenant AND snapshot_id=:snapshot
                               AND sku_code=:sku AND location_code=:location
                         """),
-                        {
-                            "tenant": tenant_id,
-                            "snapshot": value.snapshot_id,
-                            "sku": value.sku_code,
-                            "location": value.location_code,
-                        },
+                            {
+                                "tenant": tenant_id,
+                                "snapshot": value.snapshot_id,
+                                "sku": value.sku_code,
+                                "location": value.location_code,
+                            },
+                        )
                     )
-                ).mappings().first()
+                    .mappings()
+                    .first()
+                )
                 if existing is not None:
                     same = all(
                         existing[field] == expected
@@ -303,7 +355,9 @@ async def confirm(
                     if same:
                         skipped += 1
                         continue
-                    raise ValueError("Inventory snapshot identity conflicts with an existing payload")
+                    raise ValueError(
+                        "Inventory snapshot identity conflicts with an existing payload"
+                    )
                 latest = await session.scalar(
                     text("""
                         SELECT max(as_of) FROM v2_inventory_snapshots
@@ -346,8 +400,9 @@ async def confirm(
                 )
                 if insert_result.rowcount == 0:
                     conflict = (
-                        await session.execute(
-                            text("""
+                        (
+                            await session.execute(
+                                text("""
                                 SELECT as_of, on_hand_qty, reserved_qty, damaged_qty, quarantine_qty,
                                        in_transit_qty, open_po_qty, source_system, count_reference,
                                        reported_stock_value_ex_tax, currency
@@ -355,14 +410,17 @@ async def confirm(
                                 WHERE tenant_id=:tenant AND snapshot_id=:snapshot
                                   AND sku_code=:sku AND location_code=:location
                             """),
-                            {
-                                "tenant": tenant_id,
-                                "snapshot": value.snapshot_id,
-                                "sku": value.sku_code,
-                                "location": value.location_code,
-                            },
+                                {
+                                    "tenant": tenant_id,
+                                    "snapshot": value.snapshot_id,
+                                    "sku": value.sku_code,
+                                    "location": value.location_code,
+                                },
+                            )
                         )
-                    ).mappings().one()
+                        .mappings()
+                        .one()
+                    )
                     if any(
                         conflict[field] != expected
                         for field, expected in {
@@ -379,7 +437,9 @@ async def confirm(
                             "currency": value.currency,
                         }.items()
                     ):
-                        raise ValueError("Inventory snapshot identity conflicts with an existing payload")
+                        raise ValueError(
+                            "Inventory snapshot identity conflicts with an existing payload"
+                        )
                     skipped += 1
                     continue
                 inserted += 1

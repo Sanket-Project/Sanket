@@ -1,4 +1,5 @@
 """SKU board: Good / Mid / Low cards for the active industry."""
+
 from __future__ import annotations
 
 import uuid
@@ -34,7 +35,9 @@ async def _version(request: Request, tenant_id, industry: str, source: str) -> s
 
 @router.get("")
 async def get_board(
-    request: Request, ctx: ActiveIndustry, tenant_id: TenantId,
+    request: Request,
+    ctx: ActiveIndustry,
+    tenant_id: TenantId,
     source: BoardSource = "baseline",
     search: str = Query(default="", max_length=200),
     needs_action: bool = False,
@@ -42,20 +45,37 @@ async def get_board(
 ) -> dict[str, Any]:
     async def produce() -> dict[str, Any]:
         async with request.app.state.db.session(str(tenant_id)) as session:
-            return await board(session, tenant_id=tenant_id, industry=ctx.code, source=source, search=search,
-                               needs=needs_action, filter_=action)
+            return await board(
+                session,
+                tenant_id=tenant_id,
+                industry=ctx.code,
+                source=source,
+                search=search,
+                needs=needs_action,
+                filter_=action,
+            )
 
     return await get_response_cache(request).get_or_set(
-        tenant_id=tenant_id, name="forecast:board",
-        params={"industry": ctx.code, "version": await _version(request, tenant_id, ctx.code, source),
-                "source": source, "search": search, "needs": needs_action, "filter": action},
-        ttl_s=get_settings().api_cache_ttl_s, producer=produce,
+        tenant_id=tenant_id,
+        name="forecast:board",
+        params={
+            "industry": ctx.code,
+            "version": await _version(request, tenant_id, ctx.code, source),
+            "source": source,
+            "search": search,
+            "needs": needs_action,
+            "filter": action,
+        },
+        ttl_s=get_settings().api_cache_ttl_s,
+        producer=produce,
     )
 
 
 @router.get("/cards")
 async def get_cards(
-    request: Request, ctx: ActiveIndustry, tenant_id: TenantId,
+    request: Request,
+    ctx: ActiveIndustry,
+    tenant_id: TenantId,
     group: BoardGroup,
     source: BoardSource = "baseline",
     search: str = Query(default="", max_length=200),
@@ -66,24 +86,50 @@ async def get_cards(
 ) -> dict[str, Any]:
     async def produce() -> dict[str, Any]:
         async with request.app.state.db.session(str(tenant_id)) as session:
-            return await board_cards(session, tenant_id=tenant_id, industry=ctx.code, group=group, source=source,
-                                     search=search, needs=needs_action, filter_=action, offset=offset, limit=limit)
+            return await board_cards(
+                session,
+                tenant_id=tenant_id,
+                industry=ctx.code,
+                group=group,
+                source=source,
+                search=search,
+                needs=needs_action,
+                filter_=action,
+                offset=offset,
+                limit=limit,
+            )
 
     return await get_response_cache(request).get_or_set(
-        tenant_id=tenant_id, name="forecast:board:cards",
-        params={"industry": ctx.code, "version": await _version(request, tenant_id, ctx.code, source),
-                "source": source, "group": group, "search": search, "needs": needs_action, "filter": action,
-                "offset": offset, "limit": limit},
-        ttl_s=get_settings().api_cache_ttl_s, producer=produce,
+        tenant_id=tenant_id,
+        name="forecast:board:cards",
+        params={
+            "industry": ctx.code,
+            "version": await _version(request, tenant_id, ctx.code, source),
+            "source": source,
+            "group": group,
+            "search": search,
+            "needs": needs_action,
+            "filter": action,
+            "offset": offset,
+            "limit": limit,
+        },
+        ttl_s=get_settings().api_cache_ttl_s,
+        producer=produce,
     )
 
 
 @router.get("/skus/{sku_id}/why")
 async def get_why(
-    sku_id: uuid.UUID, request: Request, ctx: ActiveIndustry, tenant_id: TenantId, source: BoardSource = "baseline",
+    sku_id: uuid.UUID,
+    request: Request,
+    ctx: ActiveIndustry,
+    tenant_id: TenantId,
+    source: BoardSource = "baseline",
 ) -> dict[str, Any]:
     async with request.app.state.db.session(str(tenant_id)) as session:
-        data = await why(session, tenant_id=tenant_id, industry=ctx.code, sku_id=sku_id, source=source)
+        data = await why(
+            session, tenant_id=tenant_id, industry=ctx.code, sku_id=sku_id, source=source
+        )
     if data is None:
         raise HTTPException(status_code=404, detail="SKU not found on the board")
     return data

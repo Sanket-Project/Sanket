@@ -1,4 +1,5 @@
 """The words and sums in the "Why this advice?" pop-up. Pure and deterministic: no AI model."""
+
 from __future__ import annotations
 
 from typing import Any
@@ -6,8 +7,10 @@ from typing import Any
 from app.services.forecast_confidence import ConfidenceScore
 from app.services.sku_advice import Advice, DecisionView, describe
 
-BUYING_SHEET_NOTE = ("The Buying Sheet can show a different number. It plans for the days you pick "
-                     "and doesn't add a safety buffer.")
+BUYING_SHEET_NOTE = (
+    "The Buying Sheet can show a different number. It plans for the days you pick "
+    "and doesn't add a safety buffer."
+)
 
 # One plain sentence for each deduction code in forecast_confidence.score_confidence. The engine's own
 # wording is never shown, so a code with no sentence here is dropped rather than leaked.
@@ -29,14 +32,21 @@ READINESS_SENTENCES = {
 
 def order_working(inputs: dict, units: int) -> list[dict]:
     """Rows that add up exactly to the order, so the user can check the sum."""
-    available = max(0.0, float(inputs.get("on_hand_units", 0)) - float(inputs.get("reserved_units", 0)))
+    available = max(
+        0.0, float(inputs.get("on_hand_units", 0)) - float(inputs.get("reserved_units", 0))
+    )
     buffer = inputs.get("protection_safety_stock_units", inputs.get("safety_stock_units", 0))
     rows: list[dict[str, Any]] = [
-        {"label": f"Expected sales in the next {inputs.get('protection_days')} days",
-         "units": round(float(inputs.get("demand_p50_over_window", 0)))},
+        {
+            "label": f"Expected sales in the next {inputs.get('protection_days')} days",
+            "units": round(float(inputs.get("demand_p50_over_window", 0))),
+        },
         {"label": "Extra buffer in case sales run high", "units": round(float(buffer))},
         {"label": "Stock you already have", "units": -round(available)},
-        {"label": "Stock already on the way", "units": -round(float(inputs.get("inbound_units", 0)))},
+        {
+            "label": "Stock already on the way",
+            "units": -round(float(inputs.get("inbound_units", 0))),
+        },
     ]
     rounding = units - sum(row["units"] for row in rows)
     moq = int(inputs.get("moq") or 1)
@@ -54,8 +64,10 @@ def _order_lead(decision: DecisionView) -> str:
     if days is None:
         return f"This order covers your expected sales for the next {decision.inputs.get('protection_days')} days."
     if days <= (lead or 0):
-        return (f"You'll run out in about {days:.0f} days, but new stock takes {lead} days to arrive. "
-                "Ordering now keeps it on the shelf.")
+        return (
+            f"You'll run out in about {days:.0f} days, but new stock takes {lead} days to arrive. "
+            "Ordering now keeps it on the shelf."
+        )
     return f"Stock lasts about {days:.0f} days and new stock takes {lead} days to arrive, so the next order is due."
 
 
@@ -71,18 +83,26 @@ def lead_sentence(advice: Advice, decision: DecisionView | None) -> str:
     if decision is not None and decision.kind == "purchase_order":
         return _order_lead(decision)
     if decision is not None and decision.kind in ("allocation", "transfer"):
-        return (f"{decision.destination} is running low and {decision.source} can supply it, "
-                "so moving stock is quicker than ordering more.")
+        return (
+            f"{decision.destination} is running low and {decision.source} can supply it, "
+            "so moving stock is quicker than ordering more."
+        )
     if decision is not None and decision.kind == "excess_stock":
         return "You hold more stock than you'll sell in the coming weeks, so ordering more would tie up money."
     return "Your stock covers expected sales, so there's nothing to do right now."
 
 
-def speed_sentence(units_per_week: float, faster_than_pct: int | None, no_recent_sales: bool) -> str:
+def speed_sentence(
+    units_per_week: float, faster_than_pct: int | None, no_recent_sales: bool
+) -> str:
     if no_recent_sales:
         return "Hasn't sold in the last 90 days."
     base = f"Sells about {units_per_week:.0f} a week"
-    return f"{base}, faster than {faster_than_pct}% of your SKUs." if faster_than_pct is not None else f"{base}."
+    return (
+        f"{base}, faster than {faster_than_pct}% of your SKUs."
+        if faster_than_pct is not None
+        else f"{base}."
+    )
 
 
 def other_action(decision: DecisionView, min_confidence: int) -> str:
@@ -94,4 +114,8 @@ def other_action(decision: DecisionView, min_confidence: int) -> str:
 
 def plain_readiness(score: ConfidenceScore) -> list[str]:
     """Why the forecast data lost points, in plain words. Only deductions with a sentence appear."""
-    return [READINESS_SENTENCES[item["code"]] for item in score.deductions if item.get("code") in READINESS_SENTENCES]
+    return [
+        READINESS_SENTENCES[item["code"]]
+        for item in score.deductions
+        if item.get("code") in READINESS_SENTENCES
+    ]

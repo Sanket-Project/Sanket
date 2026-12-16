@@ -61,7 +61,11 @@ class Tenant(UUIDPrimaryKey, TimestampMixin, Base):
         "User", back_populates="tenant", lazy="raise", cascade="all, delete", passive_deletes=True
     )
     industry_profiles: Mapped[list[IndustryProfile]] = relationship(  # type: ignore[name-defined]
-        "IndustryProfile", back_populates="tenant", lazy="raise", cascade="all, delete", passive_deletes=True
+        "IndustryProfile",
+        back_populates="tenant",
+        lazy="raise",
+        cascade="all, delete",
+        passive_deletes=True,
     )
 
 
@@ -93,7 +97,11 @@ class User(UUIDPrimaryKey, TimestampMixin, Base):
 
     tenant: Mapped[Tenant] = relationship("Tenant", back_populates="users", lazy="raise")
     refresh_tokens: Mapped[list[RefreshToken]] = relationship(
-        "RefreshToken", back_populates="user", lazy="raise", cascade="all, delete", passive_deletes=True
+        "RefreshToken",
+        back_populates="user",
+        lazy="raise",
+        cascade="all, delete",
+        passive_deletes=True,
     )
 
 

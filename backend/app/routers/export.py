@@ -23,52 +23,87 @@ log = structlog.get_logger(__name__)
 router = APIRouter(prefix="/export", tags=["export"])
 
 
-async def _procurement_file(request, ctx, tenant_id, horizon, render, extension, media_type) -> Response:
+async def _procurement_file(
+    request, ctx, tenant_id, horizon, render, extension, media_type
+) -> Response:
     import asyncio
 
     from app.routers.buying_sheet import current_sheet
 
     sheet = await current_sheet(request.app.state.db, tenant_id, ctx.code, horizon)
-    if sheet.state != 'ready':
-        raise HTTPException(409, sheet.reason or 'The buying sheet is not ready')
+    if sheet.state != "ready":
+        raise HTTPException(409, sheet.reason or "The buying sheet is not ready")
     content = await asyncio.to_thread(render, sheet)
-    filename = f'sanket_procurement_{ctx.code}_{sheet.generated_at.date().isoformat()}_{horizon}d.{extension}'
-    return Response(content, media_type=media_type,
-                    headers={'Cache-Control': 'no-store', 'Content-Disposition': f'attachment; filename="{filename}"'})
+    filename = f"sanket_procurement_{ctx.code}_{sheet.generated_at.date().isoformat()}_{horizon}d.{extension}"
+    return Response(
+        content,
+        media_type=media_type,
+        headers={
+            "Cache-Control": "no-store",
+            "Content-Disposition": f'attachment; filename="{filename}"',
+        },
+    )
 
 
-@router.get('/buying-sheet.xlsx')
-async def export_buying_sheet(request: Request, ctx: ActiveIndustry, tenant_id: TenantId,
-                              horizon: int = Depends(valid_horizon)) -> Response:
+@router.get("/buying-sheet.xlsx")
+async def export_buying_sheet(
+    request: Request,
+    ctx: ActiveIndustry,
+    tenant_id: TenantId,
+    horizon: int = Depends(valid_horizon),
+) -> Response:
     from app.services.buying_sheet_xlsx import render_procurement_xlsx
 
-    return await _procurement_file(request, ctx, tenant_id, horizon, render_procurement_xlsx, 'xlsx',
-                                   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    return await _procurement_file(
+        request,
+        ctx,
+        tenant_id,
+        horizon,
+        render_procurement_xlsx,
+        "xlsx",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
 
 
-@router.get('/buying-sheet.csv')
-async def export_buying_sheet_csv(request: Request, ctx: ActiveIndustry, tenant_id: TenantId,
-                                  horizon: int = Depends(valid_horizon)) -> Response:
+@router.get("/buying-sheet.csv")
+async def export_buying_sheet_csv(
+    request: Request,
+    ctx: ActiveIndustry,
+    tenant_id: TenantId,
+    horizon: int = Depends(valid_horizon),
+) -> Response:
     from app.services.buying_sheet_xlsx import render_procurement_csv
 
-    return await _procurement_file(request, ctx, tenant_id, horizon, render_procurement_csv, 'csv',
-                                   'text/csv; charset=utf-8')
+    return await _procurement_file(
+        request, ctx, tenant_id, horizon, render_procurement_csv, "csv", "text/csv; charset=utf-8"
+    )
 
 
 @router.get("/roi.pdf")
-async def export_roi_pdf(request: Request, ctx: ActiveIndustry, tenant_id: TenantId,
-                         user_id: UserId,
-                         window_days: int = Query(default=90, ge=7, le=730),
-                         language: Literal["en", "hi", "te", "ta"] | None = None) -> Response:
+async def export_roi_pdf(
+    request: Request,
+    ctx: ActiveIndustry,
+    tenant_id: TenantId,
+    user_id: UserId,
+    window_days: int = Query(default=90, ge=7, le=730),
+    language: Literal["en", "hi", "te", "ta"] | None = None,
+) -> Response:
     import asyncio
 
     from app.routers.management_reports import _language, current_report
     from app.services.management_reports import render_report_pdf
+
     report = await current_report(request.app.state.db, tenant_id, user_id, ctx.code, window_days)
     locale = await _language(request.app.state.db, tenant_id, user_id, language)
     content = await asyncio.to_thread(render_report_pdf, report, language=locale)
-    return Response(content, media_type="application/pdf", headers={"Cache-Control": "no-store",
-        "Content-Disposition": 'attachment; filename="sanket-roi.pdf"'})
+    return Response(
+        content,
+        media_type="application/pdf",
+        headers={
+            "Cache-Control": "no-store",
+            "Content-Disposition": 'attachment; filename="sanket-roi.pdf"',
+        },
+    )
 
 
 @router.get("/forecast.xlsx")
@@ -133,8 +168,15 @@ async def export_forecast_xlsx(
             if weekly
             else [str(fc.forecast_date)]
         )
-        values = [str(fc.sku_id), sku_code or "", *dates, float(fc.p10), float(fc.p50),
-                  float(fc.p90), fc.model_name]
+        values = [
+            str(fc.sku_id),
+            sku_code or "",
+            *dates,
+            float(fc.p10),
+            float(fc.p50),
+            float(fc.p90),
+            fc.model_name,
+        ]
         for col, value in enumerate(values, 1):
             ws.cell(row=row_i, column=col, value=_spreadsheet_cell(value))
 
@@ -156,7 +198,9 @@ async def export_forecast_xlsx(
 
 
 @router.get("/forecast-board.xlsx")
-async def export_forecast_board(request: Request, ctx: ActiveIndustry, tenant_id: TenantId) -> Response:
+async def export_forecast_board(
+    request: Request, ctx: ActiveIndustry, tenant_id: TenantId
+) -> Response:
     """Download the Good / Mid / Low board with its advice."""
     from app.services.forecast_board_export import board_workbook
 
@@ -216,19 +260,24 @@ async def export_signals_csv(
     )
     writer.writeheader()
     for s in signals:
-        writer.writerow({key: _spreadsheet_cell(value) for key, value in {
-                "id": str(s.id),
-                "source": s.source.value if hasattr(s.source, "value") else s.source,
-                "kind": s.kind.value if hasattr(s.kind, "value") else s.kind,
-                "series_key": s.series_key,
-                "industry": s.industry.value if hasattr(s.industry, "value") else s.industry,
-                "normalized_score": float(s.normalized_score),
-                "confidence": float(s.confidence),
-                "raw_value": float(s.raw_value) if s.raw_value is not None else "",
-                "category_tags": "|".join(s.category_tags or []),
-                "region": s.region or "",
-                "captured_at": str(s.captured_at),
-            }.items()})
+        writer.writerow(
+            {
+                key: _spreadsheet_cell(value)
+                for key, value in {
+                    "id": str(s.id),
+                    "source": s.source.value if hasattr(s.source, "value") else s.source,
+                    "kind": s.kind.value if hasattr(s.kind, "value") else s.kind,
+                    "series_key": s.series_key,
+                    "industry": s.industry.value if hasattr(s.industry, "value") else s.industry,
+                    "normalized_score": float(s.normalized_score),
+                    "confidence": float(s.confidence),
+                    "raw_value": float(s.raw_value) if s.raw_value is not None else "",
+                    "category_tags": "|".join(s.category_tags or []),
+                    "region": s.region or "",
+                    "captured_at": str(s.captured_at),
+                }.items()
+            }
+        )
     buf.seek(0)
 
     filename = f"sanket_signals_{ctx.code}_{days}d.csv"

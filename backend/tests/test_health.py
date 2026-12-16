@@ -51,3 +51,37 @@ def test_git_sha_defaults_to_unknown_not_to_a_plausible_looking_value():
     """
     assert Settings(git_sha="unknown").git_sha == "unknown"
     assert Settings().git_sha == "unknown"
+
+
+# ── Liveness (production remediation 2026-12-15, P2-7) ──────────────────────
+# Liveness and readiness both probed /health, which checks the database. A
+# database blip therefore made Kubernetes restart every healthy API pod at
+# once. /livez answers "is this process serving?" and nothing else.
+
+
+@pytest.mark.asyncio
+async def test_livez_does_not_touch_the_database(client, monkeypatch):
+    async def database_down() -> bool:
+        raise AssertionError("/livez must not query the database")
+
+    monkeypatch.setattr(client._transport.app.state.db, "healthcheck", database_down)
+
+    r = await client.get("/livez")
+
+    assert r.status_code == 200
+    assert r.json() == {"status": "alive"}
+
+
+def test_probes_split_liveness_from_readiness():
+    from pathlib import Path
+
+    import yaml
+
+    manifest = Path(__file__).resolve().parents[2] / "infra" / "kubernetes" / "base" / "backend.yaml"
+    docs = [d for d in yaml.safe_load_all(manifest.read_text(encoding="utf-8")) if d and d.get("kind") == "Deployment"]
+    container = docs[0]["spec"]["template"]["spec"]["containers"][0]
+
+    assert container["livenessProbe"]["httpGet"]["path"] == "/livez"
+    assert container["readinessProbe"]["httpGet"]["path"] == "/health"
+    assert container["livenessProbe"]["timeoutSeconds"] == 3
+    assert container["readinessProbe"]["timeoutSeconds"] == 3
