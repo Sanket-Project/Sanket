@@ -37,9 +37,17 @@ def _panel(series: dict[str, list[float]], last_monday: str, **extra) -> TimeSer
     )
 
 
+def _this_week_follows(monkeypatch, panel: TimeSeriesPanel) -> None:
+    """Pin "this week" to the week after the history, so nothing is bridged."""
+    from sanket_ml.inference import zero_shot as zs_module
+    after = (panel.data["ds"].max() + pd.Timedelta(weeks=1)).date()
+    monkeypatch.setattr(zs_module, "current_week_start", lambda: after)
+
+
 def _forecaster(monkeypatch, panel: TimeSeriesPanel) -> ZeroShotForecaster:
     fc = ZeroShotForecaster()
     monkeypatch.setattr(fc.loader, "load", lambda **kw: panel)
+    _this_week_follows(monkeypatch, panel)
 
     def fake_chronos(context_arrays, horizon):
         z = np.ones((len(context_arrays), horizon))

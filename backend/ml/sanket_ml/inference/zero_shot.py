@@ -19,6 +19,7 @@ from sanket_ml.config import MLSettings, get_ml_settings
 from sanket_ml.data.calendar import CALENDAR, current_week_start
 from sanket_ml.data.censoring import correct_censored_demand
 from sanket_ml.data.loader import HistoricalSalesLoader, TimeSeriesPanel
+from sanket_ml.inference.comparables import estimate_from_comparables
 from sanket_ml.models.base import ForecastQuantiles
 
 log = structlog.get_logger(__name__)
@@ -96,6 +97,12 @@ class ZeroShotResult:
     omitted: list[dict] = field(default_factory=list)
     calendar: str = CALENDAR
     lineage: dict = field(default_factory=dict)
+    #: Weeks between the end of history and the first forecast week that the
+    #: model forecast through and that were then dropped.
+    bridged_weeks: int = 0
+    #: Hybrid only: forecast SKUs that are not a full-history model forecast,
+    #: {sku_id, basis: short_history|comparable_skus, observations[, peer_scope, peer_count]}.
+    estimated: list[dict] = field(default_factory=list)
 
 
 # Industry-default frequency for constructing forecast dates.
@@ -131,20 +138,32 @@ class ZeroShotForecaster:
         freq: str | None = None,
 
         history_end: date | None = None,
+        estimate_missing: bool = False,
     ) -> ZeroShotResult:
         """Forecast every eligible SKU and report the ones that were not.
 
         ``history_end`` (a Monday) limits the model to history before that
         week — an explicit, leakage-free backtest. Without it the model sees
         every complete week up to now.
+
+        The forecast always starts at that cutoff (this week, live). When the
+        sales history ends earlier, the model forecasts through the missing
+        weeks and they are dropped (``bridged_weeks``), up to
+        ``max_history_gap_weeks``.
+
+        ``estimate_missing`` (hybrid scenarios only) also forecasts SKUs with
+        1 to ``min_observations - 1`` weeks of sales, and estimates never-sold
+        SKUs from similar SKUs; each is listed in ``estimated`` with its basis.
         """
         freq = freq or _INDUSTRY_FREQ.get(industry, "W")
         min_obs = self.settings.zero_shot_min_observations
+        load_min = 1 if estimate_missing else min_obs
         if history_end is not None and history_end.weekday() != 0:
             raise ValueError(f"history_end must be a Monday (week start); got {history_end}")
 
         omitted: list[dict] = []
         zero_filled_weeks = 0
+        panel: TimeSeriesPanel | None = None
         # ── 1. Resolve context (request override > DB) ────────────────────
         if series_context:
             context_source = "request"
@@ -167,10 +186,12 @@ class ZeroShotForecaster:
                 tenant_id=tenant_id,
                 industry=industry,
                 freq=freq,
-                min_observations=min_obs,
+                min_observations=load_min,
                 end=history_end,
             )
             if panel.n_series == 0:
+                if estimate_missing:
+                    raise ValueError(_no_sales_to_estimate_message(industry))
                 raise ValueError(_no_eligible_message(panel, min_obs))
             # Unconstrain censored (stockout) demand so the foundation model
             # conditions on true demand, not on stockout-driven zeros. Same
@@ -192,7 +213,7 @@ class ZeroShotForecaster:
                 context_weeks=self.settings.zero_shot_default_context_weeks,
             )
             last_week = panel.last_week if panel.last_week is not None else panel_df["ds"].max()
-            omitted = _omissions(panel, min_obs, set(context_arrays))
+            omitted = _omissions(panel, load_min, set(context_arrays))
             # A week with no sales rows is zero demand: the loader fills it only
             # inside weeks the feed demonstrably covers. Record how many of the
             # weeks the model saw were filled this way.
@@ -208,42 +229,67 @@ class ZeroShotForecaster:
 
         # ── 2. Generate future timestamps ─────────────────────────────────
         # Continue the history's own buckets: weekly history is Monday-anchored
-        # (calendar W-MON-UTC), so the first forecast week is the Monday after
-        # the last observed one — never the pandas default Sunday.
+        # (calendar W-MON-UTC), so the week after the last observed one is a
+        # Monday — never the pandas default Sunday. The forecast itself starts
+        # at the cutoff (this week, live): weeks between the two are forecast
+        # through and dropped, so an export that ended weeks ago still yields
+        # a forecast dated from now instead of being refused.
+        bridged = 0
         if freq == "W":
             first = last_week + pd.Timedelta(weeks=1)
-            future_dates = pd.date_range(first, periods=horizon, freq="W-MON")
+            origin = pd.Timestamp(history_end or current_week_start())
+            bridged = max(0, (origin - first).days // 7)
+            if bridged > self.settings.max_history_gap_weeks:
+                raise ValueError(_stale_history_message(last_week, bridged, self.settings.max_history_gap_weeks))
+            future_dates = pd.date_range(first + pd.Timedelta(weeks=bridged), periods=horizon, freq="W-MON")
         else:
             offset = pd.tseries.frequencies.to_offset(freq)
             future_dates = pd.date_range(last_week + offset, periods=horizon, freq=freq)
 
         if model != "chronos":
             raise ValueError(f"Unknown zero-shot model: {model}")
-        p10, p50, p90 = self._chronos_predict(context_arrays, horizon)
+        p10, p50, p90 = self._chronos_predict(context_arrays, horizon + bridged)
         source = "chronos_zero_shot"
+        p50 = np.clip(np.asarray(p50, dtype="float32")[:, bridged:], 0.0, None)
+        p10 = np.clip(np.asarray(p10, dtype="float32")[:, bridged:], 0.0, None)
+        p90 = np.maximum(np.asarray(p90, dtype="float32")[:, bridged:], p50)
+
+        # ── 3. Hybrid only: label short histories, estimate unsold SKUs ───
+        sku_ids = list(context_arrays.keys())
+        estimated: list[dict] = []
+        if estimate_missing and panel is not None:
+            counts = panel.observation_counts
+            estimated = [
+                {"sku_id": sku, "basis": "short_history", "observations": int(counts.get(sku, 0))}
+                for sku in sku_ids if counts.get(sku, 0) < min_obs
+            ]
+            unsold = [o["sku_id"] for o in omitted if o["reason"] == "no_sales_history"]
+            comps = estimate_from_comparables(
+                targets=unsold,
+                forecasts={sku: (p10[i], p50[i], p90[i]) for i, sku in enumerate(sku_ids)},
+                metadata=self.loader.load_comparable_groups(tenant_id, industry) if unsold else None,
+                min_peers=self.settings.comparable_min_peers,
+            )
+            if comps:
+                sku_ids += list(comps)
+                p10 = np.vstack([p10, *[c.p10 for c in comps.values()]])
+                p50 = np.vstack([p50, *[c.p50 for c in comps.values()]])
+                p90 = np.vstack([p90, *[c.p90 for c in comps.values()]])
+                estimated += [
+                    {"sku_id": sku, "basis": "comparable_skus", "observations": 0,
+                     "peer_scope": c.peer_scope, "peer_count": c.peer_count}
+                    for sku, c in comps.items()
+                ]
+                omitted = [o for o in omitted if o["sku_id"] not in comps]
 
         # ── 4. Assemble ForecastQuantiles ─────────────────────────────────
-        sku_ids = list(context_arrays.keys())
-        uid_col: list[str] = []
-        ds_col: list[pd.Timestamp] = []
-        p10_flat: list[float] = []
-        p50_flat: list[float] = []
-        p90_flat: list[float] = []
-        for i, sku in enumerate(sku_ids):
-            for t in range(horizon):
-                uid_col.append(sku)
-                ds_col.append(future_dates[t])
-                p10_flat.append(float(p10[i, t]))
-                p50_flat.append(float(p50[i, t]))
-                p90_flat.append(float(p90[i, t]))
-
-        p50_arr = np.clip(np.asarray(p50_flat, dtype="float32"), 0.0, None)
+        n = len(sku_ids)
         fc = ForecastQuantiles(
-            unique_id=uid_col,
-            ds=ds_col,
-            p10=np.clip(np.asarray(p10_flat, dtype="float32"), 0.0, None),
-            p50=p50_arr,
-            p90=np.maximum(np.asarray(p90_flat, dtype="float32"), p50_arr),
+            unique_id=[sku for sku in sku_ids for _ in range(horizon)],
+            ds=list(future_dates) * n,
+            p10=np.asarray(p10, dtype="float32").reshape(-1),
+            p50=np.asarray(p50, dtype="float32").reshape(-1),
+            p90=np.asarray(p90, dtype="float32").reshape(-1),
             model_name=source,
         )
 
@@ -253,9 +299,11 @@ class ZeroShotForecaster:
             industry=industry,
             model=source,
             context_source=context_source,
-            n_series=len(sku_ids),
+            n_series=n,
             horizon=horizon,
             used_observations=used_obs,
+            bridged_weeks=bridged,
+            estimated=len(estimated),
         )
         versions = {}
         for package in ("torch", "transformers", "chronos-forecasting", "numpy"):
@@ -268,15 +316,18 @@ class ZeroShotForecaster:
             digest.update(uid.encode())
             digest.update(b"\0")
             digest.update(np.asarray(values, dtype="<f4").tobytes())
+        dropped_partial = getattr(panel, "dropped_partial_week", None) if panel is not None else None
         return ZeroShotResult(
             forecast=fc,
             source_model=source,
             context_source=context_source,
-            n_series=len(sku_ids),
+            n_series=n,
             used_observations=used_obs,
             history_end=(last_week + pd.Timedelta(weeks=1)).date() if freq == "W" else None,
             first_forecast_week=pd.Timestamp(future_dates[0]).date() if horizon else None,
             omitted=omitted,
+            bridged_weeks=bridged,
+            estimated=estimated,
             lineage={
                 "repo": self.settings.chronos_repo,
                 "weights_revision": self.settings.chronos_revision,
@@ -284,6 +335,8 @@ class ZeroShotForecaster:
                 "quantile_method": "direct",
                 "library_versions": versions, "input_digest": digest.hexdigest(),
                 "zero_filled_weeks": zero_filled_weeks,
+                "bridged_weeks": bridged,
+                "partial_week_dropped": dropped_partial.date().isoformat() if dropped_partial is not None else None,
                 "interval_nominal_level": .8, "interval_validation": "unvalidated",
             },
         )
@@ -349,6 +402,22 @@ def _no_eligible_message(panel: TimeSeriesPanel, min_obs: int) -> str:
         f"needs. {unsold} active SKU(s) have no sales history and {short} have fewer than "
         f"{min_obs} weeks. Zero-shot means no tenant-trained model, not no history — load "
         "more sales history first."
+    )
+
+
+def _stale_history_message(last_week: pd.Timestamp, gap: int, cap: int) -> str:
+    return (
+        f"Your sales data ends with the week of {pd.Timestamp(last_week):%d %b %Y}; the {gap} weeks since "
+        f"have no sales data. A forecast can bridge at most {cap} weeks without sales data, so upload "
+        "sales up to a recent week first."
+    )
+
+
+def _no_sales_to_estimate_message(industry: str) -> str:
+    return (
+        f"Cannot estimate demand: this workspace has no sales history for {industry}. Trend signals "
+        "show the direction demand is moving, not how many units, so they need at least a few weeks "
+        "of your own sales to anchor them. Import sales history first."
     )
 
 

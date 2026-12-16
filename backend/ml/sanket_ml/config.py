@@ -109,6 +109,13 @@ class MLSettings(BaseSettings):
     # Guard on total series; batches below bound memory per prediction call.
     zero_shot_max_series: int = 30000
     zero_shot_batch_size: int = 256
+    #: A live forecast starts this week. When sales history ends earlier the
+    #: model forecasts through the missing weeks first, up to this many; older
+    #: history is refused rather than projected that far.
+    max_history_gap_weeks: int = 26
+    #: Hybrid only: a SKU with no sales is estimated from similar SKUs when at
+    #: least this many of them have a forecast.
+    comparable_min_peers: int = 3
     # ── Inference DoS protection / admission control ─────────────────────────
     # Forecasting is CPU-heavy and can take tens of seconds. Without bounds a
     # handful of large requests saturate every ML replica and starve everyone

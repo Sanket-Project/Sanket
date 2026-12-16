@@ -349,3 +349,51 @@ def test_cancelled_caller_cannot_release_its_compute_thread_lock(client, monkeyp
                 assert finished.is_set()
 
     asyncio.run(exercise())
+
+
+# ── 2026-12-01: estimates are hybrid-only; bridging is reported ─────────────
+def test_estimates_cannot_be_requested_for_a_planning_forecast(client):
+    response = client.post("/forecast", json=_body(estimate_missing=True))
+    assert response.status_code == 422
+    assert _FakeZeroShot.calls == []
+
+
+def test_standard_forecast_never_asks_for_estimates(client):
+    assert client.post("/forecast", json=_body()).status_code == 200
+    assert _FakeZeroShot.calls[-1]["estimate_missing"] is False
+
+
+def test_hybrid_baseline_returns_estimates_and_the_bridge(client, monkeypatch):
+    original = _FakeZeroShot.forecast
+
+    def with_estimates(self, **kw):
+        return replace(original(self, **kw), bridged_weeks=5, estimated=[
+            {"sku_id": "S", "basis": "short_history", "observations": 3}])
+
+    monkeypatch.setattr(_FakeZeroShot, "forecast", with_estimates)
+    response = client.post("/forecast", json=_body(scenario_baseline=True, estimate_missing=True))
+
+    assert response.status_code == 200, response.text
+    assert _FakeZeroShot.calls[-1]["estimate_missing"] is True
+    body = response.json()
+    assert body["bridged_weeks"] == 5
+    assert body["estimated"] == [{"sku_id": "S", "basis": "short_history", "observations": 3}]
+    meta = _FakeService.persisted[-1]["run_metadata"]
+    assert (meta["bridged_weeks"], meta["estimated_count"]) == (5, 1)
+
+
+def test_estimates_are_never_part_of_a_backtest(client):
+    """Review 2026-12-01: a backtest run is scored for accuracy; estimates must not be."""
+    response = client.post("/forecast", json=_body(scenario_baseline=True, estimate_missing=True,
+                                                   history_end="2026-08-31"))
+    assert response.status_code == 422
+    assert _FakeZeroShot.calls == []
+
+
+def test_the_saved_run_names_which_skus_are_estimates(client, monkeypatch):
+    original = _FakeZeroShot.forecast
+    estimated = [{"sku_id": "S", "basis": "short_history", "observations": 3}]
+    monkeypatch.setattr(_FakeZeroShot, "forecast",
+                        lambda self, **kw: replace(original(self, **kw), estimated=estimated))
+    assert client.post("/forecast", json=_body(scenario_baseline=True, estimate_missing=True)).status_code == 200
+    assert _FakeService.persisted[-1]["run_metadata"]["estimated"] == estimated

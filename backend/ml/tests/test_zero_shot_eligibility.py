@@ -43,6 +43,11 @@ def _panel(series, *, counts, active, last_monday="2026-08-24"):
 def _forecaster(monkeypatch, panel, *, max_series=None):
     fc = ZeroShotForecaster()
     monkeypatch.setattr(fc.loader, "load", lambda **kw: panel)
+    # The panels end the week of 24 Aug 2026; pin "this week" right after it
+    # so the tests do not depend on the wall clock (or bridge any weeks).
+    from datetime import date
+    from sanket_ml.inference import zero_shot as zs_module
+    monkeypatch.setattr(zs_module, "current_week_start", lambda: date(2026, 8, 31))
     if max_series is not None:
         monkeypatch.setattr(fc.settings, "zero_shot_max_series", max_series)
 

@@ -31,6 +31,8 @@ class TimeSeriesPanel:
     active_sku_ids: tuple[str, ...] = ()
     #: The latest bucket with any sales for the tenant — the panel's end.
     last_week: pd.Timestamp | None = None
+    #: A last bucket left out because the feed covered only part of it.
+    dropped_partial_week: pd.Timestamp | None = None
 
     def __post_init__(self) -> None:
         required = {"unique_id", "ds", "y"}
@@ -45,6 +47,38 @@ class TimeSeriesPanel:
     @property
     def n_obs(self) -> int:
         return len(self.data)
+
+
+#: A cut-short last week must have clearly fewer selling days than usual.
+_PARTIAL_WEEK_SHARE = 0.6
+
+
+def trim_partial_last_week(
+    df: pd.DataFrame, coverage: pd.DataFrame
+) -> tuple[pd.DataFrame, pd.Timestamp | None]:
+    """Leave out a last week that the export cut short.
+
+    An export that stops on a Tuesday leaves a last week holding two days of
+    sales; read as a full week it looks like a 70% slump and gives every SKU
+    that did not sell on those two days a false zero. ``coverage`` has, per
+    bucket ``ds``, the distinct sale dates across the whole feed (``days``)
+    and the feed's last sale date in it (``last_day``).
+
+    The week is dropped only when both hold: the feed stops before that
+    week's Sunday, and it has clearly fewer selling days than a usual week.
+    A quiet or festival-closure week that runs through Sunday is real demand
+    and stays; so do a shop closed on Sundays and a feed of weekly totals.
+    """
+    if df.empty or len(coverage) < 2:
+        return df, None
+    cov = coverage.sort_values("ds")
+    last = cov.iloc[-1]
+    week = pd.Timestamp(last["ds"])
+    cut_short = pd.Timestamp(last["last_day"]).normalize() < week + pd.Timedelta(days=6)
+    usual = float(cov["days"].iloc[:-1].median())
+    if not (cut_short and float(last["days"]) < _PARTIAL_WEEK_SHARE * usual):
+        return df, None
+    return df[df["ds"] != week].copy(), week
 
 
 def panel_bounds(*, start: date, end: date) -> tuple[datetime, datetime]:
@@ -87,6 +121,20 @@ def sales_panel_sql(*, by_sku: bool, by_channel: bool) -> str:
         GROUP BY sku_id, date_trunc(:bucket, sale_time AT TIME ZONE 'UTC')
         ORDER BY unique_id, ds
         """  # nosec B608 - see note above; all values are bound parameters
+
+
+#: Distinct sale dates per bucket across the tenant's whole feed, same window.
+_SELLING_DAYS_SQL = """
+    SELECT date_trunc(:bucket, sale_time AT TIME ZONE 'UTC') AS ds,
+           count(DISTINCT (sale_time AT TIME ZONE 'UTC')::date) AS days,
+           max((sale_time AT TIME ZONE 'UTC')::date) AS last_day
+    FROM historical_sales
+    WHERE tenant_id = :tenant_id
+      AND industry = CAST(:industry AS industry_code)
+      AND sale_time >= :start
+      AND sale_time <  :end
+    GROUP BY 1
+"""
 
 
 class HistoricalSalesLoader:
@@ -158,6 +206,12 @@ class HistoricalSalesLoader:
             conn.execute(text("SET LOCAL app.current_tenant_id = :tid"), {"tid": str(tenant_id)})
             query = text(sales_panel_sql(by_sku=bool(sku_ids), by_channel=bool(channels)))
             df = pd.read_sql(query, conn, params=params)
+            # How many distinct days the whole feed covers in each bucket, so a
+            # last bucket the export cut short is not read as a full week.
+            coverage = (
+                pd.read_sql(text(_SELLING_DAYS_SQL), conn, params=params)
+                if freq == "W" and not df.empty else None
+            )
             active = tuple(
                 str(r[0])
                 for r in conn.execute(
@@ -182,6 +236,13 @@ class HistoricalSalesLoader:
             )
 
         df["ds"] = pd.to_datetime(df["ds"])
+        dropped_partial = None
+        if coverage is not None and not coverage.empty:
+            coverage = coverage.assign(ds=pd.to_datetime(coverage["ds"]))
+            df, dropped_partial = trim_partial_last_week(df, coverage)
+            if dropped_partial is not None:
+                log.info("sales.load.partial_week_dropped", week=str(dropped_partial.date()),
+                         last_sale=str(coverage["last_day"].max()))
         last_week = df["ds"].max()
 
         # Filter out series with insufficient history (counted in real buckets)
@@ -210,7 +271,33 @@ class HistoricalSalesLoader:
             observation_counts={str(k): int(v) for k, v in counts.items()},
             active_sku_ids=active,
             last_week=last_week,
+            dropped_partial_week=dropped_partial,
         )
+
+    def load_comparable_groups(self, tenant_id: uuid.UUID | str, industry: str) -> pd.DataFrame:
+        """Each active SKU's product and category, for estimating unsold SKUs from similar ones.
+
+        ``product_external_id`` lets the caller ignore the catch-all product that
+        imports hang SKUs off (``__imported__``), which says nothing about similarity.
+        """
+        if isinstance(tenant_id, str):
+            tenant_id = uuid.UUID(tenant_id)
+        with self._engine.begin() as conn:
+            conn.execute(text("SET LOCAL app.current_tenant_id = :tid"), {"tid": str(tenant_id)})
+            return pd.read_sql(
+                text(
+                    """
+                    SELECT s.id::text AS unique_id, s.product_id::text AS product_id,
+                           p.category, p.external_id AS product_external_id
+                    FROM skus s JOIN products p ON p.id = s.product_id
+                    WHERE s.tenant_id = :tenant_id
+                      AND s.industry = CAST(:industry AS industry_code)
+                      AND s.is_active = TRUE
+                    """
+                ),
+                conn,
+                params={"tenant_id": str(tenant_id), "industry": industry},
+            )
 
     def load_skus_metadata(
         self, tenant_id: uuid.UUID | str, industry: str

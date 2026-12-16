@@ -24,7 +24,7 @@ import structlog
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, PlainTextResponse
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from sanket_ml.config import MLSettings, get_ml_settings
 from sanket_ml.data.calendar import current_week_start
@@ -72,6 +72,17 @@ class ForecastRequest(BaseModel):
     # only history before it. Forces the zero-shot path (a trained artifact may
     # have been fit on later data, which would leak the answer).
     history_end: date | None = None
+    # Hybrid scenarios only: also forecast SKUs with short history and estimate
+    # never-sold SKUs from similar ones, each labelled with its basis.
+    estimate_missing: bool = False
+
+    @model_validator(mode="after")
+    def _estimates_only_for_scenarios(self) -> ForecastRequest:
+        # An estimate must never become the forecast planners act on, nor be
+        # scored for accuracy as part of a backtest.
+        if self.estimate_missing and (not self.scenario_baseline or self.history_end is not None):
+            raise ValueError("estimate_missing is only allowed for a live hybrid scenario baseline")
+        return self
 
     @field_validator("history_end")
     @classmethod
@@ -118,6 +129,11 @@ class ForecastResponse(BaseModel):
     first_forecast_week: date | None = None
     #: Active SKUs that were not forecast, with the reason.
     omitted: list[dict] = Field(default_factory=list)
+    #: Weeks between the end of history and `first_forecast_week` that the
+    #: model forecast through (sales history ended before last week).
+    bridged_weeks: int = 0
+    #: Hybrid only: SKUs forecast from short history or estimated from similar SKUs.
+    estimated: list[dict] = Field(default_factory=list)
 
 
 class ReleaseVerificationRequest(BaseModel):
@@ -348,6 +364,7 @@ def create_app() -> FastAPI:
                     model=req.zero_shot_model,
                     series_context=None if req.history_end else req.series_context,
                     history_end=req.history_end,
+                    estimate_missing=req.estimate_missing,
                 )
         except ValueError as exc:
             # No history at all → genuinely cannot forecast. 422 surfaces in UI cleanly.
@@ -480,6 +497,10 @@ def _calendar_metadata(zs) -> dict:
         ),
         "omitted_count": len(zs.omitted),
         "omitted": zs.omitted[:_MAX_OMITTED_PERSISTED],
+        "bridged_weeks": getattr(zs, "bridged_weeks", 0),
+        "estimated_count": len(getattr(zs, "estimated", None) or []),
+        # Which stored rows are estimates (short history / similar SKUs), not model fits.
+        "estimated": (getattr(zs, "estimated", None) or [])[:_MAX_OMITTED_PERSISTED],
     }
 
 
@@ -495,6 +516,8 @@ def _zero_shot_response(run_id: uuid.UUID, zs) -> ForecastResponse:
         history_end=zs.history_end,
         first_forecast_week=zs.first_forecast_week,
         omitted=zs.omitted,
+        bridged_weeks=getattr(zs, "bridged_weeks", 0),
+        estimated=getattr(zs, "estimated", None) or [],
     )
 
 
