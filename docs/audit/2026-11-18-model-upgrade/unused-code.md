@@ -11,6 +11,45 @@ via `import.meta.glob`, and the Alembic scripts import migration helpers lazily.
 Recommendations are pending the plan's cleanup decision. “Keep offline” includes
 developer tooling, migrations, and intentionally retained analysis code.
 
+## Execution record, 30 November 2026
+
+A fresh import-graph and symbol trace was run and the user approved the deletion.
+Every **Delete** item below was removed except `components/auth/RoleGuard.tsx`,
+which `pages/ReleaseAdmin.tsx` now uses. `ml/sanket_ml/inference/ranker.py` was
+already gone. **Keep offline** and **Wire in** items are unchanged.
+
+The same pass also removed:
+
+- `frontend/src/styles/landing.css`, which no page loads, plus its single
+  assertion in `typography-contract.test.ts`.
+- Unused exports: `SkeletonRow`, `industryAccent`, `industryGradient`,
+  `signalStatusColor`, `gxpStatusColor`, `districtTier`, `hashStr` and the
+  inventory CSV column constants.
+- `readinessApi` and its response types in `api/onboarding.ts`, whose only
+  user was `ReadinessPanel`. The backend `/onboarding/readiness` endpoint is
+  unchanged.
+- Unused backend symbols: `TokenExpiredError`, `RefreshTokenInvalidError`,
+  `DatabaseError`, `needs_rehash`, `constant_time_compare`, `UserCreate` and
+  `webhooks.dispatch_event`. Also 23 unused imports in backend tests.
+- `design-system/design.md/`, a vendored copy of the external DESIGN.md format
+  project, and `archive/`, the retired PRISMA Firebase, Cloud Run and CI config.
+- `frontend/vite.config.js`, `vite.config.d.ts` and a Vite timestamp bundle.
+  These are build output from `tsc -b`, and they are now gitignored.
+- The `dowhy`, `econml`, `gymnasium` and `ray[rllib]` ML dependencies, which
+  only the deleted modules used. `statsmodels` was declared explicitly in their
+  place. `anomaly_detector.py` imports it, and until now it had only arrived
+  through `dowhy` and `econml`.
+
+Left in place on purpose:
+
+- The usage quota alerts and daily rollup in `services/usage.py`, which are not
+  yet wired and relate to the admin console's usage work.
+- The event payload models in `realtime/events.py`.
+- The unused `prefect` and `polars` ML dependencies.
+- `frontend/review/`.
+- The PDF report generators under `scripts/`, which still describe some of the
+  removed ML modules.
+
 ## Backend and ML
 
 | Item | Recommendation | Evidence and reason |

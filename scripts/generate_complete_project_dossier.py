@@ -298,7 +298,7 @@ def build_master_pdf(output_paths):
         [Paragraph("<b>Section 12: Database Schema & Relational Models</b>", table_cell_bold), Paragraph("Page 13", table_cell_style), Paragraph("All 31+ tables, quarterly declarative partitioning, immutable audit trail SQL rules.", table_cell_style)],
         [Paragraph("<b>Section 13: Integrations & Enterprise ERP Connector Hub</b>", table_cell_bold), Paragraph("Page 14", table_cell_style), Paragraph("Shopify, WooCommerce, CSV/XLSX bulk importer, Direct SQL, and SAP/NetSuite/Oracle design.", table_cell_style)],
         [Paragraph("<b>Section 14: Pharma GxP & FDA 21 CFR Part 11 Compliance</b>", table_cell_bold), Paragraph("Page 15", table_cell_style), Paragraph("Cold-chain temperature validation, batch quarantine/release, immutable audit logging.", table_cell_style)],
-        [Paragraph("<b>Section 15: Commercial Model, Pricing Tiers & ROI Equation</b>", table_cell_bold), Paragraph("Page 16", table_cell_style), Paragraph("Growth, Scale, Enterprise plans, Razorpay billing, and transparent mathematical ROI models.", table_cell_style)],
+        [Paragraph("<b>Section 15: Commercial Model, Pricing Tiers & ROI Equation</b>", table_cell_bold), Paragraph("Page 16", table_cell_style), Paragraph("Growth, Scale, Enterprise plans, free trials, and transparent mathematical ROI models.", table_cell_style)],
         [Paragraph("<b>Section 16: DevOps, Observability & Operational Runbooks</b>", table_cell_bold), Paragraph("Page 17", table_cell_style), Paragraph("Docker Compose, Kubernetes manifests, Prometheus, Grafana, Disaster Recovery, RPO/RTO.", table_cell_style)],
         [Paragraph("<b>Section 17: Developer Runbook, Verification & Roadmap</b>", table_cell_bold), Paragraph("Page 18", table_cell_style), Paragraph("Local setup, test commands, offline benchmarks, and P0-P3 sequenced enterprise roadmap.", table_cell_style)],
     ]
@@ -418,7 +418,7 @@ def build_master_pdf(output_paths):
 |  • Tailwind CSS        |             |  • Industry Context    |  Private    |  • Trained Joblib Stacks|
 |  • TanStack Query      |             |  • GxP Batch Audit     |-----------> |  • SLSQP Stacking      |
 |  • Zustand Stores      |             |  • E-Commerce Pollers  |  Bearer     |  • OR-Tools Optimizers |
-|  • Port 8080 (Docker)  |             |  • Razorpay Billing    |             |  • Ray RLlib Workers   |
+|  • Port 8080 (Docker)  |             |  • Plans & Trials     |             |  • Ray RLlib Workers   |
 +------------------------+             +------------------------+             +------------------------+
                                                    |                                      |
                                   +----------------+--------------------------------------+
@@ -443,7 +443,7 @@ def build_master_pdf(output_paths):
 
     story.append(Paragraph("3.1 Service Responsibilities & Decoupling Strategy", h2_style))
     story.append(Paragraph("• <b>Nginx Reverse Proxy & Ingress:</b> Terminates TLS, handles HTTP/2 connection pooling, enforces global rate-limiting (100 req/s), serves pre-gzipped static assets for the SPA, and routes API requests to backend and ML containers.", bullet_style))
-    story.append(Paragraph("• <b>FastAPI Backend Core (:8000):</b> High-throughput async web tier. Handles JWT authentication, RBAC authorization, CRUD operations on products/SKUs/locations, inventory allocation calculations, Razorpay subscription lifecycle, and external file imports.", bullet_style))
+    story.append(Paragraph("• <b>FastAPI Backend Core (:8000):</b> High-throughput async web tier. Handles JWT authentication, RBAC authorization, CRUD operations on products/SKUs/locations, inventory allocation calculations, plan and trial lifecycle, and external file imports.", bullet_style))
     story.append(Paragraph("• <b>Dedicated ML Inference Service (:8001):</b> Decoupled to isolate heavy PyTorch and HuggingFace Transformer dependencies from web traffic. Preloads the Amazon Chronos T5 model into GPU/CPU memory on startup (~60s), serves trained Joblib ensemble pipelines, and executes multi-echelon replenishment optimization via Google OR-Tools.", bullet_style))
     story.append(Paragraph("• <b>Redis 7 + arq Worker:</b> Durable background task broker. Long-running multi-SKU training jobs and 52-week forecast runs are dispatched asynchronously to prevent HTTP gateway timeouts.", bullet_style))
 
@@ -499,7 +499,7 @@ CREATE POLICY tenant_isolation_policy ON products
     story.append(Paragraph("4.3 Role-Based Access Control (RBAC) Hierarchy", h2_style))
     rbac_data = [
         [Paragraph("<b>Role Name</b>", table_header_style), Paragraph("<b>Target User</b>", table_header_style), Paragraph("<b>Permissions & Operational Capabilities</b>", table_header_style)],
-        [Paragraph("<code>owner</code>", table_cell_bold), Paragraph("Tenant Founder / CEO", table_cell_style), Paragraph("Full tenant ownership: invite/remove admins, delete workspace, manage Razorpay billing, execute data wipes, configure enterprise IdP.", table_cell_style)],
+        [Paragraph("<code>owner</code>", table_cell_bold), Paragraph("Tenant Founder / CEO", table_cell_style), Paragraph("Full tenant ownership: invite/remove admins, delete workspace, manage the plan, execute data wipes, configure enterprise IdP.", table_cell_style)],
         [Paragraph("<code>admin</code>", table_cell_bold), Paragraph("Supply Chain VP / QA Dir", table_cell_style), Paragraph("Manage catalogs, trigger ML retraining passes, configure integrations, sign digital pharma GxP batch releases, manage user invites.", table_cell_style)],
         [Paragraph("<code>analyst</code>", table_cell_bold), Paragraph("Demand Planner / Buyer", table_cell_style), Paragraph("Run on-demand forecasts, execute what-if simulations, adjust replenishment PO quantities, accept/dismiss transfer recommendations.", table_cell_style)],
         [Paragraph("<code>viewer</code>", table_cell_bold), Paragraph("Auditor / Store Manager", table_cell_style), Paragraph("Read-only inspection of dashboards, stock levels, forecast confidence intervals, and audit logs. All state-mutating endpoints blocked.", table_cell_style)],
@@ -925,7 +925,7 @@ USING hnsw (embedding vector_cosine_ops) WITH (m = 16, ef_construction = 64);
         ],
         [
             Paragraph("<b>Subscription Billing</b><br/><code>/billing</code> (<code>Billing.tsx</code>)", table_cell_bold),
-            Paragraph("Razorpay plan picker (Growth, Scale, Enterprise), metered SKU usage meter, invoice history.", table_cell_style),
+            Paragraph("Plan picker with free trials (Growth, Scale, Enterprise), metered SKU usage meter.", table_cell_style),
             Paragraph("Tenant subscription management, tier upgrades, invoice downloads, payment gateway checkouts.", table_cell_style)
         ],
     ]
@@ -1161,7 +1161,7 @@ REVOKE UPDATE, DELETE, TRUNCATE ON audit_log FROM sanket_app;
     story.append(HRFlowable(width="100%", thickness=1, color=BORDER_COLOR, spaceBefore=2, spaceAfter=6))
 
     story.append(Paragraph(
-        "SANKET utilizes a value-aligned SaaS pricing model integrated with <b>Razorpay</b> for automated subscription billing, checkout verification, and metered SKU tier enforcement.",
+        "SANKET utilizes a value-aligned SaaS pricing model: every plan starts with a free trial, paid plans are switched on by the team, and SKU tiers are enforced from metered usage.",
         body_style
     ))
     story.append(Spacer(1, 4))

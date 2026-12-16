@@ -19,7 +19,6 @@ Several developer-tier and development-phase secrets were exposed on disk and mu
   1. GCP Console → IAM & Admin → Service Accounts → Select the `firebase-adminsdk` service account.
   2. Under the **Keys** tab, locate the previously exposed development key and click **Delete**.
   3. Click **Add Key** → **Create new key** (JSON format) to generate a fresh service account key file.
-- **Razorpay Keys**: Mark the previously exposed development keys as compromised and generate fresh production keys in the Razorpay Dashboard.
 
 ### C. JWT Secret & Other Tokens
 - **Action**: Generate fresh, random 32-byte hex keys for JWT authentication and ML communication.

@@ -141,5 +141,6 @@ use `superpowers:systematic-debugging` over `/investigate`,
 - Frontend: Vite + React + TypeScript + Tailwind. Playwright for E2E, Vitest for unit.
 - Tenant isolation is enforced by PostgreSQL RLS. Never bypass it with a
   superuser connection in application code.
-- Payments run through Razorpay. Never commit live keys; test with `rzp_test_*`.
+- No payment provider: Razorpay was removed on 2026-12-15. Trials need no card; paid
+  plans are switched on by the team. Never commit payment keys if one is added later.
 - Audit docs live in `docs/audit/`, strategy docs in `docs/strategy/`.

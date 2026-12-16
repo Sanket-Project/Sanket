@@ -1,5 +1,11 @@
 # SANKET platform admin console, version 2
 
+> **Update 2026-12-15: Razorpay removed.** See
+> `docs/superpowers/specs/2026-12-15-remove-razorpay-design.md`. `razorpay_plan_id`,
+> `razorpay_billed` and the subscription-id tenant lookup no longer exist (migration 0049).
+> Read every Razorpay rule below as: a custom plan is one with `base_price_cents == 0`;
+> MRR counts priced plans the team switched on; there is no payment provider to call.
+
 **Date:** 2026-11-27 (sections approved in chat on 2026-11-28)
 **Status:** Approved design. Written spec awaiting review.
 **Author:** Claude Code, via `superpowers:brainstorming`

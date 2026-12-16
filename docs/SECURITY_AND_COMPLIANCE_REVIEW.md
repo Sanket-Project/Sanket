@@ -181,7 +181,7 @@ Legend: ✅ control present · ◻ partial · ❌ absent. (Technical readiness o
 | Art 5/25 | Data minimization, privacy by design | ◻ | RLS + retention field; no PII inventory/DPIA |
 | Art 15/20 | Access & portability | ◻ | `export` router exists; formalize DSAR export |
 | Art 17 | Right to erasure | ❌ | Build erasure + pseudonymize audit PII |
-| Art 30 | Records of processing | ❌ | Author RoPA + sub-processor register (Firebase, Razorpay, Shopify, cloud) |
+| Art 30 | Records of processing | ❌ | Author RoPA + sub-processor register (Firebase, Shopify, cloud) |
 | Art 32 | Security of processing | ◻ | RLS/audit strong; encryption KMS gap |
 | Art 33/34 | Breach notification | ◻ | Logging present; document the process + runbook |
 

@@ -322,10 +322,9 @@ def build_pdf(filename="SANKET_Comprehensive_Project_Report.pdf"):
     story.append(Paragraph("• <b>E-Commerce Sync Connectors:</b> Direct pollers and sync handlers for Shopify REST/GraphQL and WooCommerce endpoints.", bullet_style))
     story.append(Paragraph("• <b>Direct SQL Data Connector:</b> Direct integration capabilities for external MySQL and PostgreSQL source databases.", bullet_style))
     story.append(Paragraph("• <b>Financial & What-If Scenario Analysis:</b> Simulation engines evaluating revenue exposure, margin impact, and stockout penalties.", bullet_style))
-    story.append(Paragraph("• <b>Razorpay Subscription Billing:</b> Multi-tier billing management (Growth, Scale, Enterprise) supporting checkout verification, webhooks, and tier usage tracking.", bullet_style))
+    story.append(Paragraph("• <b>Subscription Plans:</b> Multi-tier billing management (Growth, Scale, Enterprise) supporting checkout verification, webhooks, and tier usage tracking.", bullet_style))
 
     story.append(Paragraph("In-Progress & Roadmap Items", h2_style))
-    story.append(Paragraph("• <i>Razorpay Live Production Execution:</i> Execution of live key checkout verification in production payment mode.", bullet_style))
     story.append(Paragraph("• <i>Firebase Token Custom Claims Sync:</i> Real-time custom claims sync on dynamic industry change in production Firebase auth mode.", bullet_style))
     story.append(Paragraph("• <i>Enterprise Connector Expansion:</i> Expanding built-in connectors to match the complete 30+ advertised enterprise catalog.", bullet_style))
 
@@ -434,7 +433,7 @@ def build_pdf(filename="SANKET_Comprehensive_Project_Report.pdf"):
         [
             Paragraph("<code>backend/app/services/billing/subscription_manager.py</code>", table_cell_style),
             Paragraph("• <code>SubscriptionManager.create_subscription()</code><br/>• <code>check_entitlement()</code>", table_cell_style),
-            Paragraph("Handles Razorpay subscription lifecycle, plan upgrades, tier SKU limit checks, and active subscription verification.", table_cell_style)
+            Paragraph("Handles the plan and trial lifecycle, tier SKU limit checks, and active subscription verification.", table_cell_style)
         ],
         [
             Paragraph("<code>backend/app/services/external_signals/signal_pipeline.py</code>", table_cell_style),
@@ -467,7 +466,7 @@ def build_pdf(filename="SANKET_Comprehensive_Project_Report.pdf"):
     story.append(Paragraph("• <b>Auth & Tenant Routers (<code>auth.py</code>, <code>industry_router.py</code>):</b> Login, signup, JWT issuance, MFA verification, and <code>/industry/activate</code> workspace switching.", bullet_style))
     story.append(Paragraph("• <b>Forecast & Analytics Routers (<code>forecasts.py</code>, <code>hybrid_forecast.py</code>, <code>sales_analytics.py</code>):</b> Submitting forecast runs, retrieving P10/P50/P90 time series, and analyzing sales metrics.", bullet_style))
     story.append(Paragraph("• <b>Industry Vertical Routers (<code>fashion.py</code>, <code>electronics.py</code>, <code>pharma.py</code>, <code>agrocenter.py</code>, <code>hardware.py</code>):</b> Specialized endpoints returning vertical KPIs, batch release actions, and BOM alerts.", bullet_style))
-    story.append(Paragraph("• <b>Billing & Subscription Router (<code>billing.py</code>):</b> Plan listings, checkout sessions, Razorpay webhooks, and usage metrics.", bullet_style))
+    story.append(Paragraph("• <b>Billing & Subscription Router (<code>billing.py</code>):</b> Plan listings, free-trial start, cancellation, and usage metrics.", bullet_style))
     story.append(Paragraph("• <b>Background Workers:</b> <code>arq</code> worker executing background forecast jobs; background pollers for e-commerce sync (Shopify, WooCommerce) and external signals.", bullet_style))
 
     story.append(Spacer(1, 8))
@@ -586,12 +585,12 @@ def build_pdf(filename="SANKET_Comprehensive_Project_Report.pdf"):
     ))
 
     story.append(Paragraph("Known Limitations & Verified Gaps", h2_style))
-    story.append(Paragraph("• <b>Razorpay Payment Gateway Verification:</b> Subscription revenue-path models and entitlement guards (HTTP 402) are functional, but live payment checkouts require configuration of production Razorpay API keys.", bullet_style))
+    story.append(Paragraph("• <b>Paid-plan activation:</b> Entitlement guards (HTTP 402) are functional; paid plans are switched on by the team, as there is no payment provider.", bullet_style))
     story.append(Paragraph("• <b>Firebase Auth Custom Claims in Prod Mode:</b> Token claims refresh correctly in dev-login fallback mode; production Firebase mode requires cloud project verification for custom claims synchronization on workspace change.", bullet_style))
     story.append(Paragraph("• <b>Connector Integration Catalog Expansion:</b> Built-in connectors (Shopify, WooCommerce, SQL Source, File Importer, 7 External Signal Connectors) are complete; expanding to the full 30+ enterprise connector catalog remains an ongoing phase.", bullet_style))
 
     story.append(Paragraph("Strategic Next Steps & Recommendations", h2_style))
-    story.append(Paragraph("1. <i>Execute Live Payment Checkout Test:</i> Provide sandbox Razorpay API keys to test end-to-end checkout, invoice generation, and webhook handling.", bullet_style))
+    story.append(Paragraph("1. <i>Choose a payment provider (optional):</i> If paid self-service checkout is wanted, select a provider and design it against the current trial-first flow.", bullet_style))
     story.append(Paragraph("2. <i>Deploy Staging Environment to Cloud:</i> Provision managed PostgreSQL 16 (Cloud SQL / RDS) with pgvector and deploy backend/ml services to Cloud Run / GKE using existing Kustomize manifests.", bullet_style))
     story.append(Paragraph("3. <i>Expand Automated Frontend E2E Tests:</i> Extend Playwright test coverage across paywall gates, workspace switching, and GxP batch release workflows.", bullet_style))
 

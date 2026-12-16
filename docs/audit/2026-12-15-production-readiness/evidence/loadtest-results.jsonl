@@ -1,0 +1,24 @@
+# In-process load test results. Run 1 had Git Bash path rewriting: only the /api/v1/skus rows are valid. Run 2 covers the rest.
+# run 1
+{"path": "C:/Program Files/Git/health", "concurrency": 10, "requests": 4820, "rps": 321.0, "p50_ms": 29.8, "p95_ms": 42.6, "p99_ms": 67.5, "max_ms": 166.0, "mean_ms": 31.1, "status_codes": {"404": 4820}}
+{"path": "C:/Program Files/Git/health", "concurrency": 50, "requests": 4182, "rps": 277.6, "p50_ms": 168.9, "p95_ms": 230.9, "p99_ms": 286.2, "max_ms": 315.2, "mean_ms": 179.5, "status_codes": {"404": 4182}}
+{"path": "C:/Program Files/Git/health", "concurrency": 100, "requests": 4575, "rps": 301.2, "p50_ms": 318.0, "p95_ms": 401.3, "p99_ms": 427.6, "max_ms": 431.4, "mean_ms": 329.5, "status_codes": {"404": 4575}}
+{"path": "/api/v1/skus?limit=50", "concurrency": 10, "requests": 1228, "rps": 81.4, "p50_ms": 114.0, "p95_ms": 177.1, "p99_ms": 218.3, "max_ms": 489.9, "mean_ms": 122.8, "status_codes": {"200": 1228}}
+{"path": "/api/v1/skus?limit=50", "concurrency": 50, "requests": 1047, "rps": 69.0, "p50_ms": 626.7, "p95_ms": 1520.3, "p99_ms": 1623.5, "max_ms": 1750.5, "mean_ms": 719.5, "status_codes": {"200": 1047}}
+{"path": "/api/v1/skus?limit=50", "concurrency": 100, "requests": 1346, "rps": 86.3, "p50_ms": 1052.7, "p95_ms": 1679.9, "p99_ms": 2057.2, "max_ms": 2692.2, "mean_ms": 1137.1, "status_codes": {"200": 1346}}
+{"path": "C:/Program Files/Git/api/v1/analytics/sales/summary", "concurrency": 10, "requests": 4137, "rps": 275.5, "p50_ms": 30.9, "p95_ms": 64.0, "p99_ms": 76.3, "max_ms": 117.4, "mean_ms": 36.3, "status_codes": {"404": 4137}}
+{"path": "C:/Program Files/Git/api/v1/analytics/sales/summary", "concurrency": 50, "requests": 4466, "rps": 297.0, "p50_ms": 162.8, "p95_ms": 216.5, "p99_ms": 242.8, "max_ms": 251.7, "mean_ms": 167.8, "status_codes": {"404": 4466}}
+{"path": "C:/Program Files/Git/api/v1/analytics/sales/summary", "concurrency": 100, "requests": 3500, "rps": 232.5, "p50_ms": 336.6, "p95_ms": 914.0, "p99_ms": 989.7, "max_ms": 1039.8, "mean_ms": 428.0, "status_codes": {"404": 3500}}
+{"path": "C:/Program Files/Git/api/v1/forecasts/board", "concurrency": 10, "requests": 2358, "rps": 157.0, "p50_ms": 73.9, "p95_ms": 92.3, "p99_ms": 151.2, "max_ms": 171.9, "mean_ms": 63.6, "status_codes": {"404": 2358}}
+{"path": "C:/Program Files/Git/api/v1/forecasts/board", "concurrency": 50, "requests": 5000, "rps": 330.8, "p50_ms": 147.1, "p95_ms": 200.8, "p99_ms": 211.0, "max_ms": 243.8, "mean_ms": 150.9, "status_codes": {"404": 5000}}
+{"path": "C:/Program Files/Git/api/v1/forecasts/board", "concurrency": 100, "requests": 3200, "rps": 210.9, "p50_ms": 318.5, "p95_ms": 1333.4, "p99_ms": 1531.3, "max_ms": 1704.1, "mean_ms": 471.5, "status_codes": {"404": 3200}}
+# run 2
+{"path": "/health", "concurrency": 10, "requests": 1407, "rps": 93.7, "p50_ms": 95.8, "p95_ms": 129.7, "p99_ms": 286.7, "max_ms": 1145.2, "mean_ms": 106.6, "status_codes": {"200": 1407}}
+{"path": "/health", "concurrency": 50, "requests": 1617, "rps": 107.4, "p50_ms": 271.3, "p95_ms": 1243.9, "p99_ms": 2183.3, "max_ms": 2993.9, "mean_ms": 463.0, "status_codes": {"200": 1617}}
+{"path": "/health", "concurrency": 100, "requests": 3002, "rps": 198.1, "p50_ms": 483.8, "p95_ms": 684.3, "p99_ms": 819.5, "max_ms": 1155.8, "mean_ms": 501.5, "status_codes": {"200": 3002}}
+{"path": "/api/v1/analytics/sales/summary", "concurrency": 10, "requests": 528, "rps": 34.7, "p50_ms": 277.0, "p95_ms": 358.6, "p99_ms": 397.3, "max_ms": 434.8, "mean_ms": 286.4, "status_codes": {"200": 528}}
+{"path": "/api/v1/analytics/sales/summary", "concurrency": 50, "requests": 551, "rps": 35.0, "p50_ms": 1360.0, "p95_ms": 1819.4, "p99_ms": 2033.8, "max_ms": 2063.2, "mean_ms": 1404.2, "status_codes": {"200": 551}}
+{"path": "/api/v1/analytics/sales/summary", "concurrency": 100, "requests": 609, "rps": 35.0, "p50_ms": 2624.4, "p95_ms": 4473.3, "p99_ms": 5620.1, "max_ms": 9486.2, "mean_ms": 2716.9, "status_codes": {"200": 609}}
+{"path": "/api/v1/forecasts/board", "concurrency": 10, "requests": 288, "rps": 18.9, "p50_ms": 549.1, "p95_ms": 673.7, "p99_ms": 826.7, "max_ms": 827.5, "mean_ms": 529.0, "status_codes": {"200": 288}}
+{"path": "/api/v1/forecasts/board", "concurrency": 50, "requests": 298, "rps": 18.0, "p50_ms": 2751.7, "p95_ms": 3383.0, "p99_ms": 3493.0, "max_ms": 4049.5, "mean_ms": 2708.3, "status_codes": {"200": 298}}
+{"path": "/api/v1/forecasts/board", "concurrency": 100, "requests": 501, "rps": 29.5, "p50_ms": 2983.3, "p95_ms": 5446.3, "p99_ms": 7150.9, "max_ms": 9710.1, "mean_ms": 3220.3, "status_codes": {"200": 501}}

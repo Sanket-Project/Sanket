@@ -139,7 +139,7 @@ not instructions.
   unchanged.
 - **MFA** is required for admin endpoints in production.
 - **No impersonation, ever.** Never connect as a superuser in application code.
-  Never commit live Razorpay keys.
+  Never commit payment keys (there is no payment provider since 2026-12-15).
 
 ## 5. What the console shows
 
@@ -159,8 +159,8 @@ them gets the standard 404. Every admin page shows a permanent
    - **Customers:** total, active, on trial, suspended, archived; sign-ups in
      the last 30 days as a chart; trials ending within 7 days; past-due
      accounts.
-   - **Revenue:** MRR from Razorpay-billed plans in INR, yearly ÷ 12, labelled
-     "Razorpay-billed plans". Manual contracts are listed, not valued.
+   - **Revenue:** MRR from priced plans the team switched on, in INR, yearly
+     ÷ 12, labelled "Priced plans". Manual contracts are listed, not valued.
      Cancellations this month.
    - **Activity:** active customers by last login (within 7 days, within 30
      days, dormant, never).
@@ -210,7 +210,7 @@ them gets the standard 404. Every admin page shows a permanent
    - Each step shows readiness from `onboarding_readiness`.
 5. **Users:** a cross-customer directory of user metadata.
 6. **Subscriptions and revenue:** history, trials and past-due accounts.
-   **No new Razorpay money logic.** A plan change means cancel, then assign.
+   **No payment-provider logic.** A plan change means cancel, then assign.
 7. **Usage:** the same metrics as the Usage tab, across all customers.
 8. **Integrations:** every connection with status and last sync. Show errors
    older than 24 h first.

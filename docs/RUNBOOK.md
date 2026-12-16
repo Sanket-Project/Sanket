@@ -189,7 +189,7 @@ confirm `REDIS_URL` is set.
 ### Symptom: provider webhook processed twice
 
 Replay protection (`app/core/webhook_replay.py`) de-dupes on the provider
-delivery id (`X-Shopify-Webhook-Id` / Razorpay event id) and rejects stale
+delivery id (`X-Shopify-Webhook-Id`) and rejects stale
 events. A duplicate is logged (`*.webhook.replay_dropped`) and acked 200 so the
 provider stops retrying. If Redis is down it fails *open* (processes the event)
 to avoid dropping legitimate traffic.

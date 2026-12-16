@@ -24,7 +24,6 @@ They are **not** in git history, but treat them as compromised.
 | Firebase service-account private key | GCP Console → IAM → Service Accounts → `firebase-adminsdk-*@<project>` → Keys → delete the old key, add a new JSON key |
 | `JWT_SECRET` | `openssl rand -hex 32` (invalidates existing dev tokens only) |
 | `ML_SERVICE_TOKEN` | `openssl rand -hex 32` (set identically for backend **and** ml-api) |
-| Razorpay keys | Razorpay Dashboard → Settings → API Keys → regenerate |
 
 ## 1. Create the non-privileged application DB role (BLOCKING)
 
@@ -96,7 +95,7 @@ SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
 ```
 
 Smoke-test: login, a forecast (through the backend `/forecasts/generate` proxy,
-not the ML service directly), a Razorpay webhook, and a couple of authz-denied
+not the ML service directly), a free-trial start, and a couple of authz-denied
 calls (a `viewer` hitting `DELETE /products/{id}` → 403).
 
 ## 6. Promote to production (manual, human-gated)

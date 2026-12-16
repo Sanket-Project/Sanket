@@ -178,7 +178,8 @@ These are not style preferences. Violating one is a defect.
 - **Tenant isolation is enforced by PostgreSQL row-level security.** Never
   bypass RLS with a superuser connection in application code. Migrations are the
   documented exception and need `MIGRATION_DATABASE_URL`.
-- **Never commit live payment keys.** Razorpay test keys are `rzp_test_*`.
+- **No payment provider.** Razorpay was removed on 2026-12-15; trials need no card and
+  paid plans are switched on by the team. Never commit payment keys if one is added later.
 - **Backend:** Python 3.11+, FastAPI, SQLAlchemy, Alembic, managed with `uv`.
 - **Frontend:** Vite + React + TypeScript + Tailwind. Vitest for unit tests,
   Playwright for E2E.
