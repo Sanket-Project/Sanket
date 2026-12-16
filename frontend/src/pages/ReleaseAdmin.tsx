@@ -1,4 +1,4 @@
-import { useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
@@ -12,20 +12,15 @@ import { Spinner } from "@astryxdesign/core/Spinner";
 import { HStack, VStack } from "@astryxdesign/core/Stack";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
-import { Theme } from "@astryxdesign/core/theme";
-import { neutralTheme } from "@astryxdesign/theme-neutral/built";
-import "@astryxdesign/core/reset.css";
-import "@astryxdesign/core/astryx.css";
-import "@astryxdesign/theme-neutral/theme.css";
 
 import { releaseAdminApi, type ReleaseJobKind, type ReleaseReason } from "@/api/releaseAdmin";
+import { SanketAstryx } from "@/components/astryx/SanketAstryx";
 import { RoleGuard } from "@/components/auth/RoleGuard";
 import { Facts, Identifier, ReleasePanel } from "@/components/release-admin/Presentation";
 import { AuditsView, JobsView, LineageView, ModelsView, OverviewView } from "@/components/release-admin/Views";
 import { RELEASE_ADMIN_ROLES } from "@/config/navigation";
 import { useWorkspaceIndustry } from "@/hooks/useWorkspaceIndustry";
 import { useAuthStore } from "@/stores/auth";
-import { useTheme } from "@/stores/theme";
 import type { IndustryCode } from "@/types/api";
 import { INDUSTRY_THEME } from "@/utils/colors";
 
@@ -49,24 +44,6 @@ const reasons = {
   operator_request: "Operator request",
 } satisfies Record<ReleaseReason, string>;
 const reasonOptions = Object.entries(reasons).map(([value, label]) => ({ value, label }));
-
-const workspaceTokens = {
-  "--color-background-body": "var(--canvas)",
-  "--color-background-card": "var(--surface)",
-  "--color-background-surface": "var(--surface)",
-  "--color-background-muted": "var(--surface-2)",
-  "--color-text-primary": "var(--text)",
-  "--color-text-secondary": "var(--text-muted)",
-  "--color-accent": "var(--accent)",
-  "--color-on-accent": "var(--accent-fg)",
-  "--color-border": "var(--border)",
-  "--color-border-emphasized": "var(--border-strong)",
-  "--font-family-body": '"DM Sans", sans-serif',
-  "--font-family-heading": '"DM Sans", sans-serif',
-  "--font-family-code": '"DM Mono", monospace',
-  "--radius-container": "var(--radius)",
-  "--radius-element": "var(--radius-sm)",
-} as CSSProperties;
 
 function isView(view: string | null): view is View {
   return view !== null && Object.hasOwn(views, view);
@@ -256,18 +233,15 @@ export function ReleaseAdminConsole() {
   const tenant = useAuthStore((state) => state.tenantId);
   const role = useAuthStore((state) => state.role);
   const industry = useWorkspaceIndustry();
-  const dark = useTheme((state) => state.dark);
   return (
-    <Theme theme={neutralTheme} mode={dark ? "dark" : "light"}>
-      <VStack style={workspaceTokens} className="min-w-0">
-        <Layout height="auto" contentWidth="100%" content={
-          <LayoutContent padding={0}>
-            <RoleGuard roles={RELEASE_ADMIN_ROLES} fallback={<Denied />}>
-              <Console key={`${tenant}:${industry}:${role}`} scope={["release-admin", tenant, industry]} owner={role === "owner"} />
-            </RoleGuard>
-          </LayoutContent>
-        } />
-      </VStack>
-    </Theme>
+    <SanketAstryx className="flex min-w-0 flex-col">
+      <Layout height="auto" contentWidth="100%" content={
+        <LayoutContent padding={0}>
+          <RoleGuard roles={RELEASE_ADMIN_ROLES} fallback={<Denied />}>
+            <Console key={`${tenant}:${industry}:${role}`} scope={["release-admin", tenant, industry]} owner={role === "owner"} />
+          </RoleGuard>
+        </LayoutContent>
+      } />
+    </SanketAstryx>
   );
 }
