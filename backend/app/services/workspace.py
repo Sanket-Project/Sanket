@@ -18,10 +18,17 @@ import uuid
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import get_settings
 from app.models.enums import IndustryCode, TenantStatus, TenantTier
 from app.models.industry import IndustryProfile
 from app.models.tenant import Tenant
 from app.schemas.onboarding import default_onboarding_state
+
+
+def is_reserved_slug(slug: str) -> bool:
+    """Slugs signup may never claim: the operator workspace's (spec §4.1)."""
+    return slug.strip().lower() == get_settings().platform_operator_tenant_slug.strip().lower()
+
 
 INDUSTRY_FEATURE_FLAGS: dict[str, dict[str, bool]] = {
     "fashion": {"markdown_optimizer": True, "assortment_planning": True},

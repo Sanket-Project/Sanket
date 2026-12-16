@@ -67,7 +67,7 @@ from app.schemas.auth import (
 )
 from app.schemas.onboarding import default_onboarding_state, load_onboarding_state
 from app.services import audit
-from app.services.workspace import create_tenant
+from app.services.workspace import create_tenant, is_reserved_slug
 
 log = structlog.get_logger(__name__)
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -571,6 +571,8 @@ async def signup(body: SignUpRequest, request: Request, settings: SettingsDep) -
         # access control (unauthorized entry into another customer's workspace).
         # Adding users to an existing tenant goes through an authenticated,
         # owner/admin-driven invite flow, not this public endpoint.
+        if is_reserved_slug(body.tenant_slug):
+            raise ConflictError(f"Workspace '{body.tenant_slug}' is not available")
         existing_tenant = await db.lookup_tenant("slug", body.tenant_slug)
         if existing_tenant is not None:
             raise ConflictError(f"Workspace '{body.tenant_slug}' is not available")
@@ -713,6 +715,8 @@ async def google_signup(
             raise ConflictError(f"An account for '{email}' already exists. Please sign in instead.")
 
         # Guard: workspace slug already taken.
+        if is_reserved_slug(body.workspace_slug):
+            raise ConflictError(f"Workspace '{body.workspace_slug}' is not available")
         existing_tenant = await db.lookup_tenant("slug", body.workspace_slug)
         if existing_tenant is not None:
             raise ConflictError(f"Workspace '{body.workspace_slug}' is not available")
