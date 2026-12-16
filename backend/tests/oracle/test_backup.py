@@ -129,7 +129,7 @@ def test_pings_success_and_failure(home, backup_vm):
     pings = [c for c in calls if c.startswith("curl ")]
     assert pings
     assert pings[-1].endswith(f"{HC_BACKUP}/fail"), pings
-    assert "database dump" in pings[-1]
+    assert "backup failed during: database dump" in backup_vm.stdin()
     assert not [c for c in calls if c.startswith("rclone copy")], "uploaded after a failed dump"
     # No half-written set is left for restore.sh to offer.
     assert list((home / "backups").iterdir()) == []

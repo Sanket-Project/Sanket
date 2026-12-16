@@ -267,6 +267,23 @@ throwaway container and checks it. The email lists every problem:
 - *no backup under ...*: backups are not reaching the bucket; see the backup
   symptom above.
 
+### Symptom: Healthchecks.io emails about the watchdog
+
+`watchdog.sh` runs every two minutes. Its `/fail` email lists what it found:
+
+- *restarted sanket-…-1*: Docker marked that container unhealthy and the
+  watchdog restarted it. Once is noise; again and again means look at
+  `docker compose logs --tail 200 <service>`.
+- *disk is N% used*: `docker system df`, then
+  `docker image prune` (deploy.sh keeps the current and previous releases)
+  and old files in `backups/` (7 days are kept on purpose).
+- *only N% of memory is available*: `docker stats --no-stream`; the ML API
+  is the usual suspect (`ML_INFERENCE_MAX_CONCURRENT` in compose).
+- *the standby is …*: see the standby section below.
+- *watchdog is down* with no `/fail` before it: the VM itself stopped
+  answering. Check the Oracle console (instance state, and whether Oracle
+  reclaimed an idle instance).
+
 ### Full restore onto a fresh VM
 
 1. Bootstrap the new VM and copy the old `.env` and `secrets/` across if you

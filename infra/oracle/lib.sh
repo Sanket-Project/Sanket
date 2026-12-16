@@ -84,7 +84,7 @@ hc_ping() {
     log "no Healthchecks.io URL in .env; not reporting"
     return 0
   fi
-  curl -fsS -m 10 --retry 3 -o /dev/null --data-raw "$message" "$base$suffix" ||
+  printf '%s' "$message" | curl -fsS -m 10 --retry 3 -o /dev/null --data-binary @- "$base$suffix" ||
     log "could not reach Healthchecks.io"
 }
 
