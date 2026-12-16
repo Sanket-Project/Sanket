@@ -44,26 +44,43 @@ def _cli_actor() -> str:
     return f"cli:{getpass.getuser()}@{socket.gethostname()}"
 
 
-async def _audit(conn: AsyncConnection, action: str, target_type: str, target_id: str,
-                 tenant_id: uuid.UUID | None, detail: dict) -> None:
-    await conn.execute(text(
-        "INSERT INTO platform_audit_events (actor_role, action, target_type, target_id, tenant_id, outcome, detail) "
-        "VALUES ('cli', :action, :target_type, :target_id, :tenant, 'success', CAST(:detail AS jsonb))"),
-        {"action": action, "target_type": target_type, "target_id": target_id, "tenant": tenant_id,
-         "detail": json.dumps({"cli_actor": _cli_actor(), **detail})})
+async def _audit(
+    conn: AsyncConnection,
+    action: str,
+    target_type: str,
+    target_id: str,
+    tenant_id: uuid.UUID | None,
+    detail: dict,
+) -> None:
+    await conn.execute(
+        text(
+            "INSERT INTO platform_audit_events (actor_role, action, target_type, target_id, tenant_id, outcome, detail) "
+            "VALUES ('cli', :action, :target_type, :target_id, :tenant, 'success', CAST(:detail AS jsonb))"
+        ),
+        {
+            "action": action,
+            "target_type": target_type,
+            "target_id": target_id,
+            "tenant": tenant_id,
+            "detail": json.dumps({"cli_actor": _cli_actor(), **detail}),
+        },
+    )
 
 
 async def _operator(conn: AsyncConnection, slug: str) -> uuid.UUID:
-    tenant_id = await conn.scalar(text(
-        "SELECT id FROM tenants WHERE account_kind = 'operator' AND slug = :slug"), {"slug": slug})
+    tenant_id = await conn.scalar(
+        text("SELECT id FROM tenants WHERE account_kind = 'operator' AND slug = :slug"),
+        {"slug": slug},
+    )
     if tenant_id is None:
         raise CliError("No operator workspace with that slug. Run create-operator-workspace first.")
     return tenant_id
 
 
 async def create_operator_workspace(conn: AsyncConnection, *, slug: str) -> uuid.UUID:
-    existing = (await conn.execute(text(
-        "SELECT id, slug FROM tenants WHERE account_kind = 'operator'"))).first()
+    existing = (
+        await conn.execute(text("SELECT id, slug FROM tenants WHERE account_kind = 'operator'"))
+    ).first()
     if existing is not None:
         if existing.slug != slug:
             raise CliError(f"An operator workspace already exists with slug {existing.slug!r}")
@@ -71,74 +88,129 @@ async def create_operator_workspace(conn: AsyncConnection, *, slug: str) -> uuid
     if await conn.scalar(text("SELECT 1 FROM tenants WHERE slug = :slug"), {"slug": slug}):
         raise CliError(f"Slug {slug!r} belongs to a customer workspace")
     tenant_id = uuid.uuid4()
-    await conn.execute(text(
-        "INSERT INTO tenants (id, slug, display_name, tier, status, industry, account_kind, settings) "
-        "VALUES (:id, :slug, 'SANKET Platform', 'enterprise', 'active', 'fashion', 'operator', '{}'::jsonb)"),
-        {"id": tenant_id, "slug": slug})
-    await _audit(conn, "platform.tenant.create", "tenant", str(tenant_id), tenant_id, {"kind": "operator", "slug": slug})
+    await conn.execute(
+        text(
+            "INSERT INTO tenants (id, slug, display_name, tier, status, industry, account_kind, settings) "
+            "VALUES (:id, :slug, 'SANKET Platform', 'enterprise', 'active', 'fashion', 'operator', '{}'::jsonb)"
+        ),
+        {"id": tenant_id, "slug": slug},
+    )
+    await _audit(
+        conn,
+        "platform.tenant.create",
+        "tenant",
+        str(tenant_id),
+        tenant_id,
+        {"kind": "operator", "slug": slug},
+    )
     return tenant_id
 
 
-async def grant(conn: AsyncConnection, *, slug: str, email: str, role: str, full_name: str,
-                password_hash: str | None = None) -> uuid.UUID:
+async def grant(
+    conn: AsyncConnection,
+    *,
+    slug: str,
+    email: str,
+    role: str,
+    full_name: str,
+    password_hash: str | None = None,
+) -> uuid.UUID:
     if role not in ROLES:
         raise CliError(f"Unknown platform role {role!r}; choose one of {', '.join(ROLES)}")
     tenant_id = await _operator(conn, slug)
-    if await conn.scalar(text("SELECT 1 FROM users WHERE email = :e AND tenant_id <> :t"),
-                         {"e": email, "t": tenant_id}):
-        raise CliError("That email already belongs to a customer workspace. Use a separate staff email.")
-    user_id = await conn.scalar(text("SELECT id FROM users WHERE tenant_id = :t AND email = :e"),
-                                {"t": tenant_id, "e": email})
+    if await conn.scalar(
+        text("SELECT 1 FROM users WHERE email = :e AND tenant_id <> :t"),
+        {"e": email, "t": tenant_id},
+    ):
+        raise CliError(
+            "That email already belongs to a customer workspace. Use a separate staff email."
+        )
+    user_id = await conn.scalar(
+        text("SELECT id FROM users WHERE tenant_id = :t AND email = :e"),
+        {"t": tenant_id, "e": email},
+    )
     if user_id is None:
         user_id = uuid.uuid4()
-        await conn.execute(text(
-            "INSERT INTO users (id, tenant_id, email, password_hash, full_name, role, active_industry, is_active) "
-            "VALUES (:id, :t, :e, :h, :n, 'owner', 'fashion', TRUE)"),
-            {"id": user_id, "t": tenant_id, "e": email, "h": password_hash, "n": full_name})
+        await conn.execute(
+            text(
+                "INSERT INTO users (id, tenant_id, email, password_hash, full_name, role, active_industry, is_active) "
+                "VALUES (:id, :t, :e, :h, :n, 'owner', 'fashion', TRUE)"
+            ),
+            {"id": user_id, "t": tenant_id, "e": email, "h": password_hash, "n": full_name},
+        )
     elif password_hash is not None:
-        await conn.execute(text("UPDATE users SET password_hash = :h, is_active = TRUE WHERE id = :id"),
-                           {"h": password_hash, "id": user_id})
-    await conn.execute(text(
-        "INSERT INTO platform_admins (user_id, role, is_active) VALUES (:u, CAST(:r AS platform_role), TRUE) "
-        "ON CONFLICT (user_id) DO UPDATE SET role = EXCLUDED.role, is_active = TRUE"),
-        {"u": user_id, "r": role})
-    await _audit(conn, "platform.admin.grant", "user", str(user_id), tenant_id, {"email": email, "role": role})
+        await conn.execute(
+            text("UPDATE users SET password_hash = :h, is_active = TRUE WHERE id = :id"),
+            {"h": password_hash, "id": user_id},
+        )
+    await conn.execute(
+        text(
+            "INSERT INTO platform_admins (user_id, role, is_active) VALUES (:u, CAST(:r AS platform_role), TRUE) "
+            "ON CONFLICT (user_id) DO UPDATE SET role = EXCLUDED.role, is_active = TRUE"
+        ),
+        {"u": user_id, "r": role},
+    )
+    await _audit(
+        conn,
+        "platform.admin.grant",
+        "user",
+        str(user_id),
+        tenant_id,
+        {"email": email, "role": role},
+    )
     return user_id
 
 
 async def deactivate(conn: AsyncConnection, *, slug: str, email: str) -> uuid.UUID:
     tenant_id = await _operator(conn, slug)
-    user_id = await conn.scalar(text(
-        "UPDATE platform_admins SET is_active = FALSE WHERE user_id = "
-        "(SELECT id FROM users WHERE tenant_id = :t AND email = :e) RETURNING user_id"),
-        {"t": tenant_id, "e": email})
+    user_id = await conn.scalar(
+        text(
+            "UPDATE platform_admins SET is_active = FALSE WHERE user_id = "
+            "(SELECT id FROM users WHERE tenant_id = :t AND email = :e) RETURNING user_id"
+        ),
+        {"t": tenant_id, "e": email},
+    )
     if user_id is None:
         raise CliError("No platform admin with that email")
-    await _audit(conn, "platform.admin.deactivate", "user", str(user_id), tenant_id, {"email": email})
+    await _audit(
+        conn, "platform.admin.deactivate", "user", str(user_id), tenant_id, {"email": email}
+    )
     return user_id
 
 
 async def set_kind(conn: AsyncConnection, *, slug: str, kind: str) -> uuid.UUID:
     if kind not in ("customer", "internal"):
         raise CliError("Only customer and internal can be set")
-    tenant_id = await conn.scalar(text(
-        "UPDATE tenants SET account_kind = CAST(:kind AS tenant_account_kind) "
-        "WHERE slug = :slug AND account_kind IN ('customer', 'internal') RETURNING id"),
-        {"kind": kind, "slug": slug})
+    tenant_id = await conn.scalar(
+        text(
+            "UPDATE tenants SET account_kind = CAST(:kind AS tenant_account_kind) "
+            "WHERE slug = :slug AND account_kind IN ('customer', 'internal') RETURNING id"
+        ),
+        {"kind": kind, "slug": slug},
+    )
     if tenant_id is None:
-        raise CliError("No customer or internal workspace with that slug (the operator and sandbox cannot change)")
-    await _audit(conn, "platform.tenant.kind_change", "tenant", str(tenant_id), tenant_id, {"kind": kind})
+        raise CliError(
+            "No customer or internal workspace with that slug (the operator and sandbox cannot change)"
+        )
+    await _audit(
+        conn, "platform.tenant.kind_change", "tenant", str(tenant_id), tenant_id, {"kind": kind}
+    )
     return tenant_id
 
 
 async def list_admins(conn: AsyncConnection) -> list[dict]:
-    rows = await conn.execute(text(
-        "SELECT u.email::text AS email, pa.role::text AS role, pa.is_active, pa.created_at "
-        "FROM platform_admins pa JOIN users u ON u.id = pa.user_id ORDER BY u.email"))
+    rows = await conn.execute(
+        text(
+            "SELECT u.email::text AS email, pa.role::text AS role, pa.is_active, pa.created_at "
+            "FROM platform_admins pa JOIN users u ON u.id = pa.user_id ORDER BY u.email"
+        )
+    )
     return [dict(row) for row in rows.mappings()]
 
 
-def _link_firebase(user_id: uuid.UUID, tenant_id: uuid.UUID, email: str, full_name: str) -> str | None:
+def _link_firebase(
+    user_id: uuid.UUID, tenant_id: uuid.UUID, email: str, full_name: str
+) -> str | None:
     settings = get_settings()
     if not settings.firebase_enabled:
         return None
@@ -146,7 +218,9 @@ def _link_firebase(user_id: uuid.UUID, tenant_id: uuid.UUID, email: str, full_na
 
     verifier = get_verifier()
     uid = verifier.create_or_get_user(email=email, password=None, display_name=full_name)
-    verifier.set_user_claims(uid, puid=str(user_id), tid=str(tenant_id), role="owner", ind="fashion")
+    verifier.set_user_claims(
+        uid, puid=str(user_id), tid=str(tenant_id), role="owner", ind="fashion"
+    )
     return uid
 
 
@@ -160,13 +234,23 @@ async def _run(args: argparse.Namespace, url: str) -> None:
             elif args.command == "grant":
                 password_hash = None
                 if args.dev_password:
-                    password_hash = hash_password(getpass.getpass("Dev-login password: "), get_settings())
-                user_id = await grant(conn, slug=slug, email=args.email, role=args.role,
-                                      full_name=args.name, password_hash=password_hash)
+                    password_hash = hash_password(
+                        getpass.getpass("Dev-login password: "), get_settings()
+                    )
+                user_id = await grant(
+                    conn,
+                    slug=slug,
+                    email=args.email,
+                    role=args.role,
+                    full_name=args.name,
+                    password_hash=password_hash,
+                )
                 uid = _link_firebase(user_id, await _operator(conn, slug), args.email, args.name)
                 if uid:
-                    await conn.execute(text("UPDATE users SET firebase_uid = :uid WHERE id = :id"),
-                                       {"uid": uid, "id": user_id})
+                    await conn.execute(
+                        text("UPDATE users SET firebase_uid = :uid WHERE id = :id"),
+                        {"uid": uid, "id": user_id},
+                    )
                 print(user_id)
             elif args.command == "deactivate":
                 print(await deactivate(conn, slug=slug, email=args.email))
@@ -175,7 +259,9 @@ async def _run(args: argparse.Namespace, url: str) -> None:
                 print(await set_kind(conn, slug=args.slug, kind=kind))
             else:
                 for row in await list_admins(conn):
-                    print(f"{row['email']}\t{row['role']}\t{'active' if row['is_active'] else 'inactive'}")
+                    print(
+                        f"{row['email']}\t{row['role']}\t{'active' if row['is_active'] else 'inactive'}"
+                    )
     finally:
         await engine.dispose()
 
@@ -188,7 +274,11 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("--email", required=True)
     g.add_argument("--role", required=True, choices=ROLES)
     g.add_argument("--name", required=True)
-    g.add_argument("--dev-password", action="store_true", help="prompt for a dev-login password (development only)")
+    g.add_argument(
+        "--dev-password",
+        action="store_true",
+        help="prompt for a dev-login password (development only)",
+    )
     d = sub.add_parser("deactivate")
     d.add_argument("--email", required=True)
     for name in ("mark-internal", "mark-customer"):
@@ -197,7 +287,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     url = os.environ.get("MIGRATION_DATABASE_URL")
     if not url:
-        print("MIGRATION_DATABASE_URL is required (the postgres superuser that runs migrations).", file=sys.stderr)
+        print(
+            "MIGRATION_DATABASE_URL is required (the postgres superuser that runs migrations).",
+            file=sys.stderr,
+        )
         return 2
     try:
         asyncio.run(_run(args, url))
