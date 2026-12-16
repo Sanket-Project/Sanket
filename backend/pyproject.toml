@@ -46,6 +46,9 @@ dependencies = [
 
     # Observability
     "prometheus-client>=0.21.0",
+    # Opt-in error tracking: off unless SENTRY_DSN is set (app.core.error_tracking).
+    # 3.1+ for data_collection; FastAPI is instrumented without an extra.
+    "sentry-sdk>=3.1,<4",
 
     # Firebase SDK
     "firebase-admin>=6.5.0",

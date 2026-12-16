@@ -207,6 +207,11 @@ class Settings(BaseSettings):
     # Secret for GET /health/detailed used by internal ops tooling (sidecars, runbooks).
     # Passed as X-Internal-Token header. Leave blank to restrict to authenticated users only.
     ops_health_token: str | None = None
+    # Error tracking (any Sentry-compatible service). Off unless set; see
+    # app/core/error_tracking.py for what is and is not sent.
+    sentry_dsn: SecretStr | None = None
+    # Share of requests sent as performance traces: 0 means errors only.
+    sentry_traces_sample_rate: float = Field(default=0.0, ge=0, le=1)
 
     # Largest API request body accepted, checked before anything reads it.
     # Per-file upload limits (20 MB) still apply inside it. The proxies in

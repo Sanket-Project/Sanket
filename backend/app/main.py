@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 from app.config import get_settings
 from app.core.database import Database
 from app.core.entitlement import require_active_subscription
+from app.core.error_tracking import init_error_tracking
 from app.core.exceptions import SanketBaseError
 from app.core.industry_scope import require_industry
 from app.core.logging import configure_logging
@@ -62,6 +63,8 @@ async def _check_platform_read(db, settings) -> list[str]:
 async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
     configure_logging(settings)
+    # Before anything that can fail, so a failed startup can be reported too.
+    init_error_tracking(settings)
 
     # Side-effect import so SQLAlchemy registers every ORM model before
     # anything queries the database or seed runs.

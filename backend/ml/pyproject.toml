@@ -39,6 +39,8 @@ dependencies = [
     "mlflow>=2.16",
     "joblib>=1.4",
     "structlog>=24.4",
+    # Opt-in error tracking: off unless ML_SENTRY_DSN is set (sanket_ml.error_tracking)
+    "sentry-sdk>=3.1,<4",
     "pydantic>=2.9",
     "pydantic-settings>=2.5",
     "fastapi>=0.115",

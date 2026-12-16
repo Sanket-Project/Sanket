@@ -68,6 +68,7 @@ async def test_production_checks_isolation_before_starting_other_services(monkey
     monkeypatch.setattr(main, "Database", lambda settings: db)
     monkeypatch.setattr(main, "get_settings", lambda: SimpleNamespace(is_production=True, redis_url=None))
     monkeypatch.setattr(main, "configure_logging", lambda settings: None)
+    monkeypatch.setattr(main, "init_error_tracking", lambda settings: False)
     redis = AsyncMock(side_effect=AssertionError("Services started before isolation verification"))
     monkeypatch.setattr(main, "_init_redis", redis)
     with pytest.raises(RuntimeError, match="tenant isolation"):

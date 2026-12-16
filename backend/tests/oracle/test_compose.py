@@ -124,3 +124,12 @@ def test_caddy_keeps_the_ml_api_off_the_internet():
     block = _site_block((ORACLE_PATH / "Caddyfile").read_text(encoding="utf-8"))
     assert re.search(r"@internal\s+path\s+/ml\s+/ml/\*", block)
     assert re.search(r"respond\s+@internal\s+404", block)
+
+
+def test_error_tracking_reaches_every_app_process(services):
+    # One optional DSN for the API, its worker and the ML API; empty means off.
+    for name in ("backend", "worker"):
+        assert services[name]["environment"]["SENTRY_DSN"] == "${SENTRY_DSN}", name
+    ml_env = services["ml-api"]["environment"]
+    assert ml_env["ML_SENTRY_DSN"] == "${SENTRY_DSN}"
+    assert ml_env["ML_ENVIRONMENT"] == "production"

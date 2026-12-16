@@ -37,6 +37,11 @@ class MLSettings(BaseSettings):
     service_token: str | None = Field(default=None)  # ML_SERVICE_TOKEN
     require_auth: bool = Field(default=True)  # ML_REQUIRE_AUTH
 
+    # ── Error tracking ───────────────────────────────────────────────────────
+    # Any Sentry-compatible service; off unless set. See error_tracking.py.
+    sentry_dsn: SecretStr | None = None  # ML_SENTRY_DSN
+    environment: Literal["development", "staging", "production"] = "development"  # ML_ENVIRONMENT
+
     # Database (sync URL for pandas/SQLAlchemy)
     database_url: str = Field(
         default="postgresql://sanket_app:changeme@localhost:5432/sanket"

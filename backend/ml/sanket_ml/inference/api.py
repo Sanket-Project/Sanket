@@ -28,6 +28,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from sanket_ml.config import MLSettings, get_ml_settings
 from sanket_ml.data.calendar import current_week_start
+from sanket_ml.error_tracking import init_error_tracking
 from sanket_ml.inference.audit import AuditForecastRequest, audit_forecasts
 from sanket_ml.inference.guard import TenantInferenceBusyError
 from sanket_ml.inference.service import InferenceService
@@ -219,6 +220,8 @@ def create_app() -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        # Before the isolation check, so a failed startup can be reported too.
+        init_error_tracking(settings)
         if settings.require_auth:
             await run_in_threadpool(service.assert_tenant_isolation)
         # Preload Chronos at startup so the first /forecast call after a cold

@@ -91,9 +91,11 @@ async def run_hybrid_forecast(
 
 async def startup(ctx: dict) -> None:
     settings = get_settings()
+    from app.core.error_tracking import init_error_tracking
     from app.core.logging import configure_logging
 
     configure_logging(settings)
+    init_error_tracking(settings)
     ctx["db"] = Database(settings)
     from app.services.llm.client import ProviderClient
     from app.services.llm.policy import PolicyStore

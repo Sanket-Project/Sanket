@@ -38,6 +38,8 @@ x-backend-env: &backend-env
   METRICS_TOKEN: ${METRICS_TOKEN}
   OPS_HEALTH_TOKEN: ${OPS_HEALTH_TOKEN}
   INTEGRATION_ENCRYPTION_KEY: ${INTEGRATION_ENCRYPTION_KEY}
+  # Optional error tracking; empty leaves it off (app/core/error_tracking.py).
+  SENTRY_DSN: ${SENTRY_DSN}
   FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID}
   FIREBASE_CREDENTIALS_PATH: /run/secrets/firebase.json
   FIREBASE_WEB_API_KEY: ${FIREBASE_WEB_API_KEY}
@@ -157,6 +159,9 @@ services:
       ML_INFERENCE_TENANT_RATE_PER_MIN: "30"
       ML_INFERENCE_TENANT_BURST: "10"
       ML_INFERENCE_ACQUIRE_TIMEOUT_S: "20"
+      # Optional error tracking, same project as the API; empty leaves it off.
+      ML_SENTRY_DSN: ${SENTRY_DSN}
+      ML_ENVIRONMENT: production
     volumes:
       # Model weights are baked into the image (/opt/hf-cache); a volume there
       # would keep the first image's weights forever.
