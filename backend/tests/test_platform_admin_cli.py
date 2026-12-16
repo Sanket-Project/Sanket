@@ -37,7 +37,7 @@ async def test_a_second_operator_slug_is_refused(conn):
 
 
 async def test_grant_creates_the_operator_and_audits(conn):
-    email = f"ops-{uuid.uuid4().hex[:8]}@sanket.test"
+    email = f"ops-{uuid.uuid4().hex[:8]}@example.com"
     user_id = await cli.grant(conn, slug=SLUG, email=email, role="support", full_name="Ops Person")
     role = await conn.scalar(text("SELECT role::text FROM platform_admins WHERE user_id = :u"), {"u": user_id})
     events = (await conn.execute(text(
@@ -59,13 +59,20 @@ async def test_grant_refuses_an_email_used_by_a_customer(conn, make_tenant):
         await cli.grant(conn, slug=SLUG, email=email, role="admin", full_name="Ops")
 
 
+async def test_grant_refuses_an_email_the_sign_in_page_rejects(conn):
+    # Found in the live M1 check: '.test' is a reserved domain, so the API's
+    # email validation refuses it and the operator could never sign in.
+    with pytest.raises(cli.CliError, match="sign-in"):
+        await cli.grant(conn, slug=SLUG, email="ops@sanket.test", role="support", full_name="Ops")
+
+
 async def test_grant_refuses_an_unknown_role(conn):
     with pytest.raises(cli.CliError, match="role"):
         await cli.grant(conn, slug=SLUG, email="x@sanket.test", role="owner", full_name="X")
 
 
 async def test_deactivate(conn):
-    email = f"ops-{uuid.uuid4().hex[:8]}@sanket.test"
+    email = f"ops-{uuid.uuid4().hex[:8]}@example.com"
     user_id = await cli.grant(conn, slug=SLUG, email=email, role="admin", full_name="Ops")
     assert await cli.deactivate(conn, slug=SLUG, email=email) == user_id
     assert await conn.scalar(text("SELECT is_active FROM platform_admins WHERE user_id = :u"), {"u": user_id}) is False

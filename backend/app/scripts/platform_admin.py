@@ -27,6 +27,7 @@ import socket
 import sys
 import uuid
 
+from pydantic import EmailStr, TypeAdapter, ValidationError
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection, create_async_engine
 
@@ -34,6 +35,7 @@ from app.config import get_settings
 from app.core.security import hash_password
 
 ROLES = ("support", "admin", "super_admin")
+_EMAIL = TypeAdapter(EmailStr)
 
 
 class CliError(RuntimeError):
@@ -117,6 +119,13 @@ async def grant(
 ) -> uuid.UUID:
     if role not in ROLES:
         raise CliError(f"Unknown platform role {role!r}; choose one of {', '.join(ROLES)}")
+    try:
+        # The sign-in API validates emails the same way; one it refuses could never sign in.
+        _EMAIL.validate_python(email)
+    except ValidationError as exc:
+        raise CliError(
+            f"{email!r} is not an address the sign-in page accepts. Use a real staff email."
+        ) from exc
     tenant_id = await _operator(conn, slug)
     if await conn.scalar(
         text("SELECT 1 FROM users WHERE email = :e AND tenant_id <> :t"),
