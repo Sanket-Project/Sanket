@@ -1,0 +1,9 @@
+[Unit]
+Description=SANKET weekly restore drill (schedule)
+
+[Timer]
+OnCalendar=Sun *-*-* 04:00:00 Asia/Kolkata
+Persistent=true
+
+[Install]
+WantedBy=timers.target

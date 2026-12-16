@@ -1,0 +1,8 @@
+[Unit]
+Description=SANKET partition maintenance (schedule)
+
+[Timer]
+OnCalendar=*-*-* 03:00:00 Asia/Kolkata
+
+[Install]
+WantedBy=timers.target
