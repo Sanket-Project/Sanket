@@ -5,9 +5,10 @@ on:
     branches: [main]
     paths:
       - "backend/**"
+      - "pip-audit-ignore.txt"
       - ".github/workflows/backend-ci.yml"
   pull_request:
-    paths: ["backend/**", ".github/workflows/backend-ci.yml"]
+    paths: ["backend/**", "pip-audit-ignore.txt", ".github/workflows/backend-ci.yml"]
 
 defaults:
   run:
@@ -16,53 +17,73 @@ defaults:
 env:
   PYTHON_VERSION: "3.12"
 
+# Every job installs the exact set in backend/uv.lock (`--frozen`), the same
+# set the Docker image ships. `pip install ".[dev]"` re-resolved from the
+# loose ranges in pyproject.toml, so CI tested and audited packages that were
+# not the ones deployed (audit 2026-12-15, P1-CI).
 jobs:
-  lint-type:
+  lint:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: astral-sh/setup-uv@v6
         with:
           python-version: ${{ env.PYTHON_VERSION }}
-          cache: pip
-      - run: pip install ".[dev]"
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - run: uv sync --frozen --extra dev
       - name: Ruff
-        run: ruff check app
+        run: uv run --frozen ruff check app
       - name: Ruff format check
-        run: ruff format --check app
+        run: uv run --frozen ruff format --check app
+
+  # Its own job so a type error never stops the tests from running. Known red
+  # on 15 Dec 2026: 44 pre-existing errors in business-logic modules, tracked
+  # as separate work. Do not make it non-blocking: fix the errors instead.
+  type-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - run: uv sync --frozen --extra dev
       - name: Mypy
-        run: mypy app
+        run: uv run --frozen mypy app
 
   dependency-audit:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: astral-sh/setup-uv@v6
         with:
           python-version: ${{ env.PYTHON_VERSION }}
-          cache: pip
-      - run: pip install ".[dev]"
-      - name: Install pip-audit
-        run: pip install pip-audit
-      # Audit the resolved dependency tree for known CVEs.
-      # HARD GATE: fails on any vulnerability not suppressed in pip-audit-ignore.txt.
-      # Unfixable transitive CVEs can be suppressed there with an expiry comment
-      # and a link to the upstream issue — treat every entry as tracked debt.
+      # Audit exactly what the lock file installs, every extra included.
+      # HARD GATE: fails on any vulnerability not listed in pip-audit-ignore.txt
+      # (one ID per line, with Reason / Ticket / Expires in the comment). Every
+      # entry there is tracked debt.
       - name: pip-audit
-        run: pip-audit --progress-spinner off --ignore-vuln-file ../pip-audit-ignore.txt
+        run: |
+          uv export --frozen --no-hashes --all-extras --no-emit-project > "$RUNNER_TEMP/requirements.txt"
+          ignores=$(grep -Eo '^[[:space:]]*(PYSEC|CVE|GHSA)-[A-Za-z0-9-]+' ../pip-audit-ignore.txt | sed 's/^[[:space:]]*/--ignore-vuln /' | tr '\n' ' ')
+          uvx pip-audit --progress-spinner off --disable-pip --no-deps \
+            -r "$RUNNER_TEMP/requirements.txt" $ignores
 
   test:
     runs-on: ubuntu-latest
-    needs: lint-type
+    needs: lint
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: astral-sh/setup-uv@v6
         with:
           python-version: ${{ env.PYTHON_VERSION }}
-          cache: pip
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
       # The `signals` extra brings feedparser/praw/pytrends so connector tests
       # that patch them (e.g. RegionalDemandConnector -> pytrends) can import them.
-      - run: pip install ".[dev,signals]"
+      - run: uv sync --frozen --extra dev --extra signals
       - name: Pytest
         env:
           # CI-only throwaway secret so config validation passes; never a real key.
@@ -71,7 +92,7 @@ jobs:
         # No --maxfail: report the full failure set in one run (the suite spins
         # up a throwaway Postgres via testcontainers, so re-running per failure
         # is expensive). Re-add --maxfail=1 once the suite is consistently green.
-        run: pytest --cov=app --cov-report=xml --cov-report=term -q
+        run: uv run --frozen pytest --cov=app --cov-report=xml --cov-report=term -q
       - uses: codecov/codecov-action@v4
         if: always()
         with:

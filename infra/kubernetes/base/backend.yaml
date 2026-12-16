@@ -62,14 +62,19 @@ spec:
           resources:
             requests: { cpu: 200m, memory: 512Mi }
             limits:   { cpu: "1",  memory: 1Gi }
+          # Readiness checks the database and takes the pod out of rotation;
+          # liveness only asks whether the process serves, so a database
+          # outage does not restart every pod at once.
           readinessProbe:
             httpGet: { path: /health, port: http }
             periodSeconds: 10
             initialDelaySeconds: 10
+            timeoutSeconds: 3
           livenessProbe:
-            httpGet: { path: /health, port: http }
+            httpGet: { path: /livez, port: http }
             periodSeconds: 20
             initialDelaySeconds: 30
+            timeoutSeconds: 3
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
