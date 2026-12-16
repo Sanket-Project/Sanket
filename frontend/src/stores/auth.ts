@@ -4,6 +4,7 @@ import {
   signInWithCustomToken,
   signInWithEmailAndPassword,
   signOut,
+  type User,
 } from "firebase/auth";
 import { authApi } from "@/api/auth";
 import { onboardingApi } from "@/api/onboarding";
@@ -61,6 +62,8 @@ interface AuthState {
 
   bootstrap: () => void;
   login: (body: LoginRequest, forceDev?: boolean) => Promise<SessionInfo>;
+  /** Finish a Firebase sign-in that needed a second factor (platform console). */
+  adoptFirebaseUser: (user: User) => Promise<SessionInfo>;
   /** Start the shared public demo session — no credentials touch the client. */
   loginSandbox: () => Promise<SessionInfo>;
   verifySession: (token: string) => Promise<SessionInfo>;
@@ -299,6 +302,13 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     }
     get().setSession(r, r.access_token);
     return r;
+  },
+
+  adoptFirebaseUser: async (user) => {
+    const token = await user.getIdToken(true);
+    const s = await verifySessionOnce(token);
+    get().setSession(s, token);
+    return s;
   },
 
   loginSandbox: async () => {
