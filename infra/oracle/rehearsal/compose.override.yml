@@ -1,0 +1,19 @@
+# Local rehearsal of the Oracle stack (plan Task 10, docs/audit/
+# 2026-12-16-oracle-rehearsal/). Never copy this to the VM.
+#
+# Copy this folder to a scratch SANKET_HOME next to compose.yml, and this file
+# to SANKET_HOME/compose.override.yml: lib.sh adds it to every compose call,
+# so deploy.sh, backup.sh and watchdog.sh rehearse exactly as on the VM.
+services:
+  caddy:
+    environment:
+      SANKET_DOMAIN: sanket.localhost
+    volumes:
+      # Same site, with a certificate from Caddy's own local CA.
+      - ./rehearsal/Caddyfile:/etc/caddy/Caddyfile:ro
+  backend:
+    environment:
+      APP_ENV: staging
+  worker:
+    environment:
+      APP_ENV: staging

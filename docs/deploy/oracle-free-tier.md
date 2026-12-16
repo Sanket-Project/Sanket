@@ -1,0 +1,267 @@
+# Running SANKET on Oracle Cloud's free tier
+
+This is the owner's guide. It covers the steps only you can take: accounts,
+payment decisions, keys and approvals. Claude does the rest over SSH once
+the VM exists. The design is in
+`docs/superpowers/specs/2026-12-16-oracle-free-hosting-design.md`, and what to
+do when something breaks is in `docs/RUNBOOK.md` (section "Oracle VM").
+
+What you end up with:
+
+- One Ampere A1 VM (2 OCPU, 12 GB, arm64) runs the whole product with Docker
+  Compose: Caddy (HTTPS), the frontend, the API and its worker, the ML API,
+  Postgres and Redis.
+- A free AMD micro VM keeps a streaming copy of the database.
+- Encrypted nightly backups go to Object Storage, and a restore drill runs
+  every Sunday.
+- UptimeRobot, Healthchecks.io and (optionally) Sentry email you when
+  something is wrong.
+
+Keep a password manager open throughout. Several steps produce a secret that
+exists only once.
+
+## 1. Oracle account, and the Pay As You Go decision
+
+1. Sign up at oracle.com/cloud/free. Pick your **home region** carefully: the
+   Always Free compute lives there and cannot move. Choose one close to your
+   customers (for India, Mumbai or Hyderabad).
+2. **Decide on Pay As You Go.** Oracle reclaims Always Free VMs that look idle
+   for 7 days (CPU, network and memory all under 20% at the 95th percentile).
+   A quiet SANKET can look idle. Upgrading the account to Pay As You Go stops
+   the reclaiming, and Always Free resources stay free. It needs a card.
+   - To upgrade: Console menu > **Billing & Cost Management** > **Upgrade and
+     Manage Payment** > Pay As You Go.
+   - Then guard against surprises: **Billing & Cost Management** > **Budgets**
+     > **Create Budget**. Set the target to the whole tenancy, the amount to
+     a token sum (for example ₹100), and an alert rule at 1% of **actual**
+     spend, emailing you. Anything above zero means something is not free;
+     the email tells you within a day.
+   - If you stay on the free account instead, the VM may be stopped after a
+     quiet week. The backups and the standby are what protect the data then
+     (`docs/RUNBOOK.md`).
+
+## 2. The two VMs
+
+### The main VM (Ampere A1)
+
+1. Console menu > **Compute** > **Instances** > **Create instance**.
+2. Name: `sanket`.
+3. **Image**: Change image > Canonical Ubuntu > **24.04** (not "Minimal").
+4. **Shape**: Change shape > Ampere > **VM.Standard.A1.Flex**, 2 OCPUs and
+   12 GB memory.
+5. **Networking**: create a new virtual cloud network with a public subnet,
+   and keep "Assign a public IPv4 address" on.
+6. **SSH keys**: paste the public key Claude gives you (one line beginning
+   `ssh-ed25519`). Never paste a private key anywhere.
+7. **Boot volume**: 100 GB (the free allowance is 200 GB in total, and the
+   micro VM needs some of it).
+8. Create. If it fails with **Out of host capacity**, that region has no
+   free Ampere room right now. Try another availability domain in the same
+   form, or try again in a few hours. It usually succeeds within a day.
+
+Note the VM's **public IP address** and its **private IP address**, both on
+the instance's page.
+
+### Open the web ports
+
+On the instance page: the subnet link > the **Default Security List** >
+**Add Ingress Rules**, twice:
+
+| Source CIDR | Protocol | Destination port |
+|---|---|---|
+| `0.0.0.0/0` | TCP | 80 |
+| `0.0.0.0/0` | TCP | 443 |
+
+SSH (22) is already open. Nothing else should be.
+
+### The standby (AMD micro VM)
+
+1. **Create instance** again. Name: `sanket-standby`.
+2. Image: Canonical Ubuntu 24.04. Shape: Specialty and previous generation
+   > **VM.Standard.E2.1.Micro** (Always Free).
+3. Networking: the **same** virtual cloud network and subnet as `sanket`.
+4. The same SSH public key.
+5. Note its **private IP address**.
+6. In the security list, add one more ingress rule: source
+   `<the standby's private IP>/32`, TCP, port **5432**. This lets the standby
+   copy the database over the private network. Never use `0.0.0.0/0` for
+   5432.
+
+Claude sets up replication from here (`docs/RUNBOOK.md`, "Standby: setting it
+up").
+
+## 3. A bucket for backups
+
+1. Console menu > **Storage** > **Buckets** > **Create Bucket**.
+   Name: `sanket-backups`, Standard tier, encryption with Oracle-managed keys.
+   Keep it private (the default).
+2. Note the **namespace** shown on the bucket's page, and your region's
+   identifier (for example `ap-mumbai-1`).
+3. Create an S3-compatible key: your profile icon (top right) > **My
+   profile** > **Customer secret keys** > **Generate secret key**. Name it
+   `sanket-backups`. Copy the **secret** immediately: Oracle shows it once.
+   Then copy the **access key** from the list.
+
+Give Claude the namespace, region, access key and secret. Claude writes them
+into `/opt/sanket/secrets/rclone.conf` on the VM (never into the repo):
+
+```ini
+[oci]
+type = s3
+provider = Other
+access_key_id = <access key>
+secret_access_key = <secret>
+region = <region>
+endpoint = https://<namespace>.compat.objectstorage.<region>.oraclecloud.com
+```
+
+and sets `RCLONE_REMOTE=oci:sanket-backups` in `/opt/sanket/.env`.
+
+**Save the backup key.** Backups are encrypted with a key generated on the
+VM (`/opt/sanket/secrets/backup.agekey`). If the VM is lost and that key is
+lost with it, every backup is unreadable. After setup, Claude shows you its
+contents once. Store them in your password manager as "SANKET backup key".
+
+## 4. Firebase (sign-in)
+
+Production refuses to start without Firebase.
+
+1. console.firebase.google.com > **Add project**. Name it `sanket` (or your
+   brand). Google Analytics is not needed.
+2. **Build** > **Authentication** > **Get started**. In **Sign-in method**,
+   enable **Email/Password** and **Google**.
+3. **Authentication** > **Settings** > **Authorized domains** > **Add
+   domain**: your site's domain from step 5.
+4. **Switch off sign-up from the browser.** SANKET creates accounts itself
+   (invites), so nobody should be able to create a Firebase user directly.
+   This needs Identity Platform: **Authentication** > **Settings** > upgrade
+   to Firebase Authentication with Identity Platform (it needs a billing
+   account but is free under 50,000 monthly users). Then, under **Settings**
+   > **User actions**, untick **Enable create (sign-up)**.
+   While there, enable **Multi-factor authentication** with **TOTP**: the
+   platform admin console requires it in production.
+5. **Project settings** (gear icon) > **General** > **Your apps** > add a
+   **Web** app named `sanket-web`. From the config it shows, give Claude
+   `apiKey`, `authDomain`, `projectId` and `appId`. These are public by design:
+   they end up in every visitor's browser.
+6. **Project settings** > **Service accounts** > **Generate new private
+   key**. This downloads a JSON file. It is a real secret. Hand it to Claude
+   for `/opt/sanket/secrets/firebase.json`, then delete your downloaded copy
+   (or keep it only in your password manager).
+
+## 5. The site's name
+
+Either:
+
+- **A domain you own.** At your DNS provider, add an `A` record for the name
+  you want (for example `app.yourbrand.in`) pointing to the main VM's public
+  IP. Caddy gets the HTTPS certificate by itself once the record resolves.
+- **No domain yet.** Use `<public-ip-with-dashes>.sslip.io`, for example
+  `140-238-1-2.sslip.io`. It resolves to your IP with no setup. You can move
+  to a real domain later; customers' bookmarks would change, so do it early.
+
+Add whichever you choose to Firebase's authorized domains (step 4.3).
+
+## 6. Alerts
+
+All three are free. Each sends email to the address on its account, never
+from the repo.
+
+### UptimeRobot (is the site up?)
+
+uptimerobot.com > **Add New Monitor**:
+
+- Type: **HTTPS**.
+- URL: `https://<your domain>/api/v1/health`.
+- Interval: 5 minutes. Alert contact: your email.
+
+### Healthchecks.io (did the jobs on the VM run?)
+
+healthchecks.io > create a project `sanket`, then three checks. Set each
+one's schedule to **Cron**, with time zone **Asia/Kolkata**:
+
+| Check | Cron | Grace time | Goes into `.env` as |
+|---|---|---|---|
+| backup | `0 2 * * *` | 2 hours | `HC_BACKUP_URL` |
+| drill | `0 4 * * 0` | 6 hours | `HC_DRILL_URL` |
+| watchdog | `*/2 * * * *` | 10 minutes | `HC_WATCHDOG_URL` |
+
+Give Claude each check's **ping URL** (`https://hc-ping.com/…`). Anyone holding
+a ping URL can mark the check as passing, so treat them as secrets.
+
+### Sentry (optional: what failed, with the stack trace)
+
+sentry.io > create a project, platform **FastAPI**. Copy its **DSN** and give
+it to Claude for `SENTRY_DSN`. The API, its worker and the ML API then report
+errors to it. They send no personal data: no user identity, cookies, headers,
+bodies, query strings, SQL parameters or local variables, and secrets are
+redacted the same way as in the logs (`backend/app/core/error_tracking.py`).
+
+## 7. Deploying from GitHub
+
+After the first deploy (Claude runs it over SSH), releases go through the
+`deploy-oracle` workflow. It runs only when you start it, and only after you
+approve it.
+
+1. **A deploy key.** On your own machine:
+
+   ```bash
+   ssh-keygen -t ed25519 -f sanket-deploy -N "" -C sanket-deploy
+   ```
+
+   Send Claude `sanket-deploy.pub` to add to the VM's `ubuntu` user. Keep
+   `sanket-deploy` (the private key) for step 3, then delete the file.
+
+2. **The VM's host key**, so GitHub never connects to an impostor. Claude
+   reads it on the VM and gives you one line of the form
+   `<public-ip> ssh-ed25519 AAAA…`.
+
+3. GitHub > the repository > **Settings** > **Environments** > **New
+   environment** > `production`:
+   - **Required reviewers**: add yourself. The workflow refuses to run without
+     one, because your approval is what releases the key.
+   - **Deployment branches and tags**: Selected branches > `main`.
+   - **Environment secrets**:
+
+     | Name | Value |
+     |---|---|
+     | `ORACLE_HOST` | the main VM's public IP |
+     | `ORACLE_USER` | `ubuntu` |
+     | `ORACLE_SSH_KEY` | the whole contents of `sanket-deploy` |
+     | `ORACLE_KNOWN_HOSTS` | the line from step 2 |
+
+4. **Image access.** `build-images` pushes `ghcr.io/<owner>/backend`,
+   `ml-api` and `frontend`. Either make the three packages public (GitHub >
+   your profile > **Packages** > each package > **Package settings** >
+   **Change visibility** > Public; they contain only what is in this public
+   repository), or tell Claude to give the VM a read-only pull login.
+
+To release: wait for the `build-images` run on `main` to go green and note
+its run number (the digits at the end of the run's URL). Then **Actions** >
+**deploy-oracle** > **Run workflow**, enter the number, and approve the
+deployment when GitHub asks. The workflow:
+
+- checks that the run was a successful build of `main` and that the images
+  are the scanned ones, by digest;
+- copies that commit's scripts and SQL to the VM;
+- runs `deploy.sh`, which snapshots the database, migrates, starts the new
+  release, and rolls back to the previous one if it is not healthy within 10
+  minutes.
+
+## What Claude does once the VM exists
+
+For reference, so you can follow along:
+
+1. `sudo bash bootstrap.sh <domain>` on the VM: Docker, firewall, swap, log
+   limits, security updates, the `sanket` service user, `/opt/sanket`, the
+   systemd timers, and a `.env` full of generated secrets.
+2. Fill in your values (Firebase, backups, alerts) and install
+   `secrets/firebase.json` and `secrets/rclone.conf`.
+3. The first `deploy.sh`, then a signed-in walk through every page.
+4. A real backup and restore drill, an UptimeRobot alert test, and a watchdog
+   test.
+5. The standby, and a promotion rehearsal on a copy.
+
+Copies of `/opt/sanket/.env` and `/opt/sanket/secrets/` belong in your
+password manager too. They are what rebuilding a lost VM needs
+(`docs/RUNBOOK.md`, "Full restore onto a fresh VM").

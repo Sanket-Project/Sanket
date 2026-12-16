@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 
 import pytest
+import yaml
 
 from tests.oracle.conftest import ORACLE_PATH, load_compose
 
@@ -133,3 +134,19 @@ def test_error_tracking_reaches_every_app_process(services):
     ml_env = services["ml-api"]["environment"]
     assert ml_env["ML_SENTRY_DSN"] == "${SENTRY_DSN}"
     assert ml_env["ML_ENVIRONMENT"] == "production"
+
+
+def test_rehearsal_override_stays_local():
+    folder = ORACLE_PATH / "rehearsal"
+    override = yaml.safe_load((folder / "compose.override.yml").read_text(encoding="utf-8"))
+    services = override["services"]
+    assert services["caddy"]["environment"]["SANKET_DOMAIN"] == "sanket.localhost"
+    for name in ("backend", "worker"):
+        assert services[name]["environment"]["APP_ENV"] == "staging", name
+    for service in services.values():
+        assert "ports" not in service
+        assert "image" not in service
+    caddyfile = (folder / "Caddyfile").read_text(encoding="utf-8")
+    assert "\ttls internal\n" in caddyfile
+    assert "reverse_proxy frontend:8080" in caddyfile
+    assert "respond @internal 404" in caddyfile
