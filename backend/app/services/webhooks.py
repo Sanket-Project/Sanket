@@ -35,6 +35,20 @@ MAX_ATTEMPTS = len(BACKOFF_SCHEDULE_SEC) + 1
 DELIVERY_TIMEOUT_SEC = 10.0
 
 
+def delivery_client() -> httpx.AsyncClient:
+    """The client every webhook send uses.
+
+    trust_env=False: a proxy from the environment must not carry customer
+    payloads. No kept-alive connections: deliveries connect to the pinned IP,
+    so a pooled TLS session could reach another hostname on the same CDN IP.
+    """
+    return httpx.AsyncClient(
+        timeout=DELIVERY_TIMEOUT_SEC,
+        trust_env=False,
+        limits=httpx.Limits(max_keepalive_connections=0),
+    )
+
+
 def generate_secret() -> str:
     return "whsec_" + secrets.token_urlsafe(40)
 
@@ -83,7 +97,7 @@ async def dispatch(
 
     # Best-effort immediate attempt
     own_client = http_client is None
-    client = http_client or httpx.AsyncClient(timeout=DELIVERY_TIMEOUT_SEC, trust_env=False)
+    client = http_client or delivery_client()
     try:
         for did in delivery_ids:
             await _try_deliver(session, did, client)
@@ -231,7 +245,7 @@ async def retry_worker_tick(session: AsyncSession, batch_size: int = 50) -> int:
     ids = [row.id for row in res]
     if not ids:
         return 0
-    async with httpx.AsyncClient(timeout=DELIVERY_TIMEOUT_SEC, trust_env=False) as client:
+    async with delivery_client() as client:
         for did in ids:
             try:
                 async with session.begin_nested():  # SAVEPOINT per delivery

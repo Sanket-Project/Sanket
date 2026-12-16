@@ -237,7 +237,6 @@ async def retry_delivery(
 ) -> dict[str, Any]:
     _require_admin(request)
     db = request.app.state.db
-    import httpx
 
     # Phase 1: Reset the delivery status in its own committed transaction.
     async with db.session(str(tenant_id)) as session:
@@ -256,7 +255,7 @@ async def retry_delivery(
 
     # Phase 2: Attempt delivery in a fresh session (previous one is closed).
     async with db.session(str(tenant_id)) as session:
-        async with httpx.AsyncClient(timeout=10.0) as client:
+        async with webhooks.delivery_client() as client:
             await webhooks._try_deliver(session, delivery_id, client)
         d = await session.scalar(select(WebhookDelivery).where(WebhookDelivery.id == delivery_id))
     return {
