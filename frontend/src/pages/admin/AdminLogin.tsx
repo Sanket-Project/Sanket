@@ -114,7 +114,7 @@ export function AdminLoginPage() {
           ) : (
             <form onSubmit={submitCode}>
               <VStack gap={3}>
-                <TextInput label="6-digit code from your authenticator app" value={code} onChange={setCode} isRequired />
+                <TextInput label="6-digit code from your authenticator app" value={code} onChange={setCode} autoComplete="one-time-code" inputMode="numeric" isRequired />
                 <Button label="Verify code" type="submit" variant="primary" isLoading={busy} />
               </VStack>
             </form>

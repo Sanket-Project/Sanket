@@ -1,7 +1,7 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
 import { FirebaseError } from "firebase/app";
-import { multiFactor, TotpMultiFactorGenerator, type TotpSecret } from "firebase/auth";
+import { multiFactor, TotpMultiFactorGenerator, type TotpSecret, type User } from "firebase/auth";
 import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
 import { Heading } from "@astryxdesign/core/Heading";
@@ -9,7 +9,7 @@ import { VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useAdminPrincipal } from "@/components/admin/principal";
-import { UnavailableState } from "@/components/ui/StateViews";
+import { LoadingState, UnavailableState } from "@/components/ui/StateViews";
 import { firebaseAuth, firebaseEnabled } from "@/lib/firebase";
 import { useAuthStore } from "@/stores/auth";
 
@@ -23,12 +23,26 @@ export function AdminSecurityPage() {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // Firebase restores the signed-in user from browser storage after the page
+  // loads, so currentUser can be null for a moment after a reload.
+  const [restored, setRestored] = useState(() => !firebaseAuth || Boolean(firebaseAuth.currentUser));
+  useEffect(() => {
+    if (restored || !firebaseAuth) return;
+    let live = true;
+    void firebaseAuth.authStateReady().finally(() => {
+      if (live) setRestored(true);
+    });
+    return () => {
+      live = false;
+    };
+  }, [restored]);
+
   async function signOutAndBack() {
     await logout();
     navigate("/admin/login", { replace: true });
   }
 
-  if (!firebaseEnabled || !firebaseAuth?.currentUser) {
+  if (!firebaseEnabled || !firebaseAuth) {
     return (
       <UnavailableState
         title="Two-step sign-in is not available on this stack"
@@ -36,7 +50,19 @@ export function AdminSecurityPage() {
       />
     );
   }
-  const user = firebaseAuth.currentUser;
+  if (!restored) return <LoadingState label="Loading your sign-in" />;
+  const restoredUser = firebaseAuth.currentUser;
+  if (!restoredUser) {
+    return (
+      <UnavailableState
+        title="Sign in again to manage two-step sign-in"
+        reason="This page could not find your sign-in in this browser."
+        action={<Button label="Sign out and sign in again" variant="primary" onClick={() => void signOutAndBack()} />}
+      />
+    );
+  }
+  // Typed once here so the handlers below keep "signed in" without re-checking.
+  const user: User = restoredUser;
   const enrolled = multiFactor(user).enrolledFactors.some((f) => f.factorId === TotpMultiFactorGenerator.FACTOR_ID);
 
   async function start() {
@@ -93,7 +119,7 @@ export function AdminSecurityPage() {
                 <Text as="p">Type this key into your app, or paste the link into an app that accepts one.</Text>
                 <Text type="code">{secret.secretKey}</Text>
                 <Text type="code" wordBreak="break-all">{secret.generateQrCodeUrl(user.email ?? principal.email, "SANKET Platform")}</Text>
-                <TextInput label="6-digit code from your authenticator app" value={code} onChange={setCode} isRequired />
+                <TextInput label="6-digit code from your authenticator app" value={code} onChange={setCode} autoComplete="one-time-code" inputMode="numeric" isRequired />
                 <Button label="Turn on two-step sign-in" type="submit" variant="primary" isLoading={busy} />
               </VStack>
             </form>

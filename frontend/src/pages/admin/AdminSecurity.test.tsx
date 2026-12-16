@@ -5,6 +5,12 @@ import { beforeEach, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   firebase: { enabled: true },
+  // Firebase restores the signed-in user from browser storage after the page
+  // loads; until authStateReady() resolves, currentUser is null.
+  auth: {
+    currentUser: { email: "ops@sanket.test" } as { email: string } | null,
+    authStateReady: () => Promise.resolve(),
+  },
   enrolled: [] as { factorId: string }[],
   enroll: vi.fn(),
   generateSecret: vi.fn(),
@@ -13,7 +19,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/lib/firebase", () => ({
   get firebaseEnabled() { return mocks.firebase.enabled; },
-  get firebaseAuth() { return mocks.firebase.enabled ? { currentUser: { email: "ops@sanket.test" } } : null; },
+  get firebaseAuth() { return mocks.firebase.enabled ? mocks.auth : null; },
 }));
 vi.mock("firebase/auth", () => ({
   multiFactor: () => ({ enrolledFactors: mocks.enrolled, getSession: vi.fn().mockResolvedValue("mfa-session"), enroll: mocks.enroll }),
@@ -37,6 +43,8 @@ function renderPage(principal = operator) {
 
 beforeEach(() => {
   mocks.firebase.enabled = true;
+  mocks.auth.currentUser = { email: "ops@sanket.test" };
+  mocks.auth.authStateReady = () => Promise.resolve();
   mocks.enrolled = [];
   mocks.enroll.mockReset().mockResolvedValue(undefined);
   mocks.generateSecret.mockReset().mockResolvedValue({
@@ -62,6 +70,33 @@ it("enrols an authenticator app with a typed secret, no QR library", async () =>
   expect(mocks.enroll).toHaveBeenCalledWith("enrol-assertion", "Authenticator app");
   // Astryx buttons carry their own hidden status region, so find the message by text.
   expect(await screen.findByText(/Sign out and sign in again/)).toHaveAttribute("role", "status");
+});
+
+it("waits for Firebase to restore the operator instead of calling it a dev-login stack", async () => {
+  let restore = () => {};
+  mocks.auth.currentUser = null;
+  mocks.auth.authStateReady = () => new Promise<void>((resolve) => { restore = resolve; });
+  renderPage();
+  expect(screen.queryByText("Two-step sign-in is not available on this stack")).not.toBeInTheDocument();
+  mocks.auth.currentUser = { email: "ops@sanket.test" };
+  restore();
+  expect(await screen.findByRole("button", { name: "Set up an authenticator app" })).toBeInTheDocument();
+});
+
+it("asks for a fresh sign-in when Firebase has no signed-in operator", async () => {
+  mocks.auth.currentUser = null;
+  renderPage();
+  expect(await screen.findByText("Sign in again to manage two-step sign-in")).toBeInTheDocument();
+  expect(screen.queryByText("Two-step sign-in is not available on this stack")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Sign out and sign in again" })).toBeInTheDocument();
+});
+
+it("lets the phone fill the set-up code and shows a number pad", async () => {
+  renderPage();
+  await userEvent.click(screen.getByRole("button", { name: "Set up an authenticator app" }));
+  const field = await screen.findByLabelText(/^6-digit code from your authenticator app/);
+  expect(field).toHaveAttribute("autocomplete", "one-time-code");
+  expect(field).toHaveAttribute("inputmode", "numeric");
 });
 
 it("tells an enrolled operator to sign in again with their code", () => {

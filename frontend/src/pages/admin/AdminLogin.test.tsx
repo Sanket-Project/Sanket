@@ -86,6 +86,16 @@ it("asks for the authenticator code when Firebase needs a second factor", async 
   expect(mocks.adopt).toHaveBeenCalledWith({ uid: "fb" });
 });
 
+it("lets the phone fill the sign-in code and shows a number pad", async () => {
+  mocks.firebase.enabled = true;
+  mocks.login.mockRejectedValue(new FirebaseError("auth/multi-factor-auth-required", ""));
+  renderLogin();
+  await submitPassword();
+  const field = await screen.findByLabelText(/^6-digit code from your authenticator app/);
+  expect(field).toHaveAttribute("autocomplete", "one-time-code");
+  expect(field).toHaveAttribute("inputmode", "numeric");
+});
+
 function httpError(status: number) {
   return Object.assign(new Error(`HTTP ${status}`), { response: { status, data: {} } });
 }
