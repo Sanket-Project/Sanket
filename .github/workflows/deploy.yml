@@ -33,9 +33,12 @@ concurrency:
 
 jobs:
   deploy:
+    # The automatic path deploys to GKE only when the repository variable
+    # DEPLOY_TARGET is 'gke'; with no cluster it would fail every main push.
     if: >-
       github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' &&
+      (vars.DEPLOY_TARGET == 'gke' &&
+       github.event.workflow_run.conclusion == 'success' &&
        github.event.workflow_run.event == 'push' &&
        github.event.workflow_run.head_repository.full_name == github.repository &&
        github.event.workflow_run.head_branch == github.event.repository.default_branch)

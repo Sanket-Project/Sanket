@@ -24,7 +24,10 @@ concurrency:
 
 jobs:
   deploy:
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    # Opt-in: set the repository variable PAGES_ENABLED=true after turning on
+    # GitHub Pages (Settings > Pages > Source: GitHub Actions). Without Pages,
+    # configure-pages fails every push to main.
+    if: vars.PAGES_ENABLED == 'true' && (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

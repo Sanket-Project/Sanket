@@ -36,7 +36,9 @@ jobs:
       - name: gitleaks detect
         # Hard gate on committed secrets: fails if any new leaks are found.
         # Fingerprints for known false-positives are pinned in .gitleaksignore.
-        run: gitleaks detect --source . --redact --no-banner
+        # --verbose prints each finding (secret redacted) with its Fingerprint,
+        # so a red run says exactly what to fix or pin in .gitleaksignore.
+        run: gitleaks detect --source . --redact --verbose --no-banner
 
   # Static analysis for Python security anti-patterns. The bandit ruleset via
   # ruff "S" is already enforced in backend-ci; this adds a deeper, dedicated pass.
