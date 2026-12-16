@@ -3,13 +3,23 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+// Usage: node scripts/check-admin-chunk.mjs [dist-dir]   (default: ../dist)
 const MARKER = "sanket-platform-admin-console";
-const dist = fileURLToPath(new URL("../dist/", import.meta.url));
+const dist = process.argv[2] ?? fileURLToPath(new URL("../dist/", import.meta.url));
 const html = readFileSync(join(dist, "index.html"), "utf8");
-const eager = new Set([
-  ...[...html.matchAll(/<script[^>]+src="\/?(assets\/[^"]+\.js)"/g)].map((m) => m[1]),
-  ...[...html.matchAll(/<link[^>]+rel="modulepreload"[^>]+href="\/?(assets\/[^"]+\.js)"/g)].map((m) => m[1]),
-]);
+// Vite prefixes asset URLs with its base path (VITE_BASE_PATH), so a build
+// served from /app/ names /app/assets/x.js: match the assets/ part under any base.
+const ASSET = /(?:^|\/)(assets\/[^"?#]+\.js)$/;
+const urls = [
+  ...[...html.matchAll(/<script[^>]+src="([^"]+)"/g)].map((m) => m[1]),
+  ...[...html.matchAll(/<link[^>]+rel="modulepreload"[^>]+href="([^"]+)"/g)].map((m) => m[1]),
+];
+const eager = new Set(urls.map((url) => url.match(ASSET)?.[1]).filter(Boolean));
+if (!eager.size) {
+  // Nothing to inspect means nothing was proven: refuse rather than pass.
+  console.error(`index.html names no script under assets/ (found: ${urls.join(", ") || "none"}); cannot check the customer bundle.`);
+  process.exit(1);
+}
 const leaked = [...eager].filter((file) => readFileSync(join(dist, file), "utf8").includes(MARKER));
 const adminChunks = readdirSync(join(dist, "assets"))
   .filter((file) => file.endsWith(".js") && readFileSync(join(dist, "assets", file), "utf8").includes(MARKER));
