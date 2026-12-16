@@ -441,12 +441,16 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def require_firebase_in_production(self) -> Settings:
-        """The local dev identity fallback must never be active in production."""
-        if self.app_env == "production" and not self.firebase_enabled:
+        """Shared environments need Firebase: dev-login exists only in development.
+
+        Without it a staging or production server would start and then refuse
+        every sign-in, so it refuses to start instead.
+        """
+        if self.app_env in ("staging", "production") and not self.firebase_enabled:
             raise ValueError(
                 "Firebase is not configured (FIREBASE_PROJECT_ID / "
-                "FIREBASE_CREDENTIALS_PATH) but APP_ENV=production. The local "
-                "dev-login fallback is disabled in production — configure Firebase."
+                f"FIREBASE_CREDENTIALS_PATH) but APP_ENV={self.app_env}. Dev-login "
+                "exists only in development, so nobody could sign in — configure Firebase."
             )
         return self
 
