@@ -116,6 +116,7 @@ def test_installs_required_packages(vm):
         "fail2ban",
         "rclone",
         "age",
+        "rsync",
     ):
         assert f" {package} " in install + " ", package
     docker_list = (root / "etc/apt/sources.list.d/docker.list").read_text(encoding="utf-8")
@@ -226,3 +227,84 @@ def test_partitions_unit_runs_the_maintenance_function():
     exec_start = _unit("sanket-partitions.service")["Service"]["ExecStart"]
     assert "exec -T postgres psql -U sanket_app -d sanket -v ON_ERROR_STOP=1" in exec_start
     assert "SELECT * FROM sanket_maintain_partitions();" in exec_start
+
+
+# --- refreshing a running VM (deploy-oracle.yml) -----------------------------
+
+
+def update(root: Path, fakes):
+    result = run_script(SCRIPT, "--update", env={**fakes.env, "SANKET_BOOTSTRAP_ROOT": str(root)})
+    assert result.returncode == 0, result.stdout + result.stderr
+    return fakes.calls()
+
+
+def test_update_refreshes_files_and_units_only(vm):
+    root, fakes = vm
+    bootstrap(root, fakes, *FIRST_RUN)
+    home = root / "opt" / "sanket"
+    (home / ".env").write_text("JWT_SECRET=keep\n", encoding="utf-8")
+    (home / "bin" / "deploy.sh").write_text("old release\n", encoding="utf-8")
+    (home / "compose.override.yml").write_text("services: {}\n", encoding="utf-8")
+    fakes.rules.write_bytes(b"")  # the first run made the user; nothing is missing now
+    before = len(fakes.calls())
+    calls = update(root, fakes)[before:]
+    assert (home / "bin" / "deploy.sh").read_bytes() == (ORACLE_PATH / "deploy.sh").read_bytes()
+    assert "systemctl daemon-reload" in calls
+    for skipped in ("apt-get", "iptables", "swapon", "fallocate", "sshd", "runuser", "useradd"):
+        assert not [c for c in calls if c.startswith(skipped)], skipped
+    assert (home / ".env").read_text(encoding="utf-8") == "JWT_SECRET=keep\n"
+    assert (home / "compose.override.yml").exists()
+
+
+def test_update_takes_no_domain(vm):
+    root, fakes = vm
+    result = run_script(
+        SCRIPT, "--update", "extra", env={**fakes.env, "SANKET_BOOTSTRAP_ROOT": str(root)}
+    )
+    assert result.returncode != 0
+    assert "usage" in result.stderr
+
+
+def test_copies_the_schema_sql_from_the_repo(vm):
+    root, fakes = vm
+    sql = root / "opt" / "sanket" / "sql"
+    bootstrap(root, fakes, *FIRST_RUN)
+    shipped = sorted(p.name for p in (ORACLE_PATH.parents[1] / "backend" / "sql").glob("*.sql"))
+    assert shipped
+    assert sorted(p.name for p in sql.glob("*.sql")) == shipped
+    (sql / "999_removed_upstream.sql").write_text("SELECT 1;\n", encoding="utf-8")
+    update(root, fakes)
+    assert not (sql / "999_removed_upstream.sql").exists()
+
+
+def test_scripts_are_executable_on_the_vm(vm):
+    root, fakes = vm
+    fakes.commands("chmod")
+    calls = bootstrap(root, fakes, *FIRST_RUN)
+    chmod = " ".join(c for c in calls if c.startswith("chmod 755"))
+    for script in (
+        "bin/deploy.sh",
+        "bin/backup.sh",
+        "bin/watchdog.sh",
+        "bin/standby/setup-primary.sh",
+    ):
+        assert script in chmod.replace("\\", "/"), script
+
+
+def test_scripts_are_committed_executable():
+    # systemd runs /opt/sanket/bin/*.sh directly; a checkout on the VM must
+    # carry the executable bit too.
+    listing = subprocess.run(
+        ["git", "ls-files", "-s", "--", "infra/oracle"],  # noqa: S607
+        cwd=ORACLE_PATH.parents[1],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    modes = {
+        line.split("\t")[1]: line.split()[0]
+        for line in listing.splitlines()
+        if line.endswith(".sh")
+    }
+    assert modes
+    assert {path for path, mode in modes.items() if mode != "100755"} == set()

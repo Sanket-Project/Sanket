@@ -11,25 +11,35 @@ permissions:
   security-events: write
 
 jobs:
+  # One image per architecture, scanned, then pushed by digest. The manifest
+  # job below joins each image's two digests into one multi-arch reference.
   build:
     if: github.event_name == 'pull_request' || github.ref_name == github.event.repository.default_branch || startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
+    name: build ${{ matrix.image.name }} (${{ matrix.arch.suffix }})
+    runs-on: ${{ matrix.arch.runner }}
     strategy:
       fail-fast: false
       matrix:
-        include:
+        image:
           - { name: backend, context: backend, dockerfile: backend/Dockerfile }
           - { name: ml-api, context: backend/ml, dockerfile: backend/ml/Dockerfile }
           - { name: frontend, context: frontend, dockerfile: frontend/Dockerfile }
+        # amd64 for GKE, arm64 for the Oracle Ampere VM. GitHub's arm64
+        # runners are free for public repositories; a private repository
+        # would need QEMU on an amd64 runner instead (slow for the ML image).
+        arch:
+          - { runner: ubuntu-24.04, platform: linux/amd64, suffix: amd64 }
+          - { runner: ubuntu-24.04-arm, platform: linux/arm64, suffix: arm64 }
     steps:
       - uses: actions/checkout@v4
       - name: Resolve image reference
         id: image
         env:
           OWNER: ${{ github.repository_owner }}
-          IMAGE: ${{ matrix.name }}
+          IMAGE: ${{ matrix.image.name }}
+          ARCH: ${{ matrix.arch.suffix }}
         run: |
-          echo "ref=ghcr.io/${OWNER,,}/$IMAGE:sha-$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+          echo "ref=ghcr.io/${OWNER,,}/$IMAGE:sha-$GITHUB_SHA-$ARCH" >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-buildx-action@v3
 
@@ -44,8 +54,8 @@ jobs:
         id: build
         uses: docker/build-push-action@v6
         with:
-          context: ${{ matrix.context }}
-          file: ${{ matrix.dockerfile }}
+          context: ${{ matrix.image.context }}
+          file: ${{ matrix.image.dockerfile }}
           load: true
           push: false
           tags: ${{ steps.image.outputs.ref }}
@@ -54,10 +64,10 @@ jobs:
             org.opencontainers.image.revision=${{ github.sha }}
           build-args: |
             GIT_SHA=${{ github.sha }}
-            ${{ matrix.name == 'ml-api' && format('INSTALL_TIMESTRAL={0}', vars.BUILD_TIMESTRAL == 'true' && 'true' || 'false') || '' }}
-          cache-from: type=gha,scope=${{ matrix.name }}
-          cache-to: type=gha,scope=${{ matrix.name }},mode=max
-          platforms: linux/amd64
+            ${{ matrix.image.name == 'ml-api' && format('INSTALL_TIMESTRAL={0}', vars.BUILD_TIMESTRAL == 'true' && 'true' || 'false') || '' }}
+          cache-from: type=gha,scope=${{ matrix.image.name }}-${{ matrix.arch.suffix }}
+          cache-to: type=gha,scope=${{ matrix.image.name }}-${{ matrix.arch.suffix }},mode=max
+          platforms: ${{ matrix.arch.platform }}
 
       - name: Trivy advisory report
         id: advisory
@@ -66,7 +76,7 @@ jobs:
         with:
           image-ref: ${{ steps.image.outputs.ref }}
           format: sarif
-          output: trivy-${{ matrix.name }}.sarif
+          output: trivy-${{ matrix.image.name }}-${{ matrix.arch.suffix }}.sarif
           severity: CRITICAL,HIGH
           exit-code: "0"
           trivyignores: .trivyignore
@@ -75,8 +85,8 @@ jobs:
         if: steps.advisory.outcome == 'success'
         continue-on-error: true
         with:
-          sarif_file: trivy-${{ matrix.name }}.sarif
-          category: trivy-${{ matrix.name }}
+          sarif_file: trivy-${{ matrix.image.name }}-${{ matrix.arch.suffix }}.sarif
+          category: trivy-${{ matrix.image.name }}-${{ matrix.arch.suffix }}
 
       - name: Trivy gate (block on fixable CRITICAL)
         uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1
@@ -88,27 +98,82 @@ jobs:
           exit-code: "1"
           trivyignores: .trivyignore
 
-      - name: Publish scanned image and record digest
+      - name: Push the scanned image and record its digest
         if: github.event_name != 'pull_request'
         env:
-          IMAGE: ${{ matrix.name }}
+          IMAGE: ${{ matrix.image.name }}
+          ARCH: ${{ matrix.arch.suffix }}
           IMAGE_TAG: ${{ steps.image.outputs.ref }}
-          BUILD_TIMESTRAL: ${{ matrix.name == 'ml-api' && vars.BUILD_TIMESTRAL == 'true' }}
         run: |
           # Use the digest returned by pushing this exact local image rather than resolving
           # a tag which could have changed after the push.
           docker image push "$IMAGE_TAG" | tee image-push.log
           digest=$(awk '$2 == "digest:" && $3 ~ /^sha256:[0-9a-f]+$/ { print $3 }' image-push.log)
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
-          jq -n --arg repository "$GITHUB_REPOSITORY" --arg commit "$GITHUB_SHA" \
-            --arg name "$IMAGE" --arg image "${IMAGE_TAG%:*}@$digest" \
-            --arg timestral "$BUILD_TIMESTRAL" \
-            '{repository:$repository, commit:$commit, name:$name, image:$image, timestral:($timestral=="true")}' \
-            > "receipt-$IMAGE.json"
-          echo "`$IMAGE` · `${IMAGE_TAG%:*}@$digest`" >> "$GITHUB_STEP_SUMMARY"
+          mkdir -p digest
+          printf '%s\n' "$digest" > "digest/$ARCH"
 
       - uses: actions/upload-artifact@v4
         if: github.event_name != 'pull_request'
+        with:
+          name: digest-${{ matrix.image.name }}-${{ matrix.arch.suffix }}
+          path: digest/${{ matrix.arch.suffix }}
+          if-no-files-found: error
+          retention-days: 1
+
+  # Joins each image's scanned amd64 and arm64 digests into one multi-arch
+  # manifest and records that manifest's digest in the release receipt that
+  # deploy.yml (GKE) and deploy-oracle.yml (Oracle VM) deploy from.
+  manifest:
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        name: [backend, ml-api, frontend]
+    steps:
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: digest-${{ matrix.name }}-*
+          path: digest
+          merge-multiple: true
+
+      - name: Publish the multi-arch manifest and record its digest
+        env:
+          OWNER: ${{ github.repository_owner }}
+          IMAGE: ${{ matrix.name }}
+          BUILD_TIMESTRAL: ${{ matrix.name == 'ml-api' && vars.BUILD_TIMESTRAL == 'true' }}
+        run: |
+          repo="ghcr.io/${OWNER,,}/$IMAGE"
+          amd64=$(cat digest/amd64)
+          arm64=$(cat digest/arm64)
+          [[ "$amd64" =~ ^sha256:[0-9a-f]{64}$ ]]
+          [[ "$arm64" =~ ^sha256:[0-9a-f]{64}$ ]]
+          docker buildx imagetools create --tag "$repo:sha-$GITHUB_SHA" "$repo@$amd64" "$repo@$arm64"
+          digest=$(docker buildx imagetools inspect "$repo:sha-$GITHUB_SHA" --format '{{json .Manifest}}' | jq -er .digest)
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          # Read back by tag, so check it before recording it: one linux/amd64
+          # and one linux/arm64 image (attestations, platform unknown, may sit
+          # beside them when the runner's Docker keeps them).
+          docker buildx imagetools inspect "$repo@$digest" --raw |
+            jq -e '[.manifests[] | select(.platform.os == "linux") | .platform.architecture] | sort == ["amd64", "arm64"]' >/dev/null
+          jq -n --arg repository "$GITHUB_REPOSITORY" --arg commit "$GITHUB_SHA" \
+            --arg name "$IMAGE" --arg image "$repo@$digest" \
+            --arg timestral "$BUILD_TIMESTRAL" \
+            '{repository:$repository, commit:$commit, name:$name, image:$image, timestral:($timestral=="true")}' \
+            > "receipt-$IMAGE.json"
+          echo "\`$IMAGE\` · \`$repo@$digest\` (amd64 + arm64)" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
         with:
           name: release-image-${{ matrix.name }}
           path: receipt-${{ matrix.name }}.json

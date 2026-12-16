@@ -5,6 +5,10 @@
 #   sudo bash ./bootstrap.sh <domain>
 #
 # <domain> is the site's name: a real domain, or <ip-with-dashes>.sslip.io.
+# Run from a checkout (infra/oracle next to backend/sql) so the schema SQL
+# is copied too. On a running VM, `sudo bash ./bootstrap.sh --update` only
+# refreshes the files under /opt/sanket and the systemd units: that is what
+# deploy-oracle.yml runs before every deploy.
 # Tests set SANKET_BOOTSTRAP_ROOT so every file lands in a scratch folder.
 set -euo pipefail
 
@@ -28,7 +32,7 @@ install_packages() {
     >"$ROOT/etc/apt/sources.list.d/docker.list"
   apt-get update -q
   apt-get install -y -q docker-ce docker-ce-cli containerd.io docker-buildx-plugin \
-    docker-compose-plugin unattended-upgrades fail2ban rclone age iptables-persistent
+    docker-compose-plugin unattended-upgrades fail2ban rclone age iptables-persistent rsync
   # Ubuntu's unattended-upgrades applies security updates only; never reboot
   # the one server on its own.
   cat >"$ROOT/etc/apt/apt.conf.d/20auto-upgrades" <<'CONF'
@@ -110,9 +114,20 @@ create_user_and_tree() {
   cp "$HERE/postgres/"* "$home/postgres/"
   cp "$HERE/monitoring/"* "$home/monitoring/"
   cp "$HERE/"*.sh "$home/bin/"
+  # systemd and the runbook run these directly, whatever mode they arrived with.
+  chmod 755 "$home/bin/"*.sh
   if [ -d "$HERE/standby" ]; then
     mkdir -p "$home/bin/standby"
     cp "$HERE/standby/"*.sh "$home/bin/standby/"
+    chmod 755 "$home/bin/standby/"*.sh
+  fi
+  # deploy.sh builds the database's first-start scripts from this copy.
+  local sql="$HERE/../../backend/sql"
+  if [ -d "$sql" ]; then
+    rm -f "$home/sql/"*.sql
+    cp "$sql/"*.sql "$home/sql/"
+  else
+    log "no backend/sql next to infra/oracle: copy it to $APP/sql before the first deploy"
   fi
   # The frontend mounts this file; it must exist (not become a folder) before
   # the first deploy writes the real one.
@@ -142,12 +157,18 @@ ensure_env() {
 
 main() {
   if [ $# -ne 1 ]; then
-    echo "usage: bootstrap.sh <domain>" >&2
+    echo "usage: bootstrap.sh <domain> | bootstrap.sh --update" >&2
     exit 2
   fi
   if [ -z "$ROOT" ] && [ "$EUID" -ne 0 ]; then
     echo "bootstrap.sh: run as root (sudo)." >&2
     exit 1
+  fi
+  if [ "$1" = --update ]; then
+    create_user_and_tree
+    install_units
+    log "files and units refreshed from $HERE; .env and secrets left as they are."
+    return
   fi
   install_packages
   harden_ssh
