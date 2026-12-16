@@ -78,6 +78,41 @@ def test_credentials_inside_urls_are_scrubbed_from_any_text():
     assert "pw@" not in out["error"]
 
 
+# Deferred minors from the 15 Dec review: private keys and credential blobs
+# were kept, a password containing "@" leaked its tail, and boolean flags
+# about secrets ("has_password") were blanked for nothing.
+def test_private_keys_and_credentials_are_redacted():
+    out = redact_secrets(
+        None,
+        "info",
+        {
+            "event": "x",
+            "private_key": "-----BEGIN PRIVATE KEY-----abc",
+            "credentials": {"client_email": "svc@x.iam"},
+            "firebase_credentials_json": '{"private_key": "abc"}',
+        },
+    )
+
+    for key in ("private_key", "credentials", "firebase_credentials_json"):
+        assert out[key] == "[redacted]", key
+
+
+def test_a_password_containing_at_is_scrubbed_whole():
+    out = redact_secrets(None, "error", {"event": "cannot reach postgresql://app:p@ss@word@db:5432/x"})
+
+    assert "ss@word" not in out["event"]
+    assert "word@" not in out["event"]
+    assert "app:[redacted]@db:5432/x" in out["event"]
+
+
+def test_boolean_flags_about_secrets_are_kept():
+    event = {"event": "x", "has_password": True, "password_set": False, "token": None}
+
+    out = redact_secrets(None, "info", dict(event))
+
+    assert out == event
+
+
 def test_redaction_runs_for_every_log_line(capsys):
     import logging
 

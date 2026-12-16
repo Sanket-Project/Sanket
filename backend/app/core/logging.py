@@ -21,10 +21,14 @@ REDACTED = "[redacted]"
 # "Authorization") or the name ends in one of the suffixes ("refresh_token",
 # "api_key"). Counters such as "input_tokens" or flags such as
 # "token_reissued" are kept.
-_SECRET_WORDS = frozenset({"password", "passwd", "secret", "authorization", "cookie"})
-_SECRET_SUFFIXES = ("token", "api_key", "apikey", "dsn", "database_url")
+_SECRET_WORDS = frozenset(
+    {"password", "passwd", "secret", "authorization", "cookie", "credential", "credentials"}
+)
+_SECRET_SUFFIXES = ("token", "api_key", "apikey", "private_key", "dsn", "database_url")
 # user:password@ inside any URL in any text, e.g. a driver error naming its DSN.
-_URL_CREDENTIALS = re.compile(r"(?i)(\b[a-z][a-z0-9+.-]*://[^:/@\s]*:)[^@\s/]+@")
+# The password runs to the LAST "@" before the path, so one containing "@" is
+# scrubbed whole.
+_URL_CREDENTIALS = re.compile(r"(?i)(\b[a-z][a-z0-9+.-]*://[^:/@\s]*:)[^\s/]+@")
 # A secret-named query parameter in any text, e.g. the realtime socket's
 # "/ws?token=...": browsers cannot send headers on a socket handshake.
 _QUERY_PARAM = re.compile(r"([?&])([A-Za-z0-9_.-]+)=([^&#\s\"']*)")
@@ -46,7 +50,10 @@ def _scrub(value: Any) -> Any:
         return _QUERY_PARAM.sub(_redact_query_param, value)
     if isinstance(value, dict):
         return {
-            k: REDACTED if isinstance(k, str) and _is_secret_key(k) else _scrub(v)
+            # A flag such as has_password=True cannot leak a secret; keep it.
+            k: REDACTED
+            if isinstance(k, str) and _is_secret_key(k) and not isinstance(v, bool | None)
+            else _scrub(v)
             for k, v in value.items()
         }
     if isinstance(value, list | tuple):
