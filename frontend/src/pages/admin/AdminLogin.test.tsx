@@ -86,9 +86,30 @@ it("asks for the authenticator code when Firebase needs a second factor", async 
   expect(mocks.adopt).toHaveBeenCalledWith({ uid: "fb" });
 });
 
+function httpError(status: number) {
+  return Object.assign(new Error(`HTTP ${status}`), { response: { status, data: {} } });
+}
+
 it("explains a wrong password without revealing whether the account exists", async () => {
-  mocks.login.mockRejectedValue(new Error("401"));
+  mocks.login.mockRejectedValue(httpError(401));
   renderLogin();
   await submitPassword();
   expect(await screen.findByRole("alert")).toHaveTextContent("Email or password is incorrect.");
+});
+
+// Review finding: every failure used to read as a wrong password, which hid a
+// refused email address during the M1 live check and would send an operator
+// into the lockout when the server is simply down.
+it.each([
+  ["the server cannot be reached", () => new Error("Network Error"), "Couldn't reach the server. Check your connection, then try again."],
+  ["the server fails", () => httpError(503), "The server had a problem. Try again in a moment."],
+  ["there were too many attempts", () => httpError(429), "Too many attempts. Wait a few minutes, then try again."],
+  ["Firebase counts too many attempts", () => new FirebaseError("auth/too-many-requests", ""), "Too many attempts. Wait a few minutes, then try again."],
+  ["the email address is refused", () => httpError(422), "That email address can't sign in here. Use your staff email."],
+  ["Firebase rejects the password", () => new FirebaseError("auth/invalid-credential", ""), "Email or password is incorrect."],
+])("says what went wrong when %s", async (_case, makeError, message) => {
+  mocks.login.mockRejectedValue(makeError());
+  renderLogin();
+  await submitPassword();
+  expect(await screen.findByRole("alert")).toHaveTextContent(message);
 });

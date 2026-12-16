@@ -20,6 +20,26 @@ function needsSecondFactor(error: unknown): error is MultiFactorError {
   return error instanceof FirebaseError && error.code === "auth/multi-factor-auth-required";
 }
 
+const WRONG_PASSWORD = "Email or password is incorrect.";
+const TOO_MANY = "Too many attempts. Wait a few minutes, then try again.";
+const UNREACHABLE = "Couldn't reach the server. Check your connection, then try again.";
+
+/** Name the real failure: only a refused credential reads as a wrong password. */
+function signInErrorMessage(error: unknown): string {
+  if (error instanceof FirebaseError) {
+    if (error.code === "auth/too-many-requests") return TOO_MANY;
+    if (error.code === "auth/network-request-failed") return UNREACHABLE;
+    if (error.code === "auth/user-disabled") return "This account is switched off. Ask a super admin.";
+    return WRONG_PASSWORD;
+  }
+  const status = (error as { response?: { status?: unknown } } | null)?.response?.status;
+  if (typeof status !== "number") return UNREACHABLE;
+  if (status === 429) return TOO_MANY;
+  if (status === 422) return "That email address can't sign in here. Use your staff email.";
+  if (status >= 500) return "The server had a problem. Try again in a moment.";
+  return WRONG_PASSWORD;
+}
+
 export function AdminLoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -52,7 +72,7 @@ export function AdminLoginPage() {
         if (hint) setStep({ kind: "code", resolver, hintUid: hint.uid });
         else setError("This account's second step is not an authenticator app. Ask a super admin to reset it.");
       } else {
-        setError("Email or password is incorrect.");
+        setError(signInErrorMessage(err));
       }
     } finally {
       setBusy(false);
