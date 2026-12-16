@@ -1,0 +1,123 @@
+"""The production stack: one VM, only Caddy on the internet (spec: The stack)."""
+
+from __future__ import annotations
+
+import re
+
+import pytest
+
+from tests.oracle.conftest import ORACLE_PATH, load_compose
+
+MEMORY = {
+    "caddy": "128m",
+    "frontend": "128m",
+    "backend": "1536m",
+    "worker": "1024m",
+    "ml-api": "5120m",
+    "postgres": "2048m",
+    "redis": "384m",
+}
+APP_IMAGES = {
+    "frontend": "${FRONTEND_IMAGE}",
+    "backend": "${BACKEND_IMAGE}",
+    "worker": "${BACKEND_IMAGE}",
+    "ml-api": "${ML_IMAGE}",
+    "release-worker": "${ML_IMAGE}",
+}
+SECRET_KEY = re.compile(r"SECRET|TOKEN|PASSWORD|KEY|DSN")
+VAR_REF = re.compile(r"^\$\{[A-Z0-9_]+\}$")
+
+
+@pytest.fixture(scope="module")
+def services() -> dict:
+    return load_compose()["services"]
+
+
+def test_only_caddy_publishes_ports(services):
+    assert services["caddy"]["ports"] == ["80:80", "443:443"]
+    for name, svc in services.items():
+        if name in ("caddy", "prometheus", "grafana"):
+            continue
+        assert "ports" not in svc, f"{name} publishes ports"
+    for name in ("prometheus", "grafana"):
+        assert services[name]["ports"], name
+        assert all(str(p).startswith("127.0.0.1:") for p in services[name]["ports"]), name
+
+
+def test_every_service_is_bounded(services):
+    for name, svc in services.items():
+        assert svc["restart"] == "unless-stopped", name
+        assert svc.get("mem_limit"), f"{name} has no memory limit"
+        if name in MEMORY:
+            assert svc["mem_limit"] == MEMORY[name], name
+        check = svc.get("healthcheck")
+        assert check and not check.get("disable"), f"{name} has no healthcheck"
+        assert svc["logging"] == {
+            "driver": "json-file",
+            "options": {"max-size": "10m", "max-file": "3"},
+        }, name
+    assert "--check" in services["worker"]["healthcheck"]["test"]
+
+
+def test_images_are_pinned(services):
+    for name, svc in services.items():
+        image = svc["image"]
+        if name in APP_IMAGES:
+            assert image == APP_IMAGES[name], name
+            continue
+        assert ":" in image and not image.endswith(":latest"), f"{name}: {image}"
+
+
+def test_production_env_without_inline_secrets(services):
+    for name in ("backend", "worker"):
+        assert services[name]["environment"]["APP_ENV"] == "production", name
+    for name, svc in services.items():
+        for key, value in (svc.get("environment") or {}).items():
+            if SECRET_KEY.search(key) and key != "FIREBASE_CREDENTIALS_PATH":
+                assert VAR_REF.match(str(value)), f"{name}.{key} is not a ${{VAR}} reference"
+
+
+def test_backend_counts_both_proxies(services):
+    # Caddy adds the client to X-Forwarded-For and nginx adds Caddy: the client
+    # is two hops back, or every visitor shares one rate limit.
+    for name in ("backend", "worker"):
+        assert services[name]["environment"]["TRUSTED_PROXY_COUNT"] == "2", name
+
+
+def test_optional_services_are_profiled(services):
+    assert services["release-worker"]["profiles"] == ["model-release"]
+    assert services["prometheus"]["profiles"] == ["monitoring"]
+    assert services["grafana"]["profiles"] == ["monitoring"]
+    for name, svc in services.items():
+        if name not in ("release-worker", "prometheus", "grafana"):
+            assert "profiles" not in svc, name
+
+
+def test_redis_requires_password(services):
+    command = " ".join(services["redis"]["command"])
+    assert "requirepass" in command and "appendonly yes" in command
+    # The password stays an environment variable inside the container, so it
+    # never shows in `ps` or in the container's recorded command.
+    assert "$$REDIS_PASSWORD" in command
+    assert services["redis"]["environment"]["REDIS_PASSWORD"] == "${REDIS_PASSWORD}"
+
+
+def _site_block(caddyfile: str) -> str:
+    match = re.search(r"^\{\$SANKET_DOMAIN\}\s*\{(.*)^\}", caddyfile, re.M | re.S)
+    assert match, "no {$SANKET_DOMAIN} site block"
+    return match.group(1)
+
+
+def test_caddy_proxies_only_frontend():
+    caddyfile = (ORACLE_PATH / "Caddyfile").read_text(encoding="utf-8")
+    block = _site_block(caddyfile)
+    targets = re.findall(r"reverse_proxy\s+(?:@\w+\s+)?(\S+)", block)
+    assert targets == ["frontend:8080"]
+
+
+def test_caddy_keeps_the_ml_api_off_the_internet():
+    # nginx forwards /ml/* to the ML API for single-host dev; production
+    # answers 404 for it before anything is proxied.
+    block = _site_block((ORACLE_PATH / "Caddyfile").read_text(encoding="utf-8"))
+    assert re.search(r"@internal\s+path\s+/ml\s+/ml/\*", block)
+    assert re.search(r"respond\s+@internal\s+404", block)

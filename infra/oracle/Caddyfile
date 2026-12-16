@@ -1,0 +1,16 @@
+# SANKET production edge. Caddy gets and renews the HTTPS certificate for
+# SANKET_DOMAIN (a real domain, or <ip-with-dashes>.sslip.io) and hands every
+# request to the frontend nginx, which serves the app and proxies /api and /ws
+# to the backend. HSTS and the other security headers come from nginx.
+#
+# Caddy replaces any X-Forwarded-For a visitor sends with the visitor's real
+# address, which is what the backend's TRUSTED_PROXY_COUNT=2 relies on.
+
+{$SANKET_DOMAIN} {
+	# nginx forwards /ml/* to the ML API for single-host development; in
+	# production the ML API stays internal.
+	@internal path /ml /ml/*
+	respond @internal 404
+
+	reverse_proxy frontend:8080
+}

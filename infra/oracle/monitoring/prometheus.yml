@@ -1,0 +1,13 @@
+# Opt-in monitoring profile. The backend's /metrics needs METRICS_TOKEN, which
+# make-env.sh also writes to secrets/metrics_token.
+global:
+  scrape_interval: 30s
+
+scrape_configs:
+  - job_name: backend
+    metrics_path: /metrics
+    authorization:
+      type: Bearer
+      credentials_file: /etc/prometheus/metrics_token
+    static_configs:
+      - targets: ["backend:8000"]
