@@ -71,7 +71,8 @@ it("asks before deactivating, then removes access", async () => {
   renderPanel();
   await userEvent.click(await screen.findByRole("button", { name: "Deactivate Asha Analyst" }));
   const dialog = await screen.findByRole("dialog");
-  expect(within(dialog).getByText(/signed out/i)).toBeInTheDocument();
+  expect(within(dialog).getByText(/lose access within two minutes/i)).toBeInTheDocument();
+  expect(within(dialog).queryByText(/straight away/i)).not.toBeInTheDocument();
   expect(team.update).not.toHaveBeenCalled();
   await userEvent.click(within(dialog).getByRole("button", { name: "Deactivate" }));
   await waitFor(() => expect(team.update).toHaveBeenCalledWith("a", { is_active: false }));

@@ -161,7 +161,7 @@ export function TeamPanel() {
       <ConfirmDialog
         open={confirming !== null}
         title={confirming ? `Deactivate ${confirming.full_name}?` : "Deactivate member?"}
-        message="They are signed out straight away and can't use this workspace until an owner or admin reactivates them. Nothing they created is deleted."
+        message="They lose access within two minutes and can't use this workspace until an owner or admin reactivates them. Nothing they created is deleted."
         confirmLabel="Deactivate"
         loading={update.isPending}
         onConfirm={() => confirming && change(confirming.id, { is_active: false })}
