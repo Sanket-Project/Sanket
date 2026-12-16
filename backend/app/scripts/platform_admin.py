@@ -294,6 +294,13 @@ def main(argv: list[str] | None = None) -> int:
         sub.add_parser(name).add_argument("--slug", required=True)
     sub.add_parser("list")
     args = parser.parse_args(argv)
+    if args.command == "grant" and args.dev_password:
+        app_env = get_settings().app_env
+        if app_env != "development":
+            # dev-login answers 404 outside development: such a password could
+            # never be used, so refuse rather than store a dormant credential.
+            print(f"--dev-password is for development only, not {app_env}.", file=sys.stderr)
+            return 2
     url = os.environ.get("MIGRATION_DATABASE_URL")
     if not url:
         print(

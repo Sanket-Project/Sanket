@@ -92,3 +92,23 @@ def test_main_requires_the_migration_credential(monkeypatch, capsys):
     monkeypatch.delenv("MIGRATION_DATABASE_URL", raising=False)
     assert cli.main(["list"]) == 2
     assert "MIGRATION_DATABASE_URL" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("app_env", ["staging", "production"])
+def test_grant_refuses_a_dev_password_outside_development(monkeypatch, capsys, app_env):
+    # dev-login answers 404 outside development, so a dev password there is a
+    # credential nobody should hold: refuse before prompting or connecting.
+    from types import SimpleNamespace
+
+    monkeypatch.setenv("MIGRATION_DATABASE_URL", "postgresql+asyncpg://nobody:x@127.0.0.1:9/none")
+    monkeypatch.setattr(
+        cli,
+        "get_settings",
+        lambda: SimpleNamespace(app_env=app_env, platform_operator_tenant_slug=SLUG),
+    )
+    monkeypatch.setattr(
+        cli.getpass, "getpass", lambda *_: pytest.fail("prompted for a dev password")
+    )
+    argv = ["grant", "--email", "ops@sanket-dev.com", "--role", "admin", "--name", "Ops"]
+    assert cli.main([*argv, "--dev-password"]) == 2
+    assert f"--dev-password is for development only, not {app_env}" in capsys.readouterr().err
