@@ -19,27 +19,23 @@
 # for the local rehearsal (refs without a digest).
 set -euo pipefail
 
-SANKET_HOME=${SANKET_HOME:-/opt/sanket}
-ENV_FILE="$SANKET_HOME/.env"
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=lib.sh
+. "$HERE/lib.sh"
+
 STATE="$SANKET_HOME/state"
 HEALTH_TIMEOUT_S=${HEALTH_TIMEOUT_S:-600}
-HEALTH_INTERVAL_S=${HEALTH_INTERVAL_S:-10}
 IMAGE_KEYS=(BACKEND_IMAGE ML_IMAGE FRONTEND_IMAGE)
 # Seed scripts for local development only: the dev workspace has a password
 # published in the repository. Production starts with no workspace at all.
 DEV_ONLY_SQL=(011_dev_subscription.sql 013_sandbox_user.sql)
 
-log() { printf '==> %s\n' "$*"; }
 fail() {
   local code=$1
   shift
   printf 'deploy.sh: %s\n' "$*" >&2
   exit "$code"
 }
-
-compose() { docker compose -f "$SANKET_HOME/compose.yml" "$@"; }
-
-env_get() { grep -E "^$1=" "$ENV_FILE" | tail -n 1 | cut -d= -f2-; }
 
 refs_from() { # file -> "backend ml frontend" (empty when the file is missing)
   local file=$1 key
@@ -112,26 +108,14 @@ snapshot() {
 }
 
 migrate() { # backend-ref
-  export MIGRATION_DATABASE_URL
-  MIGRATION_DATABASE_URL=$(env_get MIGRATION_DATABASE_URL)
-  if ! BACKEND_IMAGE=$1 compose run --rm -e MIGRATION_DATABASE_URL backend python -m alembic upgrade head; then
-    fail 2 "migration failed; the running release is untouched."
-  fi
+  run_migrations "$1" || fail 2 "migration failed; the running release is untouched."
 }
 
-sql_quote() { printf "'%s'" "${1//\'/\'\'}"; }
-
-set_role_passwords() {
-  # From .env, through stdin (never argv), before any app container starts, so
-  # the init script's 'changeme' never serves traffic. Every deploy, so a
-  # rotated password in .env takes effect on the next release.
-  local sql=""
-  sql+="ALTER ROLE sanket_app WITH PASSWORD $(sql_quote "$(env_get SANKET_APP_DB_PASSWORD)");"$'\n'
-  sql+="ALTER ROLE sanket_scheduler WITH PASSWORD $(sql_quote "$(env_get SANKET_SCHEDULER_DB_PASSWORD)");"$'\n'
-  sql+="ALTER ROLE sanket_platform_read WITH PASSWORD $(sql_quote "$(env_get SANKET_PLATFORM_DB_PASSWORD)");"$'\n'
-  if ! printf '%s' "$sql" | compose exec -T postgres psql -U postgres -d sanket -v ON_ERROR_STOP=1 -q >/dev/null; then
-    fail 2 "could not set the database role passwords; the running release is untouched."
-  fi
+passwords() {
+  # From .env, before any app container starts, so the init script's
+  # 'changeme' never serves traffic. Every deploy, so a rotated password in
+  # .env takes effect on the next release.
+  set_role_passwords || fail 2 "could not set the database role passwords; the running release is untouched."
 }
 
 js_string() { local v=${1//\\/\\\\}; printf '"%s"' "${v//\"/\\\"}"; }
@@ -144,20 +128,6 @@ write_runtime_config() {
     "$(js_string "$(env_get FIREBASE_WEB_API_KEY)")" "$(js_string "$(env_get FIREBASE_AUTH_DOMAIN)")" \
     "$(js_string "$(env_get FIREBASE_PROJECT_ID)")" "$(js_string "$(env_get FIREBASE_APP_ID)")" \
     >"$STATE/sanket-config.js"
-}
-
-probe() { compose exec -T caddy wget -qO /dev/null "$1" >/dev/null 2>&1; }
-
-wait_healthy() { # timeout-seconds
-  local deadline=$((SECONDS + $1))
-  log "waiting for /livez, /health and the ML API's /ready (within $1 s)"
-  while :; do
-    if probe http://backend:8000/livez && probe http://backend:8000/health && probe http://ml-api:8001/ready; then
-      return 0
-    fi
-    [ "$SECONDS" -lt "$deadline" ] || return 1
-    sleep "$HEALTH_INTERVAL_S"
-  done
 }
 
 start() { # backend ml frontend
@@ -186,6 +156,10 @@ main() {
   [ $# -eq 3 ] || fail 1 "usage: deploy.sh <backend-ref> <ml-ref> <frontend-ref>"
   validate "$@"
   [ -f "$ENV_FILE" ] || fail 1 "$ENV_FILE is missing; run make-env.sh first."
+  local blank
+  if ! blank=$(missing_role_password); then
+    fail 2 "$blank is empty in $ENV_FILE; a blank password would lock the app out of its database. Nothing changed."
+  fi
   mkdir -p "$STATE"
   if command -v flock >/dev/null 2>&1; then
     exec 9>"$STATE/deploy.lock"
@@ -202,7 +176,7 @@ main() {
   snapshot
   log "migrations"
   migrate "$1"
-  set_role_passwords
+  passwords
   log "starting the release"
   start "$@"
 

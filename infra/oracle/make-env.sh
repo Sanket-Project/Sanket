@@ -21,7 +21,7 @@ secret() {
 }
 
 write_env() {
-  local out=$1 domain=$2 passphrase_file=$3
+  local out=$1 domain=$2 identity_file=$3
   local pg_super app_db scheduler_db platform_db replication_db redis
   pg_super=$(secret)
   app_db=$(secret)
@@ -73,7 +73,9 @@ FIREBASE_APP_ID=
 DEEPSEEK_API_KEY=
 
 # Backups (owner: Object Storage bucket + Customer Secret Key in secrets/rclone.conf).
-BACKUP_PASSPHRASE_FILE=$passphrase_file
+# Backups are encrypted to this age key; its .pub file is the public half. Keep
+# a copy of the key in your password manager: without it no backup can be read.
+BACKUP_IDENTITY_FILE=$identity_file
 RCLONE_REMOTE=
 
 # Alerts (owner: Healthchecks.io ping URLs; Sentry DSN is optional).
@@ -107,15 +109,20 @@ main() {
   mkdir -p "$secrets"
   chmod 700 "$secrets"
 
-  # The backup passphrase outlives any one .env: every backup ever taken is
-  # encrypted with it. Keep an existing one.
-  if [ ! -s "$secrets/backup.passphrase" ]; then
-    secret >"$secrets/backup.passphrase"
-    chmod 600 "$secrets/backup.passphrase"
+  # The backup key outlives any one .env: every backup ever taken is encrypted
+  # to it. Keep an existing one. An age identity, not a passphrase: age reads
+  # passphrases only from a terminal, and the nightly timer has none.
+  local key="$secrets/backup.agekey"
+  if [ ! -s "$key" ]; then
+    age-keygen >"$key.tmp" 2>/dev/null
+    chmod 600 "$key.tmp"
+    mv "$key.tmp" "$key"
   fi
+  age-keygen -y "$key" >"$key.pub"
+  chmod 644 "$key.pub"
 
   tmp=$(mktemp "$dir/.env.XXXXXX")
-  write_env "$tmp" "$domain" "$secrets/backup.passphrase"
+  write_env "$tmp" "$domain" "$key"
   chmod 600 "$tmp"
   mv "$tmp" "$out"
 

@@ -201,3 +201,110 @@ Before any deploy:
 APP_ENV=production python -m app.scripts.audit_secrets   # exits non-zero on criticals
 ```
 The app also fails closed at startup in production on weak/default secrets.
+
+## Oracle VM (one-server production)
+
+Everything lives in `/opt/sanket` on the VM and runs as the `sanket` user:
+`sudo -u sanket /opt/sanket/bin/<script>`. Setup is in
+`docs/deploy/oracle-free-tier.md`; the scripts are in `infra/oracle/`.
+
+### Backups: what exists and where
+
+`backup.sh` runs every night at 02:00 IST (`sanket-backup.timer`). Each
+backup is three files, encrypted with age to `secrets/backup.agekey.pub`
+before they touch the disk:
+
+| File | Holds |
+|---|---|
+| `sanket-<YYYYMMDD-HHMM>.dump.age` | the whole database (`pg_dump -Fc --create`) |
+| `sanket-<YYYYMMDD-HHMM>.roles.age` | the database roles, without passwords |
+| `sanket-<YYYYMMDD-HHMM>.manifest.age` | row counts and Alembic revision when it was taken |
+
+Kept 7 days in `/opt/sanket/backups`, 30 days under `daily/` in the bucket,
+and the first backup of each month for a year under `monthly/`. The ML
+artifacts volume goes to `artifacts/` once a week. The `backups/` folder also
+holds the unencrypted `pre-deploy-*.dump` and `pre-restore-*.dump` snapshots
+(7 days, folder readable by `sanket` only).
+
+**The backup key.** `secrets/backup.agekey` decrypts every backup ever taken.
+Keep a copy in your password manager. If the VM is lost and the key with it,
+the backups cannot be read by anyone.
+
+### Symptom: Healthchecks.io emails "backup is down" or a `/fail`
+
+The email body names the step that failed. Then:
+
+```bash
+sudo journalctl -u sanket-backup --since today        # the whole run
+sudo -u sanket /opt/sanket/bin/backup.sh              # try again by hand
+```
+
+- `reading settings`: `RCLONE_REMOTE` or the backup key is missing from
+  `.env` / `secrets/`.
+- `counting rows`, `database dump`: `docker compose ps postgres`; is the
+  database up?
+- `upload to ...`: the bucket or `secrets/rclone.conf` is wrong, or the
+  Customer Secret Key was revoked. `rclone lsd "$RCLONE_REMOTE"` (with
+  `RCLONE_CONFIG=/opt/sanket/secrets/rclone.conf`) shows the error.
+- No email at all but no ping either: the timer is not running —
+  `systemctl list-timers 'sanket-*'`.
+
+### Symptom: the Sunday restore drill fails
+
+`restore-drill.sh` (Sunday 04:00 IST) restores the newest backup into a
+throwaway container and checks it. The email lists every problem:
+
+- *more than 1% apart*: the restored table does not hold what the backup
+  recorded when it was taken. Treat that night's backup as bad: run
+  `backup.sh` by hand, then `restore-drill.sh` by hand.
+- *the newest backup predates the last release*: a release with a migration
+  went out after the last backup. Run `backup.sh` by hand; the next drill
+  passes.
+- *sanket_app restored as superuser|bypassrls*: someone changed the app's
+  database role. Row-level security no longer separates workspaces. Fix it on
+  live now: `ALTER ROLE sanket_app NOSUPERUSER NOBYPASSRLS;` (as `postgres`),
+  then find out who changed it.
+- *no backup under ...*: backups are not reaching the bucket; see the backup
+  symptom above.
+
+### Full restore onto a fresh VM
+
+1. Bootstrap the new VM and copy the old `.env` and `secrets/` across if you
+   still have them. Otherwise run `make-env.sh` and put your saved
+   `backup.agekey` into `secrets/`; then `age-keygen -y secrets/backup.agekey
+   > secrets/backup.agekey.pub`. Also bring back `secrets/rclone.conf`.
+2. Deploy the release you want once: `deploy.sh <backend> <ml> <frontend>`.
+   It creates an empty database and records the images.
+3. `sudo -u sanket /opt/sanket/bin/restore.sh`. Pick a backup from the list
+   (newest first: local, then `daily/`, then `monthly/`), read what it holds,
+   and type `sanket` to go ahead.
+
+The script stops the app, saves the current database to
+`backups/pre-restore-<time>.dump`, re-creates the roles and the database from
+the backup, runs migrations up to the deployed release, sets the role
+passwords from `.env`, and starts the app behind the health check. Then point
+DNS at the new VM if its address changed.
+
+### Restore after bad data (same VM)
+
+Same command: `restore.sh`, or name the backup directly:
+`restore.sh daily/sanket-20261220-0200.dump.age`. Everything written since
+that backup is lost, so agree the point in time with the customer first.
+
+### Putting a pre-deploy or pre-restore snapshot back
+
+`restore.sh` takes encrypted nightly backups only. To go back to a
+`backups/pre-*.dump` snapshot (unencrypted, written just before a deploy or
+restore):
+
+```bash
+cd /opt/sanket
+docker compose stop backend worker ml-api frontend
+docker compose exec -T postgres dropdb -U postgres --force sanket
+docker compose exec -T postgres createdb -U postgres sanket
+docker compose exec -T postgres pg_restore -U postgres -d sanket < backups/pre-deploy-<ts>.dump
+docker compose up -d
+```
+
+After going back past a migration, deploy the release that matches that
+schema (its refs are in `state/previous`), not the newer one.

@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from sqlalchemy.engine import make_url
 
-from tests.oracle.conftest import ORACLE_PATH, parse_env, run_script
+from tests.oracle.conftest import ORACLE_PATH, Fakes, parse_env, run_script
 
 SCRIPT = ORACLE_PATH / "make-env.sh"
 REQUIRED = {
@@ -37,7 +37,7 @@ REQUIRED = {
     "FIREBASE_AUTH_DOMAIN",
     "FIREBASE_APP_ID",
     "DEEPSEEK_API_KEY",
-    "BACKUP_PASSPHRASE_FILE",
+    "BACKUP_IDENTITY_FILE",
     "RCLONE_REMOTE",
     "HC_BACKUP_URL",
     "HC_DRILL_URL",
@@ -67,12 +67,27 @@ GENERATED = (
     "GRAFANA_PASSWORD",
 )
 SECRET_NAME = re.compile(r"SECRET|TOKEN|PASSWORD|KEY|DSN|_URL$")
+FAKE_IDENTITY = "AGE-SECRET-KEY-1FAKEFAKEFAKE"
+FAKE_RECIPIENT = "age1fakerecipient"
+
+
+def keygen(fakes: Fakes) -> Fakes:
+    """age-keygen as the real one answers: an identity, or its public half with -y."""
+    return (
+        fakes.commands("age-keygen")
+        .rule("age-keygen -y", out=f"{FAKE_RECIPIENT}\\n")
+        .rule("age-keygen", out=f"# public key: {FAKE_RECIPIENT}\\n{FAKE_IDENTITY}\\n")
+    )
+
+
+def make_env(out: Path, fakes: Fakes):
+    return run_script(SCRIPT, str(out), "sanket.example.com", env=keygen(fakes).env)
 
 
 @pytest.fixture
-def made(tmp_path: Path):
+def made(tmp_path: Path, fakes: Fakes):
     out = tmp_path / ".env"
-    result = run_script(SCRIPT, str(out), "sanket.example.com")
+    result = make_env(out, fakes)
     assert result.returncode == 0, result.stderr
     return out, parse_env(out), result
 
@@ -121,10 +136,14 @@ def test_generated_secrets_pass_settings_validation(made):
 
 
 def test_writes_side_files_for_the_backup_and_monitoring(made):
+    # The backup key is an age identity: age reads passphrases only from a
+    # terminal, and the nightly timer has none.
     out, env, _ = made
-    passphrase = out.parent / "secrets" / "backup.passphrase"
-    assert Path(env["BACKUP_PASSPHRASE_FILE"]).name == "backup.passphrase"
-    assert len(passphrase.read_text(encoding="utf-8").strip()) >= 48
+    identity = out.parent / "secrets" / "backup.agekey"
+    assert Path(env["BACKUP_IDENTITY_FILE"]).name == "backup.agekey"
+    assert FAKE_IDENTITY in identity.read_text(encoding="utf-8")
+    recipient = out.parent / "secrets" / "backup.agekey.pub"
+    assert recipient.read_text(encoding="utf-8").strip() == FAKE_RECIPIENT
     assert (out.parent / "secrets" / "metrics_token").read_text(encoding="utf-8").strip() == env[
         "METRICS_TOKEN"
     ]
@@ -139,20 +158,22 @@ def test_refuses_to_overwrite(made):
     assert out.read_bytes() == before
 
 
-def test_keeps_an_existing_backup_passphrase(tmp_path):
+def test_keeps_an_existing_backup_key(tmp_path, fakes):
     # Losing it would make every existing backup unreadable.
     (tmp_path / "secrets").mkdir()
-    (tmp_path / "secrets" / "backup.passphrase").write_text("kept-passphrase\n", encoding="utf-8")
-    result = run_script(SCRIPT, str(tmp_path / ".env"), "sanket.example.com")
+    kept = "# public key: age1kept\nAGE-SECRET-KEY-1KEPT\n"
+    (tmp_path / "secrets" / "backup.agekey").write_text(kept, encoding="utf-8")
+    result = make_env(tmp_path / ".env", fakes)
     assert result.returncode == 0, result.stderr
-    assert (tmp_path / "secrets" / "backup.passphrase").read_text(
-        encoding="utf-8"
-    ) == "kept-passphrase\n"
+    assert (tmp_path / "secrets" / "backup.agekey").read_text(encoding="utf-8") == kept
+    generated = [c for c in fakes.calls() if c.strip() == "age-keygen"]
+    assert generated == [], "generated a new key over the kept one"
 
 
 def test_prints_names_not_values(made):
     _, env, result = made
     assert "JWT_SECRET" in result.stdout
+    assert FAKE_IDENTITY not in result.stdout + result.stderr
     for key in GENERATED:
         assert env[key] not in result.stdout + result.stderr, key
 

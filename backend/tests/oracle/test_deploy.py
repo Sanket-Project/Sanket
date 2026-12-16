@@ -109,6 +109,26 @@ def test_role_passwords_go_through_stdin(vm):
         assert f"ALTER ROLE {role} WITH PASSWORD '{SECRETS[key]}'" in piped, role
 
 
+def test_refuses_a_blank_role_password(vm):
+    # ALTER ROLE ... PASSWORD '' clears the password: the app would lose its
+    # database on the next start. Stop before anything changes instead.
+    home, fakes = vm
+    env_file = home / ".env"
+    text = env_file.read_text(encoding="utf-8")
+    env_file.write_text(
+        text.replace(
+            f"SANKET_SCHEDULER_DB_PASSWORD={SECRETS['SANKET_SCHEDULER_DB_PASSWORD']}",
+            "SANKET_SCHEDULER_DB_PASSWORD=",
+        ),
+        encoding="utf-8",
+    )
+    result = deploy(home, fakes)
+    assert result.returncode == 2
+    assert "SANKET_SCHEDULER_DB_PASSWORD" in result.stderr
+    assert "ALTER ROLE" not in fakes.stdin()
+    assert not any(c.rstrip().endswith(" up -d") for c in fakes.calls())
+
+
 def test_migration_failure_changes_nothing(vm):
     home, fakes = vm
     env_before = (home / ".env").read_bytes()
