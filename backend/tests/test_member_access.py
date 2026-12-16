@@ -173,3 +173,39 @@ async def test_signing_in_again_picks_up_the_current_role(client, db_session, si
 
     assert r.status_code == 403, r.text
     assert "read-only" in r.json()["detail"]
+
+
+async def test_a_lookup_in_flight_when_access_changes_is_not_cached(monkeypatch):
+    """Deferred minor (15 Dec): a lookup that read the row before a deactivation
+    committed stored its stale "active" after forget_member_access ran, keeping
+    the member in for up to the TTL on that process."""
+    import asyncio
+
+    from app.core import member_access
+
+    member_access.reset_member_access_cache()
+    user, tenant = uuid.uuid4(), uuid.uuid4()
+    release = asyncio.Event()
+    fetches: list[int] = []
+
+    async def fake_fetch(_db, _user_id, _tenant_id):
+        fetches.append(1)
+        if len(fetches) == 1:
+            await release.wait()  # read the row before the deactivation committed
+            return member_access.MemberAccess(True, "analyst", "active")
+        return member_access.MemberAccess(False, "analyst", "active")
+
+    monkeypatch.setattr(member_access, "_fetch_member_access", fake_fetch)
+    in_flight = asyncio.create_task(
+        member_access.load_member_access(None, user_id=user, tenant_id=tenant)
+    )
+    await asyncio.sleep(0)
+    member_access.forget_member_access(user)  # the deactivation commits now
+    release.set()
+
+    assert (await in_flight).is_active  # that one request saw the old row
+    again = await member_access.load_member_access(None, user_id=user, tenant_id=tenant)
+    assert again is not None
+    assert again.is_active is False
+    assert len(fetches) == 2
+    member_access.reset_member_access_cache()

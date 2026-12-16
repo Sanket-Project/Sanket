@@ -30,6 +30,10 @@ class MemberAccess:
 
 
 _cache: dict[tuple[uuid.UUID, uuid.UUID], tuple[float, MemberAccess | None]] = {}
+# Bumped by forget_member_access. A lookup stores its result only if no change
+# happened while it was reading, so a read from before a deactivation cannot
+# be cached after it. Grows only with team changes, so it is never trimmed.
+_generation: dict[uuid.UUID, int] = {}
 
 
 async def _fetch_member_access(db, user_id: uuid.UUID, tenant_id: uuid.UUID) -> MemberAccess | None:
@@ -62,7 +66,10 @@ async def load_member_access(
     hit = _cache.get(key)
     if hit is not None and now - hit[0] < ACCESS_TTL_S:
         return hit[1]
+    generation = _generation.get(user_id, 0)
     access = await _fetch_member_access(db, user_id, tenant_id)
+    if _generation.get(user_id, 0) != generation:
+        return access  # access changed mid-read: answer this request, cache nothing
     if len(_cache) >= _CACHE_MAX:
         _cache.clear()
     _cache[key] = (now, access)
@@ -71,6 +78,7 @@ async def load_member_access(
 
 def forget_member_access(user_id: uuid.UUID) -> None:
     """Drop every cached entry for this member so the next request re-checks."""
+    _generation[user_id] = _generation.get(user_id, 0) + 1
     for key in [k for k in _cache if k[0] == user_id]:
         _cache.pop(key, None)
 
@@ -78,3 +86,4 @@ def forget_member_access(user_id: uuid.UUID) -> None:
 def reset_member_access_cache() -> None:
     """Empty the cache (test isolation)."""
     _cache.clear()
+    _generation.clear()
