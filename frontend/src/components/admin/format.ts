@@ -42,3 +42,12 @@ export function formatCount(n: number): string {
 export function formatInr(paise: number): string {
   return `₹${COUNT.format(Math.round(paise / 100))}`;
 }
+
+/** "Not counted: 2 internal, 1 sandbox", leaving out zero parts; null when both are zero. */
+export function formatNotCounted(nc: { internal: number; sandbox: number }): string | null {
+  const parts = [
+    nc.internal > 0 ? `${formatCount(nc.internal)} internal` : null,
+    nc.sandbox > 0 ? `${formatCount(nc.sandbox)} sandbox` : null,
+  ].filter(Boolean);
+  return parts.length ? `Not counted: ${parts.join(", ")}` : null;
+}

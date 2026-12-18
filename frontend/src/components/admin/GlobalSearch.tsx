@@ -5,20 +5,12 @@ import type { IconType } from "@astryxdesign/core/Icon";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { adminApi, adminKeys, classifyAdminError } from "@/api/admin";
 import { Search } from "@/components/ui/icons";
+import { useDebounced } from "./useDebounced";
 
 export const SEARCH_LABEL = "Search customers and people";
 const DEBOUNCE_MS = 200;
 const MIN_CHARS = 2;
 const KIND_LABEL = { tenant: "Customer", user: "Person" } as const;
-
-function useDebounced(value: string, ms: number): string {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    const timer = setTimeout(() => setDebounced(value), ms);
-    return () => clearTimeout(timer);
-  }, [value, ms]);
-  return debounced;
-}
 
 function isTyping(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && target.closest("input, textarea, select, [contenteditable='true']") !== null;

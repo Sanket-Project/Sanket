@@ -1,5 +1,5 @@
 import type { Overview } from "@/api/admin";
-import { formatCount, formatInr } from "@/components/admin/format";
+import { formatCount, formatInr, formatNotCounted } from "@/components/admin/format";
 
 /** The Overview's card sentences: the takeaway comes first, in words, then the figure. */
 
@@ -17,11 +17,7 @@ export function customersSentence(o: Overview): string {
 }
 
 export function notCountedSentence(o: Overview): string | null {
-  const parts = [
-    o.not_counted.internal > 0 ? `${formatCount(o.not_counted.internal)} internal` : null,
-    o.not_counted.sandbox > 0 ? `${formatCount(o.not_counted.sandbox)} sandbox` : null,
-  ].filter(Boolean);
-  return parts.length ? `Not counted: ${parts.join(", ")}` : null;
+  return formatNotCounted(o.not_counted);
 }
 
 export function signupsSentence(o: Overview): string {
