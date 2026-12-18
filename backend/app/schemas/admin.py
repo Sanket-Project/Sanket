@@ -29,3 +29,59 @@ class AdminSignInRecorded(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     recorded_at: datetime
+
+
+ComponentStatusName = Literal["ok", "degraded", "down", "not_configured"]
+OverallStatusName = Literal["ok", "degraded", "down"]
+ApiWindow = Literal["1h", "24h", "7d"]
+
+
+class HealthComponentOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    key: str
+    name: str
+    status: ComponentStatusName
+    reason: str
+    latency_ms: int | None
+    checked_at: datetime
+
+
+class HealthOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    overall: OverallStatusName
+    components: list[HealthComponentOut]
+    checked_at: datetime
+
+
+class ApiMetricsPointOut(BaseModel):
+    """One step of fleet traffic; latencies are estimated from latency buckets."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    start: datetime
+    requests: int
+    errors_5xx_rate: float
+    p50_ms: float | None
+    p95_ms: float | None
+
+
+class ApiMetricsGroupOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    route_group: str
+    requests: int
+    errors_5xx: int
+    p95_ms: float | None
+
+
+class ApiMetricsOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    window: ApiWindow
+    step_minutes: int
+    points: list[ApiMetricsPointOut]
+    by_group: list[ApiMetricsGroupOut]
+    estimated: bool
+    observed_at: datetime
