@@ -337,3 +337,90 @@ class TenantDetailOut(_Out):
     summary_unavailable_reason: str | None
     observed_at: datetime | None
     support_session: SupportSessionOut | None
+
+
+class MemberOut(_Out):
+    user_id: uuid.UUID
+    email: str
+    full_name: str | None
+    role: str
+    is_active: bool
+    last_login_at: datetime | None
+    created_at: datetime
+
+
+class PendingInviteOut(_Out):
+    invite_id: uuid.UUID
+    email: str
+    role: str
+    invitee_name: str | None
+    expires_at: datetime
+    created_at: datetime
+
+
+class TenantUsersOut(_Out):
+    members: list[MemberOut]
+    pending_invites: list[PendingInviteOut]
+
+
+class QualitySummaryOut(_Out):
+    score: int | float
+    grade: str
+    critical: int
+    warnings: int
+    issues_found: int
+
+
+class DataCoverageOut(_Out):
+    active_skus: int
+    products: int
+    active_locations: int
+    sales_rows: int
+    first_sale_at: datetime | None
+    last_sale_at: datetime | None
+    weeks_covered: int | None
+    last_import_at: datetime | None
+    quality: QualitySummaryOut | None
+    quality_unavailable_reason: str | None
+
+
+class ConnectionOut(_Out):
+    connection_id: uuid.UUID
+    provider: str
+    status: str
+    last_sync_at: datetime | None
+    last_sync_status: str | None
+    error_code: str | None
+    status_changed_at: datetime | None
+    created_at: datetime
+    has_error_detail: bool
+
+
+class SignalCountOut(_Out):
+    signal_type: str
+    status: str
+    count: int
+
+
+class SignalsOut(_Out):
+    total: int
+    last_30d: int
+    last_arrival_at: datetime | None
+    by_type: list[SignalCountOut]
+
+
+class TenantAuditItemOut(_Out):
+    audit_id: int
+    action: str
+    entity_type: str
+    entity_id: str | None
+    user_email: str | None
+    occurred_at: datetime
+    has_values: bool
+
+
+class TenantAuditPageOut(_Out):
+    items: list[TenantAuditItemOut]
+    total: int
+    page: int
+    page_size: int

@@ -5,13 +5,26 @@ from dataclasses import asdict
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 
 from app.core.platform_authz import PlatformPrincipal, require_permission
 from app.routers.admin.tenants import customer_row_out
-from app.schemas.admin import TenantDetailOut, TenantProfileOut
+from app.schemas.admin import (
+    ConnectionOut,
+    DataCoverageOut,
+    SignalsOut,
+    TenantAuditPageOut,
+    TenantDetailOut,
+    TenantProfileOut,
+    TenantUsersOut,
+)
 from app.services.admin import audit as platform_audit
+from app.services.admin import data as data_service
+from app.services.admin import integrations as integrations_service
+from app.services.admin import signals as signals_service
+from app.services.admin import tenant_audit as tenant_audit_service
 from app.services.admin import tenants as directory_service
+from app.services.admin import users as users_service
 from app.services.admin.platform_read import PlatformReadUnavailable
 from app.services.admin.tenant_scope import tenant_session
 
@@ -58,3 +71,49 @@ async def tenant_detail(
         observed_at=observed_at,
         support_session=None,
     )
+
+
+@router.get("/tenants/{tenant_id}/users", response_model=TenantUsersOut)
+async def tenant_users(request: Request, tenant_id: uuid.UUID, principal: Reader) -> TenantUsersOut:
+    async with tenant_session(request, tenant_id) as (session, _):
+        return TenantUsersOut(**await users_service.tenant_users(session, tenant_id))
+
+
+@router.get("/tenants/{tenant_id}/data", response_model=DataCoverageOut)
+async def tenant_data(request: Request, tenant_id: uuid.UUID, principal: Reader) -> DataCoverageOut:
+    async with tenant_session(request, tenant_id) as (session, ref):
+        return DataCoverageOut(
+            **await data_service.data_coverage(session, tenant_id, ref.industry.value)
+        )
+
+
+@router.get("/tenants/{tenant_id}/integrations", response_model=list[ConnectionOut])
+async def tenant_integrations(
+    request: Request, tenant_id: uuid.UUID, principal: Reader
+) -> list[ConnectionOut]:
+    async with tenant_session(request, tenant_id) as (session, _):
+        rows = await integrations_service.tenant_connections(session, tenant_id)
+    return [ConnectionOut(**row) for row in rows]
+
+
+@router.get("/tenants/{tenant_id}/signals", response_model=SignalsOut)
+async def tenant_signals(request: Request, tenant_id: uuid.UUID, principal: Reader) -> SignalsOut:
+    async with tenant_session(request, tenant_id) as (session, _):
+        return SignalsOut(**await signals_service.tenant_signals(session, tenant_id))
+
+
+@router.get("/tenants/{tenant_id}/audit", response_model=TenantAuditPageOut)
+async def tenant_activity(
+    request: Request,
+    tenant_id: uuid.UUID,
+    principal: Reader,
+    action: Annotated[str | None, Query(max_length=100)] = None,
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 25,
+) -> TenantAuditPageOut:
+    async with tenant_session(request, tenant_id) as (session, _):
+        return TenantAuditPageOut(
+            **await tenant_audit_service.tenant_audit_page(
+                session, tenant_id, action=action, page=page, page_size=page_size
+            )
+        )
