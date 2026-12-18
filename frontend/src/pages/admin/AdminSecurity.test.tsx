@@ -27,10 +27,11 @@ vi.mock("firebase/auth", () => ({
 }));
 vi.mock("@/stores/auth", () => ({ useAuthStore: (select: (s: object) => unknown) => select({ logout: vi.fn() }) }));
 
+import type { AdminMe } from "@/api/admin";
 import { AdminPrincipalContext } from "@/components/admin/principal";
 import { AdminSecurityPage } from "./AdminSecurity";
 
-const operator = { user_id: "u", email: "ops@sanket.test", full_name: "Ops", role: "admin" as const, permissions: [],
+const operator: AdminMe = { user_id: "u", email: "ops@sanket.test", full_name: "Ops", role: "admin" as const, permissions: [],
   mfa_required: true, mfa_satisfied: false, environment: "production", git_sha: null };
 
 function renderPage(principal = operator) {
@@ -104,4 +105,11 @@ it("tells an enrolled operator to sign in again with their code", () => {
   renderPage();
   expect(screen.getByText("Two-step sign-in is on")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Sign out and sign in with your code" })).toBeInTheDocument();
+});
+
+it("lists what the role can do on the security page", () => {
+  renderPage({ ...operator, role: "support", permissions: ["platform:read", "support:open"] });
+  expect(screen.getByRole("heading", { name: "What your role can do" })).toBeInTheDocument();
+  expect(screen.getByText("See every customer's directory, counts and health")).toBeInTheDocument();
+  expect(screen.queryByText("Archive and unarchive workspaces")).not.toBeInTheDocument();
 });

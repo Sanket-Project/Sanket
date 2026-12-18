@@ -9,11 +9,22 @@ import { VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useAdminPrincipal } from "@/components/admin/principal";
+import { RoleSummary } from "@/components/admin/RoleSummary";
 import { LoadingState, UnavailableState } from "@/components/ui/StateViews";
 import { firebaseAuth, firebaseEnabled } from "@/lib/firebase";
 import { useAuthStore } from "@/stores/auth";
 
 export function AdminSecurityPage() {
+  return (
+    <VStack gap={5}>
+      <Heading level={1} className="t-page">Security</Heading>
+      <RoleSummary />
+      <TwoStepSignIn />
+    </VStack>
+  );
+}
+
+function TwoStepSignIn() {
   const principal = useAdminPrincipal();
   const logout = useAuthStore((state) => state.logout);
   const navigate = useNavigate();
@@ -97,7 +108,6 @@ export function AdminSecurityPage() {
 
   return (
     <VStack gap={5}>
-      <Heading level={1} className="t-page">Security</Heading>
       <Card>
         <VStack gap={3}>
           {enrolled ? (

@@ -18,7 +18,6 @@ vi.mock("@/api/admin", async (original) => {
 
 import { AdminPrincipalContext } from "./principal";
 import { ADMIN_CONSOLE_MARKER, AdminShell } from "./AdminShell";
-import { AdminHomePage } from "@/pages/admin/AdminHome";
 
 const operator = { user_id: "u", email: "ops@sanket.test", full_name: "Ops Person", role: "support" as const,
   permissions: ["platform:read", "support:open"], mfa_required: false, mfa_satisfied: true,
@@ -31,7 +30,7 @@ function renderShell() {
     <MemoryRouter initialEntries={["/admin"]}>
       <AdminPrincipalContext.Provider value={operator}>
         <Routes>
-          <Route path="/admin" element={<AdminShell />}><Route index element={<AdminHomePage />} /></Route>
+          <Route path="/admin" element={<AdminShell />}><Route index element={<p>Overview page</p>} /></Route>
         </Routes>
       </AdminPrincipalContext.Provider>
     </MemoryRouter>
@@ -55,11 +54,6 @@ it("marks the current page in the navigation", () => {
   expect(screen.getByRole("link", { name: "Security" })).not.toHaveAttribute("aria-current");
 });
 
-it("explains in plain words what the operator's role can do", () => {
-  renderShell();
-  expect(screen.getByText("See every customer's directory, counts and health")).toBeInTheDocument();
-  expect(screen.queryByText("Archive and unarchive workspaces")).not.toBeInTheDocument();
-});
 
 it("lists the five console pages in the nav", () => {
   renderShell();

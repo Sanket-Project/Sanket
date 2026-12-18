@@ -16,8 +16,12 @@ const items = [
   { id: "b", severity: "warning", title: "Acme: payment is past due", href: "/admin/customers/t-1", occurred_at: "2026-12-18T10:00:00Z" },
 ];
 
-beforeEach(() => notifications.mockReset());
-afterEach(() => vi.useRealTimers());
+beforeEach(() => {
+  notifications.mockReset();
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 it("shows how many notifications need attention", async () => {
   notifications.mockResolvedValue({ items, attention: 2, observed_at: "2026-12-18T14:05:00Z" });
