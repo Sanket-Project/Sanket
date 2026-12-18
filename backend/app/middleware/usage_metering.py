@@ -1,8 +1,9 @@
-"""Records one `api_request` usage event per authenticated request.
+"""Records `api_request` usage events for authenticated customer API requests.
 
-Cheap-path optimization: writes are batched in-memory and flushed every N
-events or T seconds via a background task, so we don't add a DB round-trip
-on every request.
+Each request is tagged with its product module (``app.core.modules``) so the
+platform console can show adoption. Cheap-path optimization: counts are
+batched in memory per (tenant, module) and flushed every N events or T seconds
+via a background task, so we don't add a DB round-trip on every request.
 """
 
 from __future__ import annotations
@@ -17,16 +18,23 @@ import structlog
 from fastapi import Request, Response
 from starlette.middleware.base import BaseHTTPMiddleware
 
+from app.core.modules import module_for_path
 from app.models.billing import MeterKind
 
 log = structlog.get_logger(__name__)
 
-# Path prefixes that should NOT count toward billable API usage
-_FREE_PATHS = ("/health", "/metrics", "/", "/docs", "/redoc", "/openapi.json", "/ws")
+# Paths that should NOT count toward billable API usage. "/" is matched exactly:
+# as a prefix it matched every path, so nothing was ever metered.
+_FREE_EXACT_PATHS = frozenset({"/"})
+_FREE_PATH_PREFIXES = ("/health", "/livez", "/metrics", "/docs", "/redoc", "/openapi.json", "/ws")
+
+
+def _is_free(path: str) -> bool:
+    return path in _FREE_EXACT_PATHS or path.startswith(_FREE_PATH_PREFIXES)
 
 
 class UsageMeteringMiddleware(BaseHTTPMiddleware):
-    """Buffer per-tenant API request counts, flush periodically."""
+    """Buffer per-(tenant, module) API request counts, flush periodically."""
 
     def __init__(
         self,
@@ -36,7 +44,7 @@ class UsageMeteringMiddleware(BaseHTTPMiddleware):
         flush_interval_s: float = 10.0,
     ) -> None:
         super().__init__(app)
-        self._buffer: dict[uuid.UUID, int] = defaultdict(int)
+        self._buffer: dict[tuple[uuid.UUID, str], int] = defaultdict(int)
         self._lock = asyncio.Lock()
         self._flush_every = flush_every
         self._flush_interval_s = flush_interval_s
@@ -47,13 +55,15 @@ class UsageMeteringMiddleware(BaseHTTPMiddleware):
     ) -> Response:
         response = await call_next(request)
         tenant_id = getattr(request.state, "tenant_id", None)
-        if tenant_id is None or request.url.path in _FREE_PATHS:
+        path = request.url.path
+        if tenant_id is None or _is_free(path):
             return response
-        if any(request.url.path.startswith(p) for p in _FREE_PATHS):
+        module = module_for_path(path)
+        if module is None:
             return response
 
         async with self._lock:
-            self._buffer[tenant_id] += 1
+            self._buffer[(tenant_id, module)] += 1
             total = sum(self._buffer.values())
             elapsed = time.monotonic() - self._last_flush_t
 
@@ -75,14 +85,14 @@ class UsageMeteringMiddleware(BaseHTTPMiddleware):
         from app.services.usage import record  # avoid circular import
 
         try:
-            for tid, count in snapshot.items():
+            for (tid, module), count in snapshot.items():
                 async with db.session(str(tid)) as session:
                     await record(
                         session,
                         tenant_id=tid,
                         meter=MeterKind.api_request,
                         quantity=count,
-                        metadata={"batched": True},
+                        metadata={"batched": True, "module": module},
                     )
         except Exception as exc:
             log.error("usage.flush.failed", error=str(exc))
