@@ -5,14 +5,24 @@ from dataclasses import asdict
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
-from app.core.platform_authz import PlatformPrincipal, require_permission
+from app.core.platform_authz import (
+    PlatformPrincipal,
+    SupportGrant,
+    require_permission,
+    require_support_session,
+)
 from app.routers.admin.tenants import customer_row_out
 from app.schemas.admin import (
     ConnectionOut,
     DataCoverageOut,
+    DataQualityReportOut,
+    ImportPageOut,
+    IntegrationErrorDetailOut,
     SignalsOut,
+    SkuPageOut,
+    TenantAuditDetailOut,
     TenantAuditPageOut,
     TenantDetailOut,
     TenantProfileOut,
@@ -119,3 +129,76 @@ async def tenant_activity(
                 session, tenant_id, action=action, page=page, page_size=page_size
             )
         )
+
+
+# Gated 🔒 (spec §6.2): each needs platform:read and the caller's own live support session.
+Grant = Annotated[SupportGrant, Depends(require_support_session)]
+
+
+@router.get("/tenants/{tenant_id}/data/quality", response_model=DataQualityReportOut)
+async def tenant_data_quality(
+    request: Request, tenant_id: uuid.UUID, principal: Reader, grant: Grant
+) -> DataQualityReportOut:
+    async with tenant_session(request, tenant_id) as (session, ref):
+        report = await data_service.quality_report(session, tenant_id, ref.industry.value)
+    return DataQualityReportOut(**report)
+
+
+@router.get("/tenants/{tenant_id}/data/skus", response_model=SkuPageOut)
+async def tenant_skus(
+    request: Request,
+    tenant_id: uuid.UUID,
+    principal: Reader,
+    grant: Grant,
+    q: Annotated[str | None, Query(max_length=100)] = None,
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 25,
+) -> SkuPageOut:
+    async with tenant_session(request, tenant_id) as (session, _):
+        return SkuPageOut(
+            **await data_service.sku_page(session, tenant_id, q=q, page=page, page_size=page_size)
+        )
+
+
+@router.get("/tenants/{tenant_id}/data/imports", response_model=ImportPageOut)
+async def tenant_imports(
+    request: Request,
+    tenant_id: uuid.UUID,
+    principal: Reader,
+    grant: Grant,
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 25,
+) -> ImportPageOut:
+    async with tenant_session(request, tenant_id) as (session, _):
+        return ImportPageOut(
+            **await data_service.import_page(session, tenant_id, page=page, page_size=page_size)
+        )
+
+
+@router.get(
+    "/tenants/{tenant_id}/integrations/{connection_id}/error",
+    response_model=IntegrationErrorDetailOut,
+)
+async def tenant_integration_error(
+    request: Request,
+    tenant_id: uuid.UUID,
+    connection_id: uuid.UUID,
+    principal: Reader,
+    grant: Grant,
+) -> IntegrationErrorDetailOut:
+    async with tenant_session(request, tenant_id) as (session, _):
+        found = await integrations_service.error_detail(session, tenant_id, connection_id)
+    if found is None:
+        raise HTTPException(status_code=404, detail="Not Found")
+    return IntegrationErrorDetailOut(**found)
+
+
+@router.get("/tenants/{tenant_id}/audit/{audit_id}", response_model=TenantAuditDetailOut)
+async def tenant_audit_entry(
+    request: Request, tenant_id: uuid.UUID, audit_id: int, principal: Reader, grant: Grant
+) -> TenantAuditDetailOut:
+    async with tenant_session(request, tenant_id) as (session, _):
+        found = await tenant_audit_service.audit_detail(session, tenant_id, audit_id)
+    if found is None:
+        raise HTTPException(status_code=404, detail="Not Found")
+    return TenantAuditDetailOut(**found)

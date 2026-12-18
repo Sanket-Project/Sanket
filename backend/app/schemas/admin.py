@@ -441,3 +441,67 @@ class SupportSessionEndedOut(_Out):
     session_id: uuid.UUID
     tenant_id: uuid.UUID
     ended_at: datetime
+
+
+class DataQualityReportOut(BaseModel):
+    """The full data_quality_audit.audit() result, findings and samples included. 🔒"""
+
+    model_config = ConfigDict(extra="allow")
+
+    industry: str
+    health_score: int | float
+    grade: str
+    checks_run: int
+    issues_found: int
+    critical: int
+    warnings: int
+    fixable_automatically: list[str]
+    findings: list[dict[str, Any]]
+    generated_at: str
+
+
+class SkuOut(_Out):
+    sku_id: uuid.UUID
+    sku_code: str
+    product_name: str | None
+    category: str | None
+    is_active: bool
+    created_at: datetime
+
+
+class SkuPageOut(_Out):
+    items: list[SkuOut]
+    total: int
+
+
+class ImportOut(_Out):
+    audit_id: int
+    action: str
+    user_email: str | None
+    occurred_at: datetime
+    detail: dict[str, Any]
+
+
+class ImportPageOut(_Out):
+    items: list[ImportOut]
+    total: int
+
+
+class IntegrationErrorDetailOut(_Out):
+    connection_id: uuid.UUID
+    provider: str
+    error_code: str | None
+    error_message: str | None
+    status_changed_at: datetime | None
+
+
+class TenantAuditDetailOut(_Out):
+    audit_id: int
+    action: str
+    entity_type: str
+    entity_id: str | None
+    user_email: str | None
+    occurred_at: datetime
+    old_value: dict[str, Any] | list[Any] | None
+    new_value: dict[str, Any] | list[Any] | None
+    request_id: str | None

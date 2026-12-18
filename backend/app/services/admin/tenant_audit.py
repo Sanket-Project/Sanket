@@ -40,3 +40,19 @@ async def tenant_audit_page(
         )
     ).mappings()
     return {"items": [dict(r) for r in rows], "total": total, "page": page, "page_size": page_size}
+
+
+# Gated 🔒: the values themselves.
+_DETAIL = text(
+    "SELECT a.id AS audit_id, a.action, a.entity_type, a.entity_id, u.email::text AS user_email, "
+    "a.occurred_at, a.old_value, a.new_value, a.request_id "
+    "FROM audit_log a LEFT JOIN users u ON u.id = a.user_id AND u.tenant_id = a.tenant_id "
+    "WHERE a.tenant_id = :t AND a.id = :id"
+)
+
+
+async def audit_detail(
+    session: AsyncSession, tenant_id: uuid.UUID, audit_id: int
+) -> dict[str, Any] | None:
+    found = (await session.execute(_DETAIL, {"t": tenant_id, "id": audit_id})).mappings().first()
+    return dict(found) if found is not None else None
