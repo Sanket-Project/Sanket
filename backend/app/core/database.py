@@ -19,6 +19,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any
 
 import structlog
 from sqlalchemy import text
@@ -37,6 +38,34 @@ log = structlog.get_logger(__name__)
 
 class Base(DeclarativeBase):
     """Shared declarative base for every ORM model."""
+
+
+# The scheduler discovery role may list tenant ids and nothing else. Each flag
+# below must be false; worker_tenant_ids raises on any, scheduler_role_problems
+# reports them.
+_SCHEDULER_ROLE_PROBE = """SELECT r.rolsuper,r.rolbypassrls,
+                EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+                    WHERE n.nspname='public' AND c.relrowsecurity
+                      AND (has_table_privilege(current_user,c.oid,'SELECT,INSERT,UPDATE,DELETE')
+                           OR has_any_column_privilege(current_user,c.oid,'SELECT,INSERT,UPDATE'))),
+                pg_has_role(current_user,'sanket_app','MEMBER'),
+                pg_has_role(current_user,'sanket_identity_lookup','MEMBER')
+                FROM pg_roles r WHERE r.rolname=current_user"""
+_SCHEDULER_FLAGS = (
+    "the scheduler role is a superuser",
+    "the scheduler role has BYPASSRLS",
+    "the scheduler role can read customer tables directly",
+    "the scheduler role is a member of sanket_app",
+    "the scheduler role is a member of sanket_identity_lookup",
+)
+
+
+async def _scheduler_problems(conn) -> list[str]:
+    """One reason per unsafe flag of the connection's role; empty when it is safe."""
+    role = (await conn.execute(text(_SCHEDULER_ROLE_PROBE))).first()
+    if role is None:
+        return ["the scheduler role could not be inspected"]
+    return [reason for reason, value in zip(_SCHEDULER_FLAGS, role) if value is not False]
 
 
 # Every function sanket_platform_read must be able to execute (migration 0047).
@@ -218,19 +247,7 @@ class Database:
             raise RuntimeError("SCHEDULER_DATABASE_URL is required for background tenant discovery")
         engine = self._scheduler_engine or self._engine
         async with engine.begin() as conn:
-            role = (
-                await conn.execute(
-                    text("""SELECT r.rolsuper,r.rolbypassrls,
-                EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-                    WHERE n.nspname='public' AND c.relrowsecurity
-                      AND (has_table_privilege(current_user,c.oid,'SELECT,INSERT,UPDATE,DELETE')
-                           OR has_any_column_privilege(current_user,c.oid,'SELECT,INSERT,UPDATE'))),
-                pg_has_role(current_user,'sanket_app','MEMBER'),
-                pg_has_role(current_user,'sanket_identity_lookup','MEMBER')
-                FROM pg_roles r WHERE r.rolname=current_user""")
-                )
-            ).first()
-            if role is None or any(value is not False for value in role):
+            if await _scheduler_problems(conn):
                 raise RuntimeError(
                     "Unsafe scheduler role: use a dedicated NOSUPERUSER NOBYPASSRLS discovery-only connection"
                 )
@@ -242,6 +259,21 @@ class Database:
                     )
                 ).scalars()
             )
+
+    async def scheduler_role_problems(self) -> list[str]:
+        """Why the scheduler discovery connection is unsafe; empty when it is safe.
+
+        The same checks as ``worker_tenant_ids``, reported instead of raised,
+        for the platform console's health view.
+        """
+        engine = self._scheduler_engine
+        if engine is None:
+            return ["SCHEDULER_DATABASE_URL is not configured"]
+        try:
+            async with engine.connect() as conn:
+                return await _scheduler_problems(conn)
+        except Exception as exc:
+            return [f"could not check: {type(exc).__name__}"]
 
     async def platform_role_problems(self) -> list[str]:
         """Why the platform read connection is unusable or unsafe; empty when it is safe.
@@ -299,6 +331,66 @@ class Database:
             log.error("database.healthcheck.failed", error=str(exc))
             return False
 
+    async def _isolation_facts(self) -> tuple[Any, Any, Any, Any]:
+        """The runtime role's RLS facts: (role flags, tenants FORCE RLS, policy bypass, capability access)."""
+        async with self._engine.connect() as conn:
+            role = (
+                await conn.execute(
+                    text("SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user")
+                )
+            ).first()
+            forced = await conn.scalar(
+                text(
+                    "SELECT relforcerowsecurity FROM pg_class "
+                    "WHERE oid = 'public.tenants'::regclass"
+                )
+            )
+            # A NOSUPERUSER role can still bypass old policies if they
+            # trust this custom setting. Probe inside this connection's
+            # transaction; connection close rolls the LOCAL value back.
+            await conn.execute(text("SELECT set_config('app.bypass_rls','true',true)"))
+            policy_bypass = await conn.scalar(text("SELECT public.bypass_rls()"))
+            capability_access = await conn.scalar(
+                text("""
+                SELECT pg_has_role(current_user,'sanket_identity_lookup','MEMBER')
+                    OR pg_has_role(current_user,'sanket_scheduler','MEMBER')
+                    OR pg_has_role(current_user,'sanket_platform_reader','MEMBER')
+                    OR pg_has_role(current_user,'sanket_platform_writer','MEMBER')
+                    OR pg_has_role(current_user,'sanket_platform_read','MEMBER')
+                    OR EXISTS (SELECT 1 FROM pg_class c
+                        WHERE c.relrowsecurity AND c.relowner=(
+                            SELECT oid FROM pg_roles WHERE rolname=current_user))
+            """)
+            )
+        return role, forced, policy_bypass, capability_access
+
+    async def tenant_isolation_problems(self) -> list[str]:
+        """Why tenant isolation is not enforced for this role; empty when it is.
+
+        The same checks as ``assert_tenant_isolation_enforced``, reported
+        instead of raised, for the platform console's health view.
+        """
+        try:
+            role, forced, policy_bypass, capability_access = await self._isolation_facts()
+        except Exception as exc:
+            return [f"could not check: {type(exc).__name__}"]
+        problems: list[str] = []
+        if role is None or any(value is None for value in role):
+            problems.append("the database role could not be inspected")
+        elif role[0]:
+            problems.append("the database role is a superuser")
+        if role is not None and role[1]:
+            problems.append("the database role has BYPASSRLS")
+        if policy_bypass is not False:
+            problems.append("RLS policies allow a caller-controlled bypass")
+        if capability_access is not False:
+            problems.append("the database role can reach other tenants through a capability role")
+        if forced is None:
+            problems.append("could not check tenants FORCE ROW LEVEL SECURITY")
+        elif forced is False:
+            problems.append("tenants is not FORCE ROW LEVEL SECURITY")
+        return problems
+
     async def assert_tenant_isolation_enforced(self, *, strict: bool) -> None:
         """Verify the runtime DB role cannot bypass row-level security.
 
@@ -313,38 +405,7 @@ class Database:
         dev it logs a loud warning so the developer notices without being blocked.
         """
         try:
-            async with self._engine.connect() as conn:
-                role = (
-                    await conn.execute(
-                        text(
-                            "SELECT rolsuper, rolbypassrls FROM pg_roles "
-                            "WHERE rolname = current_user"
-                        )
-                    )
-                ).first()
-                forced = await conn.scalar(
-                    text(
-                        "SELECT relforcerowsecurity FROM pg_class "
-                        "WHERE oid = 'public.tenants'::regclass"
-                    )
-                )
-                # A NOSUPERUSER role can still bypass old policies if they
-                # trust this custom setting. Probe inside this connection's
-                # transaction; connection close rolls the LOCAL value back.
-                await conn.execute(text("SELECT set_config('app.bypass_rls','true',true)"))
-                policy_bypass = await conn.scalar(text("SELECT public.bypass_rls()"))
-                capability_access = await conn.scalar(
-                    text("""
-                    SELECT pg_has_role(current_user,'sanket_identity_lookup','MEMBER')
-                        OR pg_has_role(current_user,'sanket_scheduler','MEMBER')
-                        OR pg_has_role(current_user,'sanket_platform_reader','MEMBER')
-                        OR pg_has_role(current_user,'sanket_platform_writer','MEMBER')
-                        OR pg_has_role(current_user,'sanket_platform_read','MEMBER')
-                        OR EXISTS (SELECT 1 FROM pg_class c
-                            WHERE c.relrowsecurity AND c.relowner=(
-                                SELECT oid FROM pg_roles WHERE rolname=current_user))
-                """)
-                )
+            role, forced, policy_bypass, capability_access = await self._isolation_facts()
         except Exception as exc:
             if strict:
                 raise RuntimeError(
