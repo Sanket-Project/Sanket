@@ -305,3 +305,35 @@ class NotificationsOut(_Out):
     items: list[NotificationOut]
     attention: int
     observed_at: datetime
+
+
+class TenantProfileOut(_Out):
+    id: uuid.UUID
+    slug: str
+    display_name: str
+    account_kind: str
+    status: str
+    industry: str
+    tier: str
+    created_at: datetime
+    trial_ends_at: datetime | None
+    contract_ends_at: datetime | None
+    max_skus: int | None
+    max_users: int | None
+    onboarding_status: str | None
+    onboarding_completed_at: datetime | None
+
+
+class SupportSessionOut(_Out):
+    session_id: uuid.UUID
+    tenant_id: uuid.UUID
+    reason: str
+    expires_at: datetime
+
+
+class TenantDetailOut(_Out):
+    profile: TenantProfileOut
+    summary: CustomerRowOut | None
+    summary_unavailable_reason: str | None
+    observed_at: datetime | None
+    support_session: SupportSessionOut | None
