@@ -5,10 +5,12 @@ from fastapi import APIRouter, Depends
 from app.core.platform_authz import require_platform_admin
 from app.routers.admin import health as health_routes
 from app.routers.admin import session as session_routes
+from app.routers.admin import tenants as tenant_routes
 
 
 def build_admin_router() -> APIRouter:
     router = APIRouter(prefix="/admin", dependencies=[Depends(require_platform_admin)])
     router.include_router(session_routes.router)
     router.include_router(health_routes.router)
+    router.include_router(tenant_routes.router)
     return router

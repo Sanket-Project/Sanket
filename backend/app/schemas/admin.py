@@ -85,3 +85,72 @@ class ApiMetricsOut(BaseModel):
     by_group: list[ApiMetricsGroupOut]
     estimated: bool
     observed_at: datetime
+
+
+BadgeLevelName = Literal["red", "yellow", "green"]
+ActivityName = Literal["7d", "30d", "dormant", "never"]
+TenantKindName = Literal["customer", "internal", "sandbox"]
+CustomerSortName = Literal["health", "name", "last_login", "last_data", "last_forecast", "created"]
+
+
+class ReasonOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    code: str
+    text: str
+
+
+class HealthBadgeOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    level: BadgeLevelName
+    label: str
+    reasons: list[ReasonOut]
+
+
+class CustomerRowOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    tenant_id: uuid.UUID
+    slug: str
+    display_name: str
+    account_kind: str
+    industry: str | None
+    status: str
+    created_at: datetime
+    onboarding_status: str | None
+    plan_id: str | None
+    plan_name: str | None
+    subscription_status: str | None
+    period_end: datetime | None
+    entitled: bool
+    users_active: int | None
+    max_users: int | None
+    active_skus: int | None
+    max_skus: int | None
+    last_login_at: datetime | None
+    last_sale_at: datetime | None
+    last_forecast_at: datetime | None
+    model_status: Literal["promoted", "native", "none"]
+    badge: HealthBadgeOut
+    integrations_in_error: int
+    failed_jobs_24h: int
+    stale_jobs: int
+
+
+class NotCountedOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    internal: int
+    sandbox: int
+
+
+class CustomerListOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[CustomerRowOut]
+    total: int
+    page: int
+    page_size: int
+    not_counted: NotCountedOut
+    observed_at: datetime
