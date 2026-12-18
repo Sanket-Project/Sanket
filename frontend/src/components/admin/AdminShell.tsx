@@ -8,9 +8,11 @@ import { Layout, LayoutContent } from "@astryxdesign/core/Layout";
 import { SideNav, SideNavHeading, SideNavItem, SideNavSection } from "@astryxdesign/core/SideNav";
 import { HStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
-import { LayoutDashboard, ShieldCheck, type AppIcon } from "@/components/ui/icons";
+import { Activity, Building2, FileText, LayoutDashboard, ShieldCheck, type AppIcon } from "@/components/ui/icons";
 import { useAuthStore } from "@/stores/auth";
+import { GlobalSearch } from "./GlobalSearch";
 import { ENVIRONMENT_LABEL, ROLE_LABEL } from "./labels";
+import { NotificationsBell } from "./NotificationsBell";
 import { useAdminPrincipal } from "./principal";
 
 /** Checked by scripts/check-admin-chunk.mjs: must never appear in the customer entry bundle. */
@@ -26,6 +28,9 @@ const RouterLink = forwardRef<HTMLAnchorElement, AnchorHTMLAttributes<HTMLAnchor
 
 const NAV = [
   { href: "/admin", label: "Overview", icon: LayoutDashboard, exact: true },
+  { href: "/admin/customers", label: "Customers", icon: Building2, exact: false },
+  { href: "/admin/health", label: "System health", icon: Activity, exact: false },
+  { href: "/admin/audit", label: "Audit log", icon: FileText, exact: false },
   { href: "/admin/security", label: "Security", icon: ShieldCheck, exact: false },
 ] as const;
 
@@ -49,7 +54,9 @@ export function AdminShell() {
             <Badge label={ENVIRONMENT_LABEL[principal.environment] ?? principal.environment}
                    variant={principal.environment === "production" ? "error" : "neutral"} />
           </HStack>
+          <GlobalSearch />
           <HStack gap={2} vAlign="center" wrap="wrap">
+            <NotificationsBell />
             <Text weight="medium">{principal.full_name}</Text>
             <Text color="secondary">{ROLE_LABEL[principal.role]}</Text>
             <Button label="Sign out" size="sm" onClick={() => void signOut()} />
@@ -58,6 +65,7 @@ export function AdminShell() {
       </header>
       <AppShell
         contentPadding={0}
+        mobileNav={{ breakpoint: "lg" }}
         sideNav={
           <SideNav collapsible header={<SideNavHeading heading="SANKET platform" />}>
             <SideNavSection title="Console" isHeaderHidden>

@@ -15,6 +15,11 @@ export default function AdminApp() {
         <Route path="login" element={<AdminLoginPage />} />
         <Route element={<AdminRoute><AdminShell /></AdminRoute>}>
           <Route index element={<AdminHomePage />} />
+          {/* Each page replaces its NotFoundPage placeholder as it lands. */}
+          <Route path="customers" element={<NotFoundPage />} />
+          <Route path="customers/:id/:tab?" element={<NotFoundPage />} />
+          <Route path="health" element={<NotFoundPage />} />
+          <Route path="audit" element={<NotFoundPage />} />
           <Route path="security" element={<AdminSecurityPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
