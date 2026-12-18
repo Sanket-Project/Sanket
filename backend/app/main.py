@@ -17,6 +17,7 @@ from app.core.exceptions import SanketBaseError
 from app.core.industry_scope import require_industry
 from app.core.logging import configure_logging
 from app.core.observability import configure_observability
+from app.middleware.api_minute_metrics import ApiMinuteMetricsMiddleware, maybe_prune
 from app.middleware.body_limit import BodyLimitMiddleware
 from app.middleware.idempotency import IdempotencyMiddleware
 from app.middleware.rate_limit import RateLimitMiddleware
@@ -182,7 +183,16 @@ async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
             # `run_as_leader` releases + re-contends.
             last_digest_tick = 0.0
             last_buying_sheet_tick = 0.0
+            last_metrics_prune = 0.0
             while True:
+                # Fleet API minute metrics are kept for a bounded window (§11.2).
+                last_metrics_prune = await maybe_prune(
+                    db,
+                    days=settings.platform_api_metrics_retention_days,
+                    last_tick=last_metrics_prune,
+                    now=asyncio.get_running_loop().time(),
+                )
+
                 if settings.webhook_retry_worker_enabled:
                     try:
                         await wh.retry_all_tenants(db)
@@ -362,6 +372,8 @@ def create_app() -> FastAPI:
     app.add_middleware(TenantContextMiddleware)
     app.add_middleware(RegionRouterMiddleware, deploy_region=settings.deploy_region)
     app.add_middleware(UsageMeteringMiddleware)
+    # Outside tenant context, so fleet metrics also count its 401s (spec §11.2).
+    app.add_middleware(ApiMinuteMetricsMiddleware)
     # Per-IP bucket — MUST be outside (added after) TenantContext so unauthenticated
     # floods are dropped before Firebase verification runs.
     app.add_middleware(
