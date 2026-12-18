@@ -112,7 +112,7 @@ def integration_errors(
     ]
 
 
-def _event(row: Mapping[str, Any]) -> PlatformEventOut:
+def platform_event_out(row: Mapping[str, Any]) -> PlatformEventOut:
     fields = {key: value for key, value in row.items() if key != "total"}
     detail = fields.get("detail")
     if isinstance(detail, str):
@@ -299,7 +299,7 @@ async def load_overview(
         integrations_in_error=broken[:INTEGRATION_ERRORS_SHOWN],
         integrations_in_error_total=len(broken),
         health_strip=[{"key": c.key, "name": c.name, "status": c.status} for c in components],
-        platform_events=[_event(row) for row in events_result.rows],
+        platform_events=[platform_event_out(row) for row in events_result.rows],
         customer_actions=[
             {
                 "tenant_id": a["tenant_id"],

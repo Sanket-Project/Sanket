@@ -505,3 +505,11 @@ class TenantAuditDetailOut(_Out):
     old_value: dict[str, Any] | list[Any] | None
     new_value: dict[str, Any] | list[Any] | None
     request_id: str | None
+
+
+class AuditPageOut(_Out):
+    items: list[PlatformEventOut]
+    total: int
+    page: int
+    page_size: int
+    observed_at: datetime
