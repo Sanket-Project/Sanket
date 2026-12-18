@@ -89,7 +89,15 @@ async def execute_read_only(engine, sql: str, params: dict[str, Any]) -> list[di
         return [dict(row) for row in (await conn.execute(text(sql), params)).mappings()]
 
 
-async def call(request, principal: PlatformPrincipal, name: str, **params: Any) -> PlatformResult:
+async def call(
+    request,
+    principal: PlatformPrincipal,
+    name: str,
+    *,
+    max_age_s: float = CACHE_TTL_S,
+    **params: Any,
+) -> PlatformResult:
+    """Run one reviewed function; a cached result older than ``max_age_s`` is read again."""
     if not isinstance(principal, PlatformPrincipal):
         raise TypeError("platform_read requires a verified PlatformPrincipal")
     function = FUNCTIONS[name]
@@ -106,7 +114,7 @@ async def call(request, principal: PlatformPrincipal, name: str, **params: Any) 
     key = (name, tuple(sorted((k, repr(v)) for k, v in params.items())))
     now = time.monotonic()
     hit = _cache.get(key)
-    if hit is not None and now - hit[0] < CACHE_TTL_S:
+    if hit is not None and now - hit[0] < min(max_age_s, CACHE_TTL_S):
         return hit[1]
     result = PlatformResult(
         rows=await execute_read_only(engine, function.sql, params), observed_at=datetime.now(UTC)

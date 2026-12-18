@@ -348,12 +348,14 @@ async def load_directory(
     """Read the six functions and compose the directory; returns it with the oldest observation."""
     since = jobs_since(now)
     tenants, stats, subscriptions, jobs, integrations, models = await asyncio.gather(
-        platform_read.call(request, principal, "tenants"),
-        platform_read.call(request, principal, "tenant_stats"),
-        platform_read.call(request, principal, "subscriptions"),
-        platform_read.call(request, principal, "jobs", since=since, limit=JOBS_LIMIT),
-        platform_read.call(request, principal, "integrations"),
-        platform_read.call(request, principal, "models"),
+        platform_read.call(request, principal, "tenants", max_age_s=max_age_s),
+        platform_read.call(request, principal, "tenant_stats", max_age_s=max_age_s),
+        platform_read.call(request, principal, "subscriptions", max_age_s=max_age_s),
+        platform_read.call(
+            request, principal, "jobs", max_age_s=max_age_s, since=since, limit=JOBS_LIMIT
+        ),
+        platform_read.call(request, principal, "integrations", max_age_s=max_age_s),
+        platform_read.call(request, principal, "models", max_age_s=max_age_s),
     )
     results = (tenants, stats, subscriptions, jobs, integrations, models)
     directory = build_directory(

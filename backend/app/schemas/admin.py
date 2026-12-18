@@ -278,3 +278,30 @@ class OverviewOut(_Out):
     health_strip: list[HealthStripItemOut]
     platform_events: list[PlatformEventOut]
     customer_actions: list[CustomerActionOut]
+
+
+class SearchResultOut(_Out):
+    kind: Literal["tenant", "user"]
+    id: uuid.UUID
+    tenant_id: uuid.UUID
+    label: str
+    secondary: str | None
+    href: str
+
+
+class SearchOut(_Out):
+    results: list[SearchResultOut]
+
+
+class NotificationOut(_Out):
+    id: str
+    severity: Literal["critical", "warning", "info"]
+    title: str
+    href: str
+    occurred_at: datetime | None
+
+
+class NotificationsOut(_Out):
+    items: list[NotificationOut]
+    attention: int
+    observed_at: datetime

@@ -19,7 +19,7 @@ from typing import Any, Final
 from fastapi import Request
 
 from app.core.platform_authz import PlatformPrincipal
-from app.schemas.admin import NotCountedOut, OverviewOut, PlatformEventOut
+from app.schemas.admin import IntegrationErrorOut, NotCountedOut, OverviewOut, PlatformEventOut
 from app.services.admin import health as health_service
 from app.services.admin import platform_read
 from app.services.admin import tenants as directory_service
@@ -88,6 +88,30 @@ def mrr_cents(subscriptions: Sequence[Mapping[str, Any]], now: datetime) -> tupl
     return amount, counted
 
 
+def integration_errors(
+    tenants: Sequence[Mapping[str, Any]], integrations: Sequence[Mapping[str, Any]]
+) -> list[IntegrationErrorOut]:
+    """Every customer integration in error, the longest-broken first."""
+    names = {t["tenant_id"]: t["display_name"] for t in tenants if t["account_kind"] == "customer"}
+    broken = sorted(
+        (i for i in integrations if i.get("status") == "error" and i["tenant_id"] in names),
+        key=lambda i: (
+            i.get("status_changed_at") is None,
+            i.get("status_changed_at") or datetime.min.replace(tzinfo=UTC),
+        ),
+    )
+    return [
+        IntegrationErrorOut(
+            tenant_id=i["tenant_id"],
+            display_name=names[i["tenant_id"]],
+            provider=i["provider"],
+            error_code=i.get("error_code"),
+            since=i.get("status_changed_at"),
+        )
+        for i in broken
+    ]
+
+
 def _event(row: Mapping[str, Any]) -> PlatformEventOut:
     fields = {key: value for key, value in row.items() if key != "total"}
     detail = fields.get("detail")
@@ -106,9 +130,24 @@ async def build_overview(
     now: datetime,
     max_age_s: float = platform_read.CACHE_TTL_S,
 ) -> OverviewOut:
+    _, overview = await load_overview(request, principal, now=now, max_age_s=max_age_s)
+    return overview
+
+
+async def load_overview(
+    request: Request,
+    principal: PlatformPrincipal,
+    *,
+    now: datetime,
+    max_age_s: float = platform_read.CACHE_TTL_S,
+    components: list[health_service.Component] | None = None,
+) -> tuple[directory_service.Directory, OverviewOut]:
+    """The directory and the overview from one set of reads; ``components`` skips the health run."""
     directory, observed_at = await directory_service.load_directory(
         request, principal, now=now, max_age_s=max_age_s
     )
+    # tenants, subscriptions, jobs and integrations were just read (or refreshed) by
+    # load_directory with the same keys, so these four are cache hits.
     (
         tenants_result,
         subscriptions_result,
@@ -127,11 +166,14 @@ async def build_overview(
             limit=directory_service.JOBS_LIMIT,
         ),
         platform_read.call(request, principal, "integrations"),
-        platform_read.call(request, principal, "customer_actions", limit=RECENT_LIMIT),
+        platform_read.call(
+            request, principal, "customer_actions", max_age_s=max_age_s, limit=RECENT_LIMIT
+        ),
         platform_read.call(
             request,
             principal,
             "audit_events",
+            max_age_s=max_age_s,
             actor=None,
             action=None,
             tenant=None,
@@ -142,7 +184,8 @@ async def build_overview(
             offset=0,
         ),
     )
-    components = await health_service.check_all(request, principal)
+    if components is None:
+        components = await health_service.check_all(request, principal)
     observed_at = min(
         observed_at,
         *(
@@ -215,16 +258,9 @@ async def build_overview(
     models = Counter(row.model_status for row in customers)
     customer_jobs = [j for j in jobs_result.rows if j["tenant_id"] in customer_tenants]
     counts = job_counts(customer_jobs, now)
-    broken = sorted(
-        (
-            i
-            for i in integrations_result.rows
-            if i.get("status") == "error" and i["tenant_id"] in customer_tenants
-        ),
-        key=lambda i: (i.get("status_changed_at") is None, i.get("status_changed_at") or now),
-    )
+    broken = integration_errors(tenants_result.rows, integrations_result.rows)
 
-    return OverviewOut(
+    return directory, OverviewOut(
         observed_at=observed_at,
         customers={
             "total": len(customers),
@@ -260,16 +296,7 @@ async def build_overview(
             "native": models["native"],
             "none": models["none"],
         },
-        integrations_in_error=[
-            {
-                "tenant_id": i["tenant_id"],
-                "display_name": customer_tenants[i["tenant_id"]]["display_name"],
-                "provider": i["provider"],
-                "error_code": i.get("error_code"),
-                "since": i.get("status_changed_at"),
-            }
-            for i in broken[:INTEGRATION_ERRORS_SHOWN]
-        ],
+        integrations_in_error=broken[:INTEGRATION_ERRORS_SHOWN],
         integrations_in_error_total=len(broken),
         health_strip=[{"key": c.key, "name": c.name, "status": c.status} for c in components],
         platform_events=[_event(row) for row in events_result.rows],
