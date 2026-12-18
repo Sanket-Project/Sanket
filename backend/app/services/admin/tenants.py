@@ -173,7 +173,7 @@ def _over(used: int | None, limit: int | None) -> bool:
     return used is not None and limit is not None and used > limit
 
 
-def _failed_recently(job: Mapping[str, Any], since: datetime) -> bool:
+def failed_since(job: Mapping[str, Any], since: datetime) -> bool:
     if job.get("status") != "failed":
         return False
     at = job.get("completed_at") or job.get("updated_at")
@@ -198,7 +198,7 @@ def _row(
     sub = _current_subscription(subscriptions)
     entitled = is_entitled(sub, now)
     since = now - JOBS_WINDOW
-    failed = sum(1 for job in jobs if _failed_recently(job, since))
+    failed = sum(1 for job in jobs if failed_since(job, since))
     stale = sum(1 for job in jobs if job.get("stale"))
     in_error = sum(1 for item in integrations if item.get("status") == "error")
     users_active = stats.get("users_active")
@@ -333,6 +333,11 @@ def sort_rows(rows: Sequence[CustomerRow], sort: str) -> list[CustomerRow]:
     return sorted(dated, key=lambda r: getattr(r, field), reverse=True) + undated
 
 
+def jobs_since(now: datetime) -> datetime:
+    """The jobs read's ``since``, floored to the minute so its cache key repeats within a minute."""
+    return (now - JOBS_WINDOW).replace(second=0, microsecond=0)
+
+
 async def load_directory(
     request: Request,
     principal: PlatformPrincipal,
@@ -341,8 +346,7 @@ async def load_directory(
     max_age_s: float = platform_read.CACHE_TTL_S,
 ) -> tuple[Directory, datetime]:
     """Read the six functions and compose the directory; returns it with the oldest observation."""
-    # Floored to the minute so the jobs read's cache key repeats within a minute.
-    since = (now - JOBS_WINDOW).replace(second=0, microsecond=0)
+    since = jobs_since(now)
     tenants, stats, subscriptions, jobs, integrations, models = await asyncio.gather(
         platform_read.call(request, principal, "tenants"),
         platform_read.call(request, principal, "tenant_stats"),

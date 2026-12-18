@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
-from typing import Literal
+from datetime import date, datetime
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict
 
@@ -154,3 +154,127 @@ class CustomerListOut(BaseModel):
     page_size: int
     not_counted: NotCountedOut
     observed_at: datetime
+
+
+class _Out(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class PlatformEventOut(_Out):
+    """One platform_audit_events row."""
+
+    id: int
+    occurred_at: datetime
+    actor_user_id: uuid.UUID | None
+    actor_email: str | None
+    actor_role: str | None
+    action: str
+    target_type: str
+    target_id: str | None
+    tenant_id: uuid.UUID | None
+    outcome: str
+    detail: dict[str, Any] | None
+    ip_address: str | None
+    user_agent: str | None
+    request_id: str | None
+
+
+class CustomerCountsOut(_Out):
+    total: int
+    active: int
+    on_trial: int
+    suspended: int
+    archived: int
+
+
+class SignupDayOut(_Out):
+    day: date
+    count: int
+
+
+class DueTenantOut(_Out):
+    tenant_id: uuid.UUID
+    display_name: str
+    slug: str
+    due_at: datetime | None
+
+
+class MrrOut(_Out):
+    amount_cents: int
+    currency: Literal["INR"]
+    subscriptions_counted: int
+
+
+class ManualContractOut(_Out):
+    tenant_id: uuid.UUID
+    display_name: str
+    contract_reference: str
+    period_end: datetime | None
+
+
+class ActivityOut(_Out):
+    last_7d: int
+    last_30d: int
+    dormant: int
+    never: int
+
+
+class RunsTodayOut(_Out):
+    forecast: int
+    hybrid: int
+
+
+class JobBacklogOut(_Out):
+    pending: int
+    stale: int
+
+
+class ModelCountsOut(_Out):
+    promoted: int
+    native: int
+    none: int
+
+
+class IntegrationErrorOut(_Out):
+    tenant_id: uuid.UUID
+    display_name: str
+    provider: str
+    error_code: str | None
+    since: datetime | None
+
+
+class HealthStripItemOut(_Out):
+    key: str
+    name: str
+    status: ComponentStatusName
+
+
+class CustomerActionOut(_Out):
+    tenant_id: uuid.UUID
+    display_name: str | None
+    action: str
+    entity_type: str | None
+    occurred_at: datetime
+
+
+class OverviewOut(_Out):
+    observed_at: datetime
+    customers: CustomerCountsOut
+    not_counted: NotCountedOut
+    signups_30d: list[SignupDayOut]
+    trials_ending_7d: list[DueTenantOut]
+    past_due: list[DueTenantOut]
+    mrr: MrrOut
+    manual_contracts: list[ManualContractOut]
+    cancellations_this_month: int
+    activity: ActivityOut
+    forecast_runs_today: RunsTodayOut
+    failed_runs_24h: int
+    jobs: JobBacklogOut
+    jobs_truncated: bool
+    models: ModelCountsOut
+    integrations_in_error: list[IntegrationErrorOut]
+    integrations_in_error_total: int
+    health_strip: list[HealthStripItemOut]
+    platform_events: list[PlatformEventOut]
+    customer_actions: list[CustomerActionOut]
