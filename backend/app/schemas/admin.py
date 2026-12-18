@@ -460,7 +460,7 @@ class DataQualityReportOut(BaseModel):
     generated_at: str
 
 
-class SkuOut(_Out):
+class AdminSkuOut(_Out):
     sku_id: uuid.UUID
     sku_code: str
     product_name: str | None
@@ -470,7 +470,7 @@ class SkuOut(_Out):
 
 
 class SkuPageOut(_Out):
-    items: list[SkuOut]
+    items: list[AdminSkuOut]
     total: int
 
 
