@@ -22,6 +22,7 @@ from app.services.admin import audit as platform_audit
 from app.services.admin import data as data_service
 from app.services.admin import integrations as integrations_service
 from app.services.admin import signals as signals_service
+from app.services.admin import support as support_service
 from app.services.admin import tenant_audit as tenant_audit_service
 from app.services.admin import tenants as directory_service
 from app.services.admin import users as users_service
@@ -48,6 +49,7 @@ async def tenant_detail(
             request=request,
         )
         profile = TenantProfileOut(**asdict(ref))
+        support_session = await support_service.active_in(session, principal.user_id, tenant_id)
 
     summary = None
     reason: str | None = None
@@ -69,7 +71,7 @@ async def tenant_detail(
         summary=summary,
         summary_unavailable_reason=reason,
         observed_at=observed_at,
-        support_session=None,
+        support_session=support_session,
     )
 
 

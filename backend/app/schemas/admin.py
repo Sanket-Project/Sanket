@@ -6,7 +6,7 @@ import uuid
 from datetime import date, datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 PlatformRoleName = Literal["support", "admin", "super_admin"]
 
@@ -424,3 +424,20 @@ class TenantAuditPageOut(_Out):
     total: int
     page: int
     page_size: int
+
+
+class OpenSupportSessionIn(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    reason: str = Field(min_length=10, max_length=500)
+    duration_minutes: int = Field(default=60, ge=1)
+
+
+class ActiveSupportSessionOut(_Out):
+    session: SupportSessionOut | None
+
+
+class SupportSessionEndedOut(_Out):
+    session_id: uuid.UUID
+    tenant_id: uuid.UUID
+    ended_at: datetime

@@ -9,6 +9,7 @@ from app.routers.admin import notifications as notification_routes
 from app.routers.admin import overview as overview_routes
 from app.routers.admin import search as search_routes
 from app.routers.admin import session as session_routes
+from app.routers.admin import support as support_routes
 from app.routers.admin import tenants as tenant_routes
 
 
@@ -18,6 +19,7 @@ def build_admin_router() -> APIRouter:
     router.include_router(health_routes.router)
     router.include_router(tenant_routes.router)
     router.include_router(customer_routes.router)
+    router.include_router(support_routes.router)
     router.include_router(overview_routes.router)
     router.include_router(search_routes.router)
     router.include_router(notification_routes.router)

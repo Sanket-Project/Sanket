@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Annotated, Final
 
 from fastapi import Depends, HTTPException, Request
@@ -140,3 +141,35 @@ def require_permission(permission: str):
         return principal
 
     return _check
+
+
+_ACTIVE_SUPPORT_SESSION = text(
+    "SELECT session_id, expires_at FROM sanket_platform_support_session_active(:actor, :tenant)"
+)
+
+
+@dataclass(frozen=True)
+class SupportGrant:
+    """The caller's own live support session for the URL's workspace."""
+
+    session_id: uuid.UUID
+    expires_at: datetime
+
+
+async def require_support_session(
+    request: Request, tenant_id: uuid.UUID, principal: CurrentPrincipal
+) -> SupportGrant:
+    """Gate a route on the caller's own unexpired, unended session for ``tenant_id``."""
+    async with request.app.state.db.session() as session:
+        row = (
+            (
+                await session.execute(
+                    _ACTIVE_SUPPORT_SESSION, {"actor": principal.user_id, "tenant": tenant_id}
+                )
+            )
+            .mappings()
+            .first()
+        )
+    if row is None:
+        raise PlatformAccessError("A support session is required", "support_session_required")
+    return SupportGrant(session_id=row["session_id"], expires_at=row["expires_at"])
