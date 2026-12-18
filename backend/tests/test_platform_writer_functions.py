@@ -93,8 +93,12 @@ async def test_support_session_open_check_and_end(app_role_db, make_operator, ma
             "SELECT * FROM sanket_platform_support_session_active(:a, :t)"), {"a": user_id, "t": tenant_id}
         )).mappings().one()
         assert active["session_id"] == opened["session_id"]
-        await session.scalar(text("SELECT sanket_platform_end_support_session(:a, :s)"),
-                             {"a": user_id, "s": opened["session_id"]})
+        ended = (await session.execute(
+            text("SELECT * FROM sanket_platform_end_support_session(:a, :s)"),
+            {"a": user_id, "s": opened["session_id"]},
+        )).one()
+        assert ended.tenant_id == tenant_id
+        assert ended.ended_at is not None
     async with app_role_db.session() as session:
         assert (await session.execute(text(
             "SELECT * FROM sanket_platform_support_session_active(:a, :t)"), {"a": user_id, "t": tenant_id}
@@ -114,11 +118,14 @@ async def test_another_operator_cannot_end_a_session_but_a_super_admin_can(
         ), {"a": owner, "t": tenant_id})).mappings().one()
     with pytest.raises(DBAPIError, match="support session not found"):
         async with app_role_db.session() as session:
-            await session.scalar(text("SELECT sanket_platform_end_support_session(:a, :s)"),
-                                 {"a": other, "s": opened["session_id"]})
+            await session.execute(text("SELECT * FROM sanket_platform_end_support_session(:a, :s)"),
+                                  {"a": other, "s": opened["session_id"]})
     async with app_role_db.session() as session:
-        assert await session.scalar(text("SELECT sanket_platform_end_support_session(:a, :s)"),
-                                    {"a": boss, "s": opened["session_id"]}) is not None
+        ended = (await session.execute(
+            text("SELECT * FROM sanket_platform_end_support_session(:a, :s)"),
+            {"a": boss, "s": opened["session_id"]},
+        )).one()
+        assert ended.tenant_id == tenant_id
 
 
 @pytest.mark.parametrize("minutes", [0, 121])
