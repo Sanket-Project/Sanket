@@ -22,7 +22,7 @@ dependencies = [
     "psycopg2-binary>=2.9",
 
     # Chronos-2
-    "torch==2.12.1",
+    "torch==2.13.0",
     "transformers>=4.45",
     "accelerate>=0.34",
     "chronos-forecasting==2.3.0",
@@ -50,7 +50,7 @@ dependencies = [
 
 [project.optional-dependencies]
 gpu = [
-    "torch==2.12.1",
+    "torch==2.13.0",
 ]
 dev = [
     "pytest>=8.3",
