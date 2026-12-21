@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import hmac
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 import structlog
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -680,7 +681,7 @@ def create_app() -> FastAPI:
         ml_ok = False
         try:
             response = await request.app.state.http.get(
-                f"{settings.ml_api_url}/health", timeout=2.0
+                f"{settings.ml_api_url}/ready", timeout=2.0
             )
             if response.status_code == 200:
                 ml_ok = True
@@ -700,19 +701,18 @@ def create_app() -> FastAPI:
 
     @app.get("/health/detailed", tags=["ops"])
     async def health_detailed(request: Request) -> dict:
-        """Full diagnostic health check. Requires an authenticated request.
+        """Only a trusted probe or an authenticated platform operator may inspect state."""
+        from app.core.platform_authz import require_platform_admin
 
-        Returns version, environment, and per-subsystem statuses.
-        """
-        if getattr(request.state, "tenant_id", None) is None:
-            # Allow internal callers (e.g. sidecar, ops tooling) via a header
-            # secret set in deployment; reject everyone else.
-            internal_token = request.headers.get("X-Internal-Token", "")
-            ops_secret = getattr(settings, "ops_health_token", "") or ""
-            if not ops_secret or internal_token != ops_secret:
-                from fastapi import HTTPException
-
-                raise HTTPException(status_code=401, detail="Authentication required")
+        internal_token = request.headers.get("X-Internal-Token", "")
+        ops_secret = settings.ops_health_token
+        if not ops_secret or not hmac.compare_digest(internal_token.encode(), ops_secret.encode()):
+            try:
+                await require_platform_admin(request)
+            except HTTPException as exc:
+                if exc.status_code == 404:
+                    raise HTTPException(status_code=403, detail="Access denied") from exc
+                raise
         db_ok = await request.app.state.db.healthcheck()
         redis_ok = False
         if request.app.state.redis is not None:

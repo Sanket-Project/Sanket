@@ -22,6 +22,8 @@ _PUBLIC_PATHS: frozenset[str] = frozenset(
         "/",
         "/livez",
         "/health",
+        "/api/v1/health",
+        "/health/detailed",
         "/metrics",
         "/docs",
         "/redoc",
@@ -212,6 +214,9 @@ class TenantContextMiddleware(BaseHTTPMiddleware):
     @staticmethod
     def _is_public(request: Request) -> bool:
         path = request.url.path
+        # Diagnostics can use an ops token, or a fully verified operator bearer.
+        if path == "/health/detailed" and "authorization" in request.headers:
+            return False
         if path in _PUBLIC_PATHS:
             return True
         if path.startswith("/static/"):

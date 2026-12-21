@@ -11,7 +11,13 @@ from __future__ import annotations
 
 import pytest
 
-from app.config import Settings
+from app.config import Settings, get_settings
+from tests.platform_fixtures import (  # noqa: F401
+    customer_headers,
+    make_operator,
+    operator_headers,
+    operator_tenant,
+)
 
 
 @pytest.mark.asyncio
@@ -27,19 +33,38 @@ async def test_health_reports_the_build_it_is_running(client):
     assert body["git_sha"], "git_sha must never be empty — use 'unknown' instead"
 
 
-@pytest.mark.asyncio
-async def test_api_health_is_authenticated_despite_its_docstring(client):
-    """`/api/v1/health` sits behind the auth middleware like everything under /api/v1.
+@pytest.mark.parametrize("status", [200, 503])
+async def test_public_readiness(client, monkeypatch, status):
+    import httpx
 
-    Its docstring calls it an endpoint "for external smoke testing", which it
-    is not — an unauthenticated caller gets 401. Pinning the real behaviour so
-    the discrepancy is visible rather than discovered during an incident. The
-    SPA reads this variant (through the Vite proxy, with a token); external
-    smoke tests must use `/health`.
-    """
+    calls = []
+
+    async def probe(url, **kwargs):
+        calls.append(url)
+        return httpx.Response(status)
+
+    monkeypatch.setattr(client._transport.app.state.http, "get", probe)
     r = await client.get("/api/v1/health")
+    assert r.status_code == status
+    assert calls == [f"{get_settings().ml_api_url}/ready"]
 
-    assert r.status_code == 401
+
+async def test_diagnostics_require_exact_token(client, monkeypatch):
+    monkeypatch.setattr(get_settings(), "ops_health_token", "probe")
+    for value, expected in [("", 401), ("probeX", 401), ("probe", 200)]:
+        r = await client.get("/health/detailed", headers={"X-Internal-Token": value})
+        assert r.status_code == expected
+
+
+async def test_diagnostics_check_platform_membership(client, customer_headers, operator_headers):  # noqa: F811 - pytest fixtures
+    _, _, owner = await customer_headers("owner")
+    sandbox = await client.post("/api/v1/auth/sandbox-session")
+    assert sandbox.status_code == 200
+    viewer = {"Authorization": f"Bearer {sandbox.json()['access_token']}"}
+    _, operator = await operator_headers()
+    for headers, expected in [(owner, 403), (viewer, 403), (operator, 200)]:
+        r = await client.get("/health/detailed", headers=headers)
+        assert r.status_code == expected
 
 
 def test_git_sha_defaults_to_unknown_not_to_a_plausible_looking_value():
@@ -77,8 +102,14 @@ def test_probes_split_liveness_from_readiness():
 
     import yaml
 
-    manifest = Path(__file__).resolve().parents[2] / "infra" / "kubernetes" / "base" / "backend.yaml"
-    docs = [d for d in yaml.safe_load_all(manifest.read_text(encoding="utf-8")) if d and d.get("kind") == "Deployment"]
+    manifest = (
+        Path(__file__).resolve().parents[2] / "infra" / "kubernetes" / "base" / "backend.yaml"
+    )
+    docs = [
+        d
+        for d in yaml.safe_load_all(manifest.read_text(encoding="utf-8"))
+        if d and d.get("kind") == "Deployment"
+    ]
     container = docs[0]["spec"]["template"]["spec"]["containers"][0]
 
     assert container["livenessProbe"]["httpGet"]["path"] == "/livez"
