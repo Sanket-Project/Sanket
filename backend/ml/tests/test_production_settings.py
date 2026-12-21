@@ -7,6 +7,7 @@ VALID = dict(
     require_auth=True,
     service_token="unit-fixture-service-token-with-entropy-only",
     database_url="postgresql://db/service",
+    database_async_url="postgresql+asyncpg://db/service",
     metrics_token="metrics-test",
 )
 

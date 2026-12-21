@@ -81,6 +81,7 @@ async def test_leader_uses_own_cadence_and_survives_send_failure(monkeypatch, en
             raise asyncio.CancelledError
 
     settings = SimpleNamespace(signal_pipeline_enabled=False, shopify_poll_enabled=False,
+        scheduler_database_url=None,
         webhook_retry_worker_enabled=True, webhook_retry_interval_s=30,
         whatsapp_digest_worker_enabled=True, whatsapp_digest_tick_s=900,
         buying_sheet_send_worker_enabled=enabled, buying_sheet_send_tick_s=60,

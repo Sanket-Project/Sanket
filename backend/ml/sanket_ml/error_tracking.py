@@ -26,7 +26,7 @@ REDACTED = "[redacted]"
 _SECRET_WORDS = frozenset(
     {"password", "passwd", "secret", "authorization", "cookie", "credential", "credentials"}
 )
-_SECRET_SUFFIXES = ("token", "api_key", "apikey", "private_key", "dsn", "database_url")
+_SECRET_SUFFIXES = ("ticket", "token", "api_key", "apikey", "private_key", "dsn", "database_url")
 _URL_CREDENTIALS = re.compile(r"(?i)(\b[a-z][a-z0-9+.-]*://[^:/@\s]*:)[^\s/]+@")
 _QUERY_PARAM = re.compile(r"([?&])([A-Za-z0-9_.-]+)=([^&#\s\"']*)")
 

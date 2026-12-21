@@ -15,8 +15,8 @@ from sqlalchemy import text
 from sqlalchemy.engine import Engine
 
 from sanket_ml.config import get_ml_settings
-from sanket_ml.database import ml_engine
 from sanket_ml.data.loader import HistoricalSalesLoader
+from sanket_ml.database import ml_engine
 from sanket_ml.error_tracking import init_error_tracking
 from sanket_ml.inference.service import InferenceService
 from sanket_ml.inference.tenant_artifact import INDUSTRIES, publish_tenant_hybrid

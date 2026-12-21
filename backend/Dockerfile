@@ -2,7 +2,7 @@
 # ── SANKET Backend API (FastAPI) ────────────────────────────────────────────
 # Multi-stage: builder installs deps into a venv that the runtime stage copies.
 
-ARG PYTHON_VERSION=3.12-slim-bookworm@sha256:8a7e7cc04fd3e2bd787f7f24e22d5d119aa590d429b50c95dfe12b3abe52f48b
+ARG PYTHON_VERSION=3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2
 
 FROM python:${PYTHON_VERSION} AS builder
 ENV PYTHONDONTWRITEBYTECODE=1 \
