@@ -138,7 +138,7 @@ def _resolve_route_template(request: Request) -> str:
     route = request.scope.get("route")
     if route is not None and hasattr(route, "path"):
         return route.path
-    return request.url.path
+    return "__unmatched__"
 
 
 def configure_observability(app: FastAPI, settings: Settings) -> None:
@@ -202,18 +202,20 @@ def configure_observability(app: FastAPI, settings: Settings) -> None:
             )
             provider = TracerProvider(resource=resource)
             provider.add_span_processor(
-                BatchSpanProcessor(OTLPSpanExporter(endpoint=otlp_endpoint, insecure=True))
+                BatchSpanProcessor(
+                    OTLPSpanExporter(endpoint=otlp_endpoint, insecure=settings.otlp_insecure)
+                )
             )
             trace.set_tracer_provider(provider)
             FastAPIInstrumentor.instrument_app(app, excluded_urls="health,metrics")
             SQLAlchemyInstrumentor().instrument()
-            log.info("otel.configured", endpoint=otlp_endpoint)
+            log.info("otel.configured", insecure=settings.otlp_insecure)
         except ImportError:
             log.warning(
                 "otel.skipped",
                 msg="opentelemetry-* packages not installed; tracing disabled.",
             )
         except Exception as exc:
-            log.error("otel.setup.failed", error=str(exc))
+            log.error("otel.setup.failed", error=type(exc).__name__)
     else:
         log.info("otel.disabled", reason="OTLP_ENDPOINT not set")

@@ -163,3 +163,20 @@ def test_app_mounts_the_middleware_outside_tenant_context():
     metrics = order.index(ApiMinuteMetricsMiddleware)
     assert order[metrics + 1] is UsageMeteringMiddleware
     assert metrics < order.index(TenantContextMiddleware)
+
+
+def test_unmounted_paths_are_bounded():
+    from app.core.observability import _resolve_route_template
+
+    request = _request("/api/v1/random-prefix")
+    assert _resolve_route_template(request) == "__unmatched__"
+    assert route_group(request.url.path) == "other"
+
+
+def test_otlp_defaults_to_tls():
+    from pathlib import Path
+
+    from app.config import Settings
+
+    assert Settings.model_fields["otlp_insecure"].default is False
+    assert "--extra otel" in (Path(__file__).parents[1] / "Dockerfile").read_text()

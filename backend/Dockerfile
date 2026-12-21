@@ -24,7 +24,7 @@ COPY pyproject.toml uv.lock ./
 RUN pip install --no-cache-dir uv==0.10.11 \
  && python -m venv /opt/venv \
  && UV_PROJECT_ENVIRONMENT=/opt/venv \
-    uv sync --frozen --no-dev --extra signals --no-install-project
+    uv sync --frozen --no-dev --extra signals --extra otel --no-install-project
 
 # ── runtime ─────────────────────────────────────────────────────────────────
 FROM python:${PYTHON_VERSION} AS runtime

@@ -48,7 +48,7 @@ spec:
             - name: JWT_SECRET
               valueFrom: { secretKeyRef: { name: sanket-secrets, key: JWT_SECRET } }
             - { name: ALLOWED_ORIGINS, value: "https://app.sanket.example" }
-            - { name: OTLP_ENDPOINT, value: "http://otel-collector:4317" }
+            # Set OTLP_ENDPOINT to an HTTPS collector when provisioned.
             - { name: ML_API_URL, value: "http://ml-api:8001" }
             - name: ML_SERVICE_TOKEN
               valueFrom: { secretKeyRef: { name: sanket-secrets, key: ML_SERVICE_TOKEN } }

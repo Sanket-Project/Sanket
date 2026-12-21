@@ -199,7 +199,19 @@ class Settings(BaseSettings):
     timescaledb_enabled: bool = False
 
     # ── Observability ────────────────────────────────────────────────────────
-    otlp_endpoint: str | None = None  # e.g. "http://otel-collector:4317"
+    otlp_endpoint: str | None = None
+    otlp_insecure: bool = False
+
+    @model_validator(mode="after")
+    def check_trace_transport(self) -> Settings:
+        if (
+            self.otlp_endpoint
+            and self.otlp_endpoint.lower().startswith("http://")
+            and not self.otlp_insecure
+        ):
+            raise ValueError("Plain HTTP requires explicit OTLP_INSECURE=true")
+        return self
+
     metrics_enabled: bool = True
     # Bearer token required to scrape GET /metrics. Passed as:
     #   Authorization: Bearer <token>  OR  X-Metrics-Token: <token>

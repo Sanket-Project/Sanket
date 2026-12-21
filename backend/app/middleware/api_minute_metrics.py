@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import asyncio
 import os
-import re
 import socket
 import time
 from collections.abc import Awaitable, Callable, Sequence
@@ -31,7 +30,13 @@ log = structlog.get_logger(__name__)
 LATENCY_BOUNDS_MS: Final = (25, 50, 100, 250, 500, 1000, 2500, 5000)
 _BUCKETS: Final = len(LATENCY_BOUNDS_MS) + 1  # the last bucket is the overflow
 _API_PREFIX: Final = "/api/v1/"
-_GROUP_RE: Final = re.compile(r"^[a-z0-9_-]{1,40}$")
+_ROUTE_GROUPS: Final = frozenset(
+    "admin agrocenter ai alerts analytics anomaly auth billing buying-sheet communications "
+    "data-quality decisions demo-requests electronics export fashion financial forecast "
+    "forecasts hardware health integrations inventory invites locations management "
+    "notifications onboarding pharma planning preferences products release-admin roi "
+    "scenarios signals skus team trends webhooks".split()
+)
 _PRUNE_EVERY_S: Final = 3600.0
 
 _INSERT = text(
@@ -54,7 +59,7 @@ def route_group(path: str) -> str | None:
     if not path.startswith(_API_PREFIX):
         return None
     segment = path[len(_API_PREFIX) :].split("/", 1)[0]
-    return segment if _GROUP_RE.fullmatch(segment) else "other"
+    return segment if segment in _ROUTE_GROUPS else "other"
 
 
 def estimate_percentile(buckets: Sequence[int], q: float) -> float | None:
