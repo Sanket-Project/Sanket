@@ -83,7 +83,8 @@ def test_google_popup_keeps_opener():
 def test_fonts_load_under_self_only_policy():
     root = NGINX.parent
     html = (root / "index.html").read_text(encoding="utf8")
-    assert "fonts.googleapis.com" not in html and "fonts.gstatic.com" not in html
+    assert "fonts.googleapis.com" not in html
+    assert "fonts.gstatic.com" not in html
     assert "font-src 'self' data:;" in _conf()
     assert 'href="/fonts/dm.css"' in html
     fonts = root / "public/fonts"
