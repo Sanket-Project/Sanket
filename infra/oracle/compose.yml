@@ -211,6 +211,8 @@ services:
       ML_DB_MAX_OVERFLOW: "1"
       ML_SENTRY_DSN: ${SENTRY_DSN}
       ML_ENVIRONMENT: production
+      ML_SERVICE_TOKEN: ${ML_SERVICE_TOKEN}
+      ML_REQUIRE_AUTH: "true"
       ML_METRICS_TOKEN: ${METRICS_TOKEN}
       ML_RELEASE_REDIS_URL: ${REDIS_URL}
       ML_ARTIFACT_ROOT: /app/artifacts

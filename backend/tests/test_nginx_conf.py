@@ -69,9 +69,10 @@ def test_no_location_drops_the_server_security_headers() -> None:
 
 def test_hashed_assets_are_immutable_and_the_runtime_config_is_not() -> None:
     conf = _conf()
-    (cache_map,) = _blocks(conf, "map")
-    assert re.search(r'/sanket-config\.js\s+""\s*;', cache_map), cache_map
-    assert re.search(r'\\\.\(\?:js\|css[^"]*"public, immutable"', cache_map), cache_map
+    cache_map = _blocks(conf, "map")[0]
+    assert re.search(r'/sanket-config\.js\s+"no-store"\s*;', cache_map), cache_map
+    assert "^/assets/" in cache_map and "{8,}" in cache_map
+    assert '"public, max-age=31536000, immutable"' in cache_map
     server = _blocks(conf, "server")[0]
     assert re.search(r"add_header\s+Cache-Control\s+\$\w+\s*;", server)
 
@@ -95,3 +96,12 @@ def test_fonts_load_under_self_only_policy():
     assert len(sources) >= 4
     for filename in sources:
         assert (fonts / filename).read_bytes().startswith(b"wOF2")
+
+
+def test_production_cache_and_proxy():
+    conf=_conf()
+    assert "ml-api" not in conf
+    assert "proxy_read_timeout 125s;" in conf
+    assert "$http_x_forwarded_proto" in conf
+    assert "no-cache, must-revalidate" in conf
+    assert "expires 1y" not in conf and "no-store" in conf

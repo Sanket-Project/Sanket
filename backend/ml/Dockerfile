@@ -18,11 +18,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /build
-COPY pyproject.toml uv.lock ./
+COPY pyproject.toml uv.lock requirements-uv.txt ./
 COPY benchmarks/requirements-timestral.txt ./requirements-timestral.txt
 ARG TARGETARCH
 ARG INSTALL_TIMESTRAL=false
-RUN pip install --no-cache-dir uv==0.10.11 \
+RUN pip install --no-cache-dir --require-hashes -r requirements-uv.txt \
  && python -m venv /opt/venv \
  && uv lock --check \
  && uv export --frozen --no-dev --no-emit-project --no-emit-package torch \
@@ -38,7 +38,7 @@ RUN pip install --no-cache-dir uv==0.10.11 \
  && printf 'torch @ https://download-r2.pytorch.org/whl/cpu/torch-2.12.1%%2Bcpu-cp312-cp312-manylinux_2_28_%s.whl --hash=sha256:%s\n' "$cpu_arch" "$cpu_hash" >> /tmp/requirements.txt \
  && uv pip sync --python /opt/venv/bin/python --require-hashes /tmp/requirements.txt \
  && case "${INSTALL_TIMESTRAL}" in \
-      true) uv pip install --python /opt/venv/bin/python --no-deps --no-build-isolation -r requirements-timestral.txt ;; \
+      true) uv pip install --python /opt/venv/bin/python --no-deps --no-build-isolation --require-hashes -r requirements-timestral.txt ;; \
       false) ;; \
       *) echo "INSTALL_TIMESTRAL must be true or false"; exit 1 ;; \
     esac \
@@ -84,7 +84,7 @@ RUN mkdir -p /app/artifacts /app/mlruns \
 USER sanket
 EXPOSE 8001
 
-HEALTHCHECK --interval=30s --timeout=8s --start-period=60s --retries=3 \
+HEALTHCHECK --interval=30s --timeout=8s --start-period=600s --retries=3 \
     CMD curl -fsS http://localhost:${PORT:-8001}/ready || exit 1
 
 ENTRYPOINT ["/usr/bin/tini", "--"]

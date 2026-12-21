@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import hashlib
 import re
 from functools import lru_cache
 from pathlib import Path
@@ -11,11 +12,22 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 CHRONOS_REVISION = "29ec3766d36d6f73f0696f85560a422f50e8498c"
 
+
 def _default_hf_cache_dir() -> Path:
     if explicit := os.environ.get("HF_HUB_CACHE"):
         return Path(explicit)
     home = Path(os.environ.get("HF_HOME", str(Path.home() / ".cache/huggingface")))
     return home / "hub"
+
+
+_PUBLISHED_SECRET_SHA256 = frozenset(
+    {
+        "742e38577871f5cf05bf5b2811482649914af8bea0189162cb82dd42d37d68f9",
+        "1aa777640a613d7d27226b8b60fc8d05c5e1749bb5d051d6ce480f3972cb57a3",
+        "db776e9ca65894fc84f7fbd966709c654c095eaa4062a8a62b1fb91cc589cf63",
+        "31afd13fa963985c53ac8308badf22f59a697cbea353e607027de39cff777e32",
+    }
+)
 
 
 class MLSettings(BaseSettings):
@@ -34,7 +46,7 @@ class MLSettings(BaseSettings):
     # SANKET backend presents this shared secret as `Authorization: Bearer ...`.
     # `require_auth` defaults True; it may be disabled only for isolated local
     # runs (ML_REQUIRE_AUTH=false) where the port is not exposed.
-    service_token: str | None = Field(default=None)  # ML_SERVICE_TOKEN
+    service_token: str | None = Field(default=None, repr=False)  # ML_SERVICE_TOKEN
     metrics_token: str | None = Field(default=None, repr=False)
     require_auth: bool = Field(default=True)  # ML_REQUIRE_AUTH
 
@@ -46,9 +58,7 @@ class MLSettings(BaseSettings):
     # Database (sync URL for pandas/SQLAlchemy)
     db_pool_size: int = Field(default=3, ge=1, le=50)
     db_max_overflow: int = Field(default=2, ge=0, le=50)
-    database_url: str = Field(
-        default="postgresql://sanket_app:changeme@localhost:5432/sanket"
-    )
+    database_url: str = Field(default="postgresql://sanket_app:changeme@localhost:5432/sanket")
     database_async_url: str = Field(
         default="postgresql+asyncpg://sanket_app:changeme@localhost:5432/sanket"
     )
@@ -84,6 +94,18 @@ class MLSettings(BaseSettings):
     def validate_chronos_revision(self):
         if self.environment == "production" and not (self.metrics_token or "").strip():
             raise ValueError("ML_METRICS_TOKEN required in production")
+        if self.environment == "production":
+            if not self.require_auth:
+                raise ValueError("ML_REQUIRE_AUTH must be enabled in production")
+            if "changeme" in self.database_url.lower():
+                raise ValueError("Set a private ML_DATABASE_URL")
+            token = (self.service_token or "").strip()
+            if (
+                len(token) < 32
+                or len(set(token)) < 8
+                or hashlib.sha256(token.encode()).hexdigest() in _PUBLISHED_SECRET_SHA256
+            ):
+                raise ValueError("Use a fresh random ML_SERVICE_TOKEN")
         if not self.chronos_revision:
             self.chronos_revision = CHRONOS_REVISION
         if not re.fullmatch(r"[0-9a-f]{40}", self.chronos_revision):
@@ -105,9 +127,9 @@ class MLSettings(BaseSettings):
     censoring_enabled: bool = True
     censoring_availability_threshold: float = 0.5  # in-stock fraction below this = OOS
     censoring_heuristic_when_missing: bool = False  # unknown availability is not a stockout
-    censoring_local_window: int = 8                 # periods for local demand estimate
-    censoring_seasonal_period: int = 52             # weeks per cycle for seasonal index
-    censoring_min_history: int = 12                 # skip series shorter than this
+    censoring_local_window: int = 8  # periods for local demand estimate
+    censoring_seasonal_period: int = 52  # weeks per cycle for seasonal index
+    censoring_min_history: int = 12  # skip series shorter than this
 
     # Zero-shot fallback (used when no trained artifacts exist for a tenant)
     chronos_preload_on_startup: bool = True

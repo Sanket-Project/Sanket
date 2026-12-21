@@ -1,2 +1,1 @@
-# Optional dependency for the offline rolling-origin benchmark.
-timestral @ git+https://github.com/mistralai/timestral.git@a534bdbd244d64f3d9d743f46c7bf6fc330ed4ff
+timestral @ https://github.com/mistralai/timestral/archive/a534bdbd244d64f3d9d743f46c7bf6fc330ed4ff.tar.gz --hash=sha256:be734f502f88e95b138558d765f3ad3b3ac8d2662270f9cf8b03138359828150

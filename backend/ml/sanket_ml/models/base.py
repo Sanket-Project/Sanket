@@ -85,8 +85,3 @@ class BaseForecaster(abc.ABC):
     def save(self, path: str) -> None:
         import joblib
         joblib.dump(self, path)
-
-    @classmethod
-    def load(cls, path: str) -> BaseForecaster:
-        import joblib
-        return joblib.load(path)

@@ -243,6 +243,9 @@ def create_app() -> FastAPI:
 
     app = FastAPI(
         title="SANKET ML Inference",
+        openapi_url=None if settings.environment == "production" else "/openapi.json",
+        docs_url=None if settings.environment == "production" else "/docs",
+        redoc_url=None if settings.environment == "production" else "/redoc",
         version="0.2.0",
         lifespan=lifespan,
     )

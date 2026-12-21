@@ -99,6 +99,10 @@ spec:
             - name: ML_SENTRY_DSN
               valueFrom: { secretKeyRef: { name: sanket-secrets, key: SENTRY_DSN, optional: true } }
             - { name: ML_ENVIRONMENT, value: production }
+            - name: ML_METRICS_TOKEN
+              valueFrom: { secretKeyRef: { name: sanket-metrics, key: METRICS_TOKEN } }
+            - name: ML_SERVICE_TOKEN
+              valueFrom: { secretKeyRef: { name: sanket-secrets, key: ML_SERVICE_TOKEN } }
             - name: ML_RELEASE_REDIS_URL
               valueFrom: { secretKeyRef: { name: sanket-redis, key: REDIS_URL } }
             - name: ML_ARTIFACT_SIGNING_KEY
