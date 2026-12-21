@@ -79,7 +79,8 @@ function useSupportSession(detail: TenantDetail) {
 
   const end = useMutation({
     mutationFn: (sessionId: string) => adminApi.endSupportSession(sessionId),
-    onSettled: () => forgetGatedData(client, tenantId),
+    onSuccess: () => forgetGatedData(client, tenantId, { ended: true }),
+    onError: () => forgetGatedData(client, tenantId),
   });
   return { session, shown, setShown, end };
 }

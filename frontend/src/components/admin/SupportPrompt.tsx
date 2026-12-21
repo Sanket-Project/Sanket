@@ -5,7 +5,7 @@ import { VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { adminKeys } from "@/api/admin";
 import { SUPPORT_NEEDED } from "./AdminQuery";
-import { useSupport } from "./supportSession";
+import { isExpired, useSupport } from "./supportSession";
 
 /**
  * Stands in for gated content. `refused` means the server just said no session is active
@@ -42,5 +42,5 @@ export function SupportPrompt({ refused = false, onAction }: { refused?: boolean
 /** Renders gated content only inside the caller's own support session. */
 export function Gated({ children, onAction }: { children: ReactNode; onAction?: () => void }) {
   const { session } = useSupport();
-  return session ? <>{children}</> : <SupportPrompt onAction={onAction} />;
+  return session && !isExpired(session) ? <>{children}</> : <SupportPrompt onAction={onAction} />;
 }

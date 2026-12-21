@@ -69,3 +69,15 @@ it("renders the data", async () => {
   renderAdmin(<Probe fn={() => Promise.resolve(["Acme", "Kora"])} />);
   expect(await screen.findByText("Acme, Kora")).toBeInTheDocument();
 });
+
+it("drops cached data once a refetch says a support session is needed", async () => {
+  const fn = vi
+    .fn<() => Promise<string[]>>()
+    .mockResolvedValueOnce(["KR-001"])
+    .mockRejectedValue(axiosError(403, { detail: "x", code: "support_session_required" }));
+  const { client } = renderAdmin(<Probe fn={fn} />);
+  expect(await screen.findByText("KR-001")).toBeInTheDocument();
+  await client.refetchQueries({ queryKey: ["probe"] });
+  expect(await screen.findByText("Open a support session to see this.")).toBeInTheDocument();
+  expect(screen.queryByText("KR-001")).not.toBeInTheDocument();
+});

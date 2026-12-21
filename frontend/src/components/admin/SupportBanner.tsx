@@ -42,7 +42,7 @@ export function SupportBanner({ session, workspaceName, onEnd, isEnded = false, 
   useEffect(() => {
     if (expired && forgotten.current !== session.session_id) {
       forgotten.current = session.session_id;
-      forgetGatedData(client, session.tenant_id);
+      forgetGatedData(client, session.tenant_id, { ended: true });
     }
   }, [expired, session.session_id, session.tenant_id, client]);
 

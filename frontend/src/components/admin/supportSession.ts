@@ -21,13 +21,24 @@ export function isGatedQuery(tenantId: string) {
 }
 
 /**
- * After a session ends or expires: re-ask the server whether one is active, and drop every
- * gated answer. Resetting (not invalidating) clears the data, so no panel keeps showing
- * what the session unlocked while its refetch is refused.
+ * After a session ends or expires, drop every gated answer. Resetting (not invalidating)
+ * clears the data, so no panel keeps showing what the session unlocked.
+ *
+ * `ended` says the page knows the session is over: it expired by this browser's clock, or
+ * the server confirmed the end. Then the page records "no session" itself instead of
+ * asking again, because a server clock a few seconds behind would still report the
+ * session and serve its data under a banner that says it ended. Otherwise (an end that
+ * failed) the server is asked.
  */
-export function forgetGatedData(client: QueryClient, tenantId: string) {
-  void client.invalidateQueries({ queryKey: adminKeys.support(tenantId) });
+export function forgetGatedData(client: QueryClient, tenantId: string, { ended = false }: { ended?: boolean } = {}) {
+  if (ended) client.setQueryData(adminKeys.support(tenantId), { session: null });
+  else void client.invalidateQueries({ queryKey: adminKeys.support(tenantId) });
   void client.resetQueries({ predicate: isGatedQuery(tenantId) });
+}
+
+/** A session this browser's clock says is over, whatever the server last reported. */
+export function isExpired(session: Pick<SupportSession, "expires_at">, now: number = Date.now()): boolean {
+  return Date.parse(session.expires_at) <= now;
 }
 
 export interface SupportState {

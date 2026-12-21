@@ -201,6 +201,31 @@ it("flips to ended at expiry and asks again", async () => {
   expect(within(after).queryByText("KR-001")).not.toBeInTheDocument();
 });
 
+it("hides gated data at expiry even while the server still answers", async () => {
+  // The browser clock runs ahead of the server's: at the banner's zero the server still
+  // reports the session and still serves the SKUs. The page goes by its own clock.
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const session = sessionEnding(3000);
+  customer.mockResolvedValue(detail({ support_session: session }));
+  api.activeSupportSession.mockResolvedValue({ session });
+  renderPage(`/admin/customers/${TENANT_ID}/data`);
+
+  const skuSection = await screen.findByRole("region", { name: "SKUs" });
+  expect(await within(skuSection).findByText("KR-001")).toBeInTheDocument();
+  await act(async () => {
+    vi.advanceTimersByTime(4000);
+  });
+
+  expect(await screen.findByText("Support session ended")).toHaveAttribute("role", "status");
+  const after = screen.getByRole("region", { name: "SKUs" });
+  expect(await within(after).findByText("Open a support session to see this.")).toBeInTheDocument();
+  expect(within(after).queryByText("KR-001")).not.toBeInTheDocument();
+  await act(async () => {
+    vi.advanceTimersByTime(1000);
+  });
+  expect(within(screen.getByRole("region", { name: "SKUs" })).queryByText("KR-001")).not.toBeInTheDocument();
+});
+
 it("ends the session from the banner", async () => {
   const session = sessionEnding(30 * 60 * 1000);
   customer.mockResolvedValue(detail({ support_session: session }));

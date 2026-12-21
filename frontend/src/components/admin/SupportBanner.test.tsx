@@ -34,12 +34,16 @@ it("flips to ended at expiry and asks again", () => {
   const { client } = renderAdmin(<SupportBanner session={session(2)} workspaceName="Acme Apparel" onEnd={vi.fn()} />);
   const reset = vi.spyOn(client, "resetQueries");
   const invalidate = vi.spyOn(client, "invalidateQueries");
+  client.setQueryData(adminKeys.support(TENANT), { session: session(2) });
 
   act(() => vi.advanceTimersByTime(2000));
 
   expect(screen.getByRole("status")).toHaveTextContent("Support session ended");
   expect(screen.queryByRole("button", { name: "End session" })).not.toBeInTheDocument();
-  expect(invalidate).toHaveBeenCalledWith({ queryKey: adminKeys.support(TENANT) });
+  // By its own clock the page knows the session is over: it records that, not a re-ask
+  // that a server a few seconds behind would still answer with the session.
+  expect(client.getQueryData(adminKeys.support(TENANT))).toEqual({ session: null });
+  expect(invalidate).not.toHaveBeenCalledWith({ queryKey: adminKeys.support(TENANT) });
   expect(reset).toHaveBeenCalledTimes(1);
   const { predicate } = reset.mock.calls[0][0] as { predicate: (q: { queryKey: readonly unknown[] }) => boolean };
   expect(predicate({ queryKey: adminKeys.customerTab(TENANT, "skus", { page: 2 }) })).toBe(true);

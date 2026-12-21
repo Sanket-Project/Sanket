@@ -26,8 +26,10 @@ export function AdminQuery<T>({ query, title, isEmpty, empty, loading, onSupport
   onSupportRequired?: () => ReactNode;
   children: (data: T) => ReactNode;
 }) {
-  if (query.data === undefined && query.isError) {
-    const failure = classifyAdminError(query.error);
+  const failure = query.isError ? classifyAdminError(query.error) : null;
+  // Cached data normally stays on screen through a failed refresh, but not data a support
+  // session unlocked: once the server says the session is gone, that data must go too.
+  if (failure && (query.data === undefined || failure.kind === "support_session_required")) {
     const retry = () => void query.refetch();
     switch (failure.kind) {
       case "unavailable":
