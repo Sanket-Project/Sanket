@@ -25,6 +25,15 @@ fail() {
 
 compose() { docker compose -f "$STANDBY_HOME/compose.yml" "$@"; }
 
+private_ipv4() {
+  local ip=$1 a b c d
+  [[ "$ip" =~ ^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})$ ]] || return 1
+  a=${BASH_REMATCH[1]} b=${BASH_REMATCH[2]} c=${BASH_REMATCH[3]} d=${BASH_REMATCH[4]}
+  for octet in "$a" "$b" "$c" "$d"; do [ "$octet" -le 255 ] || return 1; done
+  [ "$a" -eq 10 ] || { [ "$a" -eq 172 ] && [ "$b" -ge 16 ] && [ "$b" -le 31 ]; } ||
+    { [ "$a" -eq 192 ] && [ "$b" -eq 168 ]; }
+}
+
 main() {
   [ $# -eq 1 ] || fail "usage: setup-replica.sh <main-vm-private-ip>"
   local primary=$1 deadline state
@@ -36,12 +45,19 @@ main() {
 
   case "$(uname -m)" in aarch64|arm64) ;; *) fail "Physical streaming requires arm64 on both VMs" ;; esac
   [ -s "$STANDBY_HOME/root.crt" ] || fail "Install the primary TLS CA as root.crt"
+  private_ipv4 "$primary" || fail "Use a valid RFC1918 address"
+  exec 9>"$STANDBY_HOME/setup.lock"
+  flock -n 9 || fail "Another setup is running"
+  if docker volume inspect "$VOLUME" >/dev/null 2>&1; then fail "Volume exists"; fi
+  # Only remove an incomplete copy created by this locked attempt.
+  trap 'docker volume rm "$VOLUME" >/dev/null || echo "Inspect partial volume before retry" >&2' EXIT
   echo "==> copying the database from $primary (this takes a while)"
   # The password reaches the container through the environment, never argv.
   PGPASSWORD=$(head -n 1 "$PASSWORD_FILE") compose run --rm -T --no-deps --user postgres -e PGPASSWORD \
     postgres pg_basebackup -h "$primary" -p 5432 -U sanket_replicator -D "$DATA" -R -X stream -c fast \
       -S sanket_standby -d "sslmode=verify-full sslrootcert=/run/root.crt"
 
+  trap - EXIT
   echo "==> starting the standby"
   compose up -d
   deadline=$((SECONDS + ${STANDBY_READY_TIMEOUT_S:-120}))

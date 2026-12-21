@@ -205,3 +205,10 @@ def test_monitoring_delivers_and_scrapes(services):
         )
         < 11776
     )
+
+
+def test_infrastructure_digests(services):
+    for name, service in services.items():
+        if name not in APP_IMAGES:
+            assert re.search(r"@sha256:[a-f0-9]{64}$", service["image"])
+    assert "maxmemory-policy noeviction" in str(services["redis"]["command"])

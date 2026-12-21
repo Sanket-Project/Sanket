@@ -155,7 +155,7 @@ restore() {
   fi
 
   log "bringing the schema up to this release"
-  run_migrations || fail "migrations failed on the restored database; the app is still stopped. Previous database: $SNAPSHOT."
+  run_migrations "" || fail "migrations failed on the restored database; the app is still stopped. Previous database: $SNAPSHOT."
   set_role_passwords || fail "could not set the role passwords from .env; the app is still stopped."
 
   log "starting the app"

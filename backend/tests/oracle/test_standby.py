@@ -311,3 +311,17 @@ def test_no_cross_architecture_copy(replica_vm):
     assert result.returncode != 0
     assert "arm64" in result.stderr
     assert not any("pg_basebackup" in c for c in fakes.calls())
+
+
+@pytest.mark.parametrize("address", ["10.1.2.999", "8.8.8.8"])
+def test_reject_public_or_invalid_primary(replica_vm, address):
+    home, fakes = replica_vm
+    assert on_standby("setup-replica.sh", home, fakes, address).returncode != 0
+    assert not any("pg_basebackup" in c for c in fakes.calls())
+
+
+def test_cleanup_failed_copy(replica_vm):
+    home, fakes = replica_vm
+    fakes.rule("pg_basebackup", code=1)
+    assert on_standby("setup-replica.sh", home, fakes, PRIMARY_IP).returncode != 0
+    assert "docker volume rm sanket-standby_pgdata" in fakes.calls()

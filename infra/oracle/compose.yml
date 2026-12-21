@@ -54,7 +54,7 @@ x-backend-env: &backend-env
 
 services:
   caddy:
-    image: caddy:2
+    image: caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
     restart: unless-stopped
     mem_limit: 128m
     ports:
@@ -235,7 +235,7 @@ services:
 
   postgres:
     stop_grace_period: 120s
-    image: pgvector/pgvector:pg16
+    image: pgvector/pgvector:pg16@sha256:e6d8e5e37ceb25639628e11ca011b90ff6f2b7beb9c2698b2575f3b0038a4c30
     restart: unless-stopped
     mem_limit: 2048m
     shm_size: 256m
@@ -260,7 +260,7 @@ services:
     logging: *logging
 
   redis:
-    image: redis:7-alpine
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
     restart: unless-stopped
     mem_limit: 384m
     # The password goes into a config file inside the container, so it never
@@ -268,7 +268,7 @@ services:
     command:
       - sh
       - -c
-      - 'umask 077 && printf "requirepass %s\nappendonly yes\nmaxmemory 256mb\n" "$$REDIS_PASSWORD" > /tmp/redis.conf && chown redis:redis /tmp/redis.conf && exec docker-entrypoint.sh redis-server /tmp/redis.conf'
+      - 'umask 077 && printf "requirepass %s\nappendonly yes\nmaxmemory-policy noeviction\nmaxmemory 256mb\n" "$$REDIS_PASSWORD" > /tmp/redis.conf && chown redis:redis /tmp/redis.conf && exec docker-entrypoint.sh redis-server /tmp/redis.conf'
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD}
     volumes:
@@ -349,13 +349,14 @@ services:
     logging: *logging
 
   prometheus:
-    image: prom/prometheus:v2.54.1
+    image: prom/prometheus:v2.54.1@sha256:f6639335d34a77d9d9db382b92eeb7fc00934be8eae81dbc03b31cfe90411a94
     profiles: [monitoring]
     restart: unless-stopped
     mem_limit: 512m
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.retention.time=15d
+      - --web.enable-lifecycle
     ports:
       - "127.0.0.1:9090:9090"
     volumes:
@@ -371,7 +372,7 @@ services:
     logging: *logging
 
   grafana:
-    image: grafana/grafana:11.2.0
+    image: grafana/grafana:11.2.0@sha256:408afb9726de5122b00a2576763a8a57a3c86d5b0eff5305bc994ceb3eb96c3f
     profiles: [monitoring]
     restart: unless-stopped
     mem_limit: 256m

@@ -330,8 +330,17 @@ def test_partition_reporting(vm, result, suffix):
     assert service["Service"]["ExecStopPost"] == "/opt/sanket/bin/partition-status.sh"
     fakes.commands("curl")
     (root / ".env").write_text("HC_PARTITIONS_URL=https://hc.example/partitions\n")
-    outcome = run_script(ORACLE_PATH / "partition-status.sh", env={
-        **fakes.env, "SERVICE_RESULT": result, "SANKET_HOME": str(root)
-    })
+    outcome = run_script(
+        ORACLE_PATH / "partition-status.sh",
+        env={**fakes.env, "SERVICE_RESULT": result, "SANKET_HOME": str(root)},
+    )
     assert outcome.returncode == 0
     assert fakes.calls()[-1].endswith("https://hc.example/partitions" + suffix)
+
+
+def test_finite_unit_timeouts_and_host_guards():
+    for unit in (ORACLE_PATH / "systemd").glob("*.service"):
+        assert _unit(unit.name)["Service"]["TimeoutStartSec"] != "0"
+    assert (ORACLE_PATH / "standby/bootstrap.sh").exists()
+    for command in ["AllowUsers", "MaxAuthTries", "caddy reload", "pg_reload_conf()", "/-/reload"]:
+        assert command in SCRIPT.read_text()

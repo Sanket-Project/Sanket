@@ -164,3 +164,15 @@ def test_postgres_alert_only_and_cooldown(vm):
     assert restarts == ["docker restart sanket-backend-1"]
     assert "postgres" in alert(fakes)
     assert "cooldown" in alert(fakes)
+
+
+def test_backup_and_swap_alarm(vm):
+    home, fakes = vm
+    disk(fakes, 30)
+    with (home / ".env").open("a") as env:
+        env.write("RCLONE_REMOTE=oci:bucket\n")
+    with (home / "meminfo").open("a") as info:
+        info.write("SwapTotal: 1000 kB\nSwapFree: 10 kB\n")
+    result = watchdog(home, fakes)
+    assert result.returncode == 1
+    assert "backup" in result.stderr and "swap" in result.stderr

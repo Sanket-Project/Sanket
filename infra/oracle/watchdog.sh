@@ -55,7 +55,11 @@ restart_unhealthy() {
 
 check_disk() {
   local used
-  used=$({ df -P "$SANKET_HOME" /var/lib/docker 2>/dev/null || true; } |
+  local report
+  if ! report=$(df -P "$SANKET_HOME" /var/lib/docker 2>/dev/null); then
+    PROBLEMS+=("df failed for application or Docker storage")
+  fi
+  used=$(printf '%s\n' "$report" |
     awk 'NR > 1 { sub("%", "", $5); if ($5 + 0 > max) max = $5 + 0; seen = 1 } END { if (seen) print max }')
   if [ -z "$used" ]; then
     PROBLEMS+=("could not read disk usage (df)")
@@ -103,15 +107,27 @@ publish_certificate() {
   mkdir -p "$dir"
   if expiry=$(timeout 10 openssl s_client -servername "$domain" -connect 127.0.0.1:443 </dev/null 2>/dev/null |
       openssl x509 -noout -enddate 2>/dev/null) && epoch=$(date -d "${expiry#*=}" +%s); then
+    if (( epoch - $(date +%s) < 1209600 )); then PROBLEMS+=("TLS certificate expires within 14 days"); fi
     echo "sanket_cert_expiry_seconds $epoch" >"$dir/certificate.tmp"
     mv "$dir/certificate.tmp" "$dir/certificate.prom"
   else
+    PROBLEMS+=("could not read TLS certificate")
     rm -f "$dir/certificate.prom"
   fi
 }
 
 main() {
   publish_certificate
+  local stamp free
+  if [ -n "$(env_get RCLONE_REMOTE)" ]; then
+    stamp=$(awk '/^sanket_backup_success_seconds / {print $2}' "$SANKET_HOME/state/metrics/backup.prom" 2>/dev/null || true)
+    if ! [[ "$stamp" =~ ^[0-9]+$ ]] || (( $(date +%s) - stamp > 100800 )); then
+      PROBLEMS+=("no successful backup within 28 hours")
+    fi
+  fi
+  free=$(awk '/^SwapTotal:/ {t=$2} /^SwapFree:/ {f=$2} END {if(t>0) print int(f*100/t)}' "$MEMINFO_FILE" 2>/dev/null || true)
+  if [[ "$free" =~ ^[0-9]+$ ]] && (( free < 25 )); then PROBLEMS+=("swap has under 25% free"); fi
+  if [ -f /var/run/reboot-required ]; then PROBLEMS+=("security updates require reboot"); fi
   restart_unhealthy
   check_disk
   check_memory

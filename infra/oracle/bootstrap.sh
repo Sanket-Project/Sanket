@@ -27,6 +27,7 @@ install_packages() {
   fi
   local arch codename
   arch=$(dpkg --print-architecture)
+  # shellcheck source=/dev/null
   codename=$(. "$ROOT/etc/os-release" && echo "$VERSION_CODENAME")
   echo "deb [arch=$arch signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $codename stable" \
     >"$ROOT/etc/apt/sources.list.d/docker.list"
@@ -47,7 +48,11 @@ harden_ssh() {
   log "SSH: keys only, no root login"
   mkdir -p "$ROOT/etc/ssh/sshd_config.d"
   # 10- sorts before cloud-init's 50- file, and sshd keeps the first value.
-  cat >"$ROOT/etc/ssh/sshd_config.d/10-sanket.conf" <<'CONF'
+  local login=${SUDO_USER:-ubuntu}
+  [[ "$login" =~ ^[a-z_][a-z0-9_-]*$ && "$login" != root ]] || return 1
+  cat >"$ROOT/etc/ssh/sshd_config.d/10-sanket.conf" <<CONF
+AllowUsers $login
+MaxAuthTries 3
 PasswordAuthentication no
 KbdInteractiveAuthentication no
 PermitRootLogin no
@@ -74,7 +79,7 @@ open_firewall() {
 
 make_swap() {
   log "4 GB swap"
-  if ! swapon --show=NAME --noheadings | grep -qx /swapfile; then
+  if ! grep -qx /swapfile <<<"$(swapon --show=NAME --noheadings)"; then
     if [ ! -s "$ROOT/swapfile" ]; then
       install -m 600 /dev/null "$ROOT/swapfile"
       fallocate -l 4G "$ROOT/swapfile"
@@ -110,6 +115,15 @@ create_user_and_tree() {
   local home="$ROOT$APP"
   mkdir -p "$home"/{bin,state,backups,initdb,sql,postgres,monitoring,secrets}
   chmod 700 "$home/secrets"
+  local old
+  for old in "$home/bin/"*.sh "$home/monitoring/"*.yml; do
+    [ -f "$old" ] || continue
+    if [[ "$old" == "$home/bin/"* ]]; then
+      [ -f "$HERE/${old##*/}" ] || rm -f "$old"
+    else
+      [ -f "$HERE/monitoring/${old##*/}" ] || rm -f "$old"
+    fi
+  done
   cp "$HERE/compose.yml" "$HERE/Caddyfile" "$home/"
   cp "$HERE/postgres/"* "$home/postgres/"
   mkdir -p "$home/state/metrics"
@@ -167,6 +181,28 @@ ensure_env() {
   fi
 }
 
+config_hash() {
+  (cd "$ROOT$APP" && sha256sum Caddyfile postgres/*.conf monitoring/*.yml) | sha256sum
+}
+
+reload_changed() {
+  local running
+  cd "$ROOT$APP"
+  running=$(docker compose --profile monitoring ps --services --status running)
+  if grep -qx caddy <<<"$running"; then
+    docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile
+  fi
+  if grep -qx postgres <<<"$running"; then
+    docker compose exec -T postgres psql -U postgres -v ON_ERROR_STOP=1 -c "SELECT pg_reload_conf()"
+  fi
+  if grep -qx prometheus <<<"$running"; then
+    docker compose --profile monitoring exec -T prometheus wget -qO- --post-data='' http://127.0.0.1:9090/-/reload
+  fi
+  if grep -qx alertmanager <<<"$running"; then
+    docker compose --profile monitoring kill -s HUP alertmanager
+  fi
+}
+
 main() {
   if [ $# -ne 1 ]; then
     echo "usage: bootstrap.sh <domain> | bootstrap.sh --update" >&2
@@ -177,8 +213,11 @@ main() {
     exit 1
   fi
   if [ "$1" = --update ]; then
+    local before
+    before=$(config_hash 2>/dev/null || true)
     create_user_and_tree
     install_units
+    if [ -z "$ROOT" ] && [ "$before" != "$(config_hash)" ]; then reload_changed; fi
     log "files and units refreshed from $HERE; .env and secrets left as they are."
     return
   fi
@@ -193,4 +232,4 @@ main() {
   log "done. Next: fill the empty values in $APP/.env and add $APP/secrets/firebase.json (docs/deploy/oracle-free-tier.md)."
 }
 
-main "$@"
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then main "$@"; fi

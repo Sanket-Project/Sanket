@@ -4,6 +4,7 @@ Requires=docker.service
 After=docker.service
 
 [Service]
+TimeoutStartSec=110s
 Type=oneshot
 User=sanket
 Group=sanket
