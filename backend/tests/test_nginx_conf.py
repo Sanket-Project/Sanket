@@ -78,3 +78,19 @@ def test_hashed_assets_are_immutable_and_the_runtime_config_is_not() -> None:
 
 def test_google_popup_keeps_opener():
     assert re.search(r'Cross-Origin-Opener-Policy\s+"same-origin-allow-popups" always;', _conf())
+
+
+def test_fonts_load_under_self_only_policy():
+    root = NGINX.parent
+    html = (root / "index.html").read_text(encoding="utf8")
+    assert "fonts.googleapis.com" not in html and "fonts.gstatic.com" not in html
+    assert "font-src 'self' data:;" in _conf()
+    assert 'href="/fonts/dm.css"' in html
+    fonts = root / "public/fonts"
+    css = (fonts / "dm.css").read_text(encoding="utf8")
+    for name in ("DM Sans", "DM Serif Display", "DM Mono"):
+        assert name in css
+    sources = re.findall(r"url\(([^)]+\.woff2)\)", css)
+    assert len(sources) >= 4
+    for filename in sources:
+        assert (fonts / filename).read_bytes().startswith(b"wOF2")
