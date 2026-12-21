@@ -67,6 +67,13 @@ async def test_leader_uses_own_cadence_and_survives_send_failure(monkeypatch, en
     monkeypatch.setitem(sys.modules, "app.workers.buying_sheet_send", worker)
     monkeypatch.setattr(workers, "buying_sheet_send", worker, raising=False)
     clock = SimpleNamespace(value=10000)
+    pruned_for: list[int] = []
+
+    async def prune(_db, *, days, last_tick, now):
+        # The fleet API metrics prune shares this loop; inert here, it records its window.
+        pruned_for.append(days)
+        return now
+
 
     async def sleep(_):
         clock.value += 30
@@ -76,14 +83,18 @@ async def test_leader_uses_own_cadence_and_survives_send_failure(monkeypatch, en
     settings = SimpleNamespace(signal_pipeline_enabled=False, shopify_poll_enabled=False,
         webhook_retry_worker_enabled=True, webhook_retry_interval_s=30,
         whatsapp_digest_worker_enabled=True, whatsapp_digest_tick_s=900,
-        buying_sheet_send_worker_enabled=enabled, buying_sheet_send_tick_s=60)
+        buying_sheet_send_worker_enabled=enabled, buying_sheet_send_tick_s=60,
+        platform_api_metrics_retention_days=14)
     namespace = {"asyncio": SimpleNamespace(sleep=sleep, get_running_loop=lambda: SimpleNamespace(time=lambda: clock.value)),
         "settings": settings, "db": object(), "fastapi_app": SimpleNamespace(state=SimpleNamespace(http=None)),
         "signal_pipeline": SimpleNamespace(stop=AsyncMock()), "shopify_poller": SimpleNamespace(stop=AsyncMock()),
-        "log": SimpleNamespace(info=lambda *a, **k: None, error=lambda *a, **k: None)}
+        "log": SimpleNamespace(info=lambda *a, **k: None, error=lambda *a, **k: None),
+        "maybe_prune": prune}
     exec(compile(ast.Module(body=[node], type_ignores=[]), "app/main.py", "exec"), namespace)  # noqa: S102 - execute the repository loop with inert dependencies
     with pytest.raises(asyncio.CancelledError):
         await namespace["_run_singletons"]()
     assert send.await_count == expected
     assert whatsapp.await_count == 1
     assert retry.await_count == 4
+    assert pruned_for
+    assert set(pruned_for) == {14}
