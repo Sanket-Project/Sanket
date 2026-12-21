@@ -266,6 +266,10 @@ class Database:
             raise RuntimeError("SCHEDULER_DATABASE_URL is required for background tenant discovery")
         engine = self._scheduler_engine or self._engine
         async with engine.begin() as conn:
+            await conn.execute(text("SELECT set_config('statement_timeout', '30s', true)"))
+            await conn.execute(
+                text("SELECT set_config('idle_in_transaction_session_timeout', '60s', true)")
+            )
             if await _scheduler_problems(conn):
                 raise RuntimeError(
                     "Unsafe scheduler role: use a dedicated NOSUPERUSER NOBYPASSRLS discovery-only connection"
@@ -503,7 +507,7 @@ class Database:
             return False
 
         if applied == heads:
-            log.info("database.migration_check.ok", revision=sorted(heads))
+            log.debug("database.migration_check.ok", revision=sorted(heads))
             return True
 
         log.warning(

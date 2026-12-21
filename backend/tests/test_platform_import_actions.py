@@ -37,7 +37,6 @@ def test_every_import_audit_action_is_counted():
     }
     assert found - _NOT_IMPORTS <= set(IMPORT_ACTIONS)
     assert not _NOT_IMPORTS & set(IMPORT_ACTIONS)
-    assert _migration("0050").IMPORT_ACTIONS == IMPORT_ACTIONS
 
 
 async def test_retail_v2_imports_count(platform_db, seed_customer, db_session):
@@ -56,6 +55,11 @@ async def test_retail_v2_imports_count(platform_db, seed_customer, db_session):
         "SELECT * FROM sanket_platform_tenant_stats() WHERE tenant_id = :t",
         {"t": seeded.tenant_id},
     )
+    fn_def = await db_session.scalar(
+        text("SELECT pg_get_functiondef('public.sanket_platform_tenant_stats()'::regprocedure)")
+    )
+    for action in IMPORT_ACTIONS:
+        assert action in fn_def
     assert stats[0]["last_import_at"] is not None
     usage = await platform_read.execute_read_only(
         engine,

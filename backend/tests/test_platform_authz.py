@@ -17,7 +17,12 @@ from app.core.platform_authz import (
     require_permission,
     require_platform_admin,
 )
-from tests.platform_fixtures import customer_headers, make_operator, operator_headers, operator_tenant  # noqa: F401
+from tests.platform_fixtures import (  # noqa: F401
+    customer_headers,
+    make_operator,
+    operator_headers,
+    operator_tenant,
+)
 
 PROBE = "/api/v1/admin/_probe"
 
@@ -73,7 +78,7 @@ def test_principals_cannot_be_constructed_outside_the_dependency():
 
 
 def test_unknown_permissions_are_a_programming_error():
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="Unknown platform permission"):
         require_permission("tenants:delete")
 
 

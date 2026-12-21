@@ -1,8 +1,8 @@
 # SANKET — Enterprise Multi-Industry Predictive Analytics & Supply Chain SaaS
 
 A vertically-integrated SaaS platform delivering predictive forecasting and supply-chain
-optimization for three verticals: **Apparel & Fashion**, **Consumer Electronics**, and
-**Pharmaceuticals**. Batch releases are audited. Regulated electronic signatures require validated reauthentication and MFA binding before regulated use.
+optimization for five verticals: **Apparel & Fashion**, **Consumer Electronics**,
+**Pharmaceuticals**, **Agricultural Inputs**, and **Hardware**. Batch releases are audited. Regulated electronic signatures require validated reauthentication and MFA binding before regulated use.
 
 ```
 ┌────────────────────────────────────────────────────────────────────┐
@@ -27,7 +27,6 @@ optimization for three verticals: **Apparel & Fashion**, **Consumer Electronics*
 
 | Path | Purpose |
 |------|---------|
-| `index.html` | Marketing landing page |
 | `backend/` | FastAPI app, SQL schema, Alembic migrations, tests |
 | `backend/ml/` | Forecasting stack (foundation, deep, GBT, statistical), causal, optimization, inference API |
 | `frontend/` | Vite + React + TypeScript dashboard |
@@ -46,7 +45,7 @@ docker compose up -d --build
 # Backend:      http://localhost:8000/docs
 # ML API:       http://localhost:8001/health
 # Prometheus:   http://localhost:9090
-# Grafana:      http://localhost:3000 (anonymous viewer, or admin with GRAFANA_PASSWORD from .env)
+# Grafana:      http://localhost:3005 (admin login with GRAFANA_PASSWORD from .env)
 ```
 
 Seed the dev tenant + run a first training pass:

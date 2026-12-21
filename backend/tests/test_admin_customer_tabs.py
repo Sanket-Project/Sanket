@@ -62,7 +62,8 @@ async def test_data_tab_counts_and_dates(platform_client, platform_operator_head
     assert body["products"] == 2
     assert body["sales_rows"] == 8
     assert body["weeks_covered"] == 4
-    assert body["first_sale_at"] and body["last_sale_at"]
+    assert body["first_sale_at"]
+    assert body["last_sale_at"]
     assert body["last_import_at"]
     assert set(body["quality"]) == {"score", "grade", "critical", "warnings", "issues_found"}
     assert body["quality_unavailable_reason"] is None

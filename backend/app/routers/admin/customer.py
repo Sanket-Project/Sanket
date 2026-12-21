@@ -5,6 +5,7 @@ from dataclasses import asdict
 from datetime import UTC, datetime
 from typing import Annotated
 
+import structlog
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from app.core.platform_authz import (
@@ -39,6 +40,7 @@ from app.services.admin import users as users_service
 from app.services.admin.platform_read import PlatformReadUnavailable
 from app.services.admin.tenant_scope import tenant_session
 
+log = structlog.get_logger(__name__)
 router = APIRouter(tags=["platform-admin"])
 
 Reader = Annotated[PlatformPrincipal, Depends(require_permission("platform:read"))]
@@ -70,12 +72,34 @@ async def tenant_detail(
         )
     except PlatformReadUnavailable as exc:
         reason = exc.reason
+    except Exception as exc:
+        log.warning("admin.customer.directory_failed", error=type(exc).__name__)
+        reason = "The platform directory could not be read."
     else:
         row = next(
             (r for r in [*directory.customers, *directory.others] if r.tenant_id == tenant_id),
             None,
         )
+        if row is None:
+            try:
+                directory, observed_at = await directory_service.load_directory(
+                    request, principal, now=datetime.now(UTC), max_age_s=0
+                )
+            except Exception as exc:
+                log.warning("admin.customer.directory_refresh_failed", error=type(exc).__name__)
+                reason = "The platform directory could not be read."
+            else:
+                row = next(
+                    (
+                        r
+                        for r in [*directory.customers, *directory.others]
+                        if r.tenant_id == tenant_id
+                    ),
+                    None,
+                )
         summary = customer_row_out(row) if row is not None else None
+        if summary is None and reason is None:
+            reason = "This workspace is not yet indexed in the platform directory."
     return TenantDetailOut(
         profile=profile,
         summary=summary,

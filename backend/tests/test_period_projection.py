@@ -22,7 +22,8 @@ def test_inclusive_average_and_location_are_distinct():
     assert rate["weekly_units"] == 7
     assert period_rate(attrs, NOW, " ALWAL ")["weekly_units"] == 3.5
     assert period_rate(attrs, NOW, "missing") is None
-    assert "p10" not in rate and "p90" not in rate
+    assert "p10" not in rate
+    assert "p90" not in rate
 
 
 @pytest.mark.parametrize("attrs", [{}, source(0), source(-1), source("bad"), source(start="2026-10-26"), source(end="2026-10-28"), source(end="2026-06-01"), source(units=float("nan")), {"period_sales": "bad"}])
@@ -58,17 +59,22 @@ async def test_projection_endpoint_isolated_paged_and_not_a_model_forecast(clien
     assert r.status_code == 200, r.text
     body = r.json()
     assert body['basis'] == 'period_average'
-    assert body['eligible_skus'] == 2 and body['catalogue_skus'] == 4
-    assert body['missing_skus'] == 1 and body['unsupported_skus'] == 1
+    assert body['eligible_skus'] == 2
+    assert body['catalogue_skus'] == 4
+    assert body['missing_skus'] == 1
+    assert body['unsupported_skus'] == 1
     assert body['projected_units'] == 56
-    assert len(body['rows']) == 1 and body['rows'][0]['projected_units'] == 28
-    assert body['uncertainty'] is None and body['model_run_id'] is None
+    assert len(body['rows']) == 1
+    assert body['rows'][0]['projected_units'] == 28
+    assert body['uncertainty'] is None
+    assert body['model_run_id'] is None
     assert body['rows'][0]['locations'][0]['estimated_cover_days'] == 10
     assert body['rows'][0]['locations'][0]['weekly_units'] == 7
     next_page = (await client.get('/api/v1/forecasts/average-sales?horizon_weeks=4&offset=1&limit=1', headers=headers)).json()
     assert next_page['rows'][0]['sku_code'] == 'B'
     foreign = (await client.get('/api/v1/forecasts/average-sales', headers=other_headers)).json()
-    assert foreign['status'] == 'unavailable' and foreign['rows'] == []
+    assert foreign['status'] == 'unavailable'
+    assert foreign['rows'] == []
     assert (await client.get('/api/v1/forecasts/average-sales?horizon_weeks=0', headers=headers)).status_code == 422
 
 
@@ -96,8 +102,8 @@ async def test_inventory_uses_local_period_average_without_fabricating_history(d
 
 
 async def test_dated_actuals_and_model_forecasts_take_precedence(db_session, app_role_db, make_tenant):
-    from tests.test_inventory_coverage import _weekly_sales, _forecast
     from app.services.coverage import coverage
+    from tests.test_inventory_coverage import _forecast, _weekly_sales
     tenant = await make_tenant()
     sid = await seed(db_session, tenant, "PRECEDENCE", source())
     await _weekly_sales(db_session, tenant, sid, 20, location="alwal")
@@ -116,8 +122,9 @@ async def test_dated_actuals_and_model_forecasts_take_precedence(db_session, app
 
 
 async def test_stale_stock_has_no_estimated_cover(db_session, app_role_db, make_tenant):
-    from app.services.period_projection import projection
     from datetime import timedelta
+
+    from app.services.period_projection import projection
     tenant = await make_tenant()
     await seed(db_session, tenant, "STALE", source())
     await db_session.execute(text('UPDATE inventory_levels SET as_of=:d WHERE tenant_id=:t'), {'t': tenant, 'd': NOW-timedelta(days=100)})

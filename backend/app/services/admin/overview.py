@@ -327,5 +327,6 @@ async def load_overview(
                 "occurred_at": a["occurred_at"],
             }
             for a in actions_result.rows
+            if a["tenant_id"] in customer_tenants
         ],
     )

@@ -4,11 +4,11 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from test_rls import seed_workspace
 
 from app.services.llm.context import Ledger, build_context
 from app.services.llm.errors import AIError
 from app.services.llm.facts import validate_narrative
-from test_rls import seed_workspace
 
 
 def decision(**overrides):
@@ -45,8 +45,8 @@ def test_decision_facts_preserve_source_quantities_missing_money_and_period():
 def test_alert_evidence_distinguishes_missing_coverage_from_recorded_risk():
     from app.services.llm.explanations import project_alert
     ledger = Ledger()
-    project_alert(ledger, dict(risk_score=0.8, coverage_days=None, p50_demand=40,
-                               p10_demand=None, p90_demand=60, trend_score=None, fired_at="2026-10-27"))
+    project_alert(ledger, {"risk_score": 0.8, "coverage_days": None, "p50_demand": 40,
+                               "p10_demand": None, "p90_demand": 60, "trend_score": None, "fired_at": "2026-10-27"})
     data = ledger.finish()
     assert next(f for f in data.facts if f.id == "risk_score").value == "0.8"
     assert next(f for f in data.facts if f.id == "coverage_days").value is None
@@ -74,7 +74,7 @@ def test_only_reviewed_industry_predicates_generate_advice():
     assert not any(f.kind == "advice" for f in ledger.finish().facts)
 
 
-@pytest.mark.parametrize("industry,attributes", [
+@pytest.mark.parametrize(("industry", "attributes"), [
     ("electronics", {"model_year": 2025}), ("pharma", {"storage_class": "refrigerated"}),
     ("agrocenter", {"product_type": "seed"}), ("hardware", {"product_type": "electrical"}),
 ])
@@ -89,6 +89,7 @@ def test_recorded_industry_constraints_support_bounded_operational_advice(indust
 
 async def test_decision_context_real_rls_expiry_and_active_member(app_role_db):
     from test_roi_tiers import _rec
+
     from app.models.recommendation import Recommendation
     ctx = replace(await seed_workspace(app_role_db), task_name="decision_explanation")
     other = replace(await seed_workspace(app_role_db), task_name="decision_explanation")
@@ -125,8 +126,10 @@ async def test_planning_brief_rejects_displayed_run_that_is_no_longer_current(ap
 
 async def test_anomaly_context_reuses_detected_values_and_does_not_invent_a_cause(app_role_db, monkeypatch):
     from unittest.mock import AsyncMock
-    from app.routers import anomaly
+
     from test_roi_tiers import _rec
+
+    from app.routers import anomaly
     ctx = replace(await seed_workspace(app_role_db), task_name="alert_explanation")
     async with app_role_db.session(str(ctx.tenant_id)) as session:
         rec = await _rec(session, ctx.tenant_id)

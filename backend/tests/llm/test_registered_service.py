@@ -3,11 +3,11 @@ from dataclasses import replace
 
 import httpx
 import pytest
+from test_facts import ledger
+from test_service import context, service
 
 from app.services.llm.policy import Policy
 from app.services.llm.tasks import request_for
-from test_facts import ledger
-from test_service import context, service
 
 
 async def test_narrative_requires_explicit_aggregate_permission_without_dispatch():

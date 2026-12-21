@@ -201,6 +201,8 @@ services:
       ML_ARTIFACT_SIGNING_KEY:
       ML_TENANT_HYBRID_TIMESTRAL_ENABLED: ${ML_TENANT_HYBRID_TIMESTRAL_ENABLED:-false}
       ML_DEVICE: cpu
+      ML_ENVIRONMENT: development
+      ML_SENTRY_DSN: ${ML_SENTRY_DSN:-}
     volumes:
       - ml_artifacts:/app/artifacts
     healthcheck:

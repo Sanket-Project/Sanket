@@ -43,7 +43,8 @@ async def test_distinct_allocation_destinations_persist(db_session, app_role_db,
     async with app_role_db.session(str(tenant)) as s:
         rows = await persist_decisions(s, tenant_id=tenant, industry='fashion', run_id=None,
             decisions=[_decision(sku, 'allocation', a, dc), _decision(sku, 'allocation', b, dc)])
-        assert len(rows) == 2 and all(str(r.status) == 'open' for r in rows)
+        assert len(rows) == 2
+        assert all(str(r.status) == 'open' for r in rows)
         assert {serialize(r)['location_id'] for r in rows} == {str(a), str(b)}
 
 

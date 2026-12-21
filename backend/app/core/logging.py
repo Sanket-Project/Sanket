@@ -34,13 +34,23 @@ _URL_CREDENTIALS = re.compile(r"(?i)(\b[a-z][a-z0-9+.-]*://[^:/@\s]*:)[^\s/]+@")
 _QUERY_PARAM = re.compile(r"([?&])([A-Za-z0-9_.-]+)=([^&#\s\"']*)")
 
 
+_EMAIL_TEXT = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
+_E164_PHONE_TEXT = re.compile(r"(?<!\w)\+[1-9]\d{9,14}\b")
+
+
 def _is_secret_key(key: str) -> bool:
     name = key.lower().replace("-", "_")
     return bool(_SECRET_WORDS.intersection(name.split("_"))) or name.endswith(
         (
             *_SECRET_SUFFIXES,
             "email",
+            "user_emails",
             "phone",
+            "mobile",
+            "contact",
+            "recipient",
+            "recipients",
+            "address",
             "whatsapp",
             "full_name",
             "phone_number",
@@ -57,7 +67,9 @@ def _redact_query_param(match: re.Match[str]) -> str:
 def _scrub(value: Any) -> Any:
     if isinstance(value, str):
         value = _URL_CREDENTIALS.sub(rf"\1{REDACTED}@", value)
-        return _QUERY_PARAM.sub(_redact_query_param, value)
+        value = _QUERY_PARAM.sub(_redact_query_param, value)
+        value = _EMAIL_TEXT.sub(REDACTED, value)
+        return _E164_PHONE_TEXT.sub(REDACTED, value)
     if isinstance(value, dict):
         return {
             # A flag such as has_password=True cannot leak a secret; keep it.

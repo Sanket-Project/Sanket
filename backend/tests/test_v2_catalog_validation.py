@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from decimal import Decimal
+
 import pytest
 
 from app.services.integrations.v2 import catalog as v2_catalog

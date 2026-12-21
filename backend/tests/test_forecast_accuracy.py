@@ -304,6 +304,7 @@ async def test_unvalidated_trend_scenarios_are_not_planning_or_production_accura
 
 async def test_explicit_scenario_read_cannot_bypass_serving_policy(db_session, app_role_db, make_tenant):
     from fastapi import HTTPException
+
     from app.services.persisted_forecasts import read_latest
     tenant, sku = await _seed(db_session, make_tenant)
     scenario = await _run(db_session, tenant, completed=datetime(2026,8,30,tzinfo=UTC), history_end=W1,mode="scenario")

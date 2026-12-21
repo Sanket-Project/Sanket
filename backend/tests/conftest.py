@@ -269,8 +269,8 @@ async def pharma_tenant_id(db_session: AsyncSession) -> uuid.UUID:
 
 @pytest_asyncio.fixture
 async def client(setup_schema, monkeypatch) -> AsyncIterator[AsyncClient]:
-    from app.main import create_app
     from app.config import get_settings
+    from app.main import create_app
 
     # Legacy provisioning/industry tests explicitly exercise optional public
     # flows. Runtime defaults remain private and are tested independently.

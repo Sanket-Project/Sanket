@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ArrowRight, Play, RefreshCw, Sparkles, TrendingDown, TrendingUp, Activity, Clock } from "@/components/ui/icons";
@@ -103,6 +103,26 @@ export const HybridForecastsPage = () => {
     },
   });
 
+  // React to the polling fallback reaching a terminal state.
+  const finishedRef = useRef<string | null>(null);
+  const finishRun = useCallback(
+    (s: { run_id: string; result: HybridForecast | null; error: string | null }) => {
+      if (finishedRef.current === s.run_id) return; // de-dupe WS + poll both firing
+      finishedRef.current = s.run_id;
+      if (s.result) {
+        void reload();
+        toast.success(
+          `Trend scenario generated for ${s.result.series.length} SKUs`,
+        );
+      } else {
+        toast.error(s.error ?? "Hybrid forecast failed");
+      }
+      setRunId(null);
+      setStage(null);
+    },
+    [reload],
+  );
+
   // Primary: react to live WebSocket events for this run (instant, no polling lag).
   useEffect(() => {
     if (!runId) return;
@@ -121,31 +141,12 @@ export const HybridForecastsPage = () => {
         setStage(null);
       }
     });
-     
-  }, [runId, subscribe]);
-
-  // React to the polling fallback reaching a terminal state.
-  const finishedRef = useRef<string | null>(null);
-  function finishRun(s: { run_id: string; result: HybridForecast | null; error: string | null }) {
-    if (finishedRef.current === s.run_id) return; // de-dupe WS + poll both firing
-    finishedRef.current = s.run_id;
-    if (s.result) {
-      void reload();
-      toast.success(
-        `Trend scenario generated for ${s.result.series.length} SKUs`,
-      );
-    } else if (s.error) {
-      toast.error(s.error);
-    }
-    setRunId(null);
-    setStage(null);
-  }
+  }, [runId, subscribe, finishRun]);
   useEffect(() => {
     if (runStatus?.status === "completed" || runStatus?.status === "failed") {
       finishRun(runStatus);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [runStatus?.status]);
+  }, [runStatus, finishRun]);
 
   // Busy whenever we're enqueueing or a run is in flight.
   const busy = start.isPending || (!!runId && finishedRef.current !== runId);

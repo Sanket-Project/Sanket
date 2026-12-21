@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack, VStack } from "@astryxdesign/core/Stack";
@@ -121,6 +121,7 @@ function ApiSpeed() {
   const query = useQuery({
     queryKey: adminKeys.apiMetrics(span),
     queryFn: ({ signal }) => adminApi.apiMetrics(span, signal),
+    placeholderData: keepPreviousData,
   });
   const controls = <SegmentedControl label="Time window" size="sm" value={span} onChange={setSpan} options={WINDOW_OPTIONS} />;
   return (

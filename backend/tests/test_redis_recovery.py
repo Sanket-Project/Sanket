@@ -1,5 +1,6 @@
 import asyncio
 from unittest.mock import AsyncMock, MagicMock
+
 from app.realtime.connection_manager import ConnectionManager
 
 

@@ -301,9 +301,7 @@ async def run_shopify_sync(
     industry_enum = IndustryCode(industry)
     stats: dict[str, Any] = {"products": 0, "skus": 0, "inventory_levels": 0, "sales_rows": 0}
 
-    async with ShopifyClient(
-        connection.shop_domain, token, api_version=api_version
-    ) as client:
+    async with ShopifyClient(connection.shop_domain, token, api_version=api_version) as client:
         shop = await client.get_shop()
         currency = shop.get("currency", "USD")
         stats["shop_name"] = shop.get("name")
@@ -425,9 +423,7 @@ async def ingest_orders_incremental(
     )
     cursor = (connection.state or {}).get("orders_cursor")
 
-    async with ShopifyClient(
-        connection.shop_domain, token, api_version=api_version
-    ) as client:
+    async with ShopifyClient(connection.shop_domain, token, api_version=api_version) as client:
         orders = [o async for o in client.iter_orders(created_at_min=cursor)]
 
     if not orders:

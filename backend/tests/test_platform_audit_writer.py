@@ -38,7 +38,7 @@ async def test_mutation_writes_both_logs(app_role_db, db_session, make_operator,
 async def test_failed_audit_rolls_the_action_back(app_role_db, db_session, make_tenant):
     tenant_id = await make_tenant()
     impostor = PlatformActor(uuid.uuid4(), "nobody@example.com", "super_admin")
-    with pytest.raises(DBAPIError, match="not an active platform admin"):
+    async def _attempt() -> None:
         async with app_role_db.session(str(tenant_id)) as session:
             await session.execute(
                 text("UPDATE tenants SET display_name = 'Renamed by test' WHERE id = :t"), {"t": tenant_id}
@@ -48,6 +48,9 @@ async def test_failed_audit_rolls_the_action_back(app_role_db, db_session, make_
                 action="platform.tenant.update", entity_type="tenant", entity_id=str(tenant_id),
                 reason="This must not stick", details={},
             )
+
+    with pytest.raises(DBAPIError, match="not an active platform admin"):
+        await _attempt()
     name = await db_session.scalar(text("SELECT display_name FROM tenants WHERE id = :t"), {"t": tenant_id})
     mirrored = await db_session.scalar(text(
         "SELECT count(*) FROM audit_log WHERE tenant_id = :t AND action = 'platform.tenant.update'"

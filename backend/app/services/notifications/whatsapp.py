@@ -127,8 +127,8 @@ def load_tenant_config(settings: dict | None) -> WhatsAppConfig:
             max_items=int(raw.get("max_items", base.max_items)),
             include_alerts=bool(raw.get("include_alerts", base.include_alerts)),
         )
-    except (TypeError, ValueError):
-        log.warning("whatsapp.config.invalid", raw=raw)
+    except (TypeError, ValueError) as exc:
+        log.warning("whatsapp.config.invalid", error=type(exc).__name__)
         return base
 
 
@@ -278,21 +278,22 @@ class MetaCloudProvider:
                 body=body,
             )
         except httpx.HTTPStatusError as exc:
-            # Never log the token; the response body can carry the recipient
-            # number, so keep it short.
-            detail = exc.response.text[:200]
             log.warning("whatsapp.meta.http_error", status=exc.response.status_code)
             return WhatsAppResult(
                 to=message.to,
                 success=False,
                 provider=self.name,
-                error=f"{exc.response.status_code}: {detail}",
+                error=f"HTTP {exc.response.status_code}",
                 body=body,
             )
         except httpx.HTTPError as exc:
             log.warning("whatsapp.meta.unreachable", error=type(exc).__name__)
             return WhatsAppResult(
-                to=message.to, success=False, provider=self.name, error=type(exc).__name__, body=body
+                to=message.to,
+                success=False,
+                provider=self.name,
+                error=type(exc).__name__,
+                body=body,
             )
 
 
@@ -344,13 +345,17 @@ class TwilioProvider:
                 to=message.to,
                 success=False,
                 provider=self.name,
-                error=f"{exc.response.status_code}: {exc.response.text[:200]}",
+                error=f"HTTP {exc.response.status_code}",
                 body=body,
             )
         except httpx.HTTPError as exc:
             log.warning("whatsapp.twilio.unreachable", error=type(exc).__name__)
             return WhatsAppResult(
-                to=message.to, success=False, provider=self.name, error=type(exc).__name__, body=body
+                to=message.to,
+                success=False,
+                provider=self.name,
+                error=type(exc).__name__,
+                body=body,
             )
 
 

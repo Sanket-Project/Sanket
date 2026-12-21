@@ -37,6 +37,7 @@ _SECRET_SETTINGS = (
     "ml_service_token",
     "integration_encryption_key",
     "metrics_token",
+    "ops_health_token",
 )
 
 
@@ -522,10 +523,21 @@ class Settings(BaseSettings):
             problems.append("METRICS_TOKEN is unset (the /metrics endpoint must be token-gated)")
         if self.is_production and not (self.ops_health_token or "").strip():
             problems.append("OPS_HEALTH_TOKEN is unset")
-        if self.ml_service_token == self.jwt_secret:
-            problems.append("ML_SERVICE_TOKEN must differ from JWT_SECRET")
-        if self.integration_encryption_key == self.jwt_secret:
-            problems.append("INTEGRATION_ENCRYPTION_KEY must differ from JWT_SECRET")
+        named_secrets = {
+            "JWT_SECRET": self.jwt_secret,
+            "ML_SERVICE_TOKEN": self.ml_service_token,
+            "INTEGRATION_ENCRYPTION_KEY": self.integration_encryption_key,
+            "METRICS_TOKEN": self.metrics_token,
+            "OPS_HEALTH_TOKEN": (self.ops_health_token or "").strip(),
+        }
+        names = list(named_secrets)
+        for idx, left in enumerate(names):
+            lv = named_secrets[left]
+            if not lv:
+                continue
+            for right in names[idx + 1 :]:
+                if lv == named_secrets[right]:
+                    problems.append(f"{right} must differ from {left}")
         if not self.ml_service_token:
             problems.append(
                 "ML_SERVICE_TOKEN is unset — it would fall back to JWT_SECRET; set a distinct secret"
@@ -565,7 +577,11 @@ class Settings(BaseSettings):
         When False the backend falls back to the local dev identity provider
         so the app still runs end-to-end without a Firebase project.
         """
-        return bool(self.firebase_project_id or self.firebase_credentials_path)
+        return bool(
+            self.firebase_project_id
+            or self.firebase_credentials_path
+            or self.firebase_credentials_json
+        )
 
     @property
     def ml_service_token_effective(self) -> str:

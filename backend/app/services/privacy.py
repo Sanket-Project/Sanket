@@ -12,15 +12,19 @@ from app.services import audit
 log = structlog.get_logger(__name__)
 
 
-async def erase(session, tenant, user, *, closing=False):
+async def erase(session, tenant, user, *, closing=False) -> str | None:
     args = {"t": tenant, "u": user}
     row = (
         await session.execute(
-            text("SELECT email,role FROM users WHERE tenant_id=:t AND id=:u FOR UPDATE"), args
+            text(
+                "SELECT email,role,firebase_uid FROM users WHERE tenant_id=:t AND id=:u FOR UPDATE"
+            ),
+            args,
         )
     ).first()
     if not row or (not closing and row.role == "owner"):
         raise HTTPException(409, "Transfer ownership or close the workspace first")
+    firebase_uid: str | None = row.firebase_uid
     await session.execute(
         text("DELETE FROM invites WHERE tenant_id=:t AND email=:email"),
         {**args, "email": row.email},
@@ -43,14 +47,33 @@ async def erase(session, tenant, user, *, closing=False):
         strict=True,
     )
     forget_member_access(user)
+    return firebase_uid
 
 
-async def maintain_workspace(session, tenant: uuid.UUID):
+async def delete_firebase_identity(firebase_uid: str | None) -> None:
+    """Best-effort removal of the erased member's Firebase identity after DB commit."""
+    if not firebase_uid:
+        return
+    from starlette.concurrency import run_in_threadpool
+
+    from app.config import get_settings
+
+    if not get_settings().firebase_enabled:
+        return
+    from app.core.firebase_auth import get_verifier
+
+    try:
+        await run_in_threadpool(get_verifier().delete_user, firebase_uid)
+    except Exception as exc:
+        log.warning("privacy.firebase_delete_failed", error=type(exc).__name__)
+
+
+async def maintain_workspace(session, tenant: uuid.UUID) -> list[str | None]:
     args = {"t": tenant}
     if not await session.scalar(
         text("SELECT id FROM tenants WHERE id=:t AND account_kind='customer'"), args
     ):
-        return
+        return []
     due = await session.scalar(
         text(
             "SELECT tenant_id FROM privacy_offboarding WHERE tenant_id=:t AND closed_at IS NULL AND due_at<=now() FOR UPDATE"
@@ -59,10 +82,11 @@ async def maintain_workspace(session, tenant: uuid.UUID):
     )
     await session.execute(text("SELECT sanket_expire_workspace_data()"))
     if not due:
-        return
+        return []
     users = await session.scalars(text("SELECT id FROM users WHERE tenant_id=:t ORDER BY id"), args)
+    erased_uids: list[str | None] = []
     for user in users:
-        await erase(session, tenant, user, closing=True)
+        erased_uids.append(await erase(session, tenant, user, closing=True))
     await session.execute(text("DELETE FROM invites WHERE tenant_id=:t"), args)
     await session.execute(text("DELETE FROM integration_connections WHERE tenant_id=:t"), args)
     await session.execute(
@@ -76,12 +100,15 @@ async def maintain_workspace(session, tenant: uuid.UUID):
     await audit.record(
         session, tenant_id=tenant, action="privacy.closed", entity_type="tenant", strict=True
     )
+    return erased_uids
 
 
 async def run_retention(db):
     for tenant in await db.worker_tenant_ids("retention"):
         try:
             async with db.session(str(tenant)) as session:
-                await maintain_workspace(session, tenant)
+                erased_uids = await maintain_workspace(session, tenant)
+            for uid in erased_uids:
+                await delete_firebase_identity(uid)
         except Exception as exc:
             log.error("privacy.retention_failed", tenant=str(tenant), error=type(exc).__name__)

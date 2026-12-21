@@ -84,7 +84,7 @@ class IdempotencyMiddleware(BaseHTTPMiddleware):
             owner = "__in_progress__" + uuid.uuid4().hex
             claimed = await redis.set(cache_key, owner, nx=True, ex=120)
         except Exception as exc:
-            log.warning("idempotency.redis_error", error=str(exc))
+            log.warning("idempotency.redis_error", error=type(exc).__name__)
             return await call_next(request)
 
         if not claimed:
@@ -102,8 +102,21 @@ class IdempotencyMiddleware(BaseHTTPMiddleware):
             return self._replay(stored)
 
         # We own the key — execute exactly once, then cache the result.
-        response = await call_next(request)
-        body = await self._read_body(response)
+        try:
+            response = await call_next(request)
+            body = await self._read_body(response)
+        except BaseException:
+            try:
+                await redis.eval(
+                    "if redis.call('get',KEYS[1]) == ARGV[1] then "
+                    "return redis.call('del',KEYS[1]) end",
+                    1,
+                    cache_key,
+                    owner,
+                )
+            except Exception as cleanup_exc:
+                log.warning("idempotency.cleanup_error", error=type(cleanup_exc).__name__)
+            raise
 
         if body is not None and response.status_code < 500:
             payload = json.dumps(
@@ -126,7 +139,7 @@ class IdempotencyMiddleware(BaseHTTPMiddleware):
                     self._ttl_s,
                 )
             except Exception as exc:
-                log.warning("idempotency.store_error", error=str(exc))
+                log.warning("idempotency.store_error", error=type(exc).__name__)
         else:
             # Don't cache 5xx or oversized bodies — let the client legitimately
             # retry. Drop the in-progress sentinel so the retry isn't a false 409.

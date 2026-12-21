@@ -116,13 +116,15 @@ create_user_and_tree() {
   mkdir -p "$home"/{bin,state,backups,initdb,sql,postgres,monitoring,secrets}
   chmod 700 "$home/secrets"
   local old
-  for old in "$home/bin/"*.sh "$home/monitoring/"*.yml; do
+  for old in "$home/bin/"*.sh "$home/monitoring/"*.yml "$home/monitoring/"*.json "$home/postgres/"* "$home/standby/"*.sh; do
     [ -f "$old" ] || continue
-    if [[ "$old" == "$home/bin/"* ]]; then
-      [ -f "$HERE/${old##*/}" ] || rm -f "$old"
-    else
-      [ -f "$HERE/monitoring/${old##*/}" ] || rm -f "$old"
-    fi
+    case "$old" in
+      "$home/bin/"*) [ -f "$HERE/${old##*/}" ] || rm -f "$old" ;;
+      "$home/monitoring/sanket-overview.json") ;;
+      "$home/monitoring/"*) [ -f "$HERE/monitoring/${old##*/}" ] || rm -f "$old" ;;
+      "$home/postgres/"*) [ -f "$HERE/postgres/${old##*/}" ] || rm -f "$old" ;;
+      "$home/standby/"*) [ -f "$HERE/standby/${old##*/}" ] || rm -f "$old" ;;
+    esac
   done
   cp "$HERE/compose.yml" "$HERE/Caddyfile" "$home/"
   cp "$HERE/postgres/"* "$home/postgres/"

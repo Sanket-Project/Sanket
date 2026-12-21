@@ -3,10 +3,10 @@ from unittest.mock import AsyncMock
 
 import pytest
 from sqlalchemy import text
+from test_import_layout import workbook
 
 from app.models.enums import IndustryCode
 from app.services.llm.policy import AIContext
-from test_import_layout import workbook
 
 SECRET = "confirmation-test-key-32-characters-long"
 
@@ -52,7 +52,7 @@ async def test_confirmation_requires_matching_file_and_all_tables_validate_befor
                         "Two": [["SKU", "Qty", "Date"], ["B", "bad", "2026-01-01"]]})
     result = await analyze_import(app_role_db, None, ctx, SECRET, "a.xlsx", content, "sales")
     selection = [{"id": t["id"], "mapping": t["mapping"]} for t in result["tables"]]
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="."):
         await confirm_import(app_role_db, ctx, SECRET, "a.xlsx", content, "sales", result["analysis_token"], selection, remember=True)
     async with app_role_db.session(str(ctx.tenant_id)) as s:
         assert await s.scalar(text("SELECT count(*) FROM historical_sales WHERE tenant_id=:t"), {"t": ctx.tenant_id}) == 0

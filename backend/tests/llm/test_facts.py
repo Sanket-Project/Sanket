@@ -41,7 +41,7 @@ def test_fact_scope_and_bounds_reject_bad_sources_snapshots_values():
     from app.services.llm.facts import Fact, NarrativeInput
     for change in [{"source": "https://bad.test/steal"}, {"source": "//bad.test"},
                    {"source": "/inventory?token=secret"}, {"value": "NaN"}, {"value": "9999 units guessed"}]:
-        raw = dict(id="f", label="Stock", value="5", unit="units", source="/inventory", snapshot="a")
+        raw = {"id": "f", "label": "Stock", "value": "5", "unit": "units", "source": "/inventory", "snapshot": "a"}
         with pytest.raises(ValidationError):
             Fact(**{**raw, **change})
     with pytest.raises(ValidationError):

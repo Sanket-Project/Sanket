@@ -61,8 +61,11 @@ def test_metrics_retention_is_bounded(days):
 
 def test_staging_guard_and_independent_production_secrets():
     assert production(app_env="staging").platform_mfa_required
-    with pytest.raises(ValueError):
-        production(app_env="staging", jwt_secret="dev-secret-please-rotate-in-prod-min-32-chars")
+    with pytest.raises(ValueError, match="known-weak development value"):
+        production(
+            app_env="staging",
+            jwt_secret="dev-secret-please-rotate-in-prod-min-32-chars",  # noqa: S106
+        )
     for key in ["ml_service_token", "integration_encryption_key", "ops_health_token"]:
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="weak secrets"):
             production(**{key: STRONG["jwt_secret"] if key != "ops_health_token" else None})

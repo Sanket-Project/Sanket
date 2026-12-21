@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import uuid
 from collections.abc import Awaitable, Callable
 
@@ -57,6 +58,9 @@ _PUBLIC_PATHS: frozenset[str] = frozenset(
 )
 
 
+_SAFE_REQUEST_ID = re.compile(r"[A-Za-z0-9._-]{1,128}")
+
+
 class TenantContextMiddleware(BaseHTTPMiddleware):
     """Extract JWT from every request, set tenant/user context on request.state.
 
@@ -71,7 +75,10 @@ class TenantContextMiddleware(BaseHTTPMiddleware):
     async def dispatch(
         self, request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
-        request_id = request.headers.get("X-Request-ID", str(uuid.uuid4()))
+        raw_request_id = request.headers.get("X-Request-ID", "")
+        request_id = (
+            raw_request_id if _SAFE_REQUEST_ID.fullmatch(raw_request_id) else str(uuid.uuid4())
+        )
         structlog.contextvars.clear_contextvars()
         structlog.contextvars.bind_contextvars(request_id=request_id)
 
@@ -133,9 +140,14 @@ class TenantContextMiddleware(BaseHTTPMiddleware):
                 "Your access to this workspace has been removed.", request_id, code="access_removed"
             )
         if access.tenant_status in ("suspended", "cancelled"):
+            detail = (
+                "Tenant account is suspended. Contact support."
+                if access.tenant_status == "suspended"
+                else "This workspace has been closed."
+            )
             return JSONResponse(
                 status_code=402,
-                content={"detail": "Tenant account is suspended. Contact support."},
+                content={"detail": detail},
                 headers={"X-Request-ID": request_id},
             )
         role = access.role

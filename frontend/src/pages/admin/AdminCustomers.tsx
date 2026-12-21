@@ -29,7 +29,7 @@ import {
 } from "@/api/admin";
 import { AdminQuery } from "@/components/admin/AdminQuery";
 import { ObservedAt } from "@/components/admin/Figure";
-import { formatAge, formatCount, formatNotCounted } from "@/components/admin/format";
+import { formatAge, formatCount, formatNotCounted, NONE_YET } from "@/components/admin/format";
 import { HealthBadge } from "@/components/admin/HealthBadge";
 import {
   ACTIVITY_LABEL,
@@ -110,7 +110,8 @@ function CustomerTable({ rows }: { rows: CustomerRow[] }) {
       className="focus-ring overflow-x-auto rounded-lg border border-line [&_tbody_tr:hover]:bg-surface-2 [&_tbody_tr]:cursor-pointer"
       onClick={(event) => followRowLink(event, navigate)}
     >
-      <Table density="compact">
+      <div className="min-w-[76rem]">
+        <Table density="compact">
         <TableHeader>
           <TableRow>
             <TableHeaderCell>Name</TableHeaderCell>
@@ -147,14 +148,15 @@ function CustomerTable({ rows }: { rows: CustomerRow[] }) {
               </TableCell>
               <TableCell>{usedOfAllowed(row.users_active, row.max_users)}</TableCell>
               <TableCell>{usedOfAllowed(row.active_skus, row.max_skus)}</TableCell>
-              <TableCell>{formatAge(row.last_login_at, now)}</TableCell>
-              <TableCell>{formatAge(row.last_sale_at, now)}</TableCell>
-              <TableCell>{formatAge(row.last_forecast_at, now)}</TableCell>
+              <TableCell>{row.last_login_at ? formatAge(row.last_login_at, now) : NONE_YET}</TableCell>
+              <TableCell>{row.last_sale_at ? formatAge(row.last_sale_at, now) : NONE_YET}</TableCell>
+              <TableCell>{row.last_forecast_at ? formatAge(row.last_forecast_at, now) : NONE_YET}</TableCell>
               <TableCell>{MODEL_STATUS_LABEL[row.model_status]}</TableCell>
             </TableRow>
           ))}
         </TableBody>
-      </Table>
+        </Table>
+      </div>
     </div>
   );
 }

@@ -12,7 +12,13 @@ from app.models.forecast import ForecastRun
 from app.models.inventory import InventoryLevel
 from app.models.product import Sku
 from app.services.decision_builder import refresh
-from app.services.decision_engine import DemandBand, PolicyConfig, _window_sum, _pooled_sigma, _z_for
+from app.services.decision_engine import (
+    DemandBand,
+    PolicyConfig,
+    _pooled_sigma,
+    _window_sum,
+    _z_for,
+)
 from app.services.network_decisions import build_network_decisions
 
 NOW = datetime(2026, 10, 26, 9, tzinfo=UTC)

@@ -146,7 +146,7 @@ async def _redis_check(
         ttl = int(await script(keys=[key], args=[window_s, limit]))
         return ttl > 0, ttl
     except Exception as exc:
-        log.warning("rate_limit.redis.error", error=str(exc))
+        log.warning("rate_limit.redis.error", error=type(exc).__name__)
         return _REDIS_ERROR
 
 
@@ -273,7 +273,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
     ) -> Response:
         # Skip non-API and health/metrics paths
         path = request.url.path
-        if not path.startswith("/api/") or path.endswith(("/health", "/metrics")):
+        if not path.startswith("/api/") or path == "/api/v1/health":
             return await call_next(request)
 
         # Lazy-resolve Redis from app.state (set in lifespan if redis_url is configured)

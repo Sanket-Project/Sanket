@@ -343,11 +343,11 @@ def summarize_api_metrics(rows: Sequence[dict], step_minutes: int) -> tuple[list
 
 async def api_metrics(request: Request, principal: PlatformPrincipal, window: str) -> dict:
     """Fleet traffic over ``window``; raises PlatformReadUnavailable when the read role is off."""
-    now = datetime.now(UTC).replace(second=0, microsecond=0)
+    step = STEP_MINUTES[window]
+    now = _step_start(datetime.now(UTC).replace(second=0, microsecond=0), step)
     result = await platform_read.call(
         request, principal, "api_metrics", from_at=now - WINDOW[window], to_at=now
     )
-    step = STEP_MINUTES[window]
     points, by_group = summarize_api_metrics(result.rows, step)
     return {
         "window": window,

@@ -1,10 +1,10 @@
-from app.services.forecast_accuracy import mase
-
 import uuid
 from datetime import UTC, date, datetime, timedelta
+
 import pytest
 from sqlalchemy import text
-from app.services.forecast_accuracy import compute_location_accuracy
+
+from app.services.forecast_accuracy import compute_location_accuracy, mase
 
 
 async def test_location_mase_is_weighted_by_units(db_session, app_role_db, make_tenant):

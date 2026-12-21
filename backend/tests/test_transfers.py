@@ -1,7 +1,8 @@
 """Store↔store transfers (spec §6). Pure."""
 from __future__ import annotations
 
-from hypothesis import given, strategies as st
+from hypothesis import given
+from hypothesis import strategies as st
 
 from app.services.transfers import TransferSite, match_transfers
 
@@ -46,7 +47,8 @@ def test_min_units():
 def test_most_urgent_receiver_served_first():
     sites = [site("r1", 5, 20, 30, 1.0), site("r2", 0, 20, 30, 1.0), site("d", 35, 10, 15, 1.0)]
     out = match_transfers(sites, transfer_lead_days=2)
-    assert out[0].destination == "r2" and out[0].units == 20
+    assert out[0].destination == "r2"
+    assert out[0].units == 20
 
 
 @given(st.lists(st.tuples(st.floats(0, 100), st.floats(0, 60), st.floats(0, 40),

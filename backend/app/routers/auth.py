@@ -30,6 +30,7 @@ from sqlalchemy.exc import IntegrityError
 from starlette.concurrency import run_in_threadpool
 
 from app.config import Settings, get_settings
+from app.core.database import advisory_xact_lock
 from app.core.exceptions import (
     AuthenticationError,
     ConflictError,
@@ -855,6 +856,7 @@ async def accept_invite(
         if existing:
             raise ConflictError(f"An account for '{invite.email}' already exists. Sign in instead.")
 
+        await advisory_xact_lock(db_session, f"sanket:seats:{invite.tenant_id}")
         seats_used = await db_session.scalar(
             select(func.count())
             .select_from(User)
@@ -893,6 +895,7 @@ async def accept_invite(
                 raise ConflictError(
                     f"An account for '{invite.email}' already exists. Sign in instead."
                 )
+            created_firebase_uid: str | None = None
             try:
                 # reset_password stays False: this endpoint is reachable by
                 # anyone holding a link, for an address they need not control.
@@ -902,6 +905,7 @@ async def accept_invite(
                     password=body.password,
                     display_name=body.name,
                 )
+                created_firebase_uid = firebase_uid
                 user_row.firebase_uid = firebase_uid
                 await db_session.flush()
                 await run_in_threadpool(
@@ -913,6 +917,8 @@ async def accept_invite(
                     ind=tenant_row.industry.value,
                 )
             except Exception as exc:
+                if created_firebase_uid is not None:
+                    await _remove_new_firebase_account(created_firebase_uid)
                 log.error("auth.accept_invite.firebase_failed", error=type(exc).__name__)
                 raise HTTPException(
                     status_code=status.HTTP_502_BAD_GATEWAY,

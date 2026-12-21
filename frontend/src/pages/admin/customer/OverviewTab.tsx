@@ -123,7 +123,7 @@ export function OverviewTab({ detail }: { detail: TenantDetail }) {
       ) : (
         <UnavailableState
           title="Customer summary"
-          reason={detail.summary_unavailable_reason ?? "The platform directory could not be read."}
+          reason={detail.summary_unavailable_reason ?? "This workspace summary is currently unavailable."}
         />
       )}
       <ProfileList profile={profile} />

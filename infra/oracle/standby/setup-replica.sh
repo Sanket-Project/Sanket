@@ -26,18 +26,21 @@ fail() {
 compose() { docker compose -f "$STANDBY_HOME/compose.yml" "$@"; }
 
 private_ipv4() {
-  local ip=$1 a b c d
+  local ip=$1 a b c d octet
   [[ "$ip" =~ ^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})$ ]] || return 1
   a=${BASH_REMATCH[1]} b=${BASH_REMATCH[2]} c=${BASH_REMATCH[3]} d=${BASH_REMATCH[4]}
-  for octet in "$a" "$b" "$c" "$d"; do [ "$octet" -le 255 ] || return 1; done
-  [ "$a" -eq 10 ] || { [ "$a" -eq 172 ] && [ "$b" -ge 16 ] && [ "$b" -le 31 ]; } ||
-    { [ "$a" -eq 192 ] && [ "$b" -eq 168 ]; }
+  for octet in "$a" "$b" "$c" "$d"; do
+    [[ "$octet" == "0" || "$octet" != 0* ]] || return 1
+    [ "$((10#$octet))" -le 255 ] || return 1
+  done
+  [ "$((10#$a))" -eq 10 ] || { [ "$((10#$a))" -eq 172 ] && [ "$((10#$b))" -ge 16 ] && [ "$((10#$b))" -le 31 ]; } ||
+    { [ "$((10#$a))" -eq 192 ] && [ "$((10#$b))" -eq 168 ]; }
 }
 
 main() {
   [ $# -eq 1 ] || fail "usage: setup-replica.sh <main-vm-private-ip>"
   local primary=$1 deadline state
-  [[ "$primary" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || fail "$primary is not an IPv4 address."
+  private_ipv4 "$primary" || fail "$primary is not a private RFC 1918 IPv4 address."
   [ -s "$PASSWORD_FILE" ] || fail "$PASSWORD_FILE is missing: put SANKET_REPLICATION_PASSWORD's value from the main VM's .env in it (chmod 600)."
   if docker volume inspect "$VOLUME" >/dev/null 2>&1; then
     fail "this VM already has a copy of the database ($VOLUME). To start over, read docs/RUNBOOK.md (Oracle: standby) first."

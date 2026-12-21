@@ -23,9 +23,7 @@ on:
         default: false
 
 permissions:
-  actions: read
   contents: read
-  id-token: write
 
 concurrency:
   group: deploy-${{ inputs.environment || 'staging' }}
@@ -33,6 +31,10 @@ concurrency:
 
 jobs:
   deploy:
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
     # The automatic path deploys to GKE only when the repository variable
     # DEPLOY_TARGET is 'gke'; with no cluster it would fail every main push.
     if: >-

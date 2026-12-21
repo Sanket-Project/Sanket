@@ -195,29 +195,30 @@ uptimerobot.com > **Add New Monitor**:
 
 ### Healthchecks.io (did the jobs on the VM run?)
 
-healthchecks.io > create a project `sanket`, then three checks. Set each
+healthchecks.io > create a project `sanket`, then four checks. Set each
 one's schedule to **Cron**, with time zone **Asia/Kolkata**:
 
 | Check | Cron | Grace time | Goes into `.env` as |
 |---|---|---|---|
 | backup | `0 2 * * *` | 2 hours | `HC_BACKUP_URL` |
 | drill | `0 4 * * 0` | 6 hours | `HC_DRILL_URL` |
+| partitions | `0 3 * * *` | 2 hours | `HC_PARTITIONS_URL` |
 | watchdog | `*/2 * * * *` | 10 minutes | `HC_WATCHDOG_URL` |
 
-Give Claude each check's **ping URL** (`https://hc-ping.com/…`). Anyone holding
+Record each check's **ping URL** (`https://hc-ping.com/…`) in `/opt/sanket/.env`. Anyone holding
 a ping URL can mark the check as passing, so treat them as secrets.
 
 ### Sentry (optional: what failed, with the stack trace)
 
-sentry.io > create a project, platform **FastAPI**. Copy its **DSN** and give
-it to Claude for `SENTRY_DSN`. The API, its worker and the ML API then report
+sentry.io > create a project, platform **FastAPI**. Copy its **DSN** and set
+`SENTRY_DSN` (and `ML_SENTRY_DSN` for ML services) in `/opt/sanket/.env`. The API, its worker and the ML API then report
 errors to it. They send no personal data: no user identity, cookies, headers,
 bodies, query strings, SQL parameters or local variables, and secrets are
 redacted the same way as in the logs (`backend/app/core/error_tracking.py`).
 
 ## 7. Deploying from GitHub
 
-After the first deploy (Claude runs it over SSH), releases go through the
+After the first operator-run deploy over SSH, releases go through the
 `deploy-oracle` workflow. It runs only when you start it, and only after you
 approve it.
 
@@ -227,11 +228,11 @@ approve it.
    ssh-keygen -t ed25519 -f sanket-deploy -N "" -C sanket-deploy
    ```
 
-   Send Claude `sanket-deploy.pub` to add to the VM's `ubuntu` user. Keep
-   `sanket-deploy` (the private key) for step 3, then delete the file.
+   Add `sanket-deploy.pub` to the VM's `ubuntu` user `~/.ssh/authorized_keys`. Keep
+   `sanket-deploy` (the private key) for step 3, then delete the local copy.
 
-2. **The VM's host key**, so GitHub never connects to an impostor. Claude
-   reads it on the VM and gives you one line of the form
+2. **The VM's host key**, so GitHub never connects to an impostor. Read it on
+   the VM with `ssh-keyscan -t ed25519 <public-ip>` (verifying against the console fingerprint) and record one line of the form
    `<public-ip> ssh-ed25519 AAAA…`.
 
 3. GitHub > the repository > **Settings** > **Environments** > **New
@@ -252,32 +253,35 @@ approve it.
    `ml-api` and `frontend`. Either make the three packages public (GitHub >
    your profile > **Packages** > each package > **Package settings** >
    **Change visibility** > Public; they contain only what is in this public
-   repository), or tell Claude to give the VM a read-only pull login.
+   repository), or configure a read-only GHCR pull login on the VM.
 
 To release: wait for the `build-images` run on `main` to go green and note
 its run number (the digits at the end of the run's URL). Then **Actions** >
 **deploy-oracle** > **Run workflow**, enter the number, and approve the
 deployment when GitHub asks. The workflow:
 
-- checks that the run was a successful build of `main` and that the images
-  are the scanned ones, by digest;
+- checks that `backend-ci`, `frontend-ci`, `ml-ci`, and `security` succeeded on that commit and that `build-images` produced scanned images by digest;
 - copies that commit's scripts and SQL to the VM;
-- runs `deploy.sh`, which snapshots the database, migrates, starts the new
-  release, and rolls back to the previous one if it is not healthy within 10
-  minutes.
+- runs `deploy.sh`, which snapshots the database (`.dump.age`), migrates, starts the new
+  release, and rolls back to the previous one if it is not healthy within 15
+  minutes (`HEALTH_TIMEOUT_S=900`).
 
-## What Claude does once the VM exists
-
-For reference, so you can follow along:
+## Operator Run Order Once the VM Exists
 
 1. `sudo bash bootstrap.sh <domain>` on the VM: Docker, firewall, swap, log
    limits, security updates, the `sanket` service user, `/opt/sanket`, the
    systemd timers, and a `.env` full of generated secrets.
 2. Fill in your values (Firebase, backups, alerts) and install
-   `secrets/firebase.json` and `secrets/rclone.conf`.
-3. The first `deploy.sh`, then a signed-in walk through every page.
-4. A real backup and restore drill, an UptimeRobot alert test, and a watchdog
-   test.
+   `secrets/firebase.json` (mode `640`, group `1000`) and `secrets/rclone.conf` (if not using Instance Principal).
+3. Run the first `deploy.sh`, then complete a signed-in walk through every page (and create the first operator with `python -m app.scripts.platform_admin`).
+4. Trigger a real backup (`sanket-backup.service`), run an off-box restore drill, send a test alert through Alertmanager/UptimeRobot, and verify `watchdog.sh`.
+
+## Local Developer Onboarding
+
+For local development without Oracle Cloud:
+- Backend: `cd backend && uv sync --frozen --extra dev && uv run pytest` (Docker required for Testcontainers PostgreSQL/RLS suites).
+- Frontend: `cd frontend && npm ci && npm run typecheck && npm run lint && npm test`.
+- Full local stack: `cp .env.example .env && docker compose up -d --build` (UI on `http://localhost:8080`, Grafana on `http://localhost:3005`).
 5. The standby, and a promotion rehearsal on a copy.
 
 Copies of `/opt/sanket/.env` and `/opt/sanket/secrets/` belong in your

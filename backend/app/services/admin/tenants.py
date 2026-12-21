@@ -352,9 +352,7 @@ async def load_directory(
 
     async def read(name: str, **params: object) -> platform_read.PlatformResult:
         async with slots:
-            return await platform_read.call(
-                request, principal, name, max_age_s=max_age_s, **params
-            )
+            return await platform_read.call(request, principal, name, max_age_s=max_age_s, **params)
 
     tenants, stats, subscriptions, jobs, integrations, models = await asyncio.gather(
         read("tenants"),

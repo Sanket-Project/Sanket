@@ -155,9 +155,9 @@ export default function App() {
       {/* Query cache is scoped to the signed-in identity (deep audit F1). */}
       <IdentityQueryProvider>
         <Routes>
-          <Route path="/contact" element={<Suspense fallback={<PageFallback />}><ContactPage /></Suspense>} />
-          <Route path="/subprocessors" element={<Suspense fallback={<PageFallback />}><SubprocessorsPage /></Suspense>} />
-          <Route path="/cookies" element={<Suspense fallback={<PageFallback />}><CookiesPage /></Suspense>} />
+          <Route path="/contact" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><ContactPage /></Suspense></ErrorBoundary>} />
+          <Route path="/subprocessors" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><SubprocessorsPage /></Suspense></ErrorBoundary>} />
+          <Route path="/cookies" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><CookiesPage /></Suspense></ErrorBoundary>} />
           <Route
             path="/"
             element={

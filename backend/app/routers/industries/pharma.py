@@ -148,7 +148,12 @@ async def release_batch(
     import uuid as _uuid
 
     db = request.app.state.db
-    bid = _uuid.UUID(batch_id)
+    try:
+        bid = _uuid.UUID(batch_id)
+    except ValueError as exc:
+        from fastapi import HTTPException
+
+        raise HTTPException(status_code=422, detail="Invalid batch ID") from exc
 
     async with db.session(str(tenant_id)) as session:
         batch = await session.scalar(

@@ -75,7 +75,10 @@ async def consume_ticket(redis, ticket: str) -> tuple[uuid.UUID, uuid.UUID, str]
     identity = await redis.getdel(_ticket_key(ticket))
     if not identity:
         return None
-    tenant, user, industry = identity.split(":")
+    parts = identity.split(":", 2)
+    if len(parts) != 3:
+        return None
+    tenant, user, industry = parts
     return uuid.UUID(tenant), uuid.UUID(user), industry
 
 
@@ -133,6 +136,6 @@ async def realtime_stream(websocket: WebSocket, ticket: str = "") -> None:
     except WebSocketDisconnect:
         log.info("ws.client_disconnected", tenant=str(tenant_id))
     except Exception as exc:
-        log.warning("ws.error", tenant=str(tenant_id), error=str(exc))
+        log.warning("ws.error", tenant=str(tenant_id), error=type(exc).__name__)
     finally:
         await manager.disconnect(websocket, tenant_id)

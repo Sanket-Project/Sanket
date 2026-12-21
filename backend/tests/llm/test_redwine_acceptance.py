@@ -1,14 +1,16 @@
 """Optional exact-file local acceptance. The private source workbook is never copied to CI."""
-import json
 import hashlib
+import json
 from collections import Counter
 from pathlib import Path
 
 import httpx
 import pytest
 from sqlalchemy import text
+from test_config import settings
+from test_rls import seed_workspace
 
-from app.services.integrations.file_import import map_sales_row, map_inventory_row
+from app.services.integrations.file_import import map_inventory_row, map_sales_row
 from app.services.integrations.import_layout import discover_tables
 from app.services.integrations.import_review import analyze_import, confirm_import
 from app.services.llm.client import ProviderClient
@@ -16,8 +18,6 @@ from app.services.llm.policy import PolicyStore
 from app.services.llm.service import AIService
 from app.services.llm.state import AIState
 from app.services.llm.telemetry import Telemetry
-from test_config import settings
-from test_rls import seed_workspace
 
 SOURCE = Path(__file__).resolve().parent / "fixtures/Redwine_Label_Fashion_Sales_and_Inventory_Record (1).xlsx"
 

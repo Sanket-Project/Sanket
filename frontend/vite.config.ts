@@ -4,12 +4,25 @@ import path from "node:path";
 
 export default defineConfig({
   base: process.env.VITE_BASE_PATH || "/",
+  envPrefix: process.env.ADMIN_WALK ? "__SANKET_WALK_NO_ENV__" : "VITE_",
   plugins: [react()],
   resolve: {
     alias: { "@": path.resolve(__dirname, "./src") },
   },
   server: {
     port: 5173,
+    proxy: {
+      "/ws": {
+        target: process.env.VITE_PROXY_TARGET || "http://127.0.0.1:8000",
+        ws: true,
+      },
+      "/api": {
+        target: process.env.VITE_PROXY_TARGET || "http://127.0.0.1:8000",
+        changeOrigin: true,
+      },
+    },
+  },
+  preview: {
     proxy: {
       "/ws": {
         target: process.env.VITE_PROXY_TARGET || "http://127.0.0.1:8000",

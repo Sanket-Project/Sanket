@@ -123,7 +123,7 @@ class ConnectionManager:
             try:
                 await self._redis.publish(event.channel(), json.dumps(event.to_wire(), default=str))
             except Exception as exc:
-                log.error("realtime.redis.publish_failed", error=str(exc))
+                log.error("realtime.redis.publish_failed", error=type(exc).__name__)
 
     async def _broadcast_local(self, event: RealtimeEvent) -> None:
         sockets = list(self._connections.get(event.tenant_id, set()))

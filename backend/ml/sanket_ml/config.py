@@ -99,6 +99,9 @@ class MLSettings(BaseSettings):
                 raise ValueError("ML_REQUIRE_AUTH must be enabled in production")
             if "changeme" in self.database_url.lower():
                 raise ValueError("Set a private ML_DATABASE_URL")
+            async_url = (getattr(self, "database_async_url", "") or "").lower()
+            if async_url and "changeme" in async_url:
+                raise ValueError("Set a private ML_DATABASE_ASYNC_URL")
             token = (self.service_token or "").strip()
             if (
                 len(token) < 32
@@ -106,6 +109,15 @@ class MLSettings(BaseSettings):
                 or hashlib.sha256(token.encode()).hexdigest() in _PUBLISHED_SECRET_SHA256
             ):
                 raise ValueError("Use a fresh random ML_SERVICE_TOKEN")
+            if (self.metrics_token or "").strip() == token:
+                raise ValueError("ML_METRICS_TOKEN must differ from ML_SERVICE_TOKEN")
+            signing_key = (getattr(self, "artifact_signing_key", "") or "").strip()
+            if signing_key and (
+                len(signing_key) < 32
+                or len(set(signing_key)) < 8
+                or hashlib.sha256(signing_key.encode()).hexdigest() in _PUBLISHED_SECRET_SHA256
+            ):
+                raise ValueError("Use a fresh random ML_ARTIFACT_SIGNING_KEY")
         if not self.chronos_revision:
             self.chronos_revision = CHRONOS_REVISION
         if not re.fullmatch(r"[0-9a-f]{40}", self.chronos_revision):

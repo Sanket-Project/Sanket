@@ -1,6 +1,6 @@
 import pytest
 
-from app.services.notifications.localization import translate, CATALOG
+from app.services.notifications.localization import CATALOG, translate
 
 
 def test_every_catalog_entry_has_four_languages_and_no_fact_placeholders_added():

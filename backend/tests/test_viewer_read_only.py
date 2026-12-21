@@ -13,7 +13,7 @@ import pytest
 from app.core.rbac import viewer_may_write
 
 
-@pytest.mark.parametrize("method,path", [
+@pytest.mark.parametrize(("method", "path"), [
     ("DELETE", "/api/v1/skus/7d1c7f0e-0000-4000-8000-000000000000"),
     ("DELETE", "/api/v1/integrations/shopify"),
     ("DELETE", "/api/v1/integrations/woocommerce"),
@@ -30,7 +30,7 @@ def test_viewer_writes_are_refused(method, path):
     assert viewer_may_write(method, path) is False
 
 
-@pytest.mark.parametrize("method,path", [
+@pytest.mark.parametrize(("method", "path"), [
     ("GET", "/api/v1/skus"),
     ("POST", "/api/v1/auth/logout"),
     ("POST", "/api/v1/auth/session"),

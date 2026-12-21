@@ -1,11 +1,14 @@
 # SANKET Operations Playbook
 
+> **Active deployment target:** Oracle Cloud Infrastructure (OCI) VM (`infra/oracle/compose.yml`, guide: [`docs/deploy/oracle-free-tier.md`](deploy/oracle-free-tier.md)). The Kubernetes/GKE references below are retained as future/reference architecture.
+>
+> **Incident response:** See [`docs/INCIDENT_RESPONSE.md`](INCIDENT_RESPONSE.md) for SEV1–SEV4 SLAs, escalation, customer status updates, and 72-hour breach reporting.
+
 ## Deploying a release
 
-Run the tests and verify the successful image build and scan. Apply the
-[GKE canary and rollback runbook](../infra/kubernetes/DEPLOY.md) using the same
-build run and its immutable digests for staging and production. Production
-requires the approved environment and live-change authorization.
+For **Oracle Cloud (active)**: push commits through CI (`backend-ci`, `frontend-ci`, `ml-ci`, `security`), wait for `build-images` to push digest-pinned multi-arch images to GHCR, then trigger **Actions > `deploy-oracle`** with the build run ID and approve the `production` environment.
+
+For **GKE (reference only)**: apply the [GKE canary and rollback runbook](../infra/kubernetes/DEPLOY.md) using the same build run and its immutable digests for staging and production.
 
 ## Running migrations
 
@@ -25,19 +28,17 @@ Use the expand-then-contract pattern:
 ## Onboarding a new tenant
 
 ```sql
-INSERT INTO tenants (slug, display_name, tier, status, industries, active_industry)
-VALUES ('acme-co', 'Acme Co', 'scale', 'active',
-        ARRAY['fashion']::industry_code[], 'fashion');
+INSERT INTO tenants (slug, display_name, tier, status, industry)
+VALUES ('acme-co', 'Acme Co', 'scale', 'active', 'fashion');
 
--- Owner user
-INSERT INTO users (tenant_id, email, password_hash, full_name, role, active_industry)
+-- Owner user (trg_users_inherit_industry stamps active_industry from the workspace)
+INSERT INTO users (tenant_id, email, password_hash, full_name, role)
 VALUES (
   (SELECT id FROM tenants WHERE slug='acme-co'),
   'founder@acme.co',
   '<argon2id hash from passlib>',
   'Jane Founder',
-  'owner',
-  'fashion'
+  'owner'
 );
 ```
 
@@ -46,7 +47,7 @@ tenant artifact.
 
 ## Training a tenant's models
 
-Use **Release admin** at `/workspace/admin`. Owners and admins may queue a
+Use **Release admin** under **Settings > Administration** (`/workspace/admin` redirects there). Owners and admins may queue a
 scoped training or evaluation job. Only a workspace owner may promote a
 verified candidate or roll back the active version. Record the immutable
 version and forecast lineage with the release evidence.

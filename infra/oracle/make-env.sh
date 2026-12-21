@@ -90,7 +90,7 @@ BACKEND_IMAGE=
 ML_IMAGE=
 FRONTEND_IMAGE=
 
-# Private IP of the standby micro VM (empty until standby/setup-primary.sh).
+# Private IP of the matched ARM standby VM (empty until standby/setup-primary.sh).
 STANDBY_PRIVATE_IP=
 ENV
 }

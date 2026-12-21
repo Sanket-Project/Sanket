@@ -87,6 +87,7 @@ function useSupportSession(detail: TenantDetail) {
 
 function CustomerView({ detail, tab }: { detail: TenantDetail; tab: string }) {
   const navigate = useNavigate();
+  const client = useQueryClient();
   const principal = useAdminPrincipal();
   const { profile } = detail;
   const { session, shown, setShown, end } = useSupportSession(detail);
@@ -147,6 +148,7 @@ function CustomerView({ detail, tab }: { detail: TenantDetail; tab: string }) {
                   reasonRef={reasonRef}
                   onOpened={(opened) => {
                     end.reset();
+                    client.setQueryData(adminKeys.support(profile.id), { session: opened });
                     setShown(opened);
                     setFormOpen(false);
                   }}
@@ -190,7 +192,7 @@ export function AdminCustomerPage() {
       title="Customer"
       loading={<LoadingState variant="card" label="Loading customer" />}
     >
-      {(detail) => <CustomerView detail={detail} tab={tab} />}
+      {(detail) => <CustomerView key={detail.profile.id} detail={detail} tab={tab} />}
     </AdminQuery>
   );
 }

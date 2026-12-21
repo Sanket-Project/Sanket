@@ -41,6 +41,7 @@ Use the organization's managed secret sync to supply Kubernetes Secrets. Keep se
 | --- | --- |
 | `sanket-db-url` | Backend and forecast worker connect to the transaction pooler as `sanket_app` via `DATABASE_URL`. ML uses `ML_DATABASE_URL` with the same restricted role on the primary. Staging names start with `stg-` |
 | `sanket-scheduler-db-url` | API only. `SCHEDULER_DATABASE_URL` connects as the discovery-only `sanket_scheduler` role (created by migration 0040, no password until you set one) through the transaction pooler. The leader's background loops use it to list tenant IDs; production refuses tenant discovery without it and the deploy stops until this secret exists. Steps: [production deployment §3C](../../docs/production-deployment.md#c-give-the-scheduler-discovery-role-its-own-login) |
+| `sanket-platform-db-url` | API only. `PLATFORM_DATABASE_URL` connects as the read-only `sanket_platform_read` role (created by migration 0044/0047) for the Platform Admin Console's cross-customer reads; production refuses to boot without it |
 | `sanket-migration-db-url` | Migration Job only. `MIGRATION_DATABASE_URL` uses the separately authorized migration role on the primary |
 | `sanket-redis` | `REDIS_URL`, `REDIS_PASSWORD`, `redis.conf` share a managed password. Use the environment's Redis service on DB 0. Redis persists AOF on its claim with a no-eviction policy |
 | `sanket-secrets` | API and forecast worker signing, ML service bearer and integration keys. API also needs the protected ops health token |

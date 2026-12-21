@@ -222,12 +222,13 @@ before they touch the disk:
 
 Kept 7 days in `/opt/sanket/backups`, 30 days under `daily/` in the bucket,
 and the first backup of each month for a year under `monthly/`. The ML
-artifacts volume goes to `artifacts/` once a week. The `backups/` folder also
-holds the unencrypted `pre-deploy-*.dump` and `pre-restore-*.dump` snapshots
-(7 days, folder readable by `sanket` only).
+artifacts volume goes to `artifacts/` once a week (plus `mlflow_runs`). The
+`backups/` folder also holds the age-encrypted `pre-deploy-*.dump.age` and
+`pre-restore-*.dump.age` snapshots (7 days, folder readable by `sanket` only).
 
-**The backup key.** `secrets/backup.agekey` decrypts every backup ever taken.
-Keep a copy in your password manager. If the VM is lost and the key with it,
+**The backup key.** Only `secrets/backup.agekey.pub` lives on the production VM;
+keep the private `backup.agekey` offline in your password manager and on the
+dedicated off-box recovery/drill host. If the VM is lost and the key with it,
 the backups cannot be read by anyone.
 
 ### Symptom: Healthchecks.io emails "backup is down" or a `/fail`
@@ -296,11 +297,16 @@ throwaway container and checks it. The email lists every problem:
    (newest first: local, then `daily/`, then `monthly/`), read what it holds,
    and type `sanket` to go ahead.
 
-The script stops the app, saves the current database to
-`backups/pre-restore-<time>.dump`, re-creates the roles and the database from
-the backup, runs migrations up to the deployed release, sets the role
-passwords from `.env`, and starts the app behind the health check. Then point
+The script stops the app (including `release-worker` if active), saves the current database to
+`backups/pre-restore-<time>.dump.age`, re-creates the roles and the database from
+the backup (`ON_ERROR_STOP=1`), runs migrations up to the deployed release, sets the role
+passwords (including `sanket_replicator` when `STANDBY_PRIVATE_IP` is set) from `.env`, and starts the app behind the health check. Then point
 DNS at the new VM if its address changed.
+
+### Symptom: Incident escalation, SEV levels, or suspected breach
+
+Follow [INCIDENT_RESPONSE.md](INCIDENT_RESPONSE.md) for SEV1–SEV4 SLAs, status
+update templates, 72-hour GDPR breach notification, and blameless postmortems.
 
 ### Restore after bad data (same VM)
 
@@ -310,16 +316,16 @@ that backup is lost, so agree the point in time with the customer first.
 
 ### Putting a pre-deploy or pre-restore snapshot back
 
-`restore.sh` takes encrypted nightly backups only. To go back to a
-`backups/pre-*.dump` snapshot (unencrypted, written just before a deploy or
-restore):
+`restore.sh` takes encrypted nightly backups only. To go back to an encrypted
+`backups/pre-*.dump.age` snapshot (written just before a deploy or restore):
 
 ```bash
 cd /opt/sanket
-docker compose stop backend worker ml-api frontend
+docker compose stop backend worker ml-api frontend release-worker
 docker compose exec -T postgres dropdb -U postgres --force sanket
 docker compose exec -T postgres createdb -U postgres sanket
-docker compose exec -T postgres pg_restore -U postgres -d sanket < backups/pre-deploy-<ts>.dump
+age -d -i /path/to/offline/backup.agekey backups/pre-deploy-<ts>.dump.age \
+  | docker compose exec -T postgres pg_restore -U postgres -d sanket --exit-on-error
 docker compose up -d
 ```
 

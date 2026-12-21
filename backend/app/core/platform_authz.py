@@ -115,6 +115,16 @@ async def require_platform_admin(request: Request) -> PlatformPrincipal:
         and not principal.mfa_satisfied
         and not request.url.path.endswith("/admin/me")
     ):
+        await platform_audit.record_best_effort(
+            request.app.state.db,
+            actor_user_id=principal.user_id,
+            action="platform.access.denied",
+            target_type="mfa",
+            target_id=request.url.path,
+            outcome="denied",
+            detail={"reason": "mfa_required", "method": request.method},
+            request=request,
+        )
         raise PlatformAccessError("Multi-factor authentication is required", "mfa_required")
     return principal
 

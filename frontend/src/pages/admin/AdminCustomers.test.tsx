@@ -75,6 +75,14 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+it("keeps the eleven columns readable inside a local scroll region", async () => {
+  customers.mockResolvedValue(list([row()]));
+  renderPage("/admin/customers");
+  const region = await screen.findByRole("region", { name: "Customer list" });
+  expect(region).toHaveClass("overflow-x-auto");
+  expect(region.firstElementChild).toHaveClass("min-w-[76rem]");
+});
+
 it("sends filters from the URL and writes changes back", async () => {
   customers.mockResolvedValue(list([row()]));
   renderPage("/admin/customers?industry=fashion&health=red&page=2&sort=name");

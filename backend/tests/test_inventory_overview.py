@@ -63,7 +63,8 @@ async def test_overview_searches_product_and_filters_store_before_pagination(
     assert len(page["levels"]) == 1
     assert page["levels"][0]["location"] == "Hyderabad"
     assert page["skus"][0]["product_name"] == "Linen shirt"
-    assert absent["total_skus"] == 0 and absent["coverage"]["skus"] == []
+    assert absent["total_skus"] == 0
+    assert absent["coverage"]["skus"] == []
 
 
 async def test_coverage_sku_filter_does_not_fetch_other_stock(

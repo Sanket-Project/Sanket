@@ -35,8 +35,10 @@ spec:
   instances: 3
   imageName: ghcr.io/sanket/postgres-ha:16-pgvector
 
-  # Require a synchronous replica. Test write availability during a replica
-  # outage with the installed operator before using this reference cluster.
+  # Require a synchronous replica. Keep `minSyncReplicas`/`maxSyncReplicas` paired
+  # with the CNPG operator's `synchronous.dataDurability` setting (set to
+  # `required` for strict RPO=0 or `preferred` if availability beats sync lag)
+  # once the target cluster's operator version is pinned.
   minSyncReplicas: 1
   maxSyncReplicas: 1
 

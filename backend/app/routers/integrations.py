@@ -188,7 +188,9 @@ async def shopify_connect(
     return _to_status(await _load(db, tenant_id))
 
 
-@router.post("/shopify/sync", status_code=202, response_model=SyncAccepted, dependencies=[require_admin_db])
+@router.post(
+    "/shopify/sync", status_code=202, response_model=SyncAccepted, dependencies=[require_admin_db]
+)
 async def shopify_sync(
     body: SyncScope, request: Request, tenant_id: TenantId, user_id: UserId
 ) -> SyncAccepted:

@@ -38,7 +38,7 @@ def test_detect_v2_schema_returns_none_for_v1_headers():
 
 def test_v2_template_headers_match_data_dictionary():
     # Every contract must have the exact ordered columns from DATA_DICTIONARY.md
-    for schema_key, cols in v2.CONTRACT_HEADERS.items():
+    for _schema_key, cols in v2.CONTRACT_HEADERS.items():
         assert cols[0] == "schema_version"
         assert len(cols) >= 11
 

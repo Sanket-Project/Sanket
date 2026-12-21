@@ -7,7 +7,9 @@ Results are cached per process for 60 seconds.
 
 from __future__ import annotations
 
+import asyncio
 import time
+import weakref
 from collections import OrderedDict
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -77,7 +79,22 @@ class PlatformResult:
     observed_at: datetime
 
 
-_cache: OrderedDict[tuple[str, tuple[tuple[str, str], ...]], tuple[float, PlatformResult]] = OrderedDict()
+_cache: OrderedDict[tuple[str, tuple[tuple[str, str], ...]], tuple[float, PlatformResult]] = (
+    OrderedDict()
+)
+_semaphores: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore] = (
+    weakref.WeakKeyDictionary()
+)
+_MAX_CONCURRENT_READS = 2
+
+
+def _loop_semaphore() -> asyncio.Semaphore:
+    loop = asyncio.get_running_loop()
+    sem = _semaphores.get(loop)
+    if sem is None:
+        sem = asyncio.Semaphore(_MAX_CONCURRENT_READS)
+        _semaphores[loop] = sem
+    return sem
 
 
 def clear_cache() -> None:
@@ -88,7 +105,10 @@ async def execute_read_only(engine, sql: str, params: dict[str, Any]) -> list[di
     async with engine.begin() as conn:
         await conn.execute(text("SET TRANSACTION READ ONLY"))
         # Transaction pooling cannot rely on startup parameters.
-        await conn.execute(text("SET LOCAL statement_timeout = '15s'"))
+        await conn.execute(text("SELECT set_config('statement_timeout', '15s', true)"))
+        await conn.execute(
+            text("SELECT set_config('idle_in_transaction_session_timeout', '60s', true)")
+        )
         return [dict(row) for row in (await conn.execute(text(sql), params)).mappings()]
 
 
@@ -120,9 +140,11 @@ async def call(
     if hit is not None and now - hit[0] < min(max_age_s, CACHE_TTL_S):
         _cache.move_to_end(key)
         return hit[1]
-    result = PlatformResult(
-        rows=await execute_read_only(engine, function.sql, params), observed_at=datetime.now(UTC)
-    )
+    async with _loop_semaphore():
+        result = PlatformResult(
+            rows=await execute_read_only(engine, function.sql, params),
+            observed_at=datetime.now(UTC),
+        )
     _cache[key] = (time.monotonic(), result)
     _cache.move_to_end(key)
     if len(_cache) > _CACHE_MAX:

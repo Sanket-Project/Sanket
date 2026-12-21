@@ -12,7 +12,6 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
-
 from sqlalchemy import text
 
 from app.models.enums import IndustryCode

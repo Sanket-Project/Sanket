@@ -36,6 +36,12 @@ class FakeRedis:
     async def zcard(self, key: str) -> int:
         return self.depth.get(key, 0)
 
+    def register_script(self, _script: str):
+        async def _allow(*_args, **_kwargs) -> int:
+            return 0
+
+        return _allow
+
     async def aclose(self) -> None:  # the app's lifespan closes its Redis client
         return None
 

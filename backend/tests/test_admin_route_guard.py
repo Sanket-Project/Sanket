@@ -8,7 +8,12 @@ import uuid
 import pytest
 from fastapi.routing import APIRoute
 
-from tests.platform_fixtures import customer_headers, make_operator, operator_headers, operator_tenant  # noqa: F401
+from tests.platform_fixtures import (  # noqa: F401
+    customer_headers,
+    make_operator,
+    operator_headers,
+    operator_tenant,
+)
 
 ADMIN = "/api/v1/admin"
 CUSTOMER_ROLES = ("owner", "admin", "analyst", "viewer", "api_service")

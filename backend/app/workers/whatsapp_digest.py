@@ -69,7 +69,9 @@ async def tick(db, app_settings, http_client=None) -> int:
                 db, app_settings, tenant.id, config, local.date(), http_client
             )
         except Exception as exc:  # noqa: BLE001 — one tenant must not stop the loop
-            log.error("whatsapp.digest.tenant_failed", tenant_id=str(tenant.id), error=str(exc))
+            log.error(
+                "whatsapp.digest.tenant_failed", tenant_id=str(tenant.id), error=type(exc).__name__
+            )
 
     return sent
 

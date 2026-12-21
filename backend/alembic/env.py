@@ -1,7 +1,8 @@
-"""Alembic env — async-aware, reads DATABASE_URL from app.config.
+"""Alembic env — async-aware, reads MIGRATION_DATABASE_URL (else DATABASE_URL).
 
-Migrations run with the sanket_app role; SET LOCAL app.current_tenant_id = ''
-is configured so that RLS doesn't prevent schema operations.
+Migrations run with the migration/owner role (never ``sanket_app`` in prod)
+under a session advisory lock and lock_timeout so concurrent deploys fail fast
+instead of interleaving DDL.
 """
 
 from __future__ import annotations
@@ -36,7 +37,7 @@ target_metadata = Base.metadata
 
 def run_migrations_offline() -> None:
     context.configure(
-        url=settings.database_url,
+        url=db_url,
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
@@ -60,10 +61,16 @@ def do_run_migrations(connection: Connection) -> None:
         # enum value in the same transaction it was added in.
         transaction_per_migration=True,
     )
-    # Suspend RLS for migrations
-    connection.exec_driver_sql("SET LOCAL app.current_tenant_id = ''")
-    with context.begin_transaction():
-        context.run_migrations()
+    # Guard concurrent migration runs across deploys/replicas and avoid indefinite DDL waits.
+    connection.exec_driver_sql("SELECT pg_advisory_lock(hashtext('sanket:alembic_migrations'))")
+    try:
+        connection.exec_driver_sql("SET lock_timeout = '30s'")
+        connection.exec_driver_sql("SELECT set_config('app.current_tenant_id', '', true)")
+        with context.begin_transaction():
+            context.run_migrations()
+    finally:
+        connection.exec_driver_sql("RESET lock_timeout")
+        connection.exec_driver_sql("SELECT pg_advisory_unlock(hashtext('sanket:alembic_migrations'))")
 
 
 async def run_async_migrations() -> None:

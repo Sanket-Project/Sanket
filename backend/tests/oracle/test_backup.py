@@ -334,5 +334,6 @@ def test_consistent_snapshot_and_mlflow(home, backup_vm):
 def test_drill_is_bounded(home, drill_vm):
     assert run(DRILL, home, restored(drill_vm)).returncode == 0
     cmd, _ = container_lifecycle(drill_vm)
-    assert "--memory 768m" in cmd and "shared_buffers=128MB" in cmd
+    assert "--memory 768m" in cmd
+    assert "shared_buffers=128MB" in cmd
     assert all("ON_ERROR_STOP=1" in c for c in drill_vm.calls() if " psql " in c)

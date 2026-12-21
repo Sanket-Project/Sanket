@@ -316,7 +316,12 @@ async def disconnect_provider(
     return _to_connector_out(spec, conns.get(provider))
 
 
-@router.post("/{provider}/sync", status_code=202, response_model=SyncAccepted, dependencies=[require_admin_db])
+@router.post(
+    "/{provider}/sync",
+    status_code=202,
+    response_model=SyncAccepted,
+    dependencies=[require_admin_db],
+)
 async def sync_provider(
     provider: str, request: Request, tenant_id: TenantId, user_id: UserId
 ) -> SyncAccepted:

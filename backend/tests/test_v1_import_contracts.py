@@ -27,11 +27,11 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from decimal import Decimal
+
 import pytest
 
-from app.services.integrations import file_import as fi
 from app.services import sales_identity as si
-
+from app.services.integrations import file_import as fi
 
 # ── V1 Sales Contract Freeze ──────────────────────────────────────────────────
 
@@ -190,5 +190,5 @@ def test_v1_sales_identity_transaction_key():
         line_id="LINE-1",
     )
     assigned = si.assign_record_keys([key, key], mode="transaction")
-    assert assigned[0] == f"upload|o|ORD-100|LINE-1#1"
-    assert assigned[1] == f"upload|o|ORD-100|LINE-1#2"
+    assert assigned[0] == "upload|o|ORD-100|LINE-1#1"
+    assert assigned[1] == "upload|o|ORD-100|LINE-1#2"

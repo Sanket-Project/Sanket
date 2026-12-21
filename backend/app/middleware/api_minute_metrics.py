@@ -33,7 +33,7 @@ _API_PREFIX: Final = "/api/v1/"
 _ROUTE_GROUPS: Final = frozenset(
     "admin agrocenter ai alerts analytics anomaly auth billing buying-sheet communications "
     "data-quality decisions demo-requests electronics export fashion financial forecast "
-    "forecasts hardware health integrations inventory invites locations management "
+    "forecasts hardware health industry integrations inventory invites locations management "
     "notifications onboarding pharma planning preferences products release-admin roi "
     "scenarios signals skus team trends webhooks".split()
 )

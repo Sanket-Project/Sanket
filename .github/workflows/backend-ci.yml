@@ -31,7 +31,7 @@ jobs:
           cache-dependency-glob: backend/uv.lock
       - run: uv sync --frozen --extra dev
       - name: Ruff
-        run: uv run --frozen ruff check app
+        run: uv run --frozen ruff check app tests
       - name: Ruff format check
         run: uv run --frozen ruff format --check app
 

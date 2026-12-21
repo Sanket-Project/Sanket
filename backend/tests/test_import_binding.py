@@ -9,10 +9,10 @@ def test_analysis_token_is_bound_to_actor_workspace_file_and_kind():
     token = issue_analysis("test-key-32-characters-long-123456", tid, uid, "sales", b"file", ["t1"])
     assert verify_analysis(token, "test-key-32-characters-long-123456", tid, uid, "sales", b"file")["tables"] == ["t1"]
     for changes in [{"tenant": uuid.uuid4()}, {"actor": uuid.uuid4()}, {"kind": "inventory"}, {"content": b"changed"}]:
-        args = dict(tenant=tid, actor=uid, kind="sales", content=b"file")
+        args = {"tenant": tid, "actor": uid, "kind": "sales", "content": b"file"}
         with pytest.raises(ValueError, match="analysis"):
             verify_analysis(token, "test-key-32-characters-long-123456", **{**args, **changes})
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="analysis"):
         verify_analysis(token + "modified", "test-key-32-characters-long-123456", tid, uid, "sales", b"file")
 
 

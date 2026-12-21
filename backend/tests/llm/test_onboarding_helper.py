@@ -2,7 +2,6 @@ from dataclasses import replace
 from unittest.mock import AsyncMock
 
 import pytest
-
 from test_rls import seed_workspace
 
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from decimal import Decimal
+
 import pytest
 
 from app.services.integrations.v2 import sales_returns as v2_sr

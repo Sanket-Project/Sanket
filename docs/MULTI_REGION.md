@@ -1,5 +1,7 @@
 # SANKET Multi-Region & Data Residency
 
+> **Status: Future / reference architecture.** Current production runs as a single Oracle Cloud Infrastructure VM deployment (`infra/oracle/compose.yml`, see [`docs/deploy/oracle-free-tier.md`](deploy/oracle-free-tier.md)). Multi-cell `RegionRouterMiddleware` routing is not active in the current deployment.
+
 ## Cell model
 
 SANKET runs as independent **regional cells**. Each cell is a full,
@@ -48,11 +50,9 @@ performs a hard navigation.
 
 ```sql
 INSERT INTO tenants (slug, display_name, tier, status,
-                     industries, active_industry,
-                     home_region, residency_zone)
+                     industry, home_region, residency_zone)
 VALUES ('acme-eu', 'Acme Europe', 'scale', 'active',
-        ARRAY['fashion']::industry_code[], 'fashion',
-        'eu-west', 'EU');
+        'fashion', 'eu-west', 'EU');
 ```
 
 After this insert, all requests for `acme-eu` must hit `eu-west.sanket.example`.

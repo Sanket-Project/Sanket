@@ -10,7 +10,7 @@ from sqlalchemy import text
 from app.core.rbac import require_owner_db
 from app.routers.industry_router import TenantId, UserId
 from app.services import audit
-from app.services.privacy import erase
+from app.services.privacy import delete_firebase_identity, erase
 
 router = APIRouter(prefix="/auth/privacy", tags=["privacy"])
 
@@ -31,6 +31,23 @@ async def _customer(session, tenant):
         {"t": tenant},
     ):
         raise HTTPException(403, "Contact the account administrator")
+
+
+@router.get("/consents")
+async def list_consents(request: Request, response: Response, tenant: TenantId, user: UserId):
+    async with request.app.state.db.session(str(tenant)) as s:
+        rows = (
+            await s.execute(
+                text(
+                    "SELECT id, purpose, granted, version, recorded_at FROM privacy_consents "
+                    "WHERE tenant_id=:t AND user_id=:u ORDER BY recorded_at DESC"
+                ),
+                {"t": tenant, "u": user},
+            )
+        ).mappings()
+        items = [dict(row) for row in rows]
+    response.headers["Cache-Control"] = "no-store"
+    return {"items": items}
 
 
 @router.post("/consents")
@@ -83,7 +100,8 @@ async def erase_me(request: Request, tenant: TenantId, user: UserId, body: Confi
         raise HTTPException(409, "Confirm the workspace ID")
     async with request.app.state.db.session(str(tenant)) as s:
         await _customer(s, tenant)
-        await erase(s, tenant, user)
+        firebase_uid = await erase(s, tenant, user)
+    await delete_firebase_identity(firebase_uid)
     return {"status": "pseudonymized"}
 
 

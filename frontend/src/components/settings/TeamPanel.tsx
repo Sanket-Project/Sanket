@@ -107,7 +107,7 @@ export function TeamPanel() {
       <Card
         title="Team"
         icon={<Users size={16} aria-hidden="true" />}
-        description="Everyone with access to this workspace. Role changes and removals apply on the member's next request."
+        description="Everyone with access to this workspace. Role changes and removals apply within two minutes."
       >
         {error && (
           <p role="alert" className="mb-3 rounded-xl bg-rose-500/10 px-3 py-2 text-sm text-rose-700 dark:text-rose-300">

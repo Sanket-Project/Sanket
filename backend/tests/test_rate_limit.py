@@ -7,7 +7,9 @@ exactly ONE Redis round trip happens per request (the point of the refactor).
 
 from __future__ import annotations
 
-from fastapi import FastAPI
+import uuid
+
+from fastapi import FastAPI, Request
 from httpx import ASGITransport, AsyncClient
 
 from app.middleware.rate_limit import RateLimitMiddleware
@@ -117,13 +119,9 @@ async def test_non_api_paths_are_not_limited():
     async def health():
         return {"status": "ok"}
 
+    async with await _client(app) as ac:
         for _ in range(5):
             assert (await ac.get("/health")).status_code == 200
-
-
-import uuid
-
-from fastapi import Request
 
 
 def _make_app_user_rl(redis, per_user_per_minute=2, heavy_per_minute=1, heavy_fail_closed=True) -> FastAPI:

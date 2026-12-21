@@ -146,8 +146,7 @@ function OverviewBody({ o }: { o: Overview }) {
         <OverviewCard title="Forecast runs" sentence={runsSentence(o)}>
           <Figure
             label="Runs today"
-            value={formatCount(ran)}
-            unit={o.jobs_truncated ? "at least" : undefined}
+            value={`${o.jobs_truncated ? "At least " : ""}${formatCount(ran)}`}
             window="Today (UTC)"
             source={`${formatCount(o.forecast_runs_today.forecast)} forecast and ${formatCount(o.forecast_runs_today.hybrid)} hybrid runs, from the job queues. ${o.jobs_truncated ? "Only the newest 500 jobs were read, so these are lower bounds." : ""}`}
           />
@@ -156,9 +155,9 @@ function OverviewBody({ o }: { o: Overview }) {
         <OverviewCard title="Jobs" sentence={jobsSentence(o)}>
           <Figure
             label="Waiting"
-            value={formatCount(o.jobs.pending)}
+            value={`${o.jobs_truncated ? "At least " : ""}${formatCount(o.jobs.pending)}`}
             window="Now"
-            source="Pending, queued and running jobs in the last 24 hours. Stuck means no progress for longer than the job allows."
+            source={`Pending, queued and running jobs (newest 500 read when busy). Stuck means no progress for longer than the job allows.${o.jobs_truncated ? " Only the newest 500 jobs were read, so this is a lower bound." : ""}`}
           />
         </OverviewCard>
 

@@ -139,7 +139,7 @@ class RedisLeaderLock:
             try:
                 await self._redis.eval(_RELEASE_LUA, 1, self._key, self._identity)
             except Exception as exc:
-                log.warning("leader_lock.release.error", lock=self._name, error=str(exc))
+                log.warning("leader_lock.release.error", lock=self._name, error=type(exc).__name__)
         self._held = False
 
 

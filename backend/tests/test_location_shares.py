@@ -6,7 +6,11 @@ from datetime import date, timedelta
 import pytest
 
 from app.services.location_shares import (
-    HALF_LIFE_WEEKS, WeekObs, blend_shares, shares_from_obs, split_week,
+    HALF_LIFE_WEEKS,
+    WeekObs,
+    blend_shares,
+    shares_from_obs,
+    split_week,
 )
 
 WEEKS = [date(2026, 8, 3) + timedelta(weeks=i) for i in range(12)]  # oldest → newest

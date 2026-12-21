@@ -175,4 +175,5 @@ def test_backup_and_swap_alarm(vm):
         info.write("SwapTotal: 1000 kB\nSwapFree: 10 kB\n")
     result = watchdog(home, fakes)
     assert result.returncode == 1
-    assert "backup" in result.stderr and "swap" in result.stderr
+    assert "backup" in result.stderr
+    assert "swap" in result.stderr
