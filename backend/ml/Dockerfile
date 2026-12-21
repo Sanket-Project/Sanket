@@ -30,12 +30,12 @@ RUN pip install --no-cache-dir --require-hashes -r requirements-uv.txt \
       --prune nvidia-cudnn-cu13 --prune nvidia-cusparselt-cu13 --prune nvidia-nccl-cu13 \
       --prune nvidia-nvshmem-cu13 --prune triton --output-file /tmp/requirements.txt >/dev/null \
  && case "${TARGETARCH}" in \
-      amd64) cpu_arch=x86_64; cpu_hash=ae4bb28409f5370852bd71af221066236c38d647f780d9b0a7240c330a9c12df ;; \
-      arm64) cpu_arch=aarch64; cpu_hash=d1620bc7bcf8087f3e48821b5db994a03e32ddb083d58c000b8e032f8a6e2d15 ;; \
+      amd64) cpu_arch=x86_64; cpu_hash=4ca4a9394b0c771238a4f73590fdbbc4debad85ed0fa63d026ae1b085da7d6e2 ;; \
+      arm64) cpu_arch=aarch64; cpu_hash=6f307c2c32d764ffc6ff6893b801fad6d4752f3e67966cb8abf1843427c02604 ;; \
       *) echo "Unsupported CPU architecture"; exit 1 ;; \
     esac \
- && python -c 'import tomllib; lock=tomllib.load(open("uv.lock","rb")); assert [p["version"] for p in lock["package"] if p["name"]=="torch"] == ["2.12.1"], "Update the pinned CPU wheel with the ML lock"' \
- && printf 'torch @ https://download-r2.pytorch.org/whl/cpu/torch-2.12.1%%2Bcpu-cp312-cp312-manylinux_2_28_%s.whl --hash=sha256:%s\n' "$cpu_arch" "$cpu_hash" >> /tmp/requirements.txt \
+ && python -c 'import tomllib; lock=tomllib.load(open("uv.lock","rb")); assert [p["version"] for p in lock["package"] if p["name"]=="torch"] == ["2.13.0"], "Update the pinned CPU wheel with the ML lock"' \
+ && printf 'torch @ https://download-r2.pytorch.org/whl/cpu/torch-2.13.0%%2Bcpu-cp312-cp312-manylinux_2_28_%s.whl --hash=sha256:%s\n' "$cpu_arch" "$cpu_hash" >> /tmp/requirements.txt \
  && uv pip sync --python /opt/venv/bin/python --require-hashes /tmp/requirements.txt \
  && case "${INSTALL_TIMESTRAL}" in \
       true) uv pip install --python /opt/venv/bin/python --no-deps --no-build-isolation --require-hashes -r requirements-timestral.txt ;; \

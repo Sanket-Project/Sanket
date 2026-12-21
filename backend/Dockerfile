@@ -21,7 +21,7 @@ WORKDIR /build
 # rather than re-resolving floating ">=" constraints at build time. A drifted
 # lock fails the build (`--frozen`) instead of silently shipping new versions.
 COPY pyproject.toml uv.lock ./
-RUN pip install --no-cache-dir uv==0.10.11 \
+RUN pip install --no-cache-dir uv==0.13.4 \
  && python -m venv /opt/venv \
  && UV_PROJECT_ENVIRONMENT=/opt/venv \
     uv sync --frozen --no-dev --extra signals --extra otel --no-install-project

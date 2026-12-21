@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
-          version: "0.10.11"
+          version: "0.13.4"
           python-version: ${{ env.PYTHON_VERSION }}
           enable-cache: true
           cache-dependency-glob: backend/ml/uv.lock
@@ -35,9 +35,9 @@ jobs:
             python -c 'import tomllib; print(*[p["name"] for p in tomllib.load(open("uv.lock","rb"))["package"] if p["name"].startswith(("cuda-", "nvidia-", "triton"))], sep=chr(10))'
           )
           uv sync --frozen --extra dev "${skip[@]}"
-          echo 'torch @ https://download-r2.pytorch.org/whl/cpu/torch-2.12.1%2Bcpu-cp312-cp312-manylinux_2_28_x86_64.whl --hash=sha256:ae4bb28409f5370852bd71af221066236c38d647f780d9b0a7240c330a9c12df' > "$RUNNER_TEMP/cpu.txt"
+          echo 'torch @ https://download-r2.pytorch.org/whl/cpu/torch-2.13.0%2Bcpu-cp312-cp312-manylinux_2_28_x86_64.whl --hash=sha256:4ca4a9394b0c771238a4f73590fdbbc4debad85ed0fa63d026ae1b085da7d6e2' > "$RUNNER_TEMP/cpu.txt"
           uv pip install --require-hashes --no-deps -r "$RUNNER_TEMP/cpu.txt"
-          uv run --no-sync python -c 'import torch; assert torch.__version__.split("+")[0]=="2.12.1" and torch.version.cuda is None'
+          uv run --no-sync python -c 'import torch; assert torch.__version__.split("+")[0]=="2.13.0" and torch.version.cuda is None'
       - name: Ruff
         run: uv run --no-sync ruff check sanket_ml
       - name: Pytest
