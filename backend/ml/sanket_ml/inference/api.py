@@ -299,9 +299,15 @@ def create_app() -> FastAPI:
     # Hand-rendered text exposition (no extra dependency). Exposes admission-
     # control counters so SanketInferenceLoadShedding can fire on real data.
     @app.get("/metrics")
-    async def metrics() -> PlainTextResponse:
+    async def metrics(authorization: str = Header(default="")) -> PlainTextResponse:
+        if settings.metrics_token and not hmac.compare_digest(
+            authorization.encode(), f"Bearer {settings.metrics_token}".encode()
+        ):
+            raise HTTPException(status_code=401, detail="unauthorized")
         s = throttle.stats()
         lines = [
+            "# TYPE sanket_ml_chronos_loaded gauge",
+            f"sanket_ml_chronos_loaded {int(model_ready())}",
             "# HELP sanket_ml_inference_accepted_total Forecasts admitted by the throttle.",
             "# TYPE sanket_ml_inference_accepted_total counter",
             f"sanket_ml_inference_accepted_total {s['accepted_total']}",

@@ -112,6 +112,8 @@ create_user_and_tree() {
   chmod 700 "$home/secrets"
   cp "$HERE/compose.yml" "$HERE/Caddyfile" "$home/"
   cp "$HERE/postgres/"* "$home/postgres/"
+  mkdir -p "$home/state/metrics"
+  cp "$HERE/../grafana/dashboards/sanket-overview.json" "$home/monitoring/"
   cp "$HERE/monitoring/"* "$home/monitoring/"
   cp "$HERE/"*.sh "$home/bin/"
   # systemd and the runbook run these directly, whatever mode they arrived with.

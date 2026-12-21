@@ -37,10 +37,10 @@ def services() -> dict:
 def test_only_caddy_publishes_ports(services):
     assert services["caddy"]["ports"] == ["80:80", "443:443"]
     for name, svc in services.items():
-        if name in ("caddy", "prometheus", "grafana"):
+        if name in ("caddy", "prometheus", "grafana", "alertmanager"):
             continue
         assert "ports" not in svc, f"{name} publishes ports"
-    for name in ("prometheus", "grafana"):
+    for name in ("prometheus", "grafana", "alertmanager"):
         assert services[name]["ports"], name
         assert all(str(p).startswith("127.0.0.1:") for p in services[name]["ports"]), name
 
@@ -94,7 +94,15 @@ def test_optional_services_are_profiled(services):
     assert services["prometheus"]["profiles"] == ["monitoring"]
     assert services["grafana"]["profiles"] == ["monitoring"]
     for name, svc in services.items():
-        if name not in ("release-worker", "prometheus", "grafana"):
+        if name not in (
+            "release-worker",
+            "prometheus",
+            "grafana",
+            "alertmanager",
+            "node-exporter",
+            "postgres-exporter",
+            "redis-exporter",
+        ):
             assert "profiles" not in svc, name
 
 
@@ -171,3 +179,29 @@ def test_release_monitoring(services):
     env = services["release-worker"]["environment"]
     assert env["ML_SENTRY_DSN"] == services["ml-api"]["environment"]["ML_SENTRY_DSN"]
     assert env["ML_ENVIRONMENT"] == "production"
+
+
+def test_monitoring_delivers_and_scrapes(services):
+    monitoring = ORACLE_PATH / "monitoring"
+    prom = yaml.safe_load((monitoring / "prometheus.yml").read_text())
+    assert prom["alerting"]["alertmanagers"][0]["static_configs"][0]["targets"] == [
+        "alertmanager:9093"
+    ]
+    jobs = {job["job_name"]: job for job in prom["scrape_configs"]}
+    for name in ["backend", "ml-api"]:
+        assert jobs[name]["authorization"]["credentials_file"].endswith("metrics_token")
+    assert {"postgres", "redis", "node", "caddy"} <= set(jobs)
+    rules = yaml.safe_load((monitoring / "alerts.yml").read_text())
+    assert len(rules["groups"][0]["rules"]) >= 11
+    assert "url_file" in (monitoring / "alertmanager.yml").read_text()
+    for name in ["alertmanager", "node-exporter", "postgres-exporter", "redis-exporter"]:
+        assert services[name]["profiles"] == ["monitoring"]
+    assert any("provisioning" in v for v in services["grafana"]["volumes"])
+    assert (
+        sum(
+            int(s["mem_limit"].rstrip("m"))
+            for name, s in services.items()
+            if name != "release-worker"
+        )
+        < 11776
+    )

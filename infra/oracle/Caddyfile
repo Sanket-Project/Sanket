@@ -6,6 +6,14 @@
 # Caddy replaces any X-Forwarded-For a visitor sends with the visitor's real
 # address, which is what the backend's TRUSTED_PROXY_COUNT=2 relies on.
 
+{
+	metrics
+}
+
+:9180 {
+	metrics /metrics
+}
+
 {$SANKET_DOMAIN} {
 	# nginx forwards /ml/* to the ML API for single-host development; in
 	# production the ML API stays internal.

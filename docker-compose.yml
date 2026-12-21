@@ -57,6 +57,7 @@ services:
       APP_DEBUG: "true"
       ALLOWED_ORIGINS: '["http://localhost:5173","http://localhost:8080"]'
       LOG_FORMAT: console
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
       ML_API_URL: http://ml-api:8001
       ML_API_TIMEOUT_S: "120"
       # Matches ml-api's ML_SERVICE_TOKEN (both default to JWT_SECRET) so the
@@ -117,6 +118,7 @@ services:
       JWT_SECRET: "${JWT_SECRET:?JWT_SECRET must be set}"
       APP_ENV: development
       LOG_FORMAT: console
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
       ML_API_URL: http://ml-api:8001
       ML_API_TIMEOUT_S: "120"
       ML_SERVICE_TOKEN: ${ML_SERVICE_TOKEN:-}
@@ -144,6 +146,7 @@ services:
       # token in local dev (the backend falls back to JWT_SECRET when its own
       # ML_SERVICE_TOKEN is unset). Set ML_SERVICE_TOKEN to override both.
       ML_SERVICE_TOKEN: ${ML_SERVICE_TOKEN:-${JWT_SECRET:?JWT_SECRET must be set}}
+      ML_METRICS_TOKEN: ${METRICS_TOKEN:-}
       ML_REQUIRE_AUTH: "true"
       ML_CHRONOS_PRELOAD_ON_STARTUP: "true"
       # Chronos-2 predicts P10/P50/P90 directly (no sampling) and won the
@@ -239,7 +242,26 @@ services:
     ports:
       - "8080:8080"
 
+  alertmanager:
+    image: prom/alertmanager:v0.28.1@sha256:27c475db5fb156cab31d5c18a4251ac7ed567746a2483ff264516437a39b15ba
+    restart: unless-stopped
+    mem_limit: 128m
+    ports: ["127.0.0.1:9093:9093"]
+    command: ["--config.file=/etc/alertmanager/alertmanager.yml", "--cluster.listen-address="]
+    volumes:
+      - ./infra/oracle/monitoring/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - ${ALERT_WEBHOOK_FILE:-./secrets/alert_webhook}:/etc/alertmanager/alert_webhook:ro
+      - alerts_data:/alertmanager
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:9093/-/healthy"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
   prometheus:
+    environment:
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
+    entrypoint: ["/bin/sh", "-ec", 'umask 077 && printf "%s" "$$METRICS_TOKEN" >/tmp/metrics_token && exec /bin/prometheus "$$@"', "prometheus"]
     image: prom/prometheus:v2.54.1
     restart: unless-stopped
     volumes:
@@ -251,7 +273,7 @@ services:
       - --storage.tsdb.retention.time=15d
       - --web.enable-lifecycle
     ports:
-      - "9090:9090"
+      - "127.0.0.1:9090:9090"
 
   grafana:
     image: grafana/grafana:11.2.0
@@ -268,11 +290,14 @@ services:
       GF_AUTH_ANONYMOUS_ENABLED: "false"
     volumes:
       - grafana_data:/var/lib/grafana
-      - ./infra/grafana/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./infra/oracle/monitoring/datasource.yml:/etc/grafana/provisioning/datasources/prometheus.yml:ro
+      - ./infra/oracle/monitoring/dashboards.yml:/etc/grafana/provisioning/dashboards/sanket.yml:ro
+      - ./infra/grafana/dashboards/sanket-overview.json:/var/lib/sanket-dashboards/sanket-overview.json:ro
     ports:
-      - "3005:3000"
+      - "127.0.0.1:3005:3000"
 
 volumes:
+  alerts_data:
   postgres_data:
   ml_artifacts:
   mlflow_runs:

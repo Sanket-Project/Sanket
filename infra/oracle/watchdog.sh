@@ -96,7 +96,22 @@ check_standby() {
   STATUS+=("standby lag ${lag:-?} s")
 }
 
+publish_certificate() {
+  local domain expiry epoch dir="$SANKET_HOME/state/metrics"
+  domain=$(env_get SANKET_DOMAIN)
+  [ -n "$domain" ] || return 0
+  mkdir -p "$dir"
+  if expiry=$(timeout 10 openssl s_client -servername "$domain" -connect 127.0.0.1:443 </dev/null 2>/dev/null |
+      openssl x509 -noout -enddate 2>/dev/null) && epoch=$(date -d "${expiry#*=}" +%s); then
+    echo "sanket_cert_expiry_seconds $epoch" >"$dir/certificate.tmp"
+    mv "$dir/certificate.tmp" "$dir/certificate.prom"
+  else
+    rm -f "$dir/certificate.prom"
+  fi
+}
+
 main() {
+  publish_certificate
   restart_unhealthy
   check_disk
   check_memory

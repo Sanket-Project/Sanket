@@ -293,3 +293,7 @@ checks host MemTotal at startup and refuses undersized hosts. Use a separate
 training host or provision at least 16 GiB and recheck headroom before enabling
 that profile. The watchdog alerts on PostgreSQL failures without restarting
 it. It waits 15 minutes between restart attempts for each other service.
+
+### Monitoring and alert delivery
+
+After database startup run `sudo -u sanket -H /opt/sanket/bin/enable-monitoring.sh` and supply an HTTPS Alertmanager-compatible webhook at the hidden prompt. On upgrades add `PG_EXPORTER_PASSWORD` (generate with `openssl rand -hex 32`) to the private environment first. The monitor login has pg_monitor and a two-connection cap. Keep secrets/ mode 0700. Run the profile only with adequate RAM and leave training off. Tunnel ports 9090, 9093 and 3005 over SSH. Check all six targets and verify receipt and resolution of a test alert with on-call. Keep external dead-man checks enabled for host loss. The local Compose stack reads the webhook from ALERT_WEBHOOK_FILE, default ./secrets/alert_webhook, readable by UID 65534. In the Kubernetes reference install Prometheus Operator with AlertmanagerConfig selection for sanket, provide sanket-alerts key url, and include namespace=sanket on alerts.

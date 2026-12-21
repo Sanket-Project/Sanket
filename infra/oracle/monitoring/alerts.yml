@@ -1,0 +1,81 @@
+groups:
+  - name: oracle
+    rules:
+      - alert: BackendDown
+        expr: up{job="backend"} == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: "Backend scrape failed"
+      - alert: BackendErrors
+        expr: sum(rate(sanket_http_requests_total{status=~"5.."}[5m])) / sum(rate(sanket_http_requests_total[5m])) > 0.02
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "Over 2% of requests fail"
+      - alert: BackendSlow
+        expr: histogram_quantile(0.95, sum by(le) (rate(sanket_http_request_duration_seconds_bucket[5m]))) > 2
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "p95 exceeds two seconds"
+      - alert: MLDown
+        expr: up{job="ml-api"} == 0
+        for: 3m
+        labels: {severity: critical}
+        annotations:
+          summary: "ML scrape failed"
+      - alert: ChronosUnavailable
+        expr: sanket_ml_chronos_loaded == 0 or absent(sanket_ml_chronos_loaded)
+        for: 15m
+        labels: {severity: critical}
+        annotations:
+          summary: "Chronos model unavailable"
+      - alert: DiskFull
+        expr: node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes < 0.2
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "Root filesystem above 80%"
+      - alert: MemoryPressure
+        expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.1
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "Less than 10% RAM available"
+      - alert: SwapPressure
+        expr: node_memory_SwapFree_bytes / node_memory_SwapTotal_bytes < 0.25
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "Swap above 75%"
+      - alert: CertExpiring
+        expr: sanket_cert_expiry_seconds - time() < 1209600 or absent(sanket_cert_expiry_seconds)
+        for: 10m
+        labels: {severity: critical}
+        annotations:
+          summary: "TLS certificate missing or expires within 14 days"
+      - alert: DatabasePressure
+        expr: sum(pg_stat_database_numbackends) > 48 or pg_up == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: "Database unavailable or above 48 connections"
+      - alert: RedisDown
+        expr: redis_up == 0 or up{job="redis"} == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: "Redis unavailable"
+      - alert: BackupStale
+        expr: time() - sanket_backup_success_seconds > 100800 or absent(sanket_backup_success_seconds)
+        for: 10m
+        labels: {severity: critical}
+        annotations:
+          summary: "No successful backup in 28 hours"
+      - alert: ExporterDown
+        expr: up{job=~"node|postgres|caddy"} == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: "Infrastructure scrape failed"

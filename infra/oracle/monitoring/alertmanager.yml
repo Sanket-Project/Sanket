@@ -1,0 +1,9 @@
+route:
+  receiver: on-call
+  group_by: [alertname]
+  repeat_interval: 4h
+receivers:
+  - name: on-call
+    webhook_configs:
+      - url_file: /etc/alertmanager/alert_webhook
+        send_resolved: true

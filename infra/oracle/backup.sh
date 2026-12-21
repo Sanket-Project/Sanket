@@ -145,6 +145,9 @@ main() {
   upload
   archive_ml_artifacts
   prune
+  mkdir -p "$SANKET_HOME/state/metrics"
+  echo "sanket_backup_success_seconds $(date +%s)" >"$SANKET_HOME/state/metrics/backup.tmp"
+  mv "$SANKET_HOME/state/metrics/backup.tmp" "$SANKET_HOME/state/metrics/backup.prom"
   log "backup $STEM uploaded"
 }
 

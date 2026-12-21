@@ -416,3 +416,19 @@ def test_ready_recovers_when_lazy_load_succeeds(monkeypatch):
         monkeypatch.setattr(zero_shot, "_CHRONOS_PIPELINE", object())
         assert probe.get("/ready").status_code == 200
         assert probe.get("/health").json()["chronos_preloaded"] is True
+
+
+def test_metrics_token_is_separate(monkeypatch):
+    settings = MLSettings(require_auth=False, chronos_preload_on_startup=False, metrics_token="scrape")
+    monkeypatch.setattr(api_module, "get_ml_settings", lambda: settings)
+    with TestClient(api_module.create_app()) as probe:
+        for header in ["", "Bearer wrong", "Basic scrape"]:
+            assert probe.get("/metrics", headers={"Authorization": header}).status_code == 401
+        response = probe.get("/metrics",headers={"Authorization":"Bearer scrape"})
+        assert response.status_code == 200
+        assert "sanket_ml_chronos_loaded" in response.text
+
+
+def test_production_requires_metrics_token():
+    with pytest.raises(ValueError,match="ML_METRICS_TOKEN"):
+        MLSettings(_env_file=None, environment="production", metrics_token=None)

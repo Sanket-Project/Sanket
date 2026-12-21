@@ -128,7 +128,7 @@ jobs:
       # same way the first bootstrap did, and leaves .env and secrets alone.
       - name: Ship this commit's scripts and SQL
         run: |
-          rsync -aR --delete infra/oracle/ backend/sql/ oracle:sanket-release/
+          rsync -aR --delete infra/oracle/ infra/grafana/ backend/sql/ oracle:sanket-release/
           ssh oracle sudo bash sanket-release/infra/oracle/bootstrap.sh --update
 
       - name: Deploy (snapshot, migrate, start, health-gate, roll back on failure)

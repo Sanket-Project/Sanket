@@ -171,6 +171,7 @@ services:
       # Optional error tracking, same project as the API; empty leaves it off.
       ML_SENTRY_DSN: ${SENTRY_DSN}
       ML_ENVIRONMENT: production
+      ML_METRICS_TOKEN: ${METRICS_TOKEN}
     volumes:
       # Model weights are baked into the image (/opt/hf-cache); a volume there
       # would keep the first image's weights forever.
@@ -207,6 +208,7 @@ services:
       ML_DB_MAX_OVERFLOW: "1"
       ML_SENTRY_DSN: ${SENTRY_DSN}
       ML_ENVIRONMENT: production
+      ML_METRICS_TOKEN: ${METRICS_TOKEN}
       ML_RELEASE_REDIS_URL: ${REDIS_URL}
       ML_ARTIFACT_ROOT: /app/artifacts
       ML_ARTIFACT_SIGNING_KEY: ${ML_ARTIFACT_SIGNING_KEY}
@@ -277,6 +279,72 @@ services:
 
   # Opt-in: docker compose --profile monitoring up -d, then reach them over an
   # SSH tunnel (ssh -L 3005:127.0.0.1:3005 ...). Too much memory to run always.
+  alertmanager:
+    image: prom/alertmanager:v0.28.1@sha256:27c475db5fb156cab31d5c18a4251ac7ed567746a2483ff264516437a39b15ba
+    profiles: [monitoring]
+    restart: unless-stopped
+    mem_limit: 128m
+    ports: ["127.0.0.1:9093:9093"]
+    command: ["--config.file=/etc/alertmanager/alertmanager.yml", "--cluster.listen-address="]
+    volumes:
+      - ./monitoring/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - ./secrets/alert_webhook:/etc/alertmanager/alert_webhook:ro
+      - alerts_data:/alertmanager
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:9093/-/healthy"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging: *logging
+
+  node-exporter:
+    image: prom/node-exporter:v1.9.1@sha256:d00a542e409ee618a4edc67da14dd48c5da66726bbd5537ab2af9c1dfc442c8a
+    profiles: [monitoring]
+    restart: unless-stopped
+    mem_limit: 80m
+    command: ["--path.rootfs=/host", "--collector.textfile.directory=/metrics"]
+    pid: host
+    volumes:
+      - /:/host:ro,rslave
+      - ./state/metrics:/metrics:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:9100/metrics"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging: *logging
+
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:v0.17.1@sha256:38606faa38c54787525fb0ff2fd6b41b4cfb75d455c1df294927c5f611699b17
+    profiles: [monitoring]
+    restart: unless-stopped
+    mem_limit: 80m
+    environment:
+      DATA_SOURCE_URI: postgres:5432/sanket?sslmode=disable
+      DATA_SOURCE_USER: sanket_monitor
+      DATA_SOURCE_PASS: ${PG_EXPORTER_PASSWORD}
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:9187/metrics"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging: *logging
+
+  redis-exporter:
+    image: oliver006/redis_exporter:v1.74.0@sha256:88862b6fc5004ead3495c16d5ba548b14e898fe6d22e7c5b93bf3df83823a9a5
+    profiles: [monitoring]
+    restart: unless-stopped
+    mem_limit: 64m
+    environment:
+      REDIS_ADDR: redis://redis:6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    healthcheck:
+      test: ["CMD", "/redis_exporter", "--version"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging: *logging
+
   prometheus:
     image: prom/prometheus:v2.54.1
     profiles: [monitoring]
@@ -288,6 +356,7 @@ services:
     ports:
       - "127.0.0.1:9090:9090"
     volumes:
+      - ./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
       - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./secrets/metrics_token:/etc/prometheus/metrics_token:ro
       - prometheus_data:/prometheus
@@ -311,6 +380,9 @@ services:
       - "127.0.0.1:3005:3000"
     volumes:
       - grafana_data:/var/lib/grafana
+      - ./monitoring/datasource.yml:/etc/grafana/provisioning/datasources/prometheus.yml:ro
+      - ./monitoring/dashboards.yml:/etc/grafana/provisioning/dashboards/sanket.yml:ro
+      - ./monitoring/sanket-overview.json:/var/lib/sanket-dashboards/sanket-overview.json:ro
     depends_on:
       - prometheus
     healthcheck:
@@ -321,6 +393,7 @@ services:
     logging: *logging
 
 volumes:
+  alerts_data:
   postgres_data:
   redis_data:
   ml_artifacts:

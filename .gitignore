@@ -80,3 +80,4 @@ archive/secrets/
 # Local provider credential supplied outside source control
 /DeepSeek API Key.txt
 .superpowers/
+/secrets/alert_webhook

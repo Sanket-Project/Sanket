@@ -29,7 +29,7 @@ def test_off_without_dsn(init_calls):
 
 def test_on_with_dsn_and_no_personal_data(init_calls, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("GIT_SHA", "abc1234")
-    settings = MLSettings(sentry_dsn=DSN, environment="production")
+    settings = MLSettings(sentry_dsn=DSN, environment="production", metrics_token="test-only")
     assert error_tracking.init_error_tracking(settings) is True
     (options,) = init_calls
     assert options["dsn"] == DSN

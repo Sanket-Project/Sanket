@@ -1,3 +1,17 @@
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: AlertmanagerConfig
+metadata:
+  name: sanket
+  namespace: sanket
+spec:
+  route:
+    receiver: on-call
+  receivers:
+    - name: on-call
+      webhookConfigs:
+        - urlSecret: {name: sanket-alerts, key: url}
+          sendResolved: true
+---
 apiVersion: monitoring.coreos.com/v1
 kind: PodMonitor
 metadata:
@@ -22,6 +36,9 @@ spec:
   podMetricsEndpoints:
     - port: http
       path: /metrics
+      authorization:
+        type: Bearer
+        credentials: { name: sanket-metrics, key: METRICS_TOKEN }
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

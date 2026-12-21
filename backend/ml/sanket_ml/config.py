@@ -35,6 +35,7 @@ class MLSettings(BaseSettings):
     # `require_auth` defaults True; it may be disabled only for isolated local
     # runs (ML_REQUIRE_AUTH=false) where the port is not exposed.
     service_token: str | None = Field(default=None)  # ML_SERVICE_TOKEN
+    metrics_token: str | None = Field(default=None, repr=False)
     require_auth: bool = Field(default=True)  # ML_REQUIRE_AUTH
 
     # ── Error tracking ───────────────────────────────────────────────────────
@@ -81,6 +82,8 @@ class MLSettings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_chronos_revision(self):
+        if self.environment == "production" and not (self.metrics_token or "").strip():
+            raise ValueError("ML_METRICS_TOKEN required in production")
         if not self.chronos_revision:
             self.chronos_revision = CHRONOS_REVISION
         if not re.fullmatch(r"[0-9a-f]{40}", self.chronos_revision):

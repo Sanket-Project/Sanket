@@ -56,6 +56,7 @@ REDIS_URL=redis://:$redis@redis:6379/0
 # Application secrets.
 JWT_SECRET=$(secret)
 ML_SERVICE_TOKEN=$(secret)
+PG_EXPORTER_PASSWORD=$(secret)
 METRICS_TOKEN=$(secret)
 OPS_HEALTH_TOKEN=$(secret)
 INTEGRATION_ENCRYPTION_KEY=$(secret)
