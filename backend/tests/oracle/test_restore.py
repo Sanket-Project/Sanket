@@ -32,6 +32,7 @@ def vm(tmp_path: Path, fakes: Fakes):
     (home / "compose.yml").write_text("services: {}\n", encoding="utf-8")
     env = {
         **PASSWORDS,
+        "SANKET_DOMAIN": "sanket.example.com",
         "RCLONE_REMOTE": REMOTE,
         "BACKUP_IDENTITY_FILE": key.as_posix(),
         "MIGRATION_DATABASE_URL": "postgresql+asyncpg://postgres:pw@postgres:5432/sanket",

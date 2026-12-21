@@ -136,7 +136,7 @@ def test_ships_files_through_bootstrap_not_onto_the_live_tree():
     )
     assert (
         deploy["run"]
-        == 'ssh oracle sudo -u sanket -H /opt/sanket/bin/deploy.sh "$BACKEND" "$ML" "$FRONTEND"'
+        == 'ssh oracle sudo -u sanket -H /opt/sanket/bin/deploy.sh "$BACKEND" "$ML" "$FRONTEND" "$DEPLOY_SHA"'
     )
 
 

@@ -25,7 +25,7 @@ umask 077
 
 DB=sanket
 APP_SERVICES=(backend worker ml-api frontend)
-HEALTH_TIMEOUT_S=${HEALTH_TIMEOUT_S:-600}
+HEALTH_TIMEOUT_S=${HEALTH_TIMEOUT_S:-900}
 BACKUPS="$SANKET_HOME/backups"
 WORK=""
 SET=""

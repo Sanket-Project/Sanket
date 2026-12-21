@@ -52,7 +52,7 @@ def vm(tmp_path, fakes):
     (home / "state" / "current").write_text(
         "".join(f"{k}={v}\n" for k, v in OLD.items()), encoding="utf-8"
     )
-    fakes.commands("docker")
+    fakes.commands("docker", "curl")
     # postgres is running, so there is something to snapshot.
     fakes.rule("ps --status running -q postgres", out="pgcontainer\\n")
     return home, fakes
@@ -159,10 +159,10 @@ def test_slow_ml_is_waited_for(vm):
     assert sum("ml-api:8001/ready" in c for c in fakes.calls()) == 6
 
 
-def test_default_health_budget_is_ten_minutes(vm):
+def test_default_health_budget_is_fifteen_minutes(vm):
     home, fakes = vm
     result = deploy(home, fakes)
-    assert "within 600 s" in result.stdout
+    assert "within 900 s" in result.stdout
 
 
 def test_keeps_two_image_generations(vm):
@@ -226,3 +226,35 @@ def test_unreadable_firebase_blocks_deploy_before_snapshot(vm):
     assert result.returncode == 2
     assert "firebase.json" in result.stderr
     assert not any("pg_dump" in c or "alembic" in c or " up -d" in c for c in fakes.calls())
+
+
+@pytest.mark.parametrize(
+    "probe",
+    [
+        "frontend:8080/healthz",
+        "arq --check",
+        "127.0.0.1:2019",
+        "api/v1/health",
+        "https://sanket.example.com/healthz",
+        "git_sha",
+    ],
+)
+def test_any_failed_probe_rolls_back_without_promoting_refs(vm, probe):
+    home, fakes = vm
+    before = (home / ".env").read_bytes()
+    result = deploy(home, fakes, SHIM_FAIL=probe, HEALTH_TIMEOUT_S="0", DEPLOY_SHA="a" * 40)
+    assert result.returncode == 3
+    assert (home / ".env").read_bytes() == before
+    assert parse_env(home / "state/current") == OLD
+    assert not (home / "state/previous").exists()
+    assert any(probe in call for call in fakes.calls())
+
+
+def test_candidate_is_not_persisted_before_verification():
+    source = SCRIPT.read_text()
+    assert source.index('set_env_refs "$@"') > source.index(
+        'wait_healthy "$HEALTH_TIMEOUT_S" "${DEPLOY_SHA:-}"'
+    )
+    assert 'mktemp "$STATE/' in source
+    assert '>"$STATE/current"' not in source
+    assert '>"$STATE/previous"' not in source

@@ -14,7 +14,7 @@
 # migration or role step failed; the running release is untouched),
 # 3 unhealthy and rolled back.
 #
-# Settings: SANKET_HOME (/opt/sanket), HEALTH_TIMEOUT_S (600: Chronos-2 loads
+# Settings: SANKET_HOME (/opt/sanket), HEALTH_TIMEOUT_S (900: Chronos-2 loads
 # slowly on two ARM cores), HEALTH_INTERVAL_S (10), ALLOW_LOCAL_IMAGES=1 only
 # for the local rehearsal (refs without a digest).
 set -euo pipefail
@@ -24,7 +24,7 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$HERE/lib.sh"
 
 STATE="$SANKET_HOME/state"
-HEALTH_TIMEOUT_S=${HEALTH_TIMEOUT_S:-600}
+HEALTH_TIMEOUT_S=${HEALTH_TIMEOUT_S:-900}
 IMAGE_KEYS=(BACKEND_IMAGE ML_IMAGE FRONTEND_IMAGE)
 # Seed scripts for local development only: the dev workspace has a password
 # published in the repository. Production starts with no workspace at all.
@@ -131,9 +131,16 @@ write_runtime_config() {
 }
 
 start() { # backend ml frontend
-  set_env_refs "$@"
-  write_runtime_config
-  compose up -d
+  write_runtime_config || return 1
+  BACKEND_IMAGE=$1 ML_IMAGE=$2 FRONTEND_IMAGE=$3 compose up -d
+}
+
+record_refs() {
+  local file=$1 tmp
+  shift
+  tmp=$(mktemp "$STATE/$file.XXXXXX")
+  refs_text "$@" >"$tmp"
+  mv "$tmp" "$STATE/$file"
 }
 
 prune_images() { # keep: the refs of the current and previous releases
@@ -153,6 +160,10 @@ prune_images() { # keep: the refs of the current and previous releases
 }
 
 main() {
+  if [ $# -eq 4 ]; then DEPLOY_SHA=$4; set -- "$1" "$2" "$3"; fi
+  if [ -n "${DEPLOY_SHA:-}" ] && ! [[ "$DEPLOY_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+    fail 1 "Invalid deployment commit"
+  fi
   [ $# -eq 3 ] || fail 1 "usage: deploy.sh <backend-ref> <ml-ref> <frontend-ref>"
   validate "$@"
   [ -f "$ENV_FILE" ] || fail 1 "$ENV_FILE is missing; run make-env.sh first."
@@ -182,16 +193,19 @@ main() {
   migrate "$1"
   passwords
   log "starting the release"
-  start "$@"
-
-  if wait_healthy "$HEALTH_TIMEOUT_S"; then
-    if [ -n "${previous[0]}" ]; then refs_text "${previous[@]}" >"$STATE/previous"; fi
-    refs_text "$@" >"$STATE/current"
+  trap 'exit 3' HUP INT TERM
+  trap 'if [ -n "${previous[0]}" ]; then start "${previous[@]}"; fi' EXIT
+  if start "$@" && wait_healthy "$HEALTH_TIMEOUT_S" "${DEPLOY_SHA:-}"; then
+    if [ -n "${previous[0]}" ]; then record_refs previous "${previous[@]}"; fi
+    set_env_refs "$@"
+    record_refs current "$@"
+    trap - EXIT HUP INT TERM
     prune_images "$@" "${previous[@]}"
     log "release healthy: $1"
     return 0
   fi
 
+  trap - EXIT HUP INT TERM
   if [ -z "${previous[0]}" ]; then
     fail 3 "the release is unhealthy and there is no previous release to go back to; it was left running for diagnosis (docker compose logs)."
   fi

@@ -67,14 +67,33 @@ run_migrations() {
   fi
 }
 
-probe() { compose exec -T caddy wget -qO /dev/null "$1" >/dev/null 2>&1; }
+probe() { compose exec -T caddy wget -T 5 -qO /dev/null "$1" >/dev/null 2>&1; }
+
+verify_build() {
+  [ -n "${1:-}" ] || return 0
+  compose exec -T backend python -c '
+import json, sys, urllib.request
+with urllib.request.urlopen("http://127.0.0.1:8000/api/v1/health", timeout=5) as r:
+    sys.exit(0 if json.load(r).get("git_sha") == sys.argv[1] else 1)
+' "$1"
+}
 
 # /livez, /health and the ML API's /ready, within timeout-seconds.
 wait_healthy() {
-  local deadline=$((SECONDS + $1))
-  log "waiting for /livez, /health and the ML API's /ready (within $1 s)"
+  local deadline=$((SECONDS + $1)) domain
+  domain=$(env_get SANKET_DOMAIN)
+  [[ "$domain" =~ ^[a-zA-Z0-9.-]+$ ]] || return 1
+  log "waiting for API, inference, worker, frontend and HTTPS (within $1 s)"
   while :; do
-    if probe http://backend:8000/livez && probe http://backend:8000/health && probe http://ml-api:8001/ready; then
+    if probe http://backend:8000/livez &&
+       probe http://backend:8000/health &&
+       probe http://ml-api:8001/ready &&
+       probe http://backend:8000/api/v1/health &&
+       probe http://frontend:8080/healthz &&
+       probe http://127.0.0.1:2019/config/ &&
+       compose exec -T worker python -m arq --check app.workers.forecast_worker.WorkerSettings &&
+       curl --resolve "$domain:443:127.0.0.1" -fsS -m 8 -o /dev/null "https://$domain/healthz" &&
+       verify_build "${2:-}"; then
       return 0
     fi
     [ "$SECONDS" -lt "$deadline" ] || return 1

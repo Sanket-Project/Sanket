@@ -24,7 +24,7 @@ jobs:
     runs-on: ubuntu-24.04
     environment:
       name: production
-    # deploy.sh waits up to 10 minutes for the ML model to load.
+    # deploy.sh waits up to 15 minutes for the ML model to load.
     timeout-minutes: 40
     env:
       BUILD_RUN_ID: ${{ inputs.build_run_id }}
@@ -127,10 +127,11 @@ jobs:
 
       - name: Deploy (snapshot, migrate, start, health-gate, roll back on failure)
         env:
+          DEPLOY_SHA: ${{ steps.release.outputs.commit }}
           BACKEND: ${{ steps.refs.outputs.backend }}
           ML: ${{ steps.refs.outputs.ml }}
           FRONTEND: ${{ steps.refs.outputs.frontend }}
-        run: ssh oracle sudo -u sanket -H /opt/sanket/bin/deploy.sh "$BACKEND" "$ML" "$FRONTEND"
+        run: ssh oracle sudo -u sanket -H /opt/sanket/bin/deploy.sh "$BACKEND" "$ML" "$FRONTEND" "$DEPLOY_SHA"
 
       - name: Forget the key
         if: always()
