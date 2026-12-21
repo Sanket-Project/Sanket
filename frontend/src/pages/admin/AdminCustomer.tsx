@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Heading } from "@astryxdesign/core/Heading";
@@ -125,6 +125,12 @@ function CustomerView({ detail, tab }: { detail: TenantDetail; tab: string }) {
         <VStack gap={1}>
           <Heading level={1} className="t-page">{profile.display_name}</Heading>
           <Text type="supporting">{`${industryLabel(profile.industry)} · ${statusLabel(profile.status)}`}</Text>
+          <Link
+            to={`/admin/audit?tenant=${profile.id}`}
+            className="focus-ring w-fit rounded text-sm text-accent hover:underline"
+          >
+            Console actions on this workspace
+          </Link>
         </VStack>
         {canOpen && session === null && (
           <div className="rounded-lg border border-line p-3">

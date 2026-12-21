@@ -84,6 +84,13 @@ it("heads the page with the name, industry and status", async () => {
   expect(screen.getByText("Apparel & Fashion · Active")).toBeInTheDocument();
 });
 
+it("links to the console's own audit entries for this workspace", async () => {
+  customer.mockResolvedValue(detail());
+  renderPage();
+  const link = await screen.findByRole("link", { name: "Console actions on this workspace" });
+  expect(link).toHaveAttribute("href", `/admin/audit?tenant=${TENANT_ID}`);
+});
+
 it("keeps the profile when the summary is unavailable", async () => {
   customer.mockResolvedValue(
     detail({
