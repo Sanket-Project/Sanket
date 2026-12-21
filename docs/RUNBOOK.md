@@ -328,19 +328,38 @@ schema (its refs are in `state/previous`), not the newer one.
 
 ### Standby: setting it up
 
-The free AMD micro VM keeps a streaming copy of the database, so losing the
-main VM costs minutes of data instead of a day. Once:
+Physical streaming requires matching ARM64 A1 machines, PostgreSQL versions,
+extensions and locale. Check tenancy quota and cost before provisioning.
+If there is no second ARM machine, use encrypted backups and plan for up
+to a day of lost writes. Streaming is asynchronous. Measure lag before
+estimating data loss. Physical WAL carries schema and sequence changes.
 
-1. Create the micro VM (Ubuntu, same VCN and subnet as the main VM). Note
+1. Create the standby VM (Ubuntu, same VCN and subnet as the main VM). Note
    both VMs' *Private IPv4 address* from their pages in the Oracle console.
 2. Security list: allow TCP 5432 from the standby's private address `/32`
    only. Never from `0.0.0.0/0`.
-3. On the main VM: `sudo -u sanket /opt/sanket/bin/standby/setup-primary.sh
+3. Obtain a PostgreSQL server certificate with the primary private IP in an
+   IP subject alternative name from your private CA. Keep the CA signing key
+   off both hosts. On the primary, install the signed chain and matching
+   server key from a secure staging directory. Verify the postgres group ID
+   in the deployed image before installation.
+
+   ```bash
+   cd /opt/sanket
+   test "$(docker compose exec -T postgres id -g postgres)" = 999 || exit 1
+   openssl verify -CAfile /secure/root.crt -verify_ip "$PRIMARY_IP" /secure/server.crt || exit 1
+   sudo install -d -m 755 secrets/tls
+   sudo install -m 644 /secure/server.crt secrets/tls/server.crt
+   sudo install -o root -g 999 -m 640 /secure/server.key secrets/tls/server.key
+   ```
+
+   On the main VM: `sudo -u sanket /opt/sanket/bin/standby/setup-primary.sh
    <main-private-ip> <standby-private-ip>`. It recreates the postgres
    container (a few seconds without a database), so pick a quiet hour.
-4. On the micro VM: install Docker (`sudo apt-get install -y docker.io
+4. On the standby VM: install Docker (`sudo apt-get install -y docker.io
    docker-compose-v2`, then add your user to the `docker` group), copy
-   `infra/oracle/standby/` to `/opt/sanket-standby/`, put the value of
+   `infra/oracle/standby/` to `/opt/sanket-standby/`, install the issuing
+   CA certificate there as `root.crt` (0644). Put the value of
    `SANKET_REPLICATION_PASSWORD` from the main VM's `.env` into
    `/opt/sanket-standby/replication.password` (`chmod 600`), and run
    `/opt/sanket-standby/setup-replica.sh <main-private-ip>`.
@@ -355,27 +374,28 @@ On the main VM:
 ```bash
 cd /opt/sanket
 docker compose exec -T postgres psql -U postgres -c \
-  "SELECT client_addr, state, replay_lag FROM pg_stat_replication;"
+  "SELECT client_addr, state, replay_lag, ssl, slot_name, wal_status FROM pg_stat_replication JOIN pg_stat_ssl USING(pid) LEFT JOIN pg_replication_slots ON active_pid=pid;"
 ```
 
-- No row: the standby is not connected. On the micro VM:
+- No row: the standby is not connected. On the standby VM:
   `docker compose -f /opt/sanket-standby/compose.yml logs --tail 50 postgres`.
   The usual causes are the security list, a changed private address (run
   `setup-primary.sh` again with the new one), or a rotated
   `SANKET_REPLICATION_PASSWORD`.
-- *requested WAL segment has already been removed*: the standby fell more
-  than 1 GB of WAL behind (`wal_keep_size`) and cannot catch up. Rebuild it:
-  on the micro VM `docker compose -f /opt/sanket-standby/compose.yml down -v`
-  (this deletes only the standby's copy), then `setup-replica.sh` again.
+- Require `ssl=t`, `state=streaming` and `slot_name=sanket_standby`.
+  PostgreSQL limits slot retention to 2 GB at checkpoints. On lost WAL,
+  stop the standby, preserve its volume and check the latest offsite backup.
+  With the old standby fenced, drop only the inactive lost slot on the primary
+  using `SELECT pg_drop_replication_slot(slot_name) FROM pg_replication_slots WHERE slot_name='sanket_standby' AND NOT active AND wal_status='lost';`.
+  Repeat primary setup, then reseed on a fresh standby volume.
 
 ### Losing the main VM: promote the standby
 
-The standby is x86 and the main VM is ARM. Do **not** point the app at the
-standby: its text-search (`pg_trgm`) indexes were built on ARM and can give
-wrong answers on x86. Promote it, copy the data off, and restore onto a new
-ARM main VM, which rebuilds every index:
+Fence the primary and disable automatic restarts before promotion. Confirm
+that it cannot accept writes. Restore onto a full-size replacement ARM host
+before resuming application traffic.
 
-1. On the micro VM: `/opt/sanket-standby/promote.sh` (type the machine's
+1. On the standby VM: `/opt/sanket-standby/promote.sh` (type the machine's
    name to confirm).
 2. Dump it: `docker compose -f /opt/sanket-standby/compose.yml exec -T
    postgres pg_dump -U postgres -d sanket -Fc > sanket-promoted.dump` and the

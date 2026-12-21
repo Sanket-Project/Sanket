@@ -6,8 +6,8 @@
 # Once promoted, this copy can never follow the old primary again, so it asks
 # you to type this machine's name first. Afterwards, do not serve the app from
 # it: dump it and restore onto a new main VM (docs/RUNBOOK.md, Oracle:
-# standby). This VM is x86 and the main VM is ARM; a dump and restore
-# rebuilds the indexes on the right architecture.
+# standby). Both VMs must use the same ARM architecture. Physical WAL
+# includes DDL and sequence updates. Fence the former primary first.
 set -euo pipefail
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -34,6 +34,7 @@ WARN
   answer=${answer%$'\r'}
   [ -n "$host" ] && [ "$answer" = "$host" ] || fail "you typed '$answer', not '$host'. Nothing changed."
 
+  case "$(uname -m)" in aarch64|arm64) ;; *) fail "Promotion requires arm64" ;; esac
   compose exec -T -u postgres postgres pg_ctl promote -D /var/lib/postgresql/data
   deadline=$((SECONDS + ${STANDBY_READY_TIMEOUT_S:-120}))
   until state=$(compose exec -T postgres psql -U postgres -Atq -c "SELECT pg_is_in_recovery()" 2>/dev/null) &&

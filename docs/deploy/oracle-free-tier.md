@@ -11,7 +11,7 @@ What you end up with:
 - One Ampere A1 VM (2 OCPU, 12 GB, arm64) runs the whole product with Docker
   Compose: Caddy (HTTPS), the frontend, the API and its worker, the ML API,
   Postgres and Redis.
-- A free AMD micro VM keeps a streaming copy of the database.
+- An optional second ARM64 A1 VM keeps a TLS-protected streaming copy.
 - Encrypted nightly backups go to Object Storage, and a restore drill runs
   every Sunday.
 - UptimeRobot, Healthchecks.io and (optionally) Sentry email you when
@@ -54,7 +54,7 @@ exists only once.
 6. **SSH keys**: paste the public key Claude gives you (one line beginning
    `ssh-ed25519`). Never paste a private key anywhere.
 7. **Boot volume**: 100 GB (the free allowance is 200 GB in total, and the
-   micro VM needs some of it).
+   standby VM needs some of it).
 8. Create. If it fails with **Out of host capacity**, that region has no
    free Ampere room right now. Try another availability domain in the same
    form, or try again in a few hours. It usually succeeds within a day.
@@ -74,11 +74,13 @@ On the instance page: the subnet link > the **Default Security List** >
 
 SSH (22) is already open. Nothing else should be.
 
-### The standby (AMD micro VM)
+### Optional standby (matching ARM64 A1)
 
 1. **Create instance** again. Name: `sanket-standby`.
-2. Image: Canonical Ubuntu 24.04. Shape: Specialty and previous generation
-   > **VM.Standard.E2.1.Micro** (Always Free).
+2. Image: Canonical Ubuntu 24.04. Shape: **VM.Standard.A1.Flex** with at least
+   1 OCPU, 2 GB RAM and space for the entire database plus WAL. Check quota and
+   billing first. Without matching ARM capacity use nightly backup recovery only.
+   Never stream physical WAL to an AMD VM.
 3. Networking: the **same** virtual cloud network and subnet as `sanket`.
 4. The same SSH public key.
 5. Note its **private IP address**.
@@ -87,7 +89,7 @@ SSH (22) is already open. Nothing else should be.
    copy the database over the private network. Never use `0.0.0.0/0` for
    5432.
 
-Claude sets up replication from here (`docs/RUNBOOK.md`, "Standby: setting it
+Follow the certificate installation and replication steps (`docs/RUNBOOK.md`, "Standby: setting it
 up").
 
 ## 3. A bucket for backups

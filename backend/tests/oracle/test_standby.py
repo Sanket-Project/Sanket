@@ -1,4 +1,4 @@
-"""Streaming standby on the micro VM (spec: Backups and recovery, Standby)."""
+"""Streaming standby on a matching ARM VM (spec: Backups and recovery, Standby)."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ STANDBY = ORACLE_PATH / "standby"
 PRIMARY_IP = "10.0.0.10"
 STANDBY_IP = "10.0.0.25"
 REPLICATION_PASSWORD = "replication0123456789abcdef"
-HBA_LINE = f"host replication sanket_replicator {STANDBY_IP}/32 scram-sha-256"
+HBA_LINE = f"hostssl replication sanket_replicator {STANDBY_IP}/32 scram-sha-256"
 
 
 def hba_rules(text: str) -> list[list[str]]:
@@ -71,7 +71,11 @@ def primary(tmp_path: Path, fakes: Fakes):
         "JWT_SECRET": "jwt0123456789abcdef",
     }
     (home / ".env").write_text("".join(f"{k}={v}\n" for k, v in env.items()), encoding="utf-8")
-    fakes.commands("docker")
+    (home / "secrets/tls").mkdir(parents=True)
+    for name in ("server.crt", "server.key"):
+        (home / "secrets/tls" / name).write_text("fixture")
+    fakes.commands("docker", "uname")
+    fakes.rule("uname -m", out="aarch64\\n")
     fakes.rule("pg_is_in_recovery", out="f\\n")
     return home, fakes
 
@@ -95,7 +99,14 @@ def test_primary_port_not_public(primary):
     home, fakes = primary
     assert setup_primary(home, fakes).returncode == 0
     override = yaml.safe_load((home / "compose.override.yml").read_text(encoding="utf-8"))
-    assert override == {"services": {"postgres": {"ports": [f"{PRIMARY_IP}:5432:5432"]}}}
+    assert override == {
+        "services": {
+            "postgres": {
+                "ports": [f"{PRIMARY_IP}:5432:5432"],
+                "volumes": ["./secrets/tls:/run/pg-tls:ro"],
+            }
+        }
+    }
     # The scripts' compose calls carry the override from now on.
     up = [c for c in fakes.calls() if c.rstrip().endswith("up -d postgres")]
     assert up, fakes.calls()
@@ -127,6 +138,8 @@ def test_creates_the_replicator_through_stdin(primary):
     home, fakes = primary
     assert setup_primary(home, fakes).returncode == 0
     piped = fakes.stdin()
+    assert "pg_create_physical_replication_slot('sanket_standby'" in piped
+    assert "pg_replication_slots" in piped
     assert "CREATE ROLE sanket_replicator" in piped
     assert (
         "ALTER ROLE sanket_replicator WITH REPLICATION LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS"
@@ -187,7 +200,9 @@ def replica_vm(tmp_path: Path, fakes: Fakes):
     home.mkdir()
     shutil.copy(STANDBY / "compose.yml", home / "compose.yml")
     (home / "replication.password").write_text(f"{REPLICATION_PASSWORD}\n", encoding="utf-8")
-    fakes.commands("docker", "hostname")
+    (home / "root.crt").write_text("fixture")
+    fakes.commands("docker", "hostname", "uname")
+    fakes.rule("uname -m", out="aarch64\\n")
     fakes.rule("volume inspect", code=1)
     fakes.rule("pg_is_in_recovery", out="t\\n")
     fakes.rule("hostname", out="sanket-standby\\n")
@@ -199,11 +214,12 @@ def on_standby(script: str, home: Path, fakes: Fakes, *args: str, stdin: str | N
     return run_script(STANDBY / script, *args, env=env, stdin=stdin)
 
 
-def test_replica_compose_fits_the_micro_vm():
+def test_replica_compose_matches_the_primary_architecture():
     compose = yaml.safe_load((STANDBY / "compose.yml").read_text(encoding="utf-8"))
     postgres = compose["services"]["postgres"]
     assert compose["name"] == "sanket-standby"
     assert postgres["image"] == load_compose()["services"]["postgres"]["image"]
+    assert postgres["platform"] == "linux/arm64"
     assert postgres["mem_limit"] == "640m"
     assert "shared_buffers=128MB" in postgres["command"]
     assert "hot_standby=on" in postgres["command"]
@@ -229,6 +245,9 @@ def test_replica_uses_basebackup_and_standby_signal(replica_vm):
         f"pg_basebackup -h {PRIMARY_IP} -p 5432 -U sanket_replicator",
         "-D /var/lib/postgresql/data",
         " -R",
+        "sslmode=verify-full",
+        "sslrootcert=/run/root.crt",
+        "-S sanket_standby",
         "-X stream",
     ):
         assert part in backup[0], part
@@ -264,7 +283,7 @@ def test_promote_requires_confirmation(replica_vm):
     assert not [c for c in fakes.calls() if "promote" in c]
 
     fakes.rules.write_bytes(
-        b"volume inspect|1|0|\nhostname|0|0|sanket-standby\\n\npg_is_in_recovery|0|0|f\\n\n"
+        b"uname -m|0|0|aarch64\\n\nvolume inspect|1|0|\nhostname|0|0|sanket-standby\\n\npg_is_in_recovery|0|0|f\\n\n"
     )
     promoted = on_standby("promote.sh", home, fakes, stdin="sanket-standby\n")
     assert promoted.returncode == 0, promoted.stderr
@@ -272,3 +291,23 @@ def test_promote_requires_confirmation(replica_vm):
         "exec -T -u postgres postgres pg_ctl promote -D /var/lib/postgresql/data" in c
         for c in fakes.calls()
     )
+
+
+def test_tls_and_wal_cap(primary):
+    home, fakes = primary
+    assert setup_primary(home, fakes).returncode == 0
+    conf = (ORACLE_PATH / "postgres/postgresql.conf").read_text()
+    assert "max_slot_wal_keep_size = 2GB" in conf
+    assert "include_if_exists = 'replication-tls.conf'" in conf
+    assert "ssl = on" in (home / "postgres/replication-tls.conf").read_text()
+
+
+def test_no_cross_architecture_copy(replica_vm):
+    home, fakes = replica_vm
+    fakes.rules.write_bytes(
+        b"uname -m|0|0|x86_64\\n\nvolume inspect|1|0|\npg_is_in_recovery|0|0|t\\n\n"
+    )
+    result = on_standby("setup-replica.sh", home, fakes, PRIMARY_IP)
+    assert result.returncode != 0
+    assert "arm64" in result.stderr
+    assert not any("pg_basebackup" in c for c in fakes.calls())

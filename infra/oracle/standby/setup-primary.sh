@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Open the main VM's database to the standby. Run once on the main VM as
-# sanket, after creating the micro VM:
+# sanket, after creating the ARM VM:
 #
 #   /opt/sanket/bin/standby/setup-primary.sh <this-vm-private-ip> <standby-private-ip>
 #
@@ -64,6 +64,8 @@ BEGIN
 END
 \$\$;
 ALTER ROLE sanket_replicator WITH REPLICATION LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD $(sql_quote "$1");
+SELECT pg_create_physical_replication_slot('sanket_standby', true)
+WHERE NOT EXISTS (SELECT FROM pg_replication_slots WHERE slot_name = 'sanket_standby');
 SQL
 }
 
@@ -76,13 +78,23 @@ main() {
   password=$(env_get SANKET_REPLICATION_PASSWORD)
   [ -n "$password" ] || fail "SANKET_REPLICATION_PASSWORD is empty in $ENV_FILE. Nothing changed."
 
+  case "$(uname -m)" in aarch64|arm64) ;; *) fail "Physical streaming requires arm64 on both VMs" ;; esac
+  for file in server.crt server.key; do
+    [ -s "$SANKET_HOME/secrets/tls/$file" ] || fail "Missing TLS $file. See docs/RUNBOOK.md."
+  done
   log "creating or updating the replication role"
   replicator_sql "$password" | compose exec -T postgres psql -U postgres -d sanket -v ON_ERROR_STOP=1 -q >/dev/null
 
+  write_file "$SANKET_HOME/postgres/replication-tls.conf" 644 <<TLS
+ssl = on
+ssl_cert_file = '/run/pg-tls/server.crt'
+ssl_key_file = '/run/pg-tls/server.key'
+TLS
+
   log "allowing replication from $standby only"
   write_file "$SANKET_HOME/postgres/pg_hba.standby.conf" 644 <<HBA
-# Written by standby/setup-primary.sh: the standby on the micro VM, and nothing else.
-host replication sanket_replicator $standby/32 scram-sha-256
+# Written by standby/setup-primary.sh: the standby on the ARM VM, and nothing else.
+hostssl replication sanket_replicator $standby/32 scram-sha-256
 HBA
 
   log "publishing 5432 on $this_vm (private) only"
@@ -91,6 +103,8 @@ HBA
 # private address for the standby; never on a public one.
 services:
   postgres:
+    volumes:
+      - ./secrets/tls:/run/pg-tls:ro
     ports:
       - "$this_vm:5432:5432"
 YAML
@@ -108,7 +122,7 @@ YAML
   cat <<NEXT
 Done. Next:
   1. Oracle console: the subnet's security list allows TCP 5432 from $standby/32 only.
-  2. On the standby: put SANKET_REPLICATION_PASSWORD's value from $ENV_FILE into
+  2. Install the issuing CA as /opt/sanket-standby/root.crt on the standby, then put SANKET_REPLICATION_PASSWORD's value from $ENV_FILE into
      /opt/sanket-standby/replication.password (mode 600), then run
      /opt/sanket-standby/setup-replica.sh $this_vm
   3. Within a few minutes the watchdog checks the standby's lag every two minutes.

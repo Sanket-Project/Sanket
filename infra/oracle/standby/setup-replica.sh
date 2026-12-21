@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Make this micro VM a streaming standby of the main VM's database. Copy
-# infra/oracle/standby/ to /opt/sanket-standby on the micro VM, put the value
+# Make this ARM VM a streaming standby of the main VM's database. Copy
+# infra/oracle/standby/ to /opt/sanket-standby on the ARM VM, put the value
 # of SANKET_REPLICATION_PASSWORD (from the main VM's .env) into
 # /opt/sanket-standby/replication.password (mode 600), then:
 #
@@ -34,10 +34,13 @@ main() {
     fail "this VM already has a copy of the database ($VOLUME). To start over, read docs/RUNBOOK.md (Oracle: standby) first."
   fi
 
+  case "$(uname -m)" in aarch64|arm64) ;; *) fail "Physical streaming requires arm64 on both VMs" ;; esac
+  [ -s "$STANDBY_HOME/root.crt" ] || fail "Install the primary TLS CA as root.crt"
   echo "==> copying the database from $primary (this takes a while)"
   # The password reaches the container through the environment, never argv.
   PGPASSWORD=$(head -n 1 "$PASSWORD_FILE") compose run --rm -T --no-deps --user postgres -e PGPASSWORD \
-    postgres pg_basebackup -h "$primary" -p 5432 -U sanket_replicator -D "$DATA" -R -X stream -c fast
+    postgres pg_basebackup -h "$primary" -p 5432 -U sanket_replicator -D "$DATA" -R -X stream -c fast \
+      -S sanket_standby -d "sslmode=verify-full sslrootcert=/run/root.crt"
 
   echo "==> starting the standby"
   compose up -d
