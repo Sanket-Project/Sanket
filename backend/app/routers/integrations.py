@@ -99,7 +99,6 @@ async def shopify_connect(
     industry: TenantIndustry,
 ) -> IntegrationStatus:
     db = request.app.state.db
-    http = getattr(request.app.state, "http", None)
     settings = get_settings()
 
     # Synced products, SKUs and sales land in the workspace's own industry.
@@ -112,7 +111,6 @@ async def shopify_connect(
             body.shop_domain,
             body.access_token,
             api_version=settings.shopify_api_version,
-            http_client=http,
         ) as client:
             shop = await client.get_shop()
     except ShopifyError as exc:
@@ -179,7 +177,6 @@ async def shopify_connect(
                 normalized_domain,
                 body.access_token,
                 api_version=settings.shopify_api_version,
-                http_client=http,
             ) as client:
                 for topic in WEBHOOK_TOPICS:
                     await client.create_webhook(topic, address)
@@ -195,7 +192,6 @@ async def shopify_sync(
     body: SyncScope, request: Request, tenant_id: TenantId, user_id: UserId
 ) -> SyncAccepted:
     db = request.app.state.db
-    http = getattr(request.app.state, "http", None)
     settings = get_settings()
 
     conn = await _load(db, tenant_id)
@@ -229,7 +225,7 @@ async def shopify_sync(
             new_value=scope,
         )
 
-    asyncio.create_task(_run_sync_task(db, http, tenant_id, scope, settings.shopify_api_version))
+    asyncio.create_task(_run_sync_task(db, tenant_id, scope, settings.shopify_api_version))
     return SyncAccepted(status="syncing", detail="Backfill started")
 
 
@@ -430,7 +426,7 @@ async def shopify_webhook(request: Request) -> dict:
     return {"ok": True}
 
 
-async def _run_sync_task(db, http, tenant_id: uuid.UUID, scope: dict, api_version: str) -> None:
+async def _run_sync_task(db, tenant_id: uuid.UUID, scope: dict, api_version: str) -> None:
     """Background backfill. Reloads the connection, runs the sync, records result."""
     conn = await _load(db, tenant_id)
     if conn is None:
@@ -441,7 +437,6 @@ async def _run_sync_task(db, http, tenant_id: uuid.UUID, scope: dict, api_versio
             tenant_id=tenant_id,
             connection=conn,
             scope=scope,
-            http_client=http,
             api_version=api_version,
         )
         async with db.session(str(tenant_id)) as session:

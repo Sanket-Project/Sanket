@@ -19,7 +19,6 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-import httpx
 import structlog
 from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -286,7 +285,6 @@ async def run_shopify_sync(
     tenant_id: uuid.UUID,
     connection,
     scope: dict[str, bool],
-    http_client: httpx.AsyncClient | None = None,
     api_version: str = "2024-10",
 ) -> dict[str, Any]:
     """Run a full backfill for the given connection. Returns row-count stats.
@@ -304,7 +302,7 @@ async def run_shopify_sync(
     stats: dict[str, Any] = {"products": 0, "skus": 0, "inventory_levels": 0, "sales_rows": 0}
 
     async with ShopifyClient(
-        connection.shop_domain, token, api_version=api_version, http_client=http_client
+        connection.shop_domain, token, api_version=api_version
     ) as client:
         shop = await client.get_shop()
         currency = shop.get("currency", "USD")
@@ -412,7 +410,6 @@ async def ingest_orders_incremental(
     db,
     tenant_id: uuid.UUID,
     connection,
-    http_client: httpx.AsyncClient | None = None,
     api_version: str = "2024-10",
     realtime=None,
 ) -> dict[str, Any]:
@@ -429,7 +426,7 @@ async def ingest_orders_incremental(
     cursor = (connection.state or {}).get("orders_cursor")
 
     async with ShopifyClient(
-        connection.shop_domain, token, api_version=api_version, http_client=http_client
+        connection.shop_domain, token, api_version=api_version
     ) as client:
         orders = [o async for o in client.iter_orders(created_at_min=cursor)]
 
