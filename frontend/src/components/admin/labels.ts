@@ -66,6 +66,40 @@ export const SORT_LABEL: Record<CustomerSort, string> = {
   created: "Newest",
 };
 
+export const CUSTOMER_ROLE_LABEL: Record<string, string> = {
+  owner: "Owner",
+  admin: "Admin",
+  analyst: "Analyst",
+  viewer: "Viewer",
+  api_service: "API service",
+};
+
+export const ACCOUNT_KIND_LABEL: Record<string, string> = {
+  customer: "Customer",
+  internal: "Internal",
+  sandbox: "Sandbox",
+  operator: "Operator",
+};
+
+export const CONNECTION_STATUS_LABEL: Record<string, string> = {
+  connected: "Connected",
+  syncing: "Syncing",
+  disconnected: "Disconnected",
+  error: "In error",
+  pending: "Waiting to connect",
+};
+
+/** "zoho_inventory" → "Zoho inventory": a readable name for a code with no label of its own. */
+export function humanize(code: string): string {
+  const words = code.replace(/[_-]+/g, " ").trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** The label for a code, or the code made readable when the table has no entry. */
+export function labelFor(table: Record<string, string>, code: string): string {
+  return table[code] ?? humanize(code);
+}
+
 export const INDUSTRY_CODES = Object.keys(INDUSTRY_THEME) as IndustryCode[];
 
 export function industryLabel(code: string | null): string {

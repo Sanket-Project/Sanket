@@ -3,6 +3,7 @@ import { AdminRoute } from "@/components/admin/AdminRoute";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { SanketAstryx } from "@/components/astryx/SanketAstryx";
 import { NotFoundPage } from "@/pages/NotFound";
+import { AdminCustomerPage } from "./AdminCustomer";
 import { AdminCustomersPage } from "./AdminCustomers";
 import { AdminLoginPage } from "./AdminLogin";
 import { AdminOverviewPage } from "./AdminOverview";
@@ -18,7 +19,7 @@ export default function AdminApp() {
           <Route index element={<AdminOverviewPage />} />
           {/* Each page replaces its NotFoundPage placeholder as it lands. */}
           <Route path="customers" element={<AdminCustomersPage />} />
-          <Route path="customers/:id/:tab?" element={<NotFoundPage />} />
+          <Route path="customers/:id/:tab?" element={<AdminCustomerPage />} />
           <Route path="health" element={<NotFoundPage />} />
           <Route path="audit" element={<NotFoundPage />} />
           <Route path="security" element={<AdminSecurityPage />} />
