@@ -36,23 +36,30 @@ async def test_profiles_isolated_and_conflicting_revision_rejected(app_role_db):
 async def test_profile_write_rolls_back_with_import_transaction(app_role_db):
     from app.services.integrations.import_profiles import load_profile, save_profile
     tid = await workspace(app_role_db)
-    with pytest.raises(RuntimeError):
+    async def _fail() -> None:
         async with app_role_db.session(str(tid)) as session:
             await save_profile(session, tid, "sales", "c" * 64, {}, {}, expected_revision=0)
             raise RuntimeError("business write failed")
+    with pytest.raises(RuntimeError, match="business write failed"):
+        await _fail()
     async with app_role_db.session(str(tid)) as session:
         assert await load_profile(session, tid, "sales", "c" * 64) is None
 
 
 async def test_profile_management_requires_admin_and_rejects_foreign_ids(app_role_db):
-    from app.services.integrations.import_profiles import save_profile, list_profiles, manage_profile
     from test_import_confirmation import seed
+
+    from app.services.integrations.import_profiles import (
+        list_profiles,
+        manage_profile,
+        save_profile,
+    )
     ctx = await seed(app_role_db)
     other = await seed(app_role_db)
     async with app_role_db.session(str(ctx.tenant_id)) as s:
         await save_profile(s, ctx.tenant_id, "sales", "e" * 64, {}, {}, expected_revision=0)
     profile = (await list_profiles(app_role_db, ctx))[0]
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="."):
         await manage_profile(app_role_db, other, profile["id"], expected_revision=1, disabled=True)
     await manage_profile(app_role_db, ctx, profile["id"], expected_revision=1, disabled=True)
     assert (await list_profiles(app_role_db, ctx))[0]["disabled"] is True

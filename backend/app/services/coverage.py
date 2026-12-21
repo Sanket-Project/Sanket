@@ -37,17 +37,17 @@ from app.models.enums import IndustryCode
 from app.models.forecast import ForecastResult
 from app.models.inventory import InventoryLevel
 from app.models.product import Sku
-from app.models.tenant import Tenant
 from app.models.sales import HistoricalSale
+from app.models.tenant import Tenant
 from app.services.decision_builder import latest_completed_run, load_policy
 from app.services.decision_engine import DEFAULT_LEAD_TIME_DAYS
+from app.services.period_projection import period_rate, rate_reason
 from app.services.planning_inputs import (
     FORECAST_MAX_AGE_DAYS,
     STALE_STOCK_DAYS,
     is_run_fresh,
     stock_is_stale,
 )
-from app.services.period_projection import period_rate, rate_reason
 
 FORECAST_WEEKS = 4
 TRAILING_WEEKS = 8
@@ -57,9 +57,7 @@ LOW_MULTIPLIER = 1.5
 #: (position > 2 x order-up-to). Coverage applies it to days of cover on
 #: available stock only, so it is an approximation of that rule, not a copy.
 EXCESS_MULTIPLIER = 2
-EXCESS_ACTION = (
-    "Pause reorders, review inbound stock, and consider a transfer or markdown."
-)
+EXCESS_ACTION = "Pause reorders, review inbound stock, and consider a transfer or markdown."
 
 _POOLED = "Cover is SKU-wide (all locations pooled)"
 
@@ -94,7 +92,11 @@ def _trailing_mean(weeks: dict[date, float], last_week: date) -> tuple[float | N
 
 
 async def coverage(
-    session: AsyncSession, *, tenant_id: uuid.UUID, industry: str, now: datetime | None = None,
+    session: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    industry: str,
+    now: datetime | None = None,
     sku_ids: list[uuid.UUID] | None = None,
 ) -> dict[str, Any]:
     now = now or datetime.now(UTC)
@@ -109,37 +111,50 @@ async def coverage(
         await session.execute(
             select(InventoryLevel, Sku.sku_code, Sku.lead_time_days, Sku.attributes)
             .join(Sku, Sku.id == InventoryLevel.sku_id)
-            .where(InventoryLevel.tenant_id == tenant_id, InventoryLevel.industry == ind,
-                   *([InventoryLevel.sku_id.in_(sku_ids)] if sku_ids is not None else []))
+            .where(
+                InventoryLevel.tenant_id == tenant_id,
+                InventoryLevel.industry == ind,
+                *([InventoryLevel.sku_id.in_(sku_ids)] if sku_ids is not None else []),
+            )
         )
     ).all()
     if not stock_rows:
         return _envelope(now, [], review_days)
     sku_ids = list({lvl.sku_id for lvl, _, _, _ in stock_rows})
-    transfer_rows = (await session.execute(text(
-        "SELECT r.sku_id, src.code, dest.code AS destination, r.recommended_units AS units "
-        "FROM recommendations r JOIN locations src ON src.id = r.source_location_id "
-        "JOIN locations dest ON dest.id = r.location_id "
-        "WHERE r.tenant_id = :t AND r.kind = 'transfer' AND r.status = 'open' "
-        "AND r.sku_id = ANY(CAST(:sku_ids AS uuid[])) "
-        "AND (r.expires_at IS NULL OR r.expires_at > :now) "
-        "ORDER BY r.recommended_units DESC, dest.code"
-    ), {"t": str(tenant_id), "now": now, "sku_ids": sku_ids})).all()
+    transfer_rows = (
+        await session.execute(
+            text(
+                "SELECT r.sku_id, src.code, dest.code AS destination, r.recommended_units AS units "
+                "FROM recommendations r JOIN locations src ON src.id = r.source_location_id "
+                "JOIN locations dest ON dest.id = r.location_id "
+                "WHERE r.tenant_id = :t AND r.kind = 'transfer' AND r.status = 'open' "
+                "AND r.sku_id = ANY(CAST(:sku_ids AS uuid[])) "
+                "AND (r.expires_at IS NULL OR r.expires_at > :now) "
+                "ORDER BY r.recommended_units DESC, dest.code"
+            ),
+            {"t": str(tenant_id), "now": now, "sku_ids": sku_ids},
+        )
+    ).all()
     open_transfers: dict[tuple[uuid.UUID, str], dict] = {}
     for row in transfer_rows:
-        open_transfers.setdefault((row.sku_id, row.code), {"units": row.units, "destination": row.destination})
+        open_transfers.setdefault(
+            (row.sku_id, row.code), {"units": row.units, "destination": row.destination}
+        )
 
     # Forecast basis: the latest real (non-backtest) run, if recent enough.
     forecast_weekly: dict[uuid.UUID, float] = {}
     location_metrics: dict = {}
     loc_forecast_weekly: dict[tuple[uuid.UUID, str], float] = {}
     run = await latest_completed_run(session, tenant_id, ind)
-    if is_run_fresh(run, now):
+    if run is not None and is_run_fresh(run, now):
         location_metrics = run.metrics or {}
         rows = (
             await session.execute(
-                select(ForecastResult.sku_id, ForecastResult.forecast_date,
-                       func.avg(ForecastResult.p50).label("p50"))
+                select(
+                    ForecastResult.sku_id,
+                    ForecastResult.forecast_date,
+                    func.avg(ForecastResult.p50).label("p50"),
+                )
                 .where(
                     ForecastResult.tenant_id == tenant_id,
                     ForecastResult.run_id == run.id,
@@ -155,14 +170,24 @@ async def coverage(
             if len(per_sku[r.sku_id]) < FORECAST_WEEKS:
                 per_sku[r.sku_id].append(float(r.p50 or 0))
         forecast_weekly = {k: round(sum(v) / len(v), 2) for k, v in per_sku.items() if v}
-        loc_rows = (await session.execute(text(
-            "SELECT f.sku_id, l.code, avg(f.p50) AS p50 FROM location_forecast_results f "
-            "JOIN locations l ON l.id = f.location_id "
-            "WHERE f.tenant_id = :t AND f.run_id = :r AND f.forecast_date >= :w "
-            "AND f.sku_id = ANY(CAST(:sku_ids AS uuid[])) "
-            "AND f.forecast_date < :w4 GROUP BY f.sku_id, l.code"
-        ), {"t": str(tenant_id), "r": str(run.id), "w": this_week,
-            "w4": this_week + timedelta(weeks=FORECAST_WEEKS), "sku_ids": sku_ids})).all()
+        loc_rows = (
+            await session.execute(
+                text(
+                    "SELECT f.sku_id, l.code, avg(f.p50) AS p50 FROM location_forecast_results f "
+                    "JOIN locations l ON l.id = f.location_id "
+                    "WHERE f.tenant_id = :t AND f.run_id = :r AND f.forecast_date >= :w "
+                    "AND f.sku_id = ANY(CAST(:sku_ids AS uuid[])) "
+                    "AND f.forecast_date < :w4 GROUP BY f.sku_id, l.code"
+                ),
+                {
+                    "t": str(tenant_id),
+                    "r": str(run.id),
+                    "w": this_week,
+                    "w4": this_week + timedelta(weeks=FORECAST_WEEKS),
+                    "sku_ids": sku_ids,
+                },
+            )
+        ).all()
         loc_forecast_weekly = {(r.sku_id, r.code): float(r.p50) for r in loc_rows}
 
     # Trailing complete weeks of actuals, per SKU and per (SKU, location).
@@ -170,8 +195,12 @@ async def coverage(
     loc_key = func.lower(func.trim(HistoricalSale.location)).label("loc")
     sales = (
         await session.execute(
-            select(HistoricalSale.sku_id, bucket, loc_key,
-                   func.sum(HistoricalSale.units_sold).label("units"))
+            select(
+                HistoricalSale.sku_id,
+                bucket,
+                loc_key,
+                func.sum(HistoricalSale.units_sold).label("units"),
+            )
             .where(
                 HistoricalSale.tenant_id == tenant_id,
                 HistoricalSale.industry == ind,
@@ -183,7 +212,9 @@ async def coverage(
         )
     ).all()
     sku_weeks: dict[uuid.UUID, dict[date, float]] = defaultdict(lambda: defaultdict(float))
-    loc_weeks: dict[tuple[uuid.UUID, str], dict[date, float]] = defaultdict(lambda: defaultdict(float))
+    loc_weeks: dict[tuple[uuid.UUID, str], dict[date, float]] = defaultdict(
+        lambda: defaultdict(float)
+    )
     for r in sales:
         wk = r.week.date()
         sku_weeks[r.sku_id][wk] += float(r.units or 0)
@@ -196,11 +227,13 @@ async def coverage(
         by_sku[lvl.sku_id].append(lvl)
         meta[lvl.sku_id] = (code, lead, attrs)
 
-    out = []
+    out: list[dict[str, Any]] = []
     for sku_id, levels in by_sku.items():
         code, lead_raw, attrs = meta[sku_id]
         lead = int(lead_raw) if lead_raw is not None else DEFAULT_LEAD_TIME_DAYS
 
+        weekly: float | None
+        basis: str | None
         if sku_id in forecast_weekly:
             weekly, basis = forecast_weekly[sku_id], "forecast"
             demand_reason = f"Mean P50 of the next {FORECAST_WEEKS} forecast weeks."
@@ -226,18 +259,24 @@ async def coverage(
         if not basis:
             sku_status, sku_cover, sku_reason = "unknown", None, demand_reason
         elif stale:
-            age = max((now - lvl.as_of).days for lvl in stale if lvl.as_of) if any(
-                lvl.as_of for lvl in stale) else None
+            age = (
+                max((now - lvl.as_of).days for lvl in stale if lvl.as_of)
+                if any(lvl.as_of for lvl in stale)
+                else None
+            )
             sku_status, sku_cover = "unknown", None
             sku_reason = (
                 f"Stock at {', '.join(lvl.location for lvl in stale)} was last updated "
-                f"{age} days ago" if age is not None else "Stock has no as-of date"
+                f"{age} days ago"
+                if age is not None
+                else "Stock has no as-of date"
             ) + f"; cover needs a stock position from the last {STALE_STOCK_DAYS} days."
         else:
             sku_cover = _cover(available, weekly or 0.0)
             sku_status = _status(sku_cover, lead, review_days)
             sku_reason = (
-                "No sales expected over the window." if sku_cover is None
+                "No sales expected over the window."
+                if sku_cover is None
                 else f"{_POOLED}: {available:g} available / {weekly:g} units a week."
             )
 
@@ -269,9 +308,10 @@ async def coverage(
                 loc_status = _status(loc_cover, lead, review_days)
                 loc_reason = (
                     f"Mean P50 of the next {FORECAST_WEEKS} location forecast weeks."
-                    if demand_basis == "forecast" else
-                    rate_reason(local_average) if demand_basis == "period_average" else
-                    f"Location sales: {loc_weekly:g} units a week over {loc_observed} week(s)."
+                    if demand_basis == "forecast"
+                    else rate_reason(local_average)
+                    if demand_basis == "period_average" and local_average is not None
+                    else f"Location sales: {loc_weekly:g} units a week over {loc_observed} week(s)."
                 )
             locations.append(
                 {
@@ -288,7 +328,11 @@ async def coverage(
                     "location_demand": {
                         "weekly_units": loc_weekly,
                         "weeks_observed": loc_observed,
-                        "basis": "period_average" if demand_basis == "period_average" else "location_sales" if loc_weekly is not None else None,
+                        "basis": "period_average"
+                        if demand_basis == "period_average"
+                        else "location_sales"
+                        if loc_weekly is not None
+                        else None,
                     },
                     "cover_days": loc_cover,
                     "status": loc_status,
@@ -341,4 +385,3 @@ def _envelope(now: datetime, skus: list[dict], review_days: int) -> dict[str, An
         },
         "skus": skus,
     }
-

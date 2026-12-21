@@ -1,8 +1,7 @@
 """End-to-end hybrid forecaster.
 
 Combines:
-    - a `ForecastQuantiles` produced by the existing historical ML stack
-      (LightGBM / TFT / Chronos / Stacked ensemble — Phase 2)
+    - a `ForecastQuantiles` baseline produced by Chronos-2
     - a list of `SignalRecord` from the trend ingestion pipeline (Phase 6)
 
 Produces:
@@ -19,7 +18,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 
 from sanket_ml.fusion.quantile_adjuster import AdjustmentParams, QuantileAdjuster
 from sanket_ml.fusion.scenario_engine import Scenario, ScenarioEngine
@@ -139,5 +138,5 @@ class HybridForecaster:
             scenarios=scenarios,
             params=params,
             explanation=explanation,
-            generated_at=datetime.utcnow(),
+            generated_at=datetime.now(UTC),
         )

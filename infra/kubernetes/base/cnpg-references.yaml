@@ -1,0 +1,10 @@
+nameReference:
+  - kind: Cluster
+    group: postgresql.cnpg.io
+    fieldSpecs:
+      - kind: Pooler
+        group: postgresql.cnpg.io
+        path: spec/cluster/name
+      - kind: ScheduledBackup
+        group: postgresql.cnpg.io
+        path: spec/cluster/name

@@ -2,7 +2,7 @@
 # ── SANKET Backend API (FastAPI) ────────────────────────────────────────────
 # Multi-stage: builder installs deps into a venv that the runtime stage copies.
 
-ARG PYTHON_VERSION=3.12-slim-bookworm@sha256:8a7e7cc04fd3e2bd787f7f24e22d5d119aa590d429b50c95dfe12b3abe52f48b
+ARG PYTHON_VERSION=3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2
 
 FROM python:${PYTHON_VERSION} AS builder
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -24,7 +24,7 @@ COPY pyproject.toml uv.lock ./
 RUN pip install --no-cache-dir uv==0.10.11 \
  && python -m venv /opt/venv \
  && UV_PROJECT_ENVIRONMENT=/opt/venv \
-    uv sync --frozen --no-dev --extra signals --no-install-project
+    uv sync --frozen --no-dev --extra signals --extra otel --no-install-project
 
 # ── runtime ─────────────────────────────────────────────────────────────────
 FROM python:${PYTHON_VERSION} AS runtime
@@ -46,7 +46,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     tini \
     && rm -rf /var/lib/apt/lists/* \
-    && groupadd -r sanket && useradd -r -g sanket -d /app -s /sbin/nologin sanket
+    && groupadd -g 1000 sanket && useradd -u 1000 -g sanket -d /app -s /sbin/nologin sanket
 
 COPY --from=builder /opt/venv /opt/venv
 
@@ -69,4 +69,4 @@ ENTRYPOINT ["/usr/bin/tini", "--"]
 # WARNING: Do NOT set to '*' — that allows any client to spoof X-Forwarded-For and bypass
 # rate limiting. The default (127.0.0.1) is safe and correct when a trusted proxy sets headers.
 # WORKERS: Number of uvicorn worker processes. Default 4 for production (2*CPU+1 is the formula).
-CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers ${WORKERS:-4} --proxy-headers --forwarded-allow-ips ${FORWARDED_ALLOW_IPS:-127.0.0.1} --timeout-keep-alive 65"]
+CMD ["sh", "-ec", "if [ x${PROMETHEUS_MULTIPROC_DIR:-} = x/tmp/sanket-prom ]; then rm -f /tmp/sanket-prom/*.db; fi; exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers ${WORKERS:-4} --proxy-headers --forwarded-allow-ips ${FORWARDED_ALLOW_IPS:-127.0.0.1} --timeout-keep-alive 65"]

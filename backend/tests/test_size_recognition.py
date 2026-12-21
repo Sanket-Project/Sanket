@@ -24,6 +24,7 @@ def test_import_recognises_numeric_and_range_meanings_without_letter_guess():
 
 def test_apply_uses_aliases_keeps_identity_and_honours_blank_override():
     from types import SimpleNamespace
+
     from app.services.integrations.smart_import import _apply
 
     table = SimpleNamespace(exclusions=[], row_numbers=[2, 3], records=[

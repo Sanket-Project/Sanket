@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ipaddress
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
@@ -7,7 +8,10 @@ import structlog
 from fastapi import APIRouter, Request
 from sqlalchemy import func, select
 
-from app.core.exceptions import GxPComplianceError, NotFoundError, PermissionDeniedError
+from app.config import get_settings
+from app.core.exceptions import GxPComplianceError, NotFoundError
+from app.core.rbac import require_admin_db
+from app.middleware.rate_limit import client_ip_from_request
 from app.models.enums import GxPBatchStatus, IndustryCode
 from app.models.pharma import PharmaBatch
 from app.models.product import Sku
@@ -132,7 +136,7 @@ async def pharma_overview(
     }
 
 
-@router.post("/batches/{batch_id}/release")
+@router.post("/batches/{batch_id}/release", dependencies=[require_admin_db])
 async def release_batch(
     batch_id: str,
     request: Request,
@@ -141,21 +145,24 @@ async def release_batch(
     user_id: UserId,
 ) -> dict[str, Any]:
     """QA release a pharma batch. Requires 'admin' or 'owner' role (GxP control)."""
-    role = getattr(request.state, "role", "viewer")
-    if role not in ("owner", "admin"):
-        raise PermissionDeniedError("Batch release requires admin or owner role")
-
     import uuid as _uuid
 
     db = request.app.state.db
-    bid = _uuid.UUID(batch_id)
+    try:
+        bid = _uuid.UUID(batch_id)
+    except ValueError as exc:
+        from fastapi import HTTPException
+
+        raise HTTPException(status_code=422, detail="Invalid batch ID") from exc
 
     async with db.session(str(tenant_id)) as session:
         batch = await session.scalar(
-            select(PharmaBatch).where(
+            select(PharmaBatch)
+            .where(
                 PharmaBatch.id == bid,
                 PharmaBatch.tenant_id == tenant_id,
             )
+            .with_for_update()
         )
         if batch is None:
             raise NotFoundError("PharmaBatch")
@@ -175,6 +182,14 @@ async def release_batch(
         batch.qa_released_by = user_id
         batch.qa_released_at = datetime.now(tz=UTC)
 
+        try:
+            client_ip = str(
+                ipaddress.ip_address(
+                    client_ip_from_request(request, get_settings().trusted_proxy_count)
+                )
+            )
+        except ValueError:
+            client_ip = None
         await audit.record(
             session,
             tenant_id=tenant_id,
@@ -185,7 +200,8 @@ async def release_batch(
             industry=IndustryCode.pharma,
             old_value={"gxp_status": old_status},
             new_value={"gxp_status": "released"},
-            ip_address=request.client.host if request.client else None,
+            ip_address=client_ip,
+            strict=True,
             user_agent=request.headers.get("User-Agent"),
             request_id=getattr(request.state, "request_id", None),
         )

@@ -68,7 +68,9 @@ class Recommendation(UUIDPrimaryKey, TimestampMixin, Base):
         default=DecisionStatus.open,
     )
     urgency: Mapped[DecisionUrgency] = mapped_column(
-        SAEnum(DecisionUrgency, name="decision_urgency", create_constraint=False, native_enum=False),
+        SAEnum(
+            DecisionUrgency, name="decision_urgency", create_constraint=False, native_enum=False
+        ),
         nullable=False,
         default=DecisionUrgency.normal,
     )

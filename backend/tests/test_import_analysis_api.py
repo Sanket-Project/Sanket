@@ -1,4 +1,3 @@
-import pytest
 
 
 async def test_authenticated_analysis_and_confirmed_import_use_same_payload(client, signed_in_workspace):
@@ -13,7 +12,7 @@ async def test_authenticated_analysis_and_confirmed_import_use_same_payload(clie
     import json
     response = await client.post("/api/v1/integrations/upload", headers=headers, files={"file": file},
         data={"kind": "sales", "analysis_token": result["analysis_token"], "remember_mapping": "true",
-              "table_selections": json.dumps([{"id": table["id"], "mapping": table["mapping"]}])})
+              "table_selections": json.dumps([{"id": table["id"], "mapping": table["mapping"], "allow_new_skus": True}])})
     assert response.status_code == 200, response.text
     assert response.json()["sales_rows"] == 1
 

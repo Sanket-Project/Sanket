@@ -22,6 +22,8 @@ export interface DecisionInputs {
   demand_p90_over_window: number;
   sigma_over_window: number;
   safety_stock_units: number;
+  protection_safety_stock_units?: number;
+  reorder_point_units?: number;
   order_up_to: number;
   on_hand_units: number;
   reserved_units: number;
@@ -34,6 +36,11 @@ export interface DecisionInputs {
   unit_price: number | null;
   /** True when the SKU has no supplier lead time and the 14-day default was used. */
   lead_time_assumed?: boolean;
+  lead_time_std_days?: number | null;
+  stockout_cost_per_unit?: number | null;
+  shelf_life_days?: number | null;
+  shelf_life_cap_units?: number | null;
+  weekly_interval_validation?: "held_out_empirical" | null;
   forecast_horizon_weeks: number;
   holding_cost_pct: number;
 }

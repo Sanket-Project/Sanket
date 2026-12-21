@@ -1,0 +1,208 @@
+{
+  "checked_at": "2026-10-30T09:17:56.667627+00:00",
+  "style": "Mahika Viscose Smocked Top",
+  "code": "SWF-TOP-008",
+  "rank": 5,
+  "totals": {
+    "sold": 107.0,
+    "forecast": 19.496499999999997,
+    "in_stock": 688.0,
+    "to_order": 0.0,
+    "partial": true,
+    "partial_metrics": [
+      "forecast",
+      "to_order"
+    ]
+  },
+  "coverage": {
+    "sheet_skus": 1129,
+    "forecast_skus": 15,
+    "stock_skipped": 0,
+    "missing_variant": 0
+  },
+  "forecast_run_id": "4ee3db93-3895-4278-a1dc-ff9bdb919433",
+  "workbook": "C:\\Users\\admin\\Downloads\\sanket_buying_sheet_fashion_2026-10-30.xlsx",
+  "sql_api_decisions_excel_match": true,
+  "cells": [
+    {
+      "colour": "Ivory",
+      "size": "L",
+      "sku_codes": [
+        "SWF-TOP-008-IVY-L"
+      ],
+      "sold": 7.0,
+      "forecast": 9.5095,
+      "in_stock": 100.0,
+      "to_order": 0,
+      "on_order": 0.0
+    },
+    {
+      "colour": "Ivory",
+      "size": "M",
+      "sku_codes": [
+        "SWF-TOP-008-IVY-M"
+      ],
+      "sold": 3.0,
+      "forecast": null,
+      "in_stock": 33.0,
+      "to_order": null,
+      "on_order": 0.0
+    },
+    {
+      "colour": "Ivory",
+      "size": "S",
+      "sku_codes": [
+        "SWF-TOP-008-IVY-S"
+      ],
+      "sold": 12.0,
+      "forecast": null,
+      "in_stock": 32.0,
+      "to_order": null,
+      "on_order": 90.0
+    },
+    {
+      "colour": "Ivory",
+      "size": "XL",
+      "sku_codes": [
+        "SWF-TOP-008-IVY-XL"
+      ],
+      "sold": 9.0,
+      "forecast": null,
+      "in_stock": 28.0,
+      "to_order": null,
+      "on_order": 30.0
+    },
+    {
+      "colour": "Ivory",
+      "size": "XS",
+      "sku_codes": [
+        "SWF-TOP-008-IVY-XS"
+      ],
+      "sold": 2.0,
+      "forecast": null,
+      "in_stock": 17.0,
+      "to_order": null,
+      "on_order": 72.0
+    },
+    {
+      "colour": "Peach",
+      "size": "L",
+      "sku_codes": [
+        "SWF-TOP-008-PCH-L"
+      ],
+      "sold": 11.0,
+      "forecast": 9.987,
+      "in_stock": 54.0,
+      "to_order": 0,
+      "on_order": 36.0
+    },
+    {
+      "colour": "Peach",
+      "size": "M",
+      "sku_codes": [
+        "SWF-TOP-008-PCH-M"
+      ],
+      "sold": 7.0,
+      "forecast": null,
+      "in_stock": 62.0,
+      "to_order": null,
+      "on_order": 40.0
+    },
+    {
+      "colour": "Peach",
+      "size": "S",
+      "sku_codes": [
+        "SWF-TOP-008-PCH-S"
+      ],
+      "sold": 9.0,
+      "forecast": null,
+      "in_stock": 92.0,
+      "to_order": null,
+      "on_order": 24.0
+    },
+    {
+      "colour": "Peach",
+      "size": "XL",
+      "sku_codes": [
+        "SWF-TOP-008-PCH-XL"
+      ],
+      "sold": 3.0,
+      "forecast": null,
+      "in_stock": 23.0,
+      "to_order": null,
+      "on_order": 96.0
+    },
+    {
+      "colour": "Peach",
+      "size": "XS",
+      "sku_codes": [
+        "SWF-TOP-008-PCH-XS"
+      ],
+      "sold": 6.0,
+      "forecast": null,
+      "in_stock": 28.0,
+      "to_order": null,
+      "on_order": 0.0
+    },
+    {
+      "colour": "Rust",
+      "size": "L",
+      "sku_codes": [
+        "SWF-TOP-008-RST-L"
+      ],
+      "sold": 3.0,
+      "forecast": null,
+      "in_stock": 12.0,
+      "to_order": null,
+      "on_order": 30.0
+    },
+    {
+      "colour": "Rust",
+      "size": "M",
+      "sku_codes": [
+        "SWF-TOP-008-RST-M"
+      ],
+      "sold": 12.0,
+      "forecast": null,
+      "in_stock": 47.0,
+      "to_order": null,
+      "on_order": 12.0
+    },
+    {
+      "colour": "Rust",
+      "size": "S",
+      "sku_codes": [
+        "SWF-TOP-008-RST-S"
+      ],
+      "sold": 14.0,
+      "forecast": null,
+      "in_stock": 78.0,
+      "to_order": null,
+      "on_order": 0.0
+    },
+    {
+      "colour": "Rust",
+      "size": "XL",
+      "sku_codes": [
+        "SWF-TOP-008-RST-XL"
+      ],
+      "sold": 7.0,
+      "forecast": null,
+      "in_stock": 38.0,
+      "to_order": null,
+      "on_order": 24.0
+    },
+    {
+      "colour": "Rust",
+      "size": "XS",
+      "sku_codes": [
+        "SWF-TOP-008-RST-XS"
+      ],
+      "sold": 2.0,
+      "forecast": null,
+      "in_stock": 44.0,
+      "to_order": null,
+      "on_order": 0.0
+    }
+  ]
+}

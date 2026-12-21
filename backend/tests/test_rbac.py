@@ -257,3 +257,28 @@ async def test_tenant_isolation_at_api_level(client: AsyncClient, db_session: As
         headers={"Authorization": f"Bearer {token_b}", "X-Industry-Code": "fashion"},
     )
     assert r_delete_cross.status_code == 404
+
+
+async def test_viewer_cannot_delete_a_sku_or_disconnect_an_integration(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    """Audit 2026-11-16 S1: these handlers had no role check at all."""
+    tenant = await _seed_tenant(db_session, "tenant-viewer-ro", "Viewer Read Only")
+    password = "StrongPassword123!"
+    await _seed_user(db_session, tenant, "viewer@viewer-ro.com", password, UserRole.viewer)
+    await _seed_user(db_session, tenant, "analyst@viewer-ro.com", password, UserRole.analyst)
+    viewer = {"Authorization": f"Bearer {await _get_token(client, 'viewer@viewer-ro.com', password, 'tenant-viewer-ro')}"}
+    analyst = {"Authorization": f"Bearer {await _get_token(client, 'analyst@viewer-ro.com', password, 'tenant-viewer-ro')}"}
+    missing_sku = f"/api/v1/skus/{uuid.uuid4()}"
+
+    for method, path in (("DELETE", missing_sku), ("DELETE", "/api/v1/integrations/shopify"),
+                         ("POST", "/api/v1/forecasts/refresh")):
+        r = await client.request(method, path, headers=viewer)
+        assert r.status_code == 403, (method, path, r.status_code, r.text)
+        assert "read-only" in r.json()["detail"]
+
+    # The guard is about viewers only: an analyst reaches the handler (404 for a missing SKU).
+    r = await client.delete(missing_sku, headers=analyst)
+    assert r.status_code == 404
+    # Reads stay open to viewers.
+    assert (await client.get("/api/v1/products", headers=viewer)).status_code == 200

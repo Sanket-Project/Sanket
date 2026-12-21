@@ -1,7 +1,11 @@
 # SANKET — Enterprise Security & Compliance Review
 
+> **Status Update (2026-12-21):** The baseline review below was written on `2026-06-15`. Subsequent hardening has materially changed several items:
+> - **Resolved since June 2026:** `bypass_rls()` neutralized to `SELECT false` (migration `0040`, no caller-controlled bypass GUC); `data_quality_issues` write policy restricted to `tenant_id = current_tenant_id()` (`0052`); `pg_temp` pinned on all `SECURITY DEFINER` helpers (`0051`–`0052`); `sanket_scheduler` and `sanket_platform_read` capability roles separated; **Platform Admin Console v2** enforces DB-backed RBAC + mandatory Firebase TOTP MFA in staging/production + audited time-boxed support sessions + per-read gated audits; **RBAC sweep** added `require_admin_db` across integrations, industry activation/profile, invites, pharma batch release (`strict=True` + `with_for_update()`), and external report emails; **Invites** & live `load_member_access` revocation implemented; **Single-use WS tickets** replaced query tokens; **Razorpay removed** (no payment processor); **Privacy lifecycle** endpoints (`/consents`, `/export`, `/workspace`, `/erase`, `/offboard`) + scheduled retention added ([`docs/PRIVACY_OPERATIONS.md`](PRIVACY_OPERATIONS.md)); **ShopifyClient** DNS-pinned SSRF protection added; **CI gates** block image deploys unless `backend-ci`, `frontend-ci`, `ml-ci`, and `security` pass; `secrets.yaml` renamed to `secrets.yaml.example`.
+> - **Still open for regulated/enterprise sales (honest gaps):** Customer-tenant SSO/SAML (GCIP), SCIM 2.0, customer-level MFA enforcement, KMS envelope encryption/rotation, cryptographic audit hash-chaining/WORM storage, formal 21 CFR Part 11 e-signatures (re-auth + MFA binding), full SQL-table workspace export/erasure beyond core personal/history tables, and legal counsel review of draft policies.
+
 **Author:** Enterprise Security Architect
-**Date:** 2026-06-15
+**Date:** 2026-06-15 (status note refreshed 2026-12-21)
 **Type:** Current-state security review, gap analysis, phased roadmap, and compliance
 readiness assessment — grounded in the actual codebase (file references throughout).
 
@@ -181,7 +185,7 @@ Legend: ✅ control present · ◻ partial · ❌ absent. (Technical readiness o
 | Art 5/25 | Data minimization, privacy by design | ◻ | RLS + retention field; no PII inventory/DPIA |
 | Art 15/20 | Access & portability | ◻ | `export` router exists; formalize DSAR export |
 | Art 17 | Right to erasure | ❌ | Build erasure + pseudonymize audit PII |
-| Art 30 | Records of processing | ❌ | Author RoPA + sub-processor register (Firebase, Razorpay, Shopify, cloud) |
+| Art 30 | Records of processing | ❌ | Author RoPA + sub-processor register (Firebase, Shopify, cloud) |
 | Art 32 | Security of processing | ◻ | RLS/audit strong; encryption KMS gap |
 | Art 33/34 | Breach notification | ◻ | Logging present; document the process + runbook |
 

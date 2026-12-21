@@ -8,9 +8,17 @@ global:
 rule_files:
   - /etc/prometheus/alerts.yml
 
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: [alertmanager:9093]
+
 scrape_configs:
   - job_name: sanket-backend
     metrics_path: /metrics
+    authorization:
+      type: Bearer
+      credentials_file: /tmp/metrics_token
     static_configs:
       - targets: ["backend:8000"]
         labels:
@@ -18,6 +26,9 @@ scrape_configs:
 
   - job_name: sanket-ml-api
     metrics_path: /metrics
+    authorization:
+      type: Bearer
+      credentials_file: /tmp/metrics_token
     static_configs:
       - targets: ["ml-api:8001"]
         labels:

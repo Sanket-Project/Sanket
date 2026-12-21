@@ -235,7 +235,7 @@ export const integrationsApi = {
     const form = new FormData();
     form.append("file", file);
     return apiClient.post<V2Preview>("/integrations/v2/preview", form, {
-      headers: { "Content-Type": "multipart/form-data" },
+      headers: { "Content-Type": "multipart/form-data" }, timeout: LONG_IMPORT_MS,
     }).then((r) => r.data);
   },
   v2Confirm: (file: File, previewToken: string) => {
@@ -279,7 +279,7 @@ export const integrationsApi = {
     if (options.rememberMapping !== undefined) form.append("remember_mapping", String(options.rememberMapping));
     return apiClient
       .post<UploadResult>("/integrations/upload", form, {
-        headers: { "Content-Type": "multipart/form-data" },
+        headers: { "Content-Type": "multipart/form-data" }, timeout: LONG_IMPORT_MS,
       })
       .then((r) => r.data);
   },

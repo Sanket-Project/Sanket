@@ -11,6 +11,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
+import pytest
 from sqlalchemy import text
 
 from app.models.enums import IndustryCode
@@ -82,7 +83,7 @@ async def test_mixed_currencies_are_reported_per_currency_never_summed(client, d
 
 async def _import(db, tenant, body, **kw):
     headers, records = fi.parse_table("s.csv", body.strip().encode())
-    return await fi.import_rows(db=db, tenant_id=tenant, industry=IndustryCode.fashion,
+    return await fi.import_rows(allow_new_skus=True, db=db, tenant_id=tenant, industry=IndustryCode.fashion,
                                 kind="sales", headers=headers, records=records, **kw)
 
 
@@ -119,22 +120,19 @@ async def test_unspecified_currency_is_flagged_not_silently_assumed(app_role_db,
 async def test_a_row_in_another_currency_than_its_sku_is_rejected(app_role_db, make_tenant):
     tenant = await make_tenant()
     await _import(app_role_db, tenant, "sku,date,quantity,price\nNEW-4,2026-08-24,2,500", currency="INR")
-    stats = await _import(
-        app_role_db, tenant, "sku,date,quantity,price,currency\nNEW-4,2026-08-31,1,9,USD"
-    )
-    assert stats["rows_inserted"] == 0
-    assert any("USD" in e and "INR" in e for e in stats["errors"])
+    with pytest.raises(ValueError, match="INR.*USD"):
+        await _import(
+            app_role_db, tenant, "sku,date,quantity,price,currency\nNEW-4,2026-08-31,1,9,USD"
+        )
 
 
 async def test_explicit_upload_currency_must_match_an_existing_sku(app_role_db, make_tenant):
     tenant = await make_tenant()
     await _import(app_role_db, tenant, "sku,date,quantity,price\nEXISTING-USD,2026-08-24,2,9", currency="USD")
-    stats = await _import(
-        app_role_db, tenant, "sku,date,quantity,price\nEXISTING-USD,2026-08-31,1,500", currency="INR"
-    )
-    assert stats["rows_inserted"] == 0
-    assert stats["rows_skipped"] == 1
-    assert any("USD" in e and "INR" in e for e in stats["errors"])
+    with pytest.raises(ValueError, match="USD.*INR"):
+        await _import(
+            app_role_db, tenant, "sku,date,quantity,price\nEXISTING-USD,2026-08-31,1,500", currency="INR"
+        )
     assert await _currency_of(app_role_db, tenant, "EXISTING-USD") == "USD"
 
 

@@ -1,0 +1,116 @@
+{
+  "snapshot": "swecha-demo",
+  "snapshot_sha256": "39a560cc653d55333fdcbdbd975b245bdb86c808cba81872748408bb984a8347",
+  "notes": "tenant export, fashion; real vs generated unconfirmed",
+  "sku_count": 36,
+  "sample": "all snapshot SKUs",
+  "checkpoint_revisions": {
+    "chronos2": "29ec3766d36d6f73f0696f85560a422f50e8498c",
+    "timestral28": "49b26409ac87b5935539a5d8ffe7f397b720db47",
+    "timestral209": "9874d252ab0aae16f7f7c999f98f98d6ad7d8365"
+  },
+  "horizon_weeks": 4,
+  "cost_scenario": {
+    "holding_per_unit_week": 1,
+    "stockout_per_unit": 9,
+    "lead_weeks": 1,
+    "opening_units": 0
+  },
+  "covariates": "calendar seasonality only; no point-in-time plans or festival file",
+  "routes": [
+    {
+      "tier": "A",
+      "category": "",
+      "model": "chronos2"
+    },
+    {
+      "tier": "B",
+      "category": "",
+      "model": "chronos2"
+    },
+    {
+      "tier": "C",
+      "category": "",
+      "model": "chronos2"
+    }
+  ],
+  "promotable": false,
+  "evaluation": {
+    "fit_rows": 520,
+    "calibration_rows": 208,
+    "calibration_status": "held_out_empirical",
+    "base": {
+      "rows": 288,
+      "coverage": 0.7361111111111112,
+      "at_or_below_p90": 0.8541666666666666,
+      "width_units": 22.121620807382797,
+      "pinball": 2.469450371408904,
+      "pinball_by_quantile": {
+        "p10": 1.5779730025264953,
+        "p50": 3.8152443692088127,
+        "p90": 2.015133742491404
+      },
+      "inventory_cost": 120.69097222222223,
+      "inventory_windows": 72
+    },
+    "hybrid": {
+      "rows": 288,
+      "coverage": 0.7395833333333334,
+      "at_or_below_p90": 0.8333333333333334,
+      "width_units": 22.313863727946128,
+      "pinball": 2.683935733893438,
+      "pinball_by_quantile": {
+        "p10": 1.7108335535710422,
+        "p50": 4.038209147362427,
+        "p90": 2.302764500746844
+      },
+      "inventory_cost": 123.52083333333333,
+      "inventory_windows": 72
+    },
+    "adjusted_base": {
+      "rows": 208,
+      "coverage": 0.7211538461538461,
+      "at_or_below_p90": 0.8413461538461539,
+      "width_units": 25.749724213893597,
+      "pinball": 2.9073323547840118,
+      "pinball_by_quantile": {
+        "p10": 1.8808625771449168,
+        "p50": 4.4793742046906395,
+        "p90": 2.361760282516479
+      },
+      "inventory_cost": 145.86057692307693,
+      "inventory_windows": 52
+    },
+    "adjusted_hybrid": {
+      "rows": 208,
+      "coverage": 0.7259615384615384,
+      "at_or_below_p90": 0.8125,
+      "width_units": 26.015906719288978,
+      "pinball": 3.204312087454905,
+      "pinball_by_quantile": {
+        "p10": 2.0648233401296734,
+        "p50": 4.788094666749491,
+        "p90": 2.7600182554855497
+      },
+      "inventory_cost": 149.77884615384616,
+      "inventory_windows": 52
+    },
+    "origins": {
+      "fit": [
+        "2026-02-23",
+        "2026-03-23",
+        "2026-04-20",
+        "2026-05-18",
+        "2026-06-15"
+      ],
+      "calibration": [
+        "2026-07-13",
+        "2026-08-10"
+      ],
+      "evaluation": [
+        "2026-09-07",
+        "2026-10-05"
+      ]
+    }
+  }
+}

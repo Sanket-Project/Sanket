@@ -118,6 +118,4 @@ async def get_readiness(
     """
     db = request.app.state.db
     async with db.session(str(tenant_id)) as session:
-        return await onboarding_readiness.readiness(
-            session, tenant_id=tenant_id, industry=ctx.code
-        )
+        return await onboarding_readiness.readiness(session, tenant_id=tenant_id, industry=ctx.code)

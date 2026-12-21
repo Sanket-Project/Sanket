@@ -1,5 +1,6 @@
 import importlib.util
 import os
+import shutil
 import signal
 import socket
 import subprocess
@@ -115,6 +116,7 @@ def test_stop_script_stops_the_supervised_launcher():
 def test_services_share_database_and_ml_auth_without_exposing_public_signup():
     settings = SimpleNamespace(
         database_url="postgresql+asyncpg://sanket_app:unit@localhost:5432/sanket",
+        scheduler_database_url=None,
         ml_service_token_effective="unit-service-token",  # noqa: S106 — synthetic unit-test secret
         redis_url="redis://localhost:6379/0",
     )
@@ -126,6 +128,156 @@ def test_services_share_database_and_ml_auth_without_exposing_public_signup():
     assert env["PUBLIC_SIGNUP_ENABLED"] == "false"
     assert env["SANDBOX_ENABLED"] == "false"
     assert env["VITE_PROXY_TARGET"] == "http://127.0.0.1:8010"
+
+
+def test_release_worker_reads_the_stacks_redis_queue():
+    # Release Admin's "Release worker: Unavailable" came from a worker the launcher never
+    # started; it refuses to start without ML_RELEASE_REDIS_URL.
+    settings = SimpleNamespace(
+        database_url="postgresql+asyncpg://sanket_app:unit@localhost:5432/sanket",
+        scheduler_database_url=None,
+        ml_service_token_effective="unit-service-token",  # noqa: S106 — synthetic unit-test secret
+        redis_url="redis://localhost:6390/2",
+    )
+    env = service_environment(settings, api_port=8010, ml_port=8001)
+    assert env["ML_RELEASE_REDIS_URL"] == "redis://localhost:6390/2"
+
+
+def test_launcher_starts_the_model_release_worker_from_the_ml_runtime():
+    ml_python = Path("ml-venv/python")
+    specs = {
+        name: (cwd, command, url)
+        for name, cwd, command, url in module.service_specs(
+            api_port=8010, ml_port=8001, web_port=5173, ml_python=ml_python, npm="npm"
+        )
+    }
+    assert set(specs) == {"backend", "ml", "worker", "release-worker", "frontend"}
+    cwd, command, url = specs["release-worker"]
+    assert cwd == REPO / "backend/ml"
+    assert command == [str(ml_python), "-m", "arq", "sanket_ml.inference.release_worker.WorkerSettings"]
+    assert url is None
+
+
+def test_api_and_worker_get_the_scheduler_discovery_login_the_launcher_verified():
+    scheduler_url = "postgresql+asyncpg://sanket_scheduler:unit@localhost:5432/sanket"
+    settings = SimpleNamespace(
+        database_url="postgresql+asyncpg://sanket_app:unit@localhost:5432/sanket",
+        scheduler_database_url=scheduler_url,
+        ml_service_token_effective="unit-service-token",  # noqa: S106 — synthetic unit-test secret
+        redis_url=None,
+    )
+    env = service_environment(settings, api_port=8010, ml_port=8001)
+    assert env["SCHEDULER_DATABASE_URL"] == scheduler_url
+    assert env["DATABASE_URL"] == settings.database_url
+
+
+def test_unset_scheduler_login_is_left_unset_not_blanked(monkeypatch):
+    monkeypatch.delenv("SCHEDULER_DATABASE_URL", raising=False)
+    settings = SimpleNamespace(
+        database_url="postgresql+asyncpg://sanket_app:unit@localhost:5432/sanket",
+        scheduler_database_url=None,
+        ml_service_token_effective="unit-service-token",  # noqa: S106 — synthetic unit-test secret
+        redis_url=None,
+    )
+    env = service_environment(settings, api_port=8010, ml_port=8001)
+    assert "SCHEDULER_DATABASE_URL" not in env
+
+
+def _git(repo: Path, *args: str) -> str:
+    git = shutil.which("git")
+    assert git, "these tests need git on PATH"
+    return subprocess.run(  # noqa: S603 — installed git, fixed argv against a test repository
+        [git, "-C", str(repo), *args], check=True, capture_output=True, text=True
+    ).stdout.strip()
+
+
+@pytest.fixture
+def commit_repo(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q")
+    (repo / "app.py").write_text("print('v1')\n")
+    _git(repo, "add", "app.py")
+    _git(repo, "-c", "user.name=t", "-c", "user.email=t@example.test", "-c", "commit.gpgsign=false",
+         "commit", "-q", "-m", "v1")
+    return repo
+
+
+def _status_calls(monkeypatch, *, timeout=False):
+    """Record the git status argv; optionally make that call time out."""
+    calls, real_run = [], module.subprocess.run
+
+    def run(argv, *args, **kwargs):
+        if "status" in argv:
+            calls.append(argv)
+            if timeout:
+                raise subprocess.TimeoutExpired(argv, kwargs.get("timeout"))
+        return real_run(argv, *args, **kwargs)
+
+    monkeypatch.setattr(module.subprocess, "run", run)
+    return calls
+
+
+def test_a_slow_status_still_reports_the_commit_but_never_as_clean(commit_repo, monkeypatch):
+    _status_calls(monkeypatch, timeout=True)
+    assert module.git_revision(commit_repo) == _git(commit_repo, "rev-parse", "--short", "HEAD") + "-dirty"
+
+
+def test_the_status_probe_never_takes_the_index_lock(commit_repo, monkeypatch):
+    # The developer may be running git in this checkout while the launcher starts.
+    calls = _status_calls(monkeypatch)
+    module.git_revision(commit_repo)
+    assert calls
+    assert "--no-optional-locks" in calls[0]
+
+
+def test_clean_checkout_reports_its_short_commit(commit_repo):
+    assert module.git_revision(commit_repo) == _git(commit_repo, "rev-parse", "--short", "HEAD")
+
+
+def test_edited_checkout_is_marked_dirty(commit_repo):
+    (commit_repo / "app.py").write_text("print('v2')\n")
+    assert module.git_revision(commit_repo) == _git(commit_repo, "rev-parse", "--short", "HEAD") + "-dirty"
+
+
+def test_new_untracked_source_also_marks_the_checkout_dirty(commit_repo):
+    (commit_repo / "new_module.py").write_text("x = 1\n")
+    assert module.git_revision(commit_repo).endswith("-dirty")
+
+
+def test_outside_a_checkout_the_revision_stays_unknown(tmp_path):
+    # Not a repository: report nothing rather than invent a commit.
+    assert module.git_revision(tmp_path) is None
+
+
+def test_api_and_worker_report_the_commit_they_were_started_from():
+    settings = SimpleNamespace(
+        database_url="postgresql+asyncpg://sanket_app:unit@localhost:5432/sanket",
+        scheduler_database_url=None,
+        ml_service_token_effective="unit-service-token",  # noqa: S106 — synthetic unit-test secret
+        redis_url=None,
+    )
+    env = service_environment(settings, api_port=8010, ml_port=8001)
+    head = _git(REPO, "rev-parse", "--short", "HEAD")
+    assert env["GIT_SHA"] in {head, f"{head}-dirty"}
+
+
+def test_backend_launcher_can_import_the_anomaly_detector(monkeypatch, tmp_path):
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+    settings = SimpleNamespace(
+        database_url="postgresql+asyncpg://localhost/sanket",
+        scheduler_database_url=None,
+        ml_service_token_effective="unit-service-token",  # noqa: S106
+        redis_url=None,
+    )
+    env = service_environment(settings, api_port=8010, ml_port=8001)
+    assert str(tmp_path) in env["PYTHONPATH"].split(os.pathsep)
+    subprocess.run(  # noqa: S603 — run this interpreter with a fixed import probe
+        [sys.executable, "-c", "from sanket_ml.models.anomaly_detector import SalesAnomalyDetector"],
+        cwd=REPO / "backend",
+        env=env,
+        check=True,
+    )
 
 
 def test_occupied_port_fails_before_starting_any_process():

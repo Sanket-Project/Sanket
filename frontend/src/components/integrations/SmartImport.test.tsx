@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import { SmartImport } from "./SmartImport";
@@ -6,7 +6,8 @@ import { useAuthStore } from "@/stores/auth";
 
 const api = vi.hoisted(() => ({ planImport: vi.fn(), previewPlan: vi.fn(), confirmPlan: vi.fn() }));
 vi.mock("@/api/integrations", () => ({ integrationsApi: api }));
-vi.mock("react-hot-toast", () => ({ default: { success: vi.fn(), error: vi.fn() } }));
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+vi.mock("react-hot-toast", () => ({ default: toast }));
 
 const evaluation = {
   preview: { source_rows: 3, excluded_rows: 1, output_rows: 2, items: 2, locations: 2, conflicts: 0,
@@ -40,8 +41,8 @@ beforeEach(() => {
   api.previewPlan.mockResolvedValue({ decision: stock.decision, ...evaluation });
 });
 
-async function planThreeFiles() {
-  const { container } = render(<SmartImport />);
+async function planThreeFiles(onImported?: (destination?: string) => void) {
+  const { container } = render(<SmartImport onImported={onImported} />);
   const files = [new File(["a"], "stock.csv"), new File(["b"], "sales.xlsx"), new File(["c"], "bad.xlsx")];
   await userEvent.upload(container.querySelector('input[type="file"]')!, files);
   await screen.findByRole("region", { name: "stock.csv" });
@@ -102,16 +103,17 @@ it("shows labelled mappings, searches beyond 60 codes and filters unresolved cod
     ...Array.from({ length: 65 }, (_, i) => ({ code: `CODE${i}`, count: 1, suggestion: null })),
   ] }] });
   await planThreeFiles();
-  expect(screen.getByLabelText('Size for code 2X')).toHaveValue('XXL');
-  expect(screen.getByLabelText('Size for code CODE64')).toBeInTheDocument();
+  expect(screen.getByRole('combobox', { name: 'Size for code 2X' })).toHaveValue('XXL');
+  expect(screen.getByRole('combobox', { name: 'Size for code CODE64' })).toBeInTheDocument();
   expect(screen.getAllByText('Rows using it').length).toBe(66);
-  await userEvent.type(screen.getByRole('searchbox', { name: 'Search size codes' }), 'CODE64');
-  expect(screen.queryByLabelText('Size for code 2X')).not.toBeInTheDocument();
-  await userEvent.clear(screen.getByRole('searchbox', { name: 'Search size codes' }));
-  await userEvent.click(screen.getByLabelText('Needs review only'));
-  expect(screen.queryByLabelText('Size for code 2X')).not.toBeInTheDocument();
-  await userEvent.selectOptions(screen.getByLabelText('Size for code CODE64'), 'M');
-  expect(screen.queryByLabelText('Size for code CODE64')).not.toBeInTheDocument();
+  const search = screen.getByRole('searchbox', { name: 'Search size codes' });
+  fireEvent.change(search, { target: { value: 'CODE64' } });
+  expect(screen.queryByRole('combobox', { name: 'Size for code 2X' })).not.toBeInTheDocument();
+  fireEvent.change(search, { target: { value: '' } });
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Needs review only' }));
+  expect(screen.queryByRole('combobox', { name: 'Size for code 2X' })).not.toBeInTheDocument();
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Size for code CODE64' }), 'M');
+  expect(screen.queryByRole('combobox', { name: 'Size for code CODE64' })).not.toBeInTheDocument();
 });
 
 it("lets users clear an automatic mapping and reset it to backend detection", async () => {
@@ -134,4 +136,48 @@ it("restores automatic detection when an override is reset", async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Reset' }));
   expect(screen.getByLabelText('Size for code 2X')).toHaveValue('XXL');
   expect(screen.getByText('Automatically recognised')).toBeInTheDocument();
+});
+
+it("summarises the batch outcome above the files", async () => {
+  await planThreeFiles();
+  const card = screen.getByRole("region", { name: "stock.csv" });
+  expect(screen.getByRole("status", { name: "Import outcome" })).toHaveTextContent("0 of 3 files imported · 1 could not be read");
+  await userEvent.click(within(card).getByRole("button", { name: "Import this file" }));
+  await within(card).findByText(/Imported/);
+  const outcome = screen.getByRole("status", { name: "Import outcome" });
+  expect(outcome).toHaveTextContent("1 of 3 files imported");
+  expect(outcome.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+it("opens excluded rows in a drawer", async () => {
+  await planThreeFiles();
+  const card = screen.getByRole("region", { name: "stock.csv" });
+  await userEvent.click(within(card).getByRole("button", { name: "Review 1 excluded row" }));
+  expect(within(await screen.findByRole("dialog", { name: "stock.csv: excluded rows" })).getByText("Row 5: total row")).toBeInTheDocument();
+});
+
+it("shows the result screen once the file is saved, and hands back on Done", async () => {
+  const onImported = vi.fn();
+  await planThreeFiles(onImported);
+  const card = screen.getByRole("region", { name: "stock.csv" });
+  await userEvent.click(within(card).getByRole("button", { name: "Import this file" }));
+  const dialog = await screen.findByRole("dialog", { name: "Import complete" });
+  expect(within(dialog).getByText("New or saved records").nextElementSibling).toHaveTextContent(/^4$/);
+  expect(dialog).toHaveTextContent("1 summary or total rows were left out on purpose.");
+  expect(toast.success).not.toHaveBeenCalled();
+  expect(onImported).not.toHaveBeenCalled();
+  await userEvent.click(within(dialog).getByRole("button", { name: "Done" }));
+  expect(onImported).toHaveBeenCalledWith("/workspace/inventory");
+});
+
+it("calls a refused file what it is and stays on the plan", async () => {
+  const onImported = vi.fn();
+  api.confirmPlan.mockRejectedValue(new Error("products: 2 rows did not validate"));
+  await planThreeFiles(onImported);
+  const card = screen.getByRole("region", { name: "stock.csv" });
+  await userEvent.click(within(card).getByRole("button", { name: "Import this file" }));
+  const dialog = await screen.findByRole("dialog", { name: "Nothing was imported" });
+  await userEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+  expect(onImported).not.toHaveBeenCalled();
+  expect(screen.getByRole("region", { name: "stock.csv" })).toBeInTheDocument();
 });

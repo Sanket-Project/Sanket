@@ -74,4 +74,5 @@ class Sku(UUIDPrimaryKey, TimestampMixin, Base):
         passive_deletes=True,
     )
 
+
 from app.models.pharma import PharmaBatch  # noqa: E402

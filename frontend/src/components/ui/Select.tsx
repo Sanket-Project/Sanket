@@ -1,6 +1,5 @@
 import clsx from "clsx";
 import { forwardRef, useId, type ReactNode, type SelectHTMLAttributes } from "react";
-import { ChevronDown } from "@/components/ui/icons";
 
 interface Props extends Omit<SelectHTMLAttributes<HTMLSelectElement>, "size"> {
   label?: ReactNode;
@@ -27,7 +26,6 @@ export const Select = forwardRef<HTMLSelectElement, Props>(function Select({ lab
           {...rest}>
           {options ? options.map((o) => <option key={o.value} value={o.value} disabled={o.disabled}>{o.label}</option>) : children}
         </select>
-        <ChevronDown size={14} aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-content-subtle" />
       </div>
       {hint && <p id={hintId} className="mt-1 text-xs text-content-subtle">{hint}</p>}
       {error && <p id={errorId} className="mt-1 text-xs text-rose-600 dark:text-rose-400">{error}</p>}

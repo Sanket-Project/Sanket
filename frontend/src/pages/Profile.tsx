@@ -1,6 +1,6 @@
 import { PageHeader } from "@/components/ui/PageHeader";
 import { useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import {
   User,
   Mail,
@@ -9,6 +9,8 @@ import {
   Lock,
   Building2,
   ArrowRight,
+  Bell,
+  Globe,
 } from "@/components/ui/icons";
 import toast from "react-hot-toast";
 import { Card } from "@/components/ui/Card";
@@ -43,15 +45,13 @@ export const ProfilePage = () => {
   };
 
   return (
-    <div className="space-y-6 max-w-2xl">
-      <div className="animate-fade-in stagger-1">
-        <PageHeader title="Your Profile" description={<> Manage your personal details and account security. </>} />
-      </div>
+    <div className="space-y-3 max-w-2xl">
+      <PageHeader title="Your Profile" description="Manage your personal details and account security." />
 
       {/* Avatar + name edit */}
-      <Card className="animate-fade-in stagger-2">
-        <form onSubmit={handleSaveName} className="space-y-5" aria-label="Edit profile">
-          <div className="flex items-center gap-5">
+      <Card>
+        <form onSubmit={handleSaveName} className="space-y-2.5" aria-label="Edit profile">
+          <div className="flex items-center gap-2.5">
             {/* Initials avatar */}
             <div
               className="h-20 w-20 rounded-2xl bg-gradient-accent flex items-center justify-center shadow-xl shrink-0"
@@ -62,7 +62,7 @@ export const ProfilePage = () => {
               </span>
             </div>
             <div className="space-y-1 min-w-0">
-              <p className="font-bold text-content dark:text-content text-lg leading-tight truncate">
+              <p className="font-bold text-content text-lg leading-tight truncate">
                 {displayName || email || "—"}
               </p>
               <div className="flex flex-wrap items-center gap-2">
@@ -96,21 +96,21 @@ export const ProfilePage = () => {
       </Card>
 
       {/* Account details */}
-      <Card title="Account Details" className="animate-fade-in stagger-3">
-        <dl className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+      <Card title="Account Details">
+        <dl className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <div className="space-y-1">
-            <dt className="text-[10px] font-bold uppercase tracking-wider text-content-subtle">
+            <dt className="t-label">
               Email address
             </dt>
-            <dd className="flex items-center gap-1.5 text-sm font-medium text-content dark:text-content">
+            <dd className="flex items-center gap-1.5 text-sm font-medium text-content">
               <Mail size={13} className="text-content-subtle shrink-0" aria-hidden="true" />
               {email ?? "—"}
             </dd>
-            <p className="text-[11px] text-content-subtle">Managed by your identity provider.</p>
+            <p className="text-xs text-content-subtle">Managed by your identity provider.</p>
           </div>
 
           <div className="space-y-1">
-            <dt className="text-[10px] font-bold uppercase tracking-wider text-content-subtle">Role</dt>
+            <dt className="t-label">Role</dt>
             <dd className="flex items-center gap-1.5">
               <ShieldCheck size={13} className="text-accent shrink-0" aria-hidden="true" />
               <Badge variant="primary" className="text-[10px] uppercase tracking-wider font-bold">
@@ -120,22 +120,22 @@ export const ProfilePage = () => {
           </div>
 
           <div className="space-y-1">
-            <dt className="text-[10px] font-bold uppercase tracking-wider text-content-subtle">
+            <dt className="t-label">
               User ID
             </dt>
             <dd>
-              <code className="font-mono text-xs text-content-muted dark:text-content-subtle bg-surface dark:bg-surface-2 px-1.5 py-0.5 rounded border border-line/60 dark:border-line">
+              <code className="font-mono text-xs text-content-muted bg-surface-2 px-1.5 py-0.5 rounded border border-line">
                 {userId ?? "—"}
               </code>
             </dd>
           </div>
 
           <div className="space-y-1">
-            <dt className="text-[10px] font-bold uppercase tracking-wider text-content-subtle">
+            <dt className="t-label">
               Tenant ID
             </dt>
             <dd>
-              <code className="font-mono text-xs text-content-muted dark:text-content-subtle bg-surface dark:bg-surface-2 px-1.5 py-0.5 rounded border border-line/60 dark:border-line">
+              <code className="font-mono text-xs text-content-muted bg-surface-2 px-1.5 py-0.5 rounded border border-line">
                 {tenantId ?? "—"}
               </code>
             </dd>
@@ -144,10 +144,10 @@ export const ProfilePage = () => {
       </Card>
 
       {/* Security */}
-      <Card title="Password & Security" className="animate-fade-in stagger-4">
-        <div className="flex items-center justify-between flex-wrap gap-4">
+      <Card title="Password & Security">
+        <div className="flex items-center justify-between flex-wrap gap-2">
           <div>
-            <p className="text-sm font-semibold text-content dark:text-content">
+            <p className="text-sm font-semibold text-content">
               Change your password
             </p>
             <p className="text-xs text-content-subtle mt-0.5">
@@ -163,17 +163,17 @@ export const ProfilePage = () => {
       </Card>
 
       {/* Quick links */}
-      <Card title="More Settings" className="animate-fade-in stagger-4">
+      <Card title="More Settings">
         <div className="space-y-2">
           {[
             { label: "Workspace settings", to: "/workspace/settings?tab=workspace", icon: <Building2 size={14} /> },
-            { label: "Industry configuration", to: "/workspace/settings?tab=industry", icon: <User size={14} /> },
-            { label: "Notification preferences", to: "/workspace/settings?tab=notifications", icon: <User size={14} /> },
+            { label: "Industry configuration", to: "/workspace/settings?tab=industry", icon: <Globe size={14} /> },
+            { label: "Notification preferences", to: "/workspace/settings?tab=notifications", icon: <Bell size={14} /> },
           ].map((item) => (
             <Link
               key={item.to}
               to={item.to}
-              className="flex items-center justify-between p-3 rounded-xl border border-line hover:bg-surface-2 transition-colors group"
+              className="focus-ring flex items-center justify-between p-3 rounded-xl border border-line hover:bg-surface-2 transition-colors duration-fast ease-standard group"
             >
               <span className="flex items-center gap-2 text-sm font-medium text-content">
                 <span className="text-content-subtle group-hover:text-accent transition-colors" aria-hidden="true">

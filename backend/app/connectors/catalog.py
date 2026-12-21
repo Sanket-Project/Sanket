@@ -505,8 +505,7 @@ CATALOG: list[ConnectorSpec] = [
         name="Zoho Books",
         category=ConnectorCategory.erp,
         availability=ConnectorAvailability.planned,
-        summary="Zoho Books — invoices, credit notes and customer ledgers as a "
-        "sales feed.",
+        summary="Zoho Books — invoices, credit notes and customer ledgers as a sales feed.",
         feeds=("sales",),
         auth_fields=(
             AuthField(key="organization_id", label="Organization ID", placeholder="60012345678"),
@@ -531,8 +530,7 @@ CATALOG: list[ConnectorSpec] = [
         name="Zoho Inventory",
         category=ConnectorCategory.erp,
         availability=ConnectorAvailability.planned,
-        summary="Zoho Inventory — stock on hand by warehouse, item masters and "
-        "sales orders.",
+        summary="Zoho Inventory — stock on hand by warehouse, item masters and sales orders.",
         feeds=("sales", "inventory", "products"),
         auth_fields=(
             AuthField(key="organization_id", label="Organization ID", placeholder="60012345678"),
@@ -556,8 +554,7 @@ CATALOG: list[ConnectorSpec] = [
         name="Busy Accounting",
         category=ConnectorCategory.erp,
         availability=ConnectorAvailability.planned,
-        summary="Busy — sales registers, stock and item masters via its SQL/ODBC "
-        "data layer.",
+        summary="Busy — sales registers, stock and item masters via its SQL/ODBC data layer.",
         feeds=("sales", "inventory", "products"),
         auth_fields=(
             AuthField(
@@ -571,8 +568,11 @@ CATALOG: list[ConnectorSpec] = [
             AuthField(key="company_code", label="Company code", required=False),
             AuthField(key="db_user", label="Database user", required=False),
             AuthField(
-                key="db_password", label="Database password", type="password",
-                required=False, secret=True,
+                key="db_password",
+                label="Database password",
+                type="password",
+                required=False,
+                secret=True,
             ),
         ),
         icon="calculator",
@@ -597,8 +597,11 @@ CATALOG: list[ConnectorSpec] = [
             AuthField(key="company_code", label="Company code", required=False),
             AuthField(key="api_user", label="API user", required=False),
             AuthField(
-                key="api_password", label="API password", type="password",
-                required=False, secret=True,
+                key="api_password",
+                label="API password",
+                type="password",
+                required=False,
+                secret=True,
             ),
         ),
         icon="pill",
@@ -626,8 +629,7 @@ CATALOG: list[ConnectorSpec] = [
         name="ERPNext / Frappe",
         category=ConnectorCategory.erp,
         availability=ConnectorAvailability.planned,
-        summary="ERPNext — Sales Invoice, Bin (stock) and Item doctypes over the "
-        "Frappe REST API.",
+        summary="ERPNext — Sales Invoice, Bin (stock) and Item doctypes over the Frappe REST API.",
         feeds=("sales", "inventory", "products", "purchase_orders"),
         auth_fields=(
             AuthField(

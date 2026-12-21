@@ -37,7 +37,8 @@ def test_every_catalog_entry_has_all_languages_and_identical_placeholders():
     for english, translations in CATALOG.items():
         assert set(translations) == {"hi", "te", "ta"}, english
         for localized in translations.values():
-            assert localized and localized != english
+            assert localized
+            assert localized != english
             assert sorted(re.findall(r"\{[^}]+\}", english)) == sorted(re.findall(r"\{[^}]+\}", localized)), english
 
 

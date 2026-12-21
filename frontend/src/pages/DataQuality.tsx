@@ -1,24 +1,17 @@
 import { PageHeader } from "@/components/ui/PageHeader";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import toast from "react-hot-toast";
-import {
-  AlertTriangle,
-  CheckCircle2,
-  ChevronDown,
-  Eye,
-  Info,
-  PlugZap,
-  RefreshCw,
-  Sparkles,
-  Wrench,
-} from "@/components/ui/icons";
+import { AlertTriangle, CheckCircle2, Eye, PlugZap, RefreshCw, Sparkles, Wrench, Gauge, AlertOctagon } from "@/components/ui/icons";
 import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { Drawer } from "@/components/ui/Drawer";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { PageLoader } from "@/components/ui/Spinner";
+import { MetricTile } from "@/components/ui/MetricTile";
+import { LoadingState, QueryBoundary } from "@/components/ui/StateViews";
+import { DataTable, type Column } from "@/components/ui/Table";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { AISummary } from "@/components/ai/AISummary";
 import { useWorkspaceIndustry } from "@/hooks/useWorkspaceIndustry";
@@ -37,10 +30,16 @@ const SEVERITY: Record<DataQualitySeverity, { variant: "danger" | "warning" | "i
 };
 
 function scoreTone(score: number) {
-  if (score >= 90) return "text-emerald-600";
-  if (score >= 70) return "text-cyan-600";
-  if (score >= 40) return "text-amber-600";
-  return "text-rose-600";
+  if (score >= 90) return "success" as const;
+  if (score >= 40) return "warning" as const;
+  return "danger" as const;
+}
+
+type SampleRow = { index: number; values: Record<string, unknown> };
+
+function sampleCell(v: unknown) {
+  if (v === null || v === undefined) return "—";
+  return typeof v === "object" ? JSON.stringify(v) : String(v);
 }
 
 /**
@@ -54,13 +53,14 @@ function scoreTone(score: number) {
 export const DataQualityPage = () => {
   const industry = useWorkspaceIndustry();
   const queryClient = useQueryClient();
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<DataQualityFinding | null>(null);
   const [pendingFix, setPendingFix] = useState<{ action: DataQualityFix; rows: number; label: string; token?: string } | null>(null);
 
-  const { data, isLoading, isFetching, refetch } = useQuery({
+  const report = useQuery({
     queryKey: ["data-quality", industry],
     queryFn: dataQualityApi.report,
   });
+  const { isFetching, refetch } = report;
 
   const preview = useMutation({
     mutationFn: ({ action }: { action: DataQualityFix; label: string }) =>
@@ -89,84 +89,61 @@ export const DataQualityPage = () => {
     },
   });
 
-  if (isLoading || !data) return <PageLoader />;
-
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2 text-sm font-medium uppercase tracking-wider text-cyan-600">
-            <Sparkles size={14} /> Data quality
-          </div>
-          <PageHeader title="Is your data good enough?" description={<> Bad data beats good algorithms every time. These checks run over your whole dataset and
-            tell you what to fix first. </>} />
-        </div>
-        <Button
-          variant="secondary"
-          icon={<RefreshCw size={15} />}
-          loading={isFetching}
-          onClick={() => refetch()}
-        >
-          Re-run checks
-        </Button>
-      </div>
+    <div className="space-y-3">
+      <PageHeader
+        eyebrow={<><Sparkles size={14} aria-hidden="true" /> Data quality</>}
+        title="Is your data good enough?"
+        description="Bad data beats good algorithms every time. These checks run over your whole dataset and tell you what to fix first."
+        actions={<Button variant="secondary" icon={<RefreshCw size={15} aria-hidden="true" />} loading={isFetching} onClick={() => refetch()}>Re-run checks</Button>}
+      />
 
-      <AISummary feature="data_quality" />
-      <Card padding="none">
-        <div className="grid divide-y divide-line sm:grid-cols-[minmax(210px,1.2fr)_repeat(3,minmax(110px,0.7fr))] sm:divide-x sm:divide-y-0">
-          <div className="flex items-center gap-4 px-5 py-4">
-            <div>
-              <p className="text-[11px] font-bold uppercase tracking-widest text-content-subtle">
-                Dataset health
-              </p>
-              <p className={`mt-1 font-heading text-4xl font-bold tabular-nums ${scoreTone(data.health_score)}`}>
-                {data.health_score}
-              </p>
+      <QueryBoundary query={report} loading={<LoadingState variant="card" label="Running checks" />} errorTitle="Couldn't run the checks" retryLabel="Retry checks">
+        {(data) => (
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+              <MetricTile icon={<Gauge size={16} aria-hidden="true" />} label="Dataset health" value={data.health_score} provenance="heuristic" tone={scoreTone(data.health_score)}
+                hint={`${data.grade} · ${data.checks_run} checks · ${data.issues_found} issue${data.issues_found === 1 ? "" : "s"}`} />
+              <MetricTile icon={<AlertOctagon size={16} aria-hidden="true" />} label="Critical" value={data.critical} provenance="recorded" tone={data.critical > 0 ? "danger" : "success"} />
+              <MetricTile icon={<AlertTriangle size={16} aria-hidden="true" />} label="Warnings" value={data.warnings} provenance="recorded" tone={data.warnings > 0 ? "warning" : "success"} />
+              <MetricTile icon={<Sparkles size={16} aria-hidden="true" />} label="Auto-fixable" value={data.fixable_automatically.length} provenance="recorded" tone={data.fixable_automatically.length > 0 ? "warning" : "success"} />
             </div>
-            <div className="min-w-0 border-l border-line pl-4">
-              <p className="text-sm font-semibold text-content">{data.grade}</p>
-              <p className="mt-1 text-xs leading-relaxed text-content-subtle">
-                {data.checks_run} checks · {data.issues_found} issue
-                {data.issues_found === 1 ? "" : "s"}
-              </p>
-            </div>
-          </div>
-          <Stat label="Critical" value={data.critical} tone={data.critical > 0 ? "danger" : "ok"} />
-          <Stat label="Warnings" value={data.warnings} tone={data.warnings > 0 ? "warn" : "ok"} />
-          <Stat
-            label="Auto-fixable"
-            value={data.fixable_automatically.length}
-            tone={data.fixable_automatically.length > 0 ? "warn" : "ok"}
-          />
-        </div>
-      </Card>
 
-      {data.findings.length === 0 ? (
-        <Card padding="none">
-          <EmptyState
-            icon={<CheckCircle2 size={22} />}
-            title="Every check passed"
-            description="No duplicates, no gaps, no missing economics, no stale stock. Your forecasts are running on clean inputs."
-          />
-        </Card>
-      ) : (
-        <div className="space-y-3">
-          {data.findings.map((f) => (
-            <FindingCard
-              key={f.key}
-              finding={f}
-              expanded={open === f.key}
-              onToggle={() => setOpen(open === f.key ? null : f.key)}
-              onFix={() =>
-                f.autofix && preview.mutate({ action: f.autofix, label: f.label })
-              }
-              onRerun={() => refetch()}
-              fixing={preview.isPending}
-              rerunning={isFetching}
-            />
-          ))}
-        </div>
-      )}
+            <AISummary feature="data_quality" />
+
+            {data.findings.length === 0 ? (
+              <Card padding="none">
+                <EmptyState art="tick"
+                  icon={<CheckCircle2 size={22} />}
+                  title="Every check passed"
+                  description="No duplicates, no gaps, no missing economics, no stale stock. Your forecasts are running on clean inputs."
+                />
+              </Card>
+            ) : (
+              <div className="space-y-3">
+                {data.findings.map((f) => (
+                  <FindingCard
+                    key={f.key}
+                    finding={f}
+                    onReview={() => setOpen(f)}
+                    onFix={() =>
+                      f.autofix && preview.mutate({ action: f.autofix, label: f.label })
+                    }
+                    onRerun={() => refetch()}
+                    fixing={preview.isPending}
+                    rerunning={isFetching}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </QueryBoundary>
+
+      <Drawer open={open !== null} onClose={() => setOpen(null)} width="lg" title={open?.label ?? ""}
+        description={open ? `Affected rows (first ${open.sample.length})` : undefined}>
+        {open && <SampleTable finding={open} />}
+      </Drawer>
 
       <ConfirmDialog
         open={pendingFix !== null}
@@ -186,28 +163,26 @@ export const DataQualityPage = () => {
   );
 };
 
-function Stat({ label, value, tone }: { label: string; value: number; tone: "ok" | "warn" | "danger" }) {
-  const color = { ok: "text-emerald-600", warn: "text-amber-600", danger: "text-rose-600" }[tone];
-  return (
-    <div className="flex min-h-[82px] flex-col justify-center px-5 py-4">
-      <p className="text-[11px] font-bold uppercase tracking-widest text-content-subtle">{label}</p>
-      <p className={`mt-1 font-heading text-2xl font-bold tabular-nums ${color}`}>{value}</p>
-    </div>
-  );
+function SampleTable({ finding }: { finding: DataQualityFinding }) {
+  const rows: SampleRow[] = finding.sample.map((values, index) => ({ index, values }));
+  const columns: Column<SampleRow>[] = Object.keys(finding.sample[0] ?? {}).map((k) => ({
+    key: k,
+    header: k.replace(/_/g, " "),
+    render: (row) => <span className="font-mono text-xs">{sampleCell(row.values[k])}</span>,
+  }));
+  return <DataTable data={rows} columns={columns} rowKey={(row) => String(row.index)} density="compact" caption={`Affected rows for ${finding.label}`} />;
 }
 
 function FindingCard({
   finding: f,
-  expanded,
-  onToggle,
+  onReview,
   onFix,
   onRerun,
   fixing,
   rerunning,
 }: {
   finding: DataQualityFinding;
-  expanded: boolean;
-  onToggle: () => void;
+  onReview: () => void;
   onFix: () => void;
   onRerun: () => void;
   fixing: boolean;
@@ -217,10 +192,10 @@ function FindingCard({
   const isInventoryIssue = f.key === "no_inventory_record" || f.key === "stale_inventory";
   return (
     <Card padding="none">
-      <div className="flex flex-col gap-4 p-5 lg:flex-row lg:items-start">
+      <div className="flex flex-col gap-2 p-5 lg:flex-row lg:items-start">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="font-heading text-[15px] font-semibold text-content">{f.label}</h3>
+            <h3 className="t-card">{f.label}</h3>
             <Badge variant={sev.variant} dot>
               {sev.label}
             </Badge>
@@ -257,13 +232,8 @@ function FindingCard({
           ) : null}
 
           {f.sample.length > 0 && (
-            <Button
-              size="sm"
-              variant="secondary"
-              icon={expanded ? <ChevronDown size={14} /> : <Eye size={14} />}
-              onClick={onToggle}
-            >
-              {expanded ? "Hide rows" : "Review rows"}
+            <Button size="sm" variant="secondary" icon={<Eye size={14} aria-hidden="true" />} onClick={onReview}>
+              Review rows
             </Button>
           )}
 
@@ -278,56 +248,6 @@ function FindingCard({
           </Button>
         </div>
       </div>
-
-      {expanded && (
-        <div className="border-t border-line bg-surface-2/60 px-5 py-4">
-          {f.sample.length === 0 ? (
-            <p className="flex items-center gap-2 text-sm text-content-subtle">
-              <Info size={14} /> No specific rows to show for this check.
-            </p>
-          ) : (
-            <>
-              <p className="mb-3 text-xs font-bold uppercase tracking-widest text-content-subtle">
-                Affected rows (first {f.sample.length})
-              </p>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-line text-left">
-                      {Object.keys(f.sample[0]).map((k) => (
-                        <th
-                          key={k}
-                          className="whitespace-nowrap px-3 py-2 text-xs font-semibold uppercase tracking-wide text-content-subtle"
-                        >
-                          {k.replace(/_/g, " ")}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {f.sample.map((row, i) => (
-                      <tr key={i} className="border-b border-line/60 last:border-0">
-                        {Object.values(row).map((v, j) => (
-                          <td
-                            key={j}
-                            className="max-w-xs truncate px-3 py-2 font-mono text-xs text-content-muted"
-                          >
-                            {v === null || v === undefined
-                              ? "—"
-                              : typeof v === "object"
-                                ? JSON.stringify(v)
-                                : String(v)}
-                          </td>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </>
-          )}
-        </div>
-      )}
     </Card>
   );
 }

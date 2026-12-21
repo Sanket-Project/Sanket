@@ -1,6 +1,6 @@
 -- SANKET Platform — Dev tenant subscription
 -- The dev tenant is created with tier='enterprise' and status='active' in
--- 004_seed.sql, but that alone doesn't satisfy SubscriptionGate.tsx, which
+-- 010_dev_tenant.sql, but that alone doesn't satisfy SubscriptionGate.tsx, which
 -- checks for an actual row in `subscriptions` with status active/trialing
 -- and a future current_period_end. Without this, every page except
 -- /workspace/billing is blocked by the "Activate Your SANKET Workspace"

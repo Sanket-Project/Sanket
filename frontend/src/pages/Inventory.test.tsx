@@ -1,9 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter } from "react-router";
 import { beforeEach, expect, it, vi } from "vitest";
 
-const api = vi.hoisted(() => ({ overview: vi.fn(), upsert: vi.fn(), skuList: vi.fn(), parseFile: vi.fn(), validateRows: vi.fn() }));
+const api = vi.hoisted(() => ({ overview: vi.fn(), warehouses: vi.fn(), upsert: vi.fn(), skuList: vi.fn(), parseFile: vi.fn(), validateRows: vi.fn() }));
 vi.mock("@/api/inventory", () => ({
   inventoryApi: api, validateInventoryRows: api.validateRows, downloadInventoryTemplate: vi.fn(),
 }));
@@ -39,13 +39,16 @@ const renderPage = (client = new QueryClient({ defaultOptions: { queries: { retr
     <MemoryRouter><InventoryPage /></MemoryRouter>
   </QueryClientProvider>,
 );
-beforeEach(() => { useAuthStore.setState({ tenantId: "tenant-a" }); api.overview.mockReset(); api.overview.mockResolvedValue(payload()); });
+beforeEach(() => { useAuthStore.setState({ tenantId: "tenant-a" }); api.overview.mockReset(); api.overview.mockResolvedValue(payload());
+  api.warehouses.mockReset(); api.warehouses.mockResolvedValue({ warehouses: [] }); });
 
 it("shows one SKU row with store attention, not duplicated SKU rows", async () => {
   renderPage();
   expect(await screen.findByText("Linen shirt")).toBeInTheDocument();
   expect(screen.getAllByText("SHIRT-M")).toHaveLength(1);
-  expect(screen.getByText("260 SKUs · 520 stock positions")).toBeInTheDocument();
+  const scope = screen.getByText("Stock in scope").closest("div.group") as HTMLElement;
+  expect(within(scope).getByText("260")).toBeInTheDocument();
+  expect(within(scope).getByText("Across 520 stock positions")).toBeInTheDocument();
   expect(screen.getByText("1 store needs stock")).toBeInTheDocument();
 });
 
@@ -74,7 +77,7 @@ it("expands store details with honest shortage guidance and no pooled-as-store c
 
 it("sends attention filters to the server so results are not limited to the visible page", async () => {
   renderPage();
-  fireEvent.click(await screen.findByRole("button", { name: "Overstock" }));
+  fireEvent.click(await screen.findByRole("radio", { name: "Overstock" }));
   await waitFor(() => expect(api.overview).toHaveBeenLastCalledWith(expect.objectContaining({
     attention: "excess",
     offset: 0,
@@ -173,7 +176,7 @@ it("never reuses stock or placeholder rows across tenants sharing an industry", 
   api.overview.mockImplementation(() => new Promise(() => {}));
   act(() => useAuthStore.setState({ tenantId: "tenant-b" }));
   expect(screen.queryByText("Linen shirt")).not.toBeInTheDocument();
-  expect(screen.queryByText("260 SKUs · 520 stock positions")).not.toBeInTheDocument();
+  expect(screen.queryByText("Across 520 stock positions")).not.toBeInTheDocument();
   await waitFor(() => expect(api.overview).toHaveBeenCalledTimes(2));
 });
 
@@ -213,12 +216,86 @@ it("uses the paired theme foreground for filled controls in dark mode", async ()
   try {
     renderPage();
     // The dark theme's pale accent requires its dark --accent-fg, not fixed white.
-    expect(await screen.findByRole("button", { name: "Import stock" })).toHaveClass("!text-accent-fg");
-    expect(screen.getByRole("button", { name: "All" })).toHaveClass("!text-accent-fg");
-    fireEvent.click(screen.getByRole("button", { name: "Overstock" }));
-    expect(screen.getByRole("button", { name: "Overstock" })).toHaveClass("!text-accent-fg");
-    expect(screen.getByRole("button", { name: "All" })).not.toHaveClass("!text-accent-fg");
+    expect(await screen.findByRole("button", { name: "Import stock" })).toHaveClass("btn-primary");
+    expect(screen.getByRole("radio", { name: "All" })).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(screen.getByRole("radio", { name: "Overstock" }));
+    expect(screen.getByRole("radio", { name: "Overstock" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("radio", { name: "All" })).toHaveAttribute("aria-checked", "false");
   } finally {
     document.documentElement.classList.remove("dark");
   }
+});
+
+it("offers a retry when stock cannot be loaded instead of an empty position", async () => {
+  api.overview.mockReset();
+  api.overview.mockRejectedValue(new Error("down"));
+  renderPage();
+  const alert = await screen.findByRole("alert");
+  expect(within(alert).getByText("Stock could not be loaded")).toBeInTheDocument();
+  expect(within(alert).getByRole("button", { name: "Retry stock" })).toBeInTheDocument();
+});
+
+const place = (name: string, units: number) => ({ code: name.toLowerCase(), name, raw_names: [name], kind: "unconfirmed", available_units: units,
+  inbound_units: 0, sku_count: 1, needs_stock: 1, overstocked: 0, unknown: 0, as_of: "2026-10-26T00:00:00Z" });
+
+it("shows a column per warehouse without expanding a row", async () => {
+  api.warehouses.mockResolvedValue({ warehouses: [place("Warangal", 40), place("Hyderabad", 4)] });
+  renderPage();
+  expect(await screen.findByRole("region", { name: "Stock by warehouse" })).toBeInTheDocument();
+  const table = await screen.findByRole("table", { name: "Stock by SKU" });
+  expect(within(table).getByRole("columnheader", { name: "Warangal" })).toBeInTheDocument();
+  expect(within(table).getByRole("columnheader", { name: "Hyderabad" })).toBeInTheDocument();
+  expect(within(table).getByRole("columnheader", { name: "Total" })).toBeInTheDocument();
+  expect(within(table).getByText("3 days, low")).toBeInTheDocument();
+  expect(within(table).getByText("Cover unknown")).toBeInTheDocument();
+  expect(within(table).getByText("44")).toBeInTheDocument();
+});
+
+it("filters when a warehouse card is pressed", async () => {
+  api.warehouses.mockResolvedValue({ warehouses: [place("Warangal", 40), place("Hyderabad", 4)] });
+  renderPage();
+  const cards = await screen.findByRole("region", { name: "Stock by warehouse" });
+  fireEvent.click(within(cards).getByRole("button", { name: /Hyderabad/ }));
+  await waitFor(() => expect(api.overview).toHaveBeenLastCalledWith(expect.objectContaining({ location: "Hyderabad", offset: 0 })));
+});
+
+it("keeps today's table below two warehouses", async () => {
+  api.warehouses.mockResolvedValue({ warehouses: [place("Hyderabad", 4)] });
+  renderPage();
+  await screen.findByText("Linen shirt");
+  await waitFor(() => expect(api.warehouses).toHaveBeenCalled());
+  expect(screen.queryByRole("region", { name: "Stock by warehouse" })).not.toBeInTheDocument();
+  expect(screen.getByRole("columnheader", { name: "Arriving" })).toBeInTheDocument();
+});
+
+it("keeps stock usable when the warehouse summary fails", async () => {
+  api.warehouses.mockRejectedValue(new Error("offline"));
+  renderPage();
+  expect(await screen.findByText("Linen shirt")).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "Retry warehouses" })).toBeInTheDocument();
+});
+
+it("uses the workspace's word for a location", async () => {
+  api.overview.mockResolvedValue({ ...payload(), location_noun: "warehouse" });
+  renderPage();
+  expect(await screen.findByText("1 warehouse needs stock")).toBeInTheDocument();
+  expect(screen.getByRole("columnheader", { name: "Warehouse attention" })).toBeInTheDocument();
+});
+
+it("lists each warehouse once in the location filter, whatever its spellings", async () => {
+  api.overview.mockResolvedValue({ ...payload(), locations: ["Hyderabad", " hyderabad ", "Warangal"] });
+  api.warehouses.mockResolvedValue({ warehouses: [{ ...place("Hyderabad", 4), raw_names: ["Hyderabad", " hyderabad "] }, place("Warangal", 40)] });
+  renderPage();
+  await screen.findByRole("region", { name: "Stock by warehouse" });
+  const options = within(screen.getByRole("combobox", { name: "Location" })).getAllByRole("option").map((option) => option.textContent);
+  expect(options).toEqual(["All locations", "Hyderabad", "Warangal"]);
+});
+
+it("shows the pressed warehouse in the location filter", async () => {
+  api.overview.mockResolvedValue({ ...payload(), locations: [" hyderabad ", "Hyderabad", "Warangal"] });
+  api.warehouses.mockResolvedValue({ warehouses: [{ ...place("Hyderabad", 4), raw_names: ["Hyderabad", " hyderabad "] }, place("Warangal", 40)] });
+  renderPage();
+  const cards = await screen.findByRole("region", { name: "Stock by warehouse" });
+  fireEvent.click(within(cards).getByRole("button", { name: /Hyderabad/ }));
+  await waitFor(() => expect(screen.getByRole("combobox", { name: "Location" })).toHaveDisplayValue("Hyderabad"));
 });

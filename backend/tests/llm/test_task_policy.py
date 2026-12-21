@@ -2,11 +2,11 @@ import uuid
 from types import SimpleNamespace
 
 import pytest
+from test_policy import FakeDB
 
 from app.models.enums import IndustryCode
 from app.services.llm.errors import AIError
 from app.services.llm.policy import AIContext, PolicyStore, resolve_policy
-from test_policy import FakeDB
 
 
 def test_task_flags_and_sharing_do_not_broaden_header_permission():
@@ -35,9 +35,10 @@ async def test_nonmapping_tasks_require_current_actor_and_independent_flag():
 
 
 def test_cache_separates_task_schema_language_actor_and_snapshot():
-    from app.services.llm.state import cache_key
     from test_config import settings
-    args = dict(tenant="t", policy="headers_only", payload={}, config=settings())
+
+    from app.services.llm.state import cache_key
+    args = {"tenant": "t", "policy": "headers_only", "payload": {}, "config": settings()}
     original = cache_key(**args)
     for extra in [{"task_name": "planning_brief"}, {"schema_version": "2"}, {"language": "hi"},
                   {"actor_scope": "viewer-a"}, {"snapshot": "another-run"}]:

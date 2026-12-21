@@ -24,7 +24,7 @@ async def test_fresh_unique_delivery_passes():
     redis = FakeRedis()
     await assert_fresh_and_unique(
         redis,
-        provider="razorpay",
+        provider="shopify",
         delivery_id="evt_1",
         event_ts=time.time(),
         max_age_s=300,
@@ -51,7 +51,7 @@ async def test_stale_event_is_rejected_even_without_redis():
     with pytest.raises(WebhookReplayError) as exc:
         await assert_fresh_and_unique(
             None,
-            provider="razorpay",
+            provider="shopify",
             delivery_id="evt_old",
             event_ts=time.time() - 10_000,
             max_age_s=300,
@@ -79,7 +79,7 @@ async def test_redis_outage_fails_open():
     # Must allow the delivery through rather than drop legitimate provider traffic.
     await assert_fresh_and_unique(
         BrokenRedis(),
-        provider="razorpay",
+        provider="shopify",
         delivery_id="evt_x",
         event_ts=time.time(),
         max_age_s=300,
@@ -91,7 +91,7 @@ async def test_future_timestamp_tolerated_for_clock_skew():
     redis = FakeRedis()
     await assert_fresh_and_unique(
         redis,
-        provider="razorpay",
+        provider="shopify",
         delivery_id="evt_future",
         event_ts=time.time() + 30,  # provider clock slightly ahead
         max_age_s=300,

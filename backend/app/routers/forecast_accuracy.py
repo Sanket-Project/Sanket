@@ -7,8 +7,8 @@ from typing import Any
 import structlog
 from fastapi import APIRouter, Query, Request
 
-from app.routers.industry_router import ActiveIndustry, TenantId
 from app.models.enums import IndustryCode
+from app.routers.industry_router import ActiveIndustry, TenantId
 from app.services.decision_builder import latest_completed_run
 from app.services.forecast_accuracy import compute_accuracy, compute_location_accuracy
 

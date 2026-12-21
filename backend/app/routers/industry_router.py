@@ -16,7 +16,7 @@ from app.core.exceptions import (
     IndustryNotEnabledError,
 )
 from app.core.firebase_auth import get_verifier
-from app.core.rbac import require_admin
+from app.core.rbac import require_admin_db
 from app.models.enums import IndustryCode
 from app.models.industry import IndustryProfile
 from app.models.tenant import Tenant, User
@@ -92,6 +92,17 @@ async def current_industry_context(ctx: ActiveIndustry) -> dict:
     }
 
 
+@router.get("/industry/workspace")
+async def current_workspace(request: Request, tenant_id: TenantId) -> dict:
+    """The caller's own workspace name -- the company it was set up for."""
+    db = request.app.state.db
+    async with db.session(str(tenant_id)) as session:
+        tenant = await session.get(Tenant, tenant_id)
+        if tenant is None:
+            raise AuthenticationError()
+        return {"name": tenant.display_name}
+
+
 @router.get("/industry/catalog")
 async def industry_catalog() -> dict:
     """Every industry SANKET supports. Public.
@@ -141,7 +152,9 @@ async def get_industry_profile(
     return _to_effective_out(config)
 
 
-@router.put("/industry/profile", response_model=EffectiveIndustryConfigOut)
+@router.put(
+    "/industry/profile", response_model=EffectiveIndustryConfigOut, dependencies=[require_admin_db]
+)
 async def update_industry_profile(
     body: IndustryProfileUpdate,
     request: Request,
@@ -225,7 +238,7 @@ async def activate_industry(
     request: Request,
     tenant_id: TenantId,
     user_id: UserId,
-    _rbac: None = require_admin,
+    _rbac: None = require_admin_db,
 ) -> dict:
     """Correct the workspace's industry during initial setup.
 
@@ -324,9 +337,7 @@ async def activate_industry(
                     )
                 await run_in_threadpool(get_verifier().revoke_refresh_tokens, uid)
             except Exception as exc:  # one member's failure must not strand the rest
-                log.warning(
-                    "industry.corrected.revoke_failed", uid=uid, error=str(exc)
-                )
+                log.warning("industry.corrected.revoke_failed", uid=uid, error=str(exc))
         result["reauth_required"] = True
     elif user_role is not None:
         token, expires_in = get_verifier().mint_dev_token(

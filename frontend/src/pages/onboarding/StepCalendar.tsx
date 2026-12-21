@@ -4,13 +4,16 @@ import {
   forwardRef,
   useEffect,
   useImperativeHandle,
-  type ReactNode,
 } from "react";
 import { useForm } from "react-hook-form";
+import toast from "react-hot-toast";
 import { z } from "zod";
 
 import { industryApi } from "@/api/industry";
 import { planningApi } from "@/api/onboarding";
+import { Input } from "@/components/ui/Input";
+import { Select } from "@/components/ui/Select";
+import { getErrorMessage } from "@/utils/errors";
 import type { StepHandle, StepProps } from "./types";
 
 /** Last-resort default, used only until the industry profile resolves. */
@@ -37,14 +40,6 @@ const MONTHS = [
   "July", "August", "September", "October", "November", "December",
 ];
 
-const Field = ({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) => (
-  <div>
-    <label className="label">{label}</label>
-    {children}
-    {hint && <p className="mt-1 text-[11px] text-content-subtle">{hint}</p>}
-  </div>
-);
-
 export const StepCalendar = forwardRef<StepHandle, StepProps>(function StepCalendar(
   { nextStep, thisStep, save },
   ref,
@@ -63,7 +58,7 @@ export const StepCalendar = forwardRef<StepHandle, StepProps>(function StepCalen
   });
   const industryHorizon = profile?.effective_horizon;
 
-  const { register, handleSubmit, reset } = useForm<FormValues>({
+  const { register, handleSubmit, reset, formState: { errors } } = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: {
       calendar: {
@@ -102,7 +97,8 @@ export const StepCalendar = forwardRef<StepHandle, StepProps>(function StepCalen
                 step_meta: { horizon_weeks: vals.calendar.horizon_weeks },
               });
               resolve(true);
-            } catch {
+            } catch (e) {
+              toast.error(getErrorMessage(e, "Could not save the planning calendar"));
               resolve(false);
             }
           },
@@ -112,34 +108,26 @@ export const StepCalendar = forwardRef<StepHandle, StepProps>(function StepCalen
   }));
 
   return (
-    <form className="space-y-6" onSubmit={(e) => e.preventDefault()}>
+    <form className="space-y-3" onSubmit={(e) => e.preventDefault()}>
       <section>
         <h3 className="mb-3 font-heading text-sm font-semibold tracking-tight text-content">
           Calendar
         </h3>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Fiscal year starts">
-            <select className="input" {...register("calendar.fiscal_year_start_month", { valueAsNumber: true })}>
-              {MONTHS.map((m, i) => (
-                <option key={m} value={i + 1}>{m}</option>
-              ))}
-            </select>
-          </Field>
-          <Field label="Planning period">
-            <select className="input" {...register("calendar.period")}>
-              <option value="weekly">Weekly</option>
-              <option value="monthly">Monthly</option>
-            </select>
-          </Field>
-          <Field label="Week starts on">
-            <select className="input" {...register("calendar.week_start")}>
-              <option value="monday">Monday</option>
-              <option value="sunday">Sunday</option>
-            </select>
-          </Field>
-          <Field label="Forecast horizon (weeks)" hint="How far ahead each plan looks">
-            <input type="number" min={1} max={104} className="input" {...register("calendar.horizon_weeks", { valueAsNumber: true })} />
-          </Field>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <Select label="Fiscal year starts" {...register("calendar.fiscal_year_start_month", { valueAsNumber: true })}>
+            {MONTHS.map((m, i) => (
+              <option key={m} value={i + 1}>{m}</option>
+            ))}
+          </Select>
+          <Select label="Planning period" {...register("calendar.period")}>
+            <option value="weekly">Weekly</option>
+            <option value="monthly">Monthly</option>
+          </Select>
+          <Select label="Week starts on" {...register("calendar.week_start")}>
+            <option value="monday">Monday</option>
+            <option value="sunday">Sunday</option>
+          </Select>
+          <Input label="Forecast horizon (weeks)" hint="How far ahead each plan looks" type="number" min={1} max={104} error={errors.calendar?.horizon_weeks && "Enter 1 to 104 weeks"} {...register("calendar.horizon_weeks", { valueAsNumber: true })} />
         </div>
       </section>
 
@@ -147,27 +135,14 @@ export const StepCalendar = forwardRef<StepHandle, StepProps>(function StepCalen
         <h3 className="mb-3 font-heading text-sm font-semibold tracking-tight text-content">
           Planning rules
         </h3>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Min. history (weeks)" hint="Minimum data before forecasting a SKU">
-            <input type="number" min={0} max={520} className="input" {...register("rules.min_history_weeks", { valueAsNumber: true })} />
-          </Field>
-          <Field label="Service level" hint="Target fill rate (0.50–0.999)">
-            <input
-              type="number"
-              step="0.01"
-              min={0.5}
-              max={0.999}
-              className="input"
-              {...register("rules.default_service_level", { valueAsNumber: true })}
-            />
-          </Field>
-          <Field label="Review cadence">
-            <select className="input" {...register("rules.review_cadence")}>
-              <option value="weekly">Weekly</option>
-              <option value="biweekly">Bi-weekly</option>
-              <option value="monthly">Monthly</option>
-            </select>
-          </Field>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <Input label="Min. history (weeks)" hint="Minimum data before forecasting a SKU" type="number" min={0} max={520} error={errors.rules?.min_history_weeks && "Enter 0 to 520 weeks"} {...register("rules.min_history_weeks", { valueAsNumber: true })} />
+          <Input label="Service level" hint="Target fill rate (0.50–0.999)" type="number" step="0.01" min={0.5} max={0.999} error={errors.rules?.default_service_level && "Enter 0.50 to 0.999"} {...register("rules.default_service_level", { valueAsNumber: true })} />
+          <Select label="Review cadence" {...register("rules.review_cadence")}>
+            <option value="weekly">Weekly</option>
+            <option value="biweekly">Bi-weekly</option>
+            <option value="monthly">Monthly</option>
+          </Select>
         </div>
       </section>
     </form>

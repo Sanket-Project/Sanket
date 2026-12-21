@@ -82,6 +82,21 @@ async def test_refresh_deduplicates_concurrent_requests(client, signed_in_worksp
     assert queue.enqueue_job.await_count == 1
 
 
+async def test_standard_refresh_allows_approved_model_and_preserves_explicit_zero_shot(
+    client, signed_in_workspace, monkeypatch, app_role_db,
+):
+    from app.routers import forecasts
+
+    monkeypatch.setattr(forecasts, "_forecast_queue", lambda request: AsyncMock())
+    for explicit, expected in (({}, False), ({"force_zero_shot": True}, True)):
+        tenant, headers = await signed_in_workspace()
+        response = await client.post("/api/v1/forecasts/refresh", headers=headers, json=explicit)
+        assert response.status_code == 202, response.text
+        async with app_role_db.session(str(tenant)) as session:
+            stored = await session.scalar(text("SELECT force_zero_shot FROM forecast_refreshes"))
+        assert stored is expected
+
+
 async def test_missing_queue_is_honest(client, signed_in_workspace):
     _, headers = await signed_in_workspace()
     r = await client.post('/api/v1/forecasts/refresh', headers=headers, json={})
@@ -140,7 +155,7 @@ async def test_sales_import_marks_saved_forecast_stale(client, db_session, app_r
     await db_session.commit()
     assert (await client.get('/api/v1/forecasts/latest', headers=headers)).json()['stale'] is False
     columns, records = fi.parse_table('sales.csv', b'sku,date,quantity\nKURTI-M,2026-10-19,7')
-    await fi.import_rows(db=app_role_db, tenant_id=tenant, industry=IndustryCode.fashion,
+    await fi.import_rows(allow_new_skus=True, db=app_role_db, tenant_id=tenant, industry=IndustryCode.fashion,
                          kind='sales', headers=columns, records=records)
     assert (await client.get('/api/v1/forecasts/latest', headers=headers)).json()['stale'] is True
 
@@ -285,3 +300,18 @@ async def test_import_committed_after_forecast_snapshot_is_stale(app_role_db, db
                                  {'r': run, 'f': str(queued['refresh']['id'])})
         await db_session.commit()
     assert (await read_latest(app_role_db, tenant, 'fashion'))['stale'] is True
+
+
+async def test_latest_reports_weeks_bridged_since_history_ended(app_role_db, db_session, make_tenant):
+    """Sales that end weeks ago are forecast through to this week (2026-12-01);
+    the page must be able to say how many weeks had no sales data."""
+    from app.services.persisted_forecasts import read_latest
+    tenant = await make_tenant()
+    sku = await _sku(db_session, tenant)
+    run = await _forecast(db_session, tenant, sku, completed=datetime.now(UTC), weekly_p50=4)
+    await db_session.execute(text("UPDATE forecast_runs SET metrics=metrics || "
+                                  "jsonb_build_object('bridged_weeks', 5, 'history_end', '2026-10-26') "
+                                  "WHERE id=:r"), {'r': run})
+    await db_session.commit()
+    f = (await read_latest(app_role_db, tenant, 'fashion'))['forecast']
+    assert (f['bridged_weeks'], f['history_end']) == (5, '2026-10-26')

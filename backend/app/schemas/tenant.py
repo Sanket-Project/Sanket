@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel
 
 from app.models.enums import IndustryCode, TenantStatus, TenantTier, UserRole
 
@@ -39,10 +39,3 @@ class UserOut(BaseModel):
     mfa_enabled: bool
     last_login_at: datetime | None
     created_at: datetime
-
-
-class UserCreate(BaseModel):
-    email: EmailStr
-    password: str
-    full_name: str
-    role: UserRole = UserRole.analyst

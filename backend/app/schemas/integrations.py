@@ -154,6 +154,8 @@ class UploadResult(BaseModel):
     rows_inserted: int = 0
     rows_unchanged: int = 0
     rows_updated: int = 0
+    source_columns_preserved: int = 0
+    analytics_readiness: dict = Field(default_factory=dict)
     identity_mode: str | None = None  # "transaction" | "period" (sales only)
     warnings: list[str] = Field(default_factory=list)
     errors: list[str] = Field(default_factory=list)

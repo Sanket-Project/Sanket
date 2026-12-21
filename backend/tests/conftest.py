@@ -24,11 +24,20 @@ from pathlib import Path
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
+from hypothesis import HealthCheck, settings
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 SQL_DIR = BACKEND_DIR / "sql"
+
+# Property tests here draw a few floats per example (100 examples in ~0.2 s),
+# yet full runs failed HealthCheck.too_slow twice when one first draw stalled
+# ~1.5 s while Docker builds or the ML service loaded the machine. That check
+# measures the machine, not the code; every other health check and the
+# per-example deadline still apply.
+settings.register_profile("sanket", suppress_health_check=[HealthCheck.too_slow])
+settings.load_profile("sanket")
 
 # The app lifespan starts background loops that call third-party services
 # (Google Trends, Reddit, FRED, Shopify, WhatsApp). A test run must never do
@@ -38,6 +47,7 @@ SQL_DIR = BACKEND_DIR / "sql"
 os.environ["SIGNAL_PIPELINE_ENABLED"] = "false"
 os.environ["SHOPIFY_POLL_ENABLED"] = "false"
 os.environ["WHATSAPP_DIGEST_WORKER_ENABLED"] = "false"
+os.environ["BUYING_SHEET_SEND_WORKER_ENABLED"] = "false"
 # Never let a test reach a real ML service: a developer's (or an audit's)
 # inference API on the default 127.0.0.1:8001 writes into its own database.
 # Port 9 (discard) refuses connections, so any un-mocked call fails loudly.
@@ -46,6 +56,10 @@ os.environ["ML_API_URL"] = "http://127.0.0.1:9"
 # against "Redis unreachable" anyway (plus ~11 s of arq retries per lifespan);
 # empty means in-process only, and a live developer Redis is never written to.
 os.environ["REDIS_URL"] = ""
+# And for tenant discovery: backend/.env may carry a real sanket_scheduler login
+# for the developer's database. Empty falls back to the test container's own
+# connection; tests that need the discovery role build its URL themselves.
+os.environ["SCHEDULER_DATABASE_URL"] = ""
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -54,6 +68,17 @@ def mock_env():
     os.environ["FIREBASE_PROJECT_ID"] = ""
     os.environ["FIREBASE_CREDENTIALS_PATH"] = ""
     os.environ["FIREBASE_WEB_API_KEY"] = ""
+
+
+@pytest.fixture(autouse=True)
+def _fresh_member_access_cache():
+    """The per-request member check caches for 60 s in-process; tests that
+    change a member or workspace mid-test must not see another test's entry."""
+    from app.core.member_access import reset_member_access_cache
+
+    reset_member_access_cache()
+    yield
+    reset_member_access_cache()
 
 
 @pytest.fixture(scope="session")
@@ -125,6 +150,12 @@ async def db_session(setup_schema) -> AsyncIterator[AsyncSession]:
     async with db._sessionmaker() as session:
         yield session
     await db.close()
+
+
+@pytest.fixture
+def activate_subscription():
+    """Expose the helper without importing one of two tests.conftest modules."""
+    return grant_active_subscription
 
 
 async def grant_active_subscription(db: AsyncSession, tenant_id: uuid.UUID) -> None:
@@ -238,8 +269,8 @@ async def pharma_tenant_id(db_session: AsyncSession) -> uuid.UUID:
 
 @pytest_asyncio.fixture
 async def client(setup_schema, monkeypatch) -> AsyncIterator[AsyncClient]:
-    from app.main import create_app
     from app.config import get_settings
+    from app.main import create_app
 
     # Legacy provisioning/industry tests explicitly exercise optional public
     # flows. Runtime defaults remain private and are tested independently.

@@ -9,11 +9,12 @@ from __future__ import annotations
 
 import pathlib
 from decimal import Decimal
+
 import pytest
 from test_import_confirmation import seed
 
-from app.services.integrations.v2 import contracts as v2_contracts
 from app.services.integrations.v2 import catalog as v2_catalog
+from app.services.integrations.v2 import contracts as v2_contracts
 from app.services.integrations.v2 import inventory as v2_inv
 from app.services.integrations.v2 import sales_returns as v2_sr
 from app.services.integrations.v2 import valuation as v2_val

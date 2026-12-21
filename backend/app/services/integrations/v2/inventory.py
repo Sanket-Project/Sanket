@@ -55,7 +55,9 @@ def _parse_int(value: Any, field_name: str, required: bool = False, default: int
         # Accept float string like "20.0" from excel export
         num = float(val_str)
         if not num.is_integer():
-            raise ValidationError(f"{field_name} must be an integer piece quantity", code="INVALID_TYPE")
+            raise ValidationError(
+                f"{field_name} must be an integer piece quantity", code="INVALID_TYPE"
+            )
         return int(num)
     except (ValueError, OverflowError) as exc:
         raise ValidationError(f"{field_name} must be an integer", code="INVALID_TYPE") from exc
@@ -72,7 +74,9 @@ def validate_inventory_row(row: dict[str, Any]) -> ValidatedInventory:
     try:
         as_of = datetime.fromisoformat(as_of_str)
     except ValueError as exc:
-        raise ValidationError(f"invalid as_of timestamp '{as_of_str}'", code="INVALID_TIMESTAMP") from exc
+        raise ValidationError(
+            f"invalid as_of timestamp '{as_of_str}'", code="INVALID_TIMESTAMP"
+        ) from exc
     if as_of.tzinfo is None or as_of.utcoffset() is None:
         raise ValidationError("as_of must include a timezone offset", code="NAIVE_TIMESTAMP")
 
@@ -105,7 +109,9 @@ def validate_inventory_row(row: dict[str, Any]) -> ValidatedInventory:
     in_transit = _parse_int(row.get("in_transit_qty"), "in_transit_qty")
     open_po = _parse_int(row.get("open_po_qty"), "open_po_qty")
     if in_transit < 0 or open_po < 0:
-        raise ValidationError("in_transit_qty and open_po_qty cannot be negative", code="NEGATIVE_STOCK")
+        raise ValidationError(
+            "in_transit_qty and open_po_qty cannot be negative", code="NEGATIVE_STOCK"
+        )
 
     if reserved + damaged + quarantine > on_hand:
         raise ValidationError(
@@ -120,7 +126,9 @@ def validate_inventory_row(row: dict[str, Any]) -> ValidatedInventory:
         try:
             reported_val = Decimal(val_str)
         except InvalidOperation as exc:
-            raise ValidationError("reported_stock_value_ex_tax must be decimal", code="INVALID_TYPE") from exc
+            raise ValidationError(
+                "reported_stock_value_ex_tax must be decimal", code="INVALID_TYPE"
+            ) from exc
 
     return ValidatedInventory(
         snapshot_id=snap_id,

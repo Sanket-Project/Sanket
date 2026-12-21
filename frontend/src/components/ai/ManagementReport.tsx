@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/Button";
 import { ReviewedEmail, type EmailPreview } from "./ReviewedEmail";
 import { ArtifactSummary, type ArtifactSummaryValue } from "./ArtifactSummary";
 import { useCommunicationPreferences } from "@/hooks/useCommunicationPreferences";
+import { PageActionsSlot } from "@/components/ui/PageActions";
 
 interface Preview extends EmailPreview { report: { snapshot: string; as_of: string; label: string }; summary?: ArtifactSummaryValue }
 
@@ -46,9 +47,13 @@ function ReportForm({ windowDays }: { windowDays: number }) {
     catch { if (!signal.aborted) setStatus("Report preview unavailable. Try again when the source is available."); }
     finally { if (!signal.aborted) setPending(false); }
   };
-  return <section className="space-y-3 rounded-2xl border border-line bg-surface p-4">
-    <div className="flex flex-wrap items-center gap-2"><Button variant="secondary" size="sm" onClick={() => void download()}>Download ROI PDF</Button>
-      {canSend && <Button variant="ghost" size="sm" loading={pending && !preview} onClick={() => void review()}>Review report email</Button>}</div>
+  return <section className="space-y-3 rounded-2xl surface-glass p-4">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center gap-2"><Button variant="secondary" size="sm" onClick={() => void download()}>Download ROI PDF</Button>
+        {canSend && <Button variant="ghost" size="sm" loading={pending && !preview} onClick={() => void review()}>Review report email</Button>}</div>
+      {/* The ROI page's day window lives here, on the card it changes. */}
+      <PageActionsSlot />
+    </div>
     <p className="text-xs text-content-subtle">A factual snapshot for the selected {windowDays}-day period. Modeled opportunities, approval estimates, and observed results stay separate.</p>
     {downloadError && <p role="alert">The PDF could not be downloaded.</p>}
     {preview && <><p className="text-xs text-content-muted">{preview.report.label} · {preview.report.as_of}. The report PDF will be attached.</p>

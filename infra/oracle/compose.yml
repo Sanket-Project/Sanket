@@ -1,0 +1,410 @@
+# SANKET production stack for one Oracle Always Free Ampere VM.
+#
+# Lives at /opt/sanket/compose.yml on the VM, next to .env (made by
+# make-env.sh), secrets/, state/ and backups/. Design and rules:
+# docs/superpowers/specs/2026-12-16-oracle-free-hosting-design.md
+#
+# - Only caddy publishes ports (80 and 443). Everything else is internal.
+# - App images are pinned by digest through BACKEND_IMAGE / ML_IMAGE /
+#   FRONTEND_IMAGE, which deploy.sh sets; nothing here says "latest".
+# - No secret values in this file: every one is a ${VAR} from .env.
+# - Memory limits add up to about 10 GB of the VM's 12 GB, plus 4 GB swap.
+#
+# The app connects as sanket_app (NOSUPERUSER NOBYPASSRLS). The postgres
+# superuser is only for migrations, backups and the init scripts.
+
+name: sanket
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-backend-env: &backend-env
+  APP_ENV: production
+  LOG_FORMAT: json
+  DATABASE_URL: ${DATABASE_URL}
+  SCHEDULER_DATABASE_URL: ${SCHEDULER_DATABASE_URL}
+  PLATFORM_DATABASE_URL: ${PLATFORM_DATABASE_URL}
+  # Two processes share max_connections=60 with the worker and the ML API.
+  DB_POOL_SIZE: "4"
+  DB_MAX_OVERFLOW: "2"
+  REDIS_URL: ${REDIS_URL}
+  JWT_SECRET: ${JWT_SECRET}
+  ML_API_URL: http://ml-api:8001
+  ML_API_TIMEOUT_S: "120"
+  ML_SERVICE_TOKEN: ${ML_SERVICE_TOKEN}
+  METRICS_TOKEN: ${METRICS_TOKEN}
+  OPS_HEALTH_TOKEN: ${OPS_HEALTH_TOKEN}
+  INTEGRATION_ENCRYPTION_KEY: ${INTEGRATION_ENCRYPTION_KEY}
+  # Optional error tracking; empty leaves it off (app/core/error_tracking.py).
+  SENTRY_DSN: ${SENTRY_DSN}
+  FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID}
+  FIREBASE_CREDENTIALS_PATH: /run/secrets/firebase.json
+  FIREBASE_WEB_API_KEY: ${FIREBASE_WEB_API_KEY}
+  DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY}
+  ALLOWED_ORIGINS: '["https://${SANKET_DOMAIN}"]'
+  APP_BASE_URL: https://${SANKET_DOMAIN}
+  PUBLIC_WEBHOOK_BASE_URL: https://${SANKET_DOMAIN}
+  # Caddy puts the visitor in X-Forwarded-For and nginx appends Caddy, so the
+  # visitor is two hops back. With 1, every visitor would share Caddy's address
+  # and one rate limit (the 10-a-minute sign-up limit would lock out everyone).
+  TRUSTED_PROXY_COUNT: "2"
+
+services:
+  caddy:
+    image: caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+    restart: unless-stopped
+    mem_limit: 128m
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      SANKET_DOMAIN: ${SANKET_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - frontend
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging: *logging
+
+  frontend:
+    image: ${FRONTEND_IMAGE}
+    restart: unless-stopped
+    mem_limit: 128m
+    volumes:
+      # Firebase web config for this server, written by deploy.sh from .env,
+      # so the image itself carries no environment.
+      - ./state/sanket-config.js:/usr/share/nginx/html/sanket-config.js:ro
+    depends_on:
+      - backend
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/healthz"]
+      interval: 30s
+      timeout: 4s
+      retries: 3
+    logging: *logging
+
+  backend:
+    stop_grace_period: 30s
+    image: ${BACKEND_IMAGE}
+    restart: unless-stopped
+    mem_limit: 1536m
+    environment:
+      <<: *backend-env
+      WORKERS: "2"
+      PROMETHEUS_MULTIPROC_DIR: /tmp/sanket-prom
+    tmpfs:
+      - /tmp/sanket-prom:uid=1000,gid=1000,mode=0700,size=32m
+    volumes:
+      - ./secrets/firebase.json:/run/secrets/firebase.json:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      # Liveness only: restarting the API does not fix a database outage.
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/livez"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    logging: *logging
+
+  worker:
+    stop_grace_period: 90s
+    image: ${BACKEND_IMAGE}
+    restart: unless-stopped
+    mem_limit: 1024m
+    command: ["python", "-m", "arq", "app.workers.forecast_worker.WorkerSettings"]
+    environment:
+      <<: *backend-env
+      ENABLE_PLATFORM_POOL: "false"
+      ENABLE_SCHEDULER_POOL: "false"
+    volumes:
+      - ./secrets/firebase.json:/run/secrets/firebase.json:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-m", "arq", "--check", "app.workers.forecast_worker.WorkerSettings"]
+      interval: 60s
+      timeout: 15s
+      retries: 3
+      start_period: 60s
+    logging: *logging
+
+  ml-api:
+    stop_grace_period: 60s
+    image: ${ML_IMAGE}
+    restart: unless-stopped
+    mem_limit: 5120m
+    environment:
+      ML_DATABASE_URL: ${ML_DATABASE_URL}
+      ML_SERVICE_TOKEN: ${ML_SERVICE_TOKEN}
+      ML_DB_POOL_SIZE: "3"
+      ML_DB_MAX_OVERFLOW: "2"
+      ML_REQUIRE_AUTH: "true"
+      ML_CHRONOS_PRELOAD_ON_STARTUP: "true"
+      ML_CHRONOS_REPO: amazon/chronos-2
+      ML_ZERO_SHOT_CROSS_LEARNING: "true"
+      ML_DEVICE: cpu
+      OMP_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+      ML_ARTIFACT_ROOT: /app/artifacts
+      ML_ARTIFACT_SIGNING_KEY: ${ML_ARTIFACT_SIGNING_KEY}
+      ML_MODEL_REGISTRY_URI: "file:/app/mlruns"
+      MLFLOW_ALLOW_FILE_STORE: "true"
+      # Two cores: two forecasts at a time, the rest wait or get a 429.
+      ML_INFERENCE_MAX_CONCURRENT: "2"
+      ML_INFERENCE_MAX_QUEUED: "16"
+      ML_INFERENCE_TENANT_RATE_PER_MIN: "30"
+      ML_INFERENCE_TENANT_BURST: "10"
+      ML_INFERENCE_ACQUIRE_TIMEOUT_S: "20"
+      # Optional error tracking, same project as the API; empty leaves it off.
+      ML_SENTRY_DSN: ${SENTRY_DSN}
+      ML_ENVIRONMENT: production
+      ML_METRICS_TOKEN: ${METRICS_TOKEN}
+    volumes:
+      # Model weights are baked into the image (/opt/hf-cache); a volume there
+      # would keep the first image's weights forever.
+      - ml_artifacts:/app/artifacts
+      - mlflow_runs:/app/mlruns
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8001/ready"]
+      interval: 30s
+      timeout: 8s
+      retries: 5
+      # Loading Chronos-2 on two ARM cores takes minutes; failures before this
+      # do not count, so the watchdog never restarts a model that is loading.
+      start_period: 900s
+    logging: *logging
+
+  release-worker:
+    image: ${ML_IMAGE}
+    profiles: [model-release]
+    restart: "on-failure:3"
+    mem_limit: 3072m
+    command:
+      - sh
+      - -ec
+      - |
+        awk '/^MemTotal:/ { ok = ($$2 >= 15728640) } END { exit !ok }' /proc/meminfo ||
+          { echo "Model release requires a larger host (16 GiB or more)" >&2; exit 1; }
+        exec python -m arq sanket_ml.inference.release_worker.WorkerSettings
+    environment:
+      ML_DATABASE_URL: ${ML_DATABASE_URL}
+      ML_DB_POOL_SIZE: "2"
+      ML_DB_MAX_OVERFLOW: "1"
+      ML_SENTRY_DSN: ${SENTRY_DSN}
+      ML_ENVIRONMENT: production
+      ML_SERVICE_TOKEN: ${ML_SERVICE_TOKEN}
+      ML_REQUIRE_AUTH: "true"
+      ML_METRICS_TOKEN: ${METRICS_TOKEN}
+      ML_RELEASE_REDIS_URL: ${REDIS_URL}
+      ML_ARTIFACT_ROOT: /app/artifacts
+      ML_ARTIFACT_SIGNING_KEY: ${ML_ARTIFACT_SIGNING_KEY}
+      ML_DEVICE: cpu
+      OMP_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+    volumes:
+      - ml_artifacts:/app/artifacts
+    depends_on:
+      ml-api:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-m", "arq", "--check", "sanket_ml.inference.release_worker.WorkerSettings"]
+      interval: 30s
+      timeout: 8s
+      start_period: 60s
+    stop_grace_period: 90s
+    logging: *logging
+
+  postgres:
+    stop_grace_period: 120s
+    image: pgvector/pgvector:pg16@sha256:e6d8e5e37ceb25639628e11ca011b90ff6f2b7beb9c2698b2575f3b0038a4c30
+    restart: unless-stopped
+    mem_limit: 2048m
+    shm_size: 256m
+    command: ["postgres", "-c", "config_file=/etc/postgresql/postgresql.conf"]
+    environment:
+      POSTGRES_DB: sanket
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      # Built by deploy.sh from backend/sql without the dev-only seed. Read on
+      # the first boot of an empty volume only.
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+      # postgresql.conf, pg_hba.conf, and pg_hba.standby.conf once
+      # standby/setup-primary.sh has written it.
+      - ./postgres:/etc/postgresql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d sanket"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    logging: *logging
+
+  redis:
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    restart: unless-stopped
+    mem_limit: 384m
+    # The password goes into a config file inside the container, so it never
+    # appears in `ps` or in the container's recorded command.
+    command:
+      - sh
+      - -c
+      - 'umask 077 && printf "requirepass %s\nappendonly yes\nmaxmemory-policy noeviction\nmaxmemory 256mb\n" "$$REDIS_PASSWORD" > /tmp/redis.conf && chown redis:redis /tmp/redis.conf && exec docker-entrypoint.sh redis-server /tmp/redis.conf'
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -q PONG']
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    logging: *logging
+
+  # Opt-in: docker compose --profile monitoring up -d, then reach them over an
+  # SSH tunnel (ssh -L 3005:127.0.0.1:3005 ...). Too much memory to run always.
+  alertmanager:
+    image: prom/alertmanager:v0.28.1@sha256:27c475db5fb156cab31d5c18a4251ac7ed567746a2483ff264516437a39b15ba
+    profiles: [monitoring]
+    restart: unless-stopped
+    mem_limit: 128m
+    ports: ["127.0.0.1:9093:9093"]
+    command: ["--config.file=/etc/alertmanager/alertmanager.yml", "--cluster.listen-address="]
+    volumes:
+      - ./monitoring/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - ./secrets/alert_webhook:/etc/alertmanager/alert_webhook:ro
+      - alerts_data:/alertmanager
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:9093/-/healthy"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging: *logging
+
+  node-exporter:
+    image: prom/node-exporter:v1.9.1@sha256:d00a542e409ee618a4edc67da14dd48c5da66726bbd5537ab2af9c1dfc442c8a
+    profiles: [monitoring]
+    restart: unless-stopped
+    mem_limit: 80m
+    command: ["--path.rootfs=/host", "--collector.textfile.directory=/metrics"]
+    pid: host
+    volumes:
+      - /:/host:ro,rslave
+      - ./state/metrics:/metrics:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:9100/metrics"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging: *logging
+
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:v0.17.1@sha256:38606faa38c54787525fb0ff2fd6b41b4cfb75d455c1df294927c5f611699b17
+    profiles: [monitoring]
+    restart: unless-stopped
+    mem_limit: 80m
+    environment:
+      DATA_SOURCE_URI: postgres:5432/sanket?sslmode=disable
+      DATA_SOURCE_USER: sanket_monitor
+      DATA_SOURCE_PASS: ${PG_EXPORTER_PASSWORD}
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:9187/metrics"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging: *logging
+
+  redis-exporter:
+    image: oliver006/redis_exporter:v1.74.0@sha256:88862b6fc5004ead3495c16d5ba548b14e898fe6d22e7c5b93bf3df83823a9a5
+    profiles: [monitoring]
+    restart: unless-stopped
+    mem_limit: 64m
+    environment:
+      REDIS_ADDR: redis://redis:6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    healthcheck:
+      test: ["CMD", "/redis_exporter", "--version"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging: *logging
+
+  prometheus:
+    image: prom/prometheus:v2.54.1@sha256:f6639335d34a77d9d9db382b92eeb7fc00934be8eae81dbc03b31cfe90411a94
+    profiles: [monitoring]
+    restart: unless-stopped
+    mem_limit: 512m
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=15d
+      - --web.enable-lifecycle
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./secrets/metrics_token:/etc/prometheus/metrics_token:ro
+      - prometheus_data:/prometheus
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:9090/-/healthy"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging: *logging
+
+  grafana:
+    image: grafana/grafana:11.2.0@sha256:408afb9726de5122b00a2576763a8a57a3c86d5b0eff5305bc994ceb3eb96c3f
+    profiles: [monitoring]
+    restart: unless-stopped
+    mem_limit: 256m
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+    ports:
+      - "127.0.0.1:3005:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/datasource.yml:/etc/grafana/provisioning/datasources/prometheus.yml:ro
+      - ./monitoring/dashboards.yml:/etc/grafana/provisioning/dashboards/sanket.yml:ro
+      - ./monitoring/sanket-overview.json:/var/lib/sanket-dashboards/sanket-overview.json:ro
+    depends_on:
+      - prometheus
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:3000/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging: *logging
+
+volumes:
+  alerts_data:
+  postgres_data:
+  redis_data:
+  ml_artifacts:
+  mlflow_runs:
+  caddy_data:
+  caddy_config:
+  prometheus_data:
+  grafana_data:

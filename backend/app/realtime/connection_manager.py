@@ -8,6 +8,7 @@ fired in pod A reach subscribers connected to pod B.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import uuid
 from collections import defaultdict
@@ -40,7 +41,14 @@ class ConnectionManager:
                 "realtime.redis.import_failed", msg="pip install redis>=5 for multi-replica fan-out"
             )
             return
-        self._redis = redis.from_url(self._redis_url, decode_responses=True)
+        self._redis = redis.from_url(
+            self._redis_url,
+            decode_responses=True,
+            socket_connect_timeout=2,
+            socket_timeout=2,
+            health_check_interval=30,
+            retry_on_timeout=True,
+        )
         # Single global subscriber that filters by tenant locally
         self._pubsub_task = asyncio.create_task(self._consume_redis())
         log.info("realtime.redis.connected", url=self._redis_url.split("@")[-1])
@@ -59,14 +67,25 @@ class ConnectionManager:
         except ImportError:
             log.warning("realtime.redis.import_failed", msg="pip install redis>=5 for fan-out")
             return
-        self._redis = redis.from_url(self._redis_url, decode_responses=True)
+        self._redis = redis.from_url(
+            self._redis_url,
+            decode_responses=True,
+            socket_connect_timeout=2,
+            socket_timeout=2,
+            health_check_interval=30,
+            retry_on_timeout=True,
+        )
         log.info("realtime.redis.publisher_attached")
 
     async def shutdown(self) -> None:
         if self._pubsub_task:
             self._pubsub_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await self._pubsub_task
+            self._pubsub_task = None
         if self._redis:
-            await self._redis.close()
+            await self._redis.aclose()
+            self._redis = None
         async with self._lock:
             for sockets in self._connections.values():
                 for ws in list(sockets):
@@ -104,7 +123,7 @@ class ConnectionManager:
             try:
                 await self._redis.publish(event.channel(), json.dumps(event.to_wire(), default=str))
             except Exception as exc:
-                log.error("realtime.redis.publish_failed", error=str(exc))
+                log.error("realtime.redis.publish_failed", error=type(exc).__name__)
 
     async def _broadcast_local(self, event: RealtimeEvent) -> None:
         sockets = list(self._connections.get(event.tenant_id, set()))
@@ -129,24 +148,30 @@ class ConnectionManager:
 
     async def _consume_redis(self) -> None:
         assert self._redis is not None
-        pubsub = self._redis.pubsub()
-        # Subscribe to all tenant channels via pattern
-        await pubsub.psubscribe("sanket:tenant:*")
-        log.info("realtime.redis.psubscribed")
-        try:
-            async for msg in pubsub.listen():
-                if msg.get("type") != "pmessage":
-                    continue
+        delay = 0.5
+        while True:
+            try:
+                pubsub = self._redis.pubsub()
                 try:
-                    data = json.loads(msg["data"])
-                    event = RealtimeEvent.model_validate(data)
-                except Exception as exc:
-                    log.warning("realtime.redis.decode_failed", error=str(exc))
-                    continue
-                await self._broadcast_local(event)
-        except asyncio.CancelledError:
-            log.info("realtime.redis.consumer_cancelled")
-            raise
+                    await pubsub.psubscribe("sanket:tenant:*")
+                    log.info("realtime.redis.psubscribed")
+                    while True:
+                        msg = await pubsub.get_message(ignore_subscribe_messages=True, timeout=1)
+                        delay = 0.5
+                        if not msg or msg.get("type") != "pmessage":
+                            continue
+                        try:
+                            event = RealtimeEvent.model_validate(json.loads(msg["data"]))
+                        except Exception as exc:
+                            log.warning("realtime.redis.decode_failed", error=type(exc).__name__)
+                            continue
+                        await self._broadcast_local(event)
+                finally:
+                    await pubsub.aclose()
+            except Exception as exc:
+                log.warning("realtime.redis.reconnecting", error=type(exc).__name__, delay=delay)
+                await asyncio.sleep(delay)
+                delay = min(delay * 2, 30)
 
 
 _GLOBAL_MANAGER: ConnectionManager | None = None

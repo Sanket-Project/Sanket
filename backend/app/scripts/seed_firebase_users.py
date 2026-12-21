@@ -48,39 +48,40 @@ async def seed_firebase_users(default_password: str | None, reset_password: bool
     db = Database(settings)
     provisioned = 0
     try:
-        async with db.session_no_rls() as session:
-            users = (await session.scalars(select(User).where(User.is_active.is_(True)))).all()
-            # Preload tenants: the industry claim comes from the workspace, not
-            # from the member, so a stale user row cannot seed a wrong claim.
-            tenants = {t.id: t for t in (await session.scalars(select(Tenant))).all()}
-            for user in users:
-                tenant = tenants.get(user.tenant_id)
-                if tenant is None:
-                    log.warning("seed_firebase_users.tenant_missing", email=user.email)
-                    continue
-                uid = verifier.create_or_get_user(
-                    email=user.email,
-                    password=default_password,
-                    display_name=user.full_name,
-                    reset_password=reset_password,
-                )
-                verifier.set_user_claims(
-                    uid,
-                    puid=str(user.id),
-                    tid=str(user.tenant_id),
-                    role=user.role.value,
-                    ind=tenant.industry.value,
-                )
-                await session.execute(
-                    update(User).where(User.id == user.id).values(firebase_uid=uid)
-                )
-                provisioned += 1
-                log.info(
-                    "seed_firebase_users.provisioned",
-                    email=user.email,
-                    uid=uid,
-                    role=user.role.value,
-                )
+        for tenant_id in await db.worker_tenant_ids("firebase_provision"):
+            async with db.session(str(tenant_id)) as session:
+                users = (await session.scalars(select(User).where(User.is_active.is_(True)))).all()
+                # Preload tenants: the industry claim comes from the workspace, not
+                # from the member, so a stale user row cannot seed a wrong claim.
+                tenants = {t.id: t for t in (await session.scalars(select(Tenant))).all()}
+                for user in users:
+                    tenant = tenants.get(user.tenant_id)
+                    if tenant is None:
+                        log.warning("seed_firebase_users.tenant_missing", user_id=str(user.id))
+                        continue
+                    uid = verifier.create_or_get_user(
+                        email=user.email,
+                        password=default_password,
+                        display_name=user.full_name,
+                        reset_password=reset_password,
+                    )
+                    verifier.set_user_claims(
+                        uid,
+                        puid=str(user.id),
+                        tid=str(user.tenant_id),
+                        role=user.role.value,
+                        ind=tenant.industry.value,
+                    )
+                    await session.execute(
+                        update(User).where(User.id == user.id).values(firebase_uid=uid)
+                    )
+                    provisioned += 1
+                    log.info(
+                        "seed_firebase_users.provisioned",
+                        user_id=str(user.id),
+                        uid=uid,
+                        role=user.role.value,
+                    )
     finally:
         await db.close()
 

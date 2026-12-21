@@ -1,0 +1,104 @@
+{
+  "provenance": "user_confirmed_simulated",
+  "production_gate_passed": false,
+  "source_sha256": "af6ef52adcede70d8b9b77bfbda006909d66f2ff2ff7ccc830b7f8a26515659a",
+  "rows": 34370,
+  "sale_rows": 33000,
+  "skus": 1199,
+  "calendar": "W-MON-UTC",
+  "naive_timestamps_assumed_utc": true,
+  "horizon_weeks": 2,
+  "selection": "top 12 complete-history SKUs by training-only gross units",
+  "seasonal_naive52": "unavailable: fewer than 52 weeks of training history",
+  "num_samples": 20,
+  "seed": 42,
+  "model_repo": "amazon/chronos-t5-small",
+  "model_revision": "a971ba21945c4f1796b17a91fe69214b5f4ad472",
+  "versions": {
+    "torch": "2.12.1",
+    "transformers": "5.12.1",
+    "chronos-forecasting": "2.3.0",
+    "numpy": "2.4.6",
+    "pandas": "2.3.3"
+  },
+  "folds": [
+    {
+      "origin": "2026-08-31",
+      "complete_training_skus": 25,
+      "selected_skus": 12,
+      "unknown_test_weeks_excluded": 3,
+      "metrics": {
+        "chronos": {
+          "n_obs": 21,
+          "wape_pct": 48.14573720097542,
+          "bias_pct": -16.9379024207592
+        },
+        "last_value": {
+          "n_obs": 21,
+          "wape_pct": 67.5,
+          "bias_pct": 5.0
+        },
+        "moving_average4": {
+          "n_obs": 21,
+          "wape_pct": 53.43750000000001,
+          "bias_pct": 2.8125
+        }
+      },
+      "chronos_80pct_interval_coverage": 0.6190476190476191,
+      "repeat_identical": true,
+      "two_inferences_seconds": 19.230869300008635
+    },
+    {
+      "origin": "2026-09-14",
+      "complete_training_skus": 16,
+      "selected_skus": 12,
+      "unknown_test_weeks_excluded": 1,
+      "metrics": {
+        "chronos": {
+          "n_obs": 23,
+          "wape_pct": 41.036792516708374,
+          "bias_pct": -6.981291691462199
+        },
+        "last_value": {
+          "n_obs": 23,
+          "wape_pct": 52.0,
+          "bias_pct": 28.000000000000004
+        },
+        "moving_average4": {
+          "n_obs": 23,
+          "wape_pct": 39.666666666666664,
+          "bias_pct": 10.333333333333334
+        }
+      },
+      "chronos_80pct_interval_coverage": 0.7391304347826086,
+      "repeat_identical": true,
+      "two_inferences_seconds": 2.7684999000048265
+    },
+    {
+      "origin": "2026-10-05",
+      "complete_training_skus": 14,
+      "selected_skus": 12,
+      "unknown_test_weeks_excluded": 1,
+      "metrics": {
+        "chronos": {
+          "n_obs": 23,
+          "wape_pct": 62.85537002012902,
+          "bias_pct": -19.55133393867729
+        },
+        "last_value": {
+          "n_obs": 23,
+          "wape_pct": 58.76288659793815,
+          "bias_pct": -5.154639175257731
+        },
+        "moving_average4": {
+          "n_obs": 23,
+          "wape_pct": 62.11340206185567,
+          "bias_pct": -4.381443298969072
+        }
+      },
+      "chronos_80pct_interval_coverage": 0.6956521739130435,
+      "repeat_identical": true,
+      "two_inferences_seconds": 3.210851800002274
+    }
+  ]
+}

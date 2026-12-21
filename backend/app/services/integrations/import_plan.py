@@ -3,22 +3,54 @@
 Deterministic first. The AI suggestion (``import_plan`` task) may fill fields the
 rules left unmapped and pick destinations; it never overrides a rules mapping.
 """
+
 from __future__ import annotations
 
 from app.services.integrations.file_import import _build_header_map, _norm
 
 DESTINATIONS = ("products", "inventory", "sales", "period_sales")
 
-#: Fields each destination reads. ``style`` and ``cogs`` exist only for the planner.
+#: Fields each destination reads. ``cogs`` exists only for the planner; ``product`` and
+#: ``style`` tell the catalogue which product a SKU belongs to.
 DESTINATION_FIELDS: dict[str, tuple[str, ...]] = {
-    "products": ("sku", "name", "brand", "category", "description", "gtin", "price", "size", "color", "currency"),
+    "products": (
+        "sku",
+        "name",
+        "brand",
+        "category",
+        "description",
+        "gtin",
+        "price",
+        "size",
+        "color",
+        "currency",
+        "product",
+        "style",
+    ),
     "inventory": ("sku", "available", "reserved", "inbound", "warehouse"),
-    "sales": ("sku", "name", "quantity", "timestamp", "price", "revenue", "discount", "channel", "region",
-              "order_id", "line_id", "in_stock", "stockout", "returns", "warehouse", "currency"),
+    "sales": (
+        "sku",
+        "name",
+        "quantity",
+        "timestamp",
+        "price",
+        "revenue",
+        "discount",
+        "channel",
+        "region",
+        "order_id",
+        "line_id",
+        "in_stock",
+        "stockout",
+        "returns",
+        "warehouse",
+        "currency",
+    ),
     "period_sales": ("sku", "quantity", "revenue", "cogs", "warehouse"),
 }
-PLAN_FIELDS: tuple[str, ...] = tuple(dict.fromkeys(
-    [f for fields in DESTINATION_FIELDS.values() for f in fields] + ["style"]))
+PLAN_FIELDS: tuple[str, ...] = tuple(
+    dict.fromkeys([f for fields in DESTINATION_FIELDS.values() for f in fields] + ["style"])
+)
 
 #: Any-of groups that must each have a mapped field.
 REQUIRED: dict[str, list[tuple[str, ...]]] = {
@@ -42,12 +74,21 @@ _EXTRA: dict[str, set[str]] = {
 _RETAIL = ("retailprice", "mrp", "sellingprice", "saleprice", "price", "unitprice")
 
 
+def is_piece_code(label: str) -> bool:
+    """An item code that names one physical piece (POS Stock No, barcode), not a SKU."""
+    return _norm(label or "") in _EXTRA["sku"]
+
+
 def rules_mapping(columns) -> dict[str, str]:
     """field → column id from header names alone."""
-    by_label = {}
+    by_label: dict[str, str] = {}
     for column in columns:
         by_label.setdefault(column.label, column.id)
-    mapping = {f: by_label[label] for f, label in _build_header_map(list(by_label)).items() if f in PLAN_FIELDS}
+    mapping = {
+        f: by_label[label]
+        for f, label in _build_header_map(list(by_label)).items()
+        if f in PLAN_FIELDS
+    }
     norms = {column.id: _norm(column.label) for column in columns}
     retail = next((cid for name in _RETAIL for cid, n in norms.items() if n == name), None)
     if retail:
@@ -79,8 +120,12 @@ def rules_destinations(mapping: dict[str, str], columns) -> tuple[list[str], str
         quantity = "period_sales"
     else:
         quantity = None
-    catalogue = any(f in mapping for f in ("brand", "category", "price", "description", "size", "color"))
-    destinations = (["products"] if catalogue or quantity is None else []) + ([quantity] if quantity else [])
+    catalogue = any(
+        f in mapping for f in ("brand", "category", "price", "description", "size", "color")
+    )
+    destinations = (["products"] if catalogue or quantity is None else []) + (
+        [quantity] if quantity else []
+    )
     return destinations, None
 
 
@@ -91,7 +136,9 @@ def missing_fields(destination: str, mapping: dict[str, str], *, period) -> list
     return missing
 
 
-def merge_ai(mapping: dict[str, str], destinations: list[str], suggestion: dict) -> tuple[dict, list[str], dict]:
+def merge_ai(
+    mapping: dict[str, str], destinations: list[str], suggestion: dict
+) -> tuple[dict, list[str], dict]:
     """Fill unmapped fields from an AI suggestion; take its destinations when it gave valid ones."""
     merged = dict(mapping)
     provenance: dict[str, str] = {}
@@ -102,4 +149,3 @@ def merge_ai(mapping: dict[str, str], destinations: list[str], suggestion: dict)
             provenance[column] = "ai"
     proposed = [d for d in suggestion.get("destinations", []) if d in DESTINATIONS]
     return merged, (proposed or list(destinations)), provenance
-

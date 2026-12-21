@@ -56,6 +56,10 @@ log = structlog.get_logger(__name__)
 _PROGRESS_TOTAL = 4  # data → fit → ensemble → validate (persist handled by caller)
 
 
+class MLBaselineUnavailableError(RuntimeError):
+    """The ML service gave no baseline; the message says why, in plain words."""
+
+
 @dataclass
 class HybridComputeResult:
     """Pure compute output plus the adjuster params needed for the audit row."""
@@ -101,17 +105,47 @@ def _progress_event(
     )
 
 
+def _ml_rejection_reason(response: httpx.Response) -> str:
+    """The ML service's own reason when it is meant for people, else a plain summary.
+
+    ML's 4xx details (no history, stale history, busy, throttled) are written
+    for the user. A 401/403 is our misconfiguration, never the user's session.
+    """
+    status = response.status_code
+    if status in (401, 403):
+        # Operators get the fix in the log (hybrid.ml_api.http_error); users get plain words.
+        log.error(
+            "hybrid.ml_api.auth_error",
+            status=status,
+            hint="Check ML_SERVICE_TOKEN matches between backend and ML service",
+        )
+        return (
+            "The app could not sign in to the forecast engine. This is a setup problem on our "
+            "side, not your data; please contact support."
+        )
+    try:
+        detail = response.json().get("detail")
+    except Exception:  # noqa: BLE001 - a non-JSON body has no usable detail
+        detail = None
+    if status < 500 and isinstance(detail, str) and detail:
+        return detail
+    if status == 503:
+        return "The forecast engine is not ready yet (its model is still loading or unavailable). Try again in a minute."
+    return f"The forecast engine failed (HTTP {status}). Try again; if it keeps failing, contact support."
+
+
 async def _fetch_ml_baseline(
     tenant_id: uuid.UUID,
     industry: str,
     horizon_weeks: int,
     http_client: httpx.AsyncClient | None = None,
-) -> dict | None:
+) -> dict:
     """Call ml-api/forecast for the real probabilistic baseline.
 
-    Returns the parsed JSON body on success, or None if the ML service is
-    unreachable / errored — the caller then fails the run honestly (no synthetic
-    baseline is ever substituted).
+    Asks ML to cover SKUs with short or no history too (``estimate_missing``),
+    each labelled with its basis. Raises ``MLBaselineUnavailableError`` with the
+    actual reason when there is no baseline; no synthetic baseline is ever
+    substituted.
     """
     settings = get_settings()
     url = f"{settings.ml_api_url.rstrip('/')}/forecast"
@@ -120,6 +154,8 @@ async def _fetch_ml_baseline(
         "industry": industry,
         "horizon": horizon_weeks,
         "force_zero_shot": False,
+        "scenario_baseline": True,
+        "estimate_missing": True,
     }
     headers = {"Authorization": f"Bearer {settings.ml_service_token_effective}"}
     try:
@@ -132,10 +168,17 @@ async def _fetch_ml_baseline(
                 r = await client.post(url, json=payload, headers=headers)
         r.raise_for_status()
         return r.json()
-    except httpx.TimeoutException:
+    except httpx.TimeoutException as exc:
         log.warning("hybrid.ml_api.timeout", url=url, timeout=settings.ml_api_timeout_s)
+        raise MLBaselineUnavailableError(
+            f"The forecast engine did not answer within {settings.ml_api_timeout_s:.0f} seconds. "
+            "Try again; if it keeps happening, check that the ML service is not overloaded."
+        ) from exc
     except httpx.ConnectError as exc:
         log.warning("hybrid.ml_api.unreachable", url=url, error=str(exc))
+        raise MLBaselineUnavailableError(
+            "The forecast engine (ML service) is not reachable. Start it, then run the scenario again."
+        ) from exc
     except httpx.HTTPStatusError as exc:
         log.warning(
             "hybrid.ml_api.http_error",
@@ -143,9 +186,12 @@ async def _fetch_ml_baseline(
             status=exc.response.status_code,
             body=exc.response.text[:200],
         )
+        raise MLBaselineUnavailableError(_ml_rejection_reason(exc.response)) from exc
     except Exception as exc:
         log.exception("hybrid.ml_api.unexpected", error=str(exc))
-    return None
+        raise MLBaselineUnavailableError(
+            "The forecast engine failed unexpectedly. Try again; if it keeps failing, check the ML service log."
+        ) from exc
 
 
 async def compute_hybrid_forecast(
@@ -163,6 +209,8 @@ async def compute_hybrid_forecast(
     Emits ``forecast.run.progress`` events through ``realtime`` (if provided) so
     the UI can show a live progress bar while the ~60s ML inference runs.
     """
+    if body.include_alerts:
+        raise ValueError("Unvalidated trend scenarios cannot generate operational alerts")
     industry = IndustryCode(industry_code)
     # body.horizon_weeks is normally resolved at the router; guard the worker /
     # direct-call paths so an omitted horizon still falls back to the archetype default.
@@ -247,12 +295,13 @@ async def compute_hybrid_forecast(
     if not all_unique_id:
         # No fabricated baseline: the ML service is required to produce a real
         # probabilistic forecast. Fail honestly so the run surfaces the reason.
-        log.warning("hybrid.baseline.unavailable", reason="ml_empty_or_unreachable")
-        raise RuntimeError(
-            "ML baseline unavailable: the ml-api returned no forecast rows or was "
-            "unreachable. Ensure the ML inference API is running and a model "
-            "(trained or Chronos zero-shot) is loaded, then retry."
+        log.warning("hybrid.baseline.unavailable", reason="ml_no_rows_for_active_skus")
+        raise MLBaselineUnavailableError(
+            "The forecast engine returned no forecast for any active SKU in this workspace. "
+            "Check that your sales are linked to the SKUs in your catalogue, then run the scenario again."
         )
+    # How each SKU was forecast: its own full history unless ML says otherwise.
+    estimated = {str(e.get("sku_id")): e for e in (ml_response.get("estimated") or [])}
 
     baseline = ForecastQuantiles(
         unique_id=all_unique_id,
@@ -324,7 +373,9 @@ async def compute_hybrid_forecast(
     # ── 5. (Optional) shortage alerts ───────────────────────────────────────
     await _emit(
         realtime,
-        _progress_event(tenant_id, industry_code, run_id, "validate", 4, "Scanning for shortages"),
+        _progress_event(
+            tenant_id, industry_code, run_id, "validate", 4, "Preparing scenario summary"
+        ),
     )
     alerts_count = 0
     if body.include_alerts:
@@ -406,9 +457,13 @@ async def compute_hybrid_forecast(
     # ── 6. Shape response ──────────────────────────────────────────────────
     series_payload: list[HybridForecastSeriesOut] = []
     sku_lookup = {str(s.id): s for s in sku_list}
+    coverage: dict[str, int] = {}
     for sku_id in set(result.adjusted.unique_id):
         mask = [u == sku_id for u in result.adjusted.unique_id]
         ds_str = [str(d) for d, m in zip(result.adjusted.ds, mask, strict=False) if m]
+        how = estimated.get(sku_id, {})
+        basis = how.get("basis") or "history"
+        coverage[basis] = coverage.get(basis, 0) + 1
         series_payload.append(
             HybridForecastSeriesOut(
                 sku_id=sku_id,
@@ -418,6 +473,9 @@ async def compute_hybrid_forecast(
                 p50=[float(v) for v, m in zip(result.adjusted.p50, mask, strict=False) if m],
                 p90=[float(v) for v, m in zip(result.adjusted.p90, mask, strict=False) if m],
                 baseline_p50=per_sku_baseline.get(sku_id, {}).get("p50", []),
+                basis=basis,
+                peer_scope=how.get("peer_scope"),
+                peer_count=how.get("peer_count"),
             )
         )
 
@@ -433,9 +491,12 @@ async def compute_hybrid_forecast(
         series=series_payload,
         alerts_generated=alerts_count,
         data_source=baseline_source,
-        calendar=(ml_response or {}).get("calendar"),
-        history_end=(ml_response or {}).get("history_end"),
-        omitted=(ml_response or {}).get("omitted") or [],
+        calendar=ml_response.get("calendar"),
+        history_end=ml_response.get("history_end"),
+        first_forecast_week=ml_response.get("first_forecast_week"),
+        bridged_weeks=int(ml_response.get("bridged_weeks") or 0),
+        coverage=coverage,
+        omitted=ml_response.get("omitted") or [],
     )
 
     return HybridComputeResult(
@@ -449,7 +510,9 @@ async def compute_hybrid_forecast(
     )
 
 
-def _trend_out(trend: Any, industry: IndustryCode, *, records: list, now: datetime) -> TrendScoreOut:
+def _trend_out(
+    trend: Any, industry: IndustryCode, *, records: list, now: datetime
+) -> TrendScoreOut:
     """The hybrid run's trend, with its evidence and no agreement from too little.
 
     A trend computed from zero samples has volatility 0, which the UI used to
@@ -517,12 +580,11 @@ async def _persist_accuracy_snapshot(
                     # What accuracy needs to score this run honestly: which
                     # calendar its dates use and where its history ended.
                     metrics={
-                        "mode": "hybrid",
+                        "mode": "scenario",
+                        "validation_status": out.validation_status,
                         "calendar": out.calendar,
                         "history_end": (
-                            out.history_end.isoformat()
-                            if hasattr(out.history_end, "isoformat")
-                            else out.history_end
+                            out.history_end.isoformat() if out.history_end is not None else None
                         ),
                     },
                 )
@@ -533,6 +595,9 @@ async def _persist_accuracy_snapshot(
             # (observed in testing: "Key is not present in table
             # forecast_runs" even though the run row was added first).
             await session.flush()
+            from sqlalchemy.dialects.postgresql import insert
+
+            batch: list[dict[str, Any]] = []
             for s in out.series:
                 try:
                     sku_uuid = uuid.UUID(s.sku_id)
@@ -540,31 +605,38 @@ async def _persist_accuracy_snapshot(
                     continue
                 for ds, p10, p50, p90 in zip(s.ds, s.p10, s.p50, s.p90, strict=False):
                     forecast_date = datetime.fromisoformat(ds).date() if isinstance(ds, str) else ds
-                    session.add(
-                        ForecastResult(
-                            id=uuid.uuid4(),
-                            tenant_id=tenant_id,
-                            run_id=run_row_id,
-                            sku_id=sku_uuid,
-                            forecast_date=forecast_date,
-                            p10=D(str(round(p10, 4))),
-                            p50=D(str(round(p50, 4))),
-                            p90=D(str(round(p90, 4))),
-                            model_name="hybrid-trend-fused",
-                        )
+                    batch.append(
+                        {
+                            "id": uuid.uuid4(),
+                            "tenant_id": tenant_id,
+                            "run_id": run_row_id,
+                            "sku_id": sku_uuid,
+                            "forecast_date": forecast_date,
+                            "p10": D(str(round(p10, 4))),
+                            "p50": D(str(round(p50, 4))),
+                            "p90": D(str(round(p90, 4))),
+                            "model_name": "hybrid-trend-fused",
+                        }
                     )
+                    if len(batch) >= 1000:
+                        await session.execute(insert(ForecastResult), batch)
+                        batch = []
+            if batch:
+                await session.execute(insert(ForecastResult), batch)
             await session.flush()
             try:
                 async with session.begin_nested():
                     from app.services.location_forecast import split_run_by_location
 
                     await split_run_by_location(
-                        session, tenant_id=tenant_id, industry=industry_code,
-                        run_id=run_row_id, now=datetime.now(UTC),
+                        session,
+                        tenant_id=tenant_id,
+                        industry=industry_code,
+                        run_id=run_row_id,
+                        now=datetime.now(UTC),
                     )
             except Exception as exc:  # pragma: no cover - never lose the SKU snapshot
                 log.warning("hybrid.run.location_split_failed", error=str(exc))
-            await session.commit()
         log.info(
             "hybrid.run.accuracy_snapshot_saved",
             tenant=str(tenant_id),

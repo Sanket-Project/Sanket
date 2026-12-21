@@ -52,6 +52,8 @@ artifacts/
 # ── Database / backups ─────────────────────────────────────────────────────
 *.dump
 *.sql.gz
+# Operator backup files can contain credentials even without an .env suffix.
+/backups/
 
 # ── Local agent / tooling state ────────────────────────────────────────────
 .claude/settings.local.json
@@ -77,3 +79,5 @@ archive/secrets/
 
 # Local provider credential supplied outside source control
 /DeepSeek API Key.txt
+.superpowers/
+/secrets/alert_webhook

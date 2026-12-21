@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { communicationsApi, type CommunicationStatus, type SummaryLanguage } from "@/api/communications";
 import { Button } from "@/components/ui/Button";
+import { Select } from "@/components/ui/Select";
 import { useAuthStore } from "@/stores/auth";
 
 
@@ -21,12 +22,12 @@ function PreferencesForm({ data }: { data: CommunicationStatus }) {
     void client.invalidateQueries({ queryKey: ["communication-preferences"] });
     void client.invalidateQueries({ queryKey: ["ai-summary"] });
   } });
-  return <section className="space-y-4 rounded-2xl border border-line bg-surface p-5">
+  return <section className="space-y-4 rounded-2xl surface-glass p-5">
     <h2 className="font-heading text-lg text-content">Language and weekly email</h2>
     <p className="text-sm text-content-subtle">Your preferences follow your account. Weekly summaries use your account email and the current workspace’s approved engine facts.</p>
-    <label className="block text-sm">Summary language<select aria-label="Summary language" className="input mt-1" value={draft.language} onChange={(e) => setDraft({ ...draft, language: e.target.value as SummaryLanguage })}>
+    <Select label="Summary language" value={draft.language} onChange={(e) => setDraft({ ...draft, language: e.target.value as SummaryLanguage })}>
       <option value="en">English</option><option value="hi">हिन्दी</option><option value="te">తెలుగు</option><option value="ta">தமிழ்</option>
-    </select></label>
+    </Select>
     <label className="flex items-center gap-3 text-sm"><input type="checkbox" checked={draft.weekly_enabled} onChange={(e) => setDraft({ ...draft, weekly_enabled: e.target.checked })} />Email me a weekly planning summary every Monday</label>
     <div className="grid gap-3 sm:grid-cols-2">
       <label className="block text-sm">Timezone<input className="input mt-1" value={draft.timezone} placeholder="Asia/Kolkata" onChange={(e) => setDraft({ ...draft, timezone: e.target.value })} /></label>

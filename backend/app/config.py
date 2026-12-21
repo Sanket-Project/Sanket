@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 from functools import lru_cache
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
@@ -15,6 +16,30 @@ _WEAK_JWT_SECRETS = {
     "password",
 }
 
+# SHA-256 fingerprints of secrets that were published: the JWT secret, ML
+# service token and two payment-provider secrets (no longer used) in
+# backups/backend.env.before-timeout, public on origin/main from 2026-10-28
+# (da40ebb) and rotated on 2026-12-15 (audit P0-1). Only fingerprints are kept
+# here, never the values. Add one line per future leak.
+_PUBLISHED_SECRET_SHA256 = frozenset(
+    {
+        "742e38577871f5cf05bf5b2811482649914af8bea0189162cb82dd42d37d68f9",
+        "1aa777640a613d7d27226b8b60fc8d05c5e1749bb5d051d6ce480f3972cb57a3",
+        "db776e9ca65894fc84f7fbd966709c654c095eaa4062a8a62b1fb91cc589cf63",
+        "31afd13fa963985c53ac8308badf22f59a697cbea353e607027de39cff777e32",
+    }
+)
+# Every setting that holds a secret: a published value is refused in any of
+# them, since values get copied between settings (one was found reused as
+# another service's JWT_SECRET).
+_SECRET_SETTINGS = (
+    "jwt_secret",
+    "ml_service_token",
+    "integration_encryption_key",
+    "metrics_token",
+    "ops_health_token",
+)
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -22,6 +47,9 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore",
+        # A refused setting must not print the others: pydantic's error text
+        # otherwise includes (part of) the input, secrets and all.
+        hide_input_in_errors=True,
     )
 
     # ── Application ──────────────────────────────────────────────────────────
@@ -47,8 +75,32 @@ class Settings(BaseSettings):
     database_url: str = Field(
         default="postgresql+asyncpg://sanket_app:changeme@localhost:5432/sanket"
     )
+    # Discovery only: a separate LOGIN NOBYPASSRLS role with EXECUTE on
+    # sanket_worker_tenants(text), no access to customer tables.
+    scheduler_database_url: str | None = None
+    # ── Platform admin console (docs/superpowers/specs/2026-11-27-…) ───────
+    # The one operator workspace's slug; signup may never claim it.
+    platform_operator_tenant_slug: str = "sanket-platform"
+    # sanket_platform_read login role. It may only EXECUTE the reviewed
+    # sanket_platform_* functions. Required in production.
+    platform_database_url: str | None = None
+    # Unset means required in production, off elsewhere. Production refuses false.
+    platform_admin_require_mfa: bool | None = None
+    platform_support_session_max_minutes: int = Field(default=120, ge=1, le=120)
+    platform_api_metrics_retention_days: int = Field(default=14, ge=1, le=90)
+    enable_platform_pool: bool = True
+    enable_scheduler_pool: bool = True
     db_pool_size: int = Field(default=20, ge=1, le=100)
     db_max_overflow: int = Field(default=10, ge=0, le=50)
+    # Longest any one statement may run in a request session before PostgreSQL
+    # cancels it, so a runaway query cannot hold a pooled connection and its
+    # locks indefinitely (audit 2026-12-15, P2-6). 0 turns it off.
+    db_statement_timeout_ms: int = Field(default=120_000, ge=0)
+    # A transaction left idle this long (a stalled request, a lost task) is
+    # ended by PostgreSQL, freeing its connection and locks. Generous on
+    # purpose: some paths wait on outside services inside a transaction.
+    # 0 turns it off.
+    db_idle_in_transaction_timeout_ms: int = Field(default=300_000, ge=0)
     db_pool_timeout: int = Field(default=30, ge=5)
     db_echo: bool = False
     # Set True when DATABASE_URL points at PgBouncer in *transaction* pooling
@@ -148,7 +200,19 @@ class Settings(BaseSettings):
     timescaledb_enabled: bool = False
 
     # ── Observability ────────────────────────────────────────────────────────
-    otlp_endpoint: str | None = None  # e.g. "http://otel-collector:4317"
+    otlp_endpoint: str | None = None
+    otlp_insecure: bool = False
+
+    @model_validator(mode="after")
+    def check_trace_transport(self) -> Settings:
+        if (
+            self.otlp_endpoint
+            and self.otlp_endpoint.lower().startswith("http://")
+            and not self.otlp_insecure
+        ):
+            raise ValueError("Plain HTTP requires explicit OTLP_INSECURE=true")
+        return self
+
     metrics_enabled: bool = True
     # Bearer token required to scrape GET /metrics. Passed as:
     #   Authorization: Bearer <token>  OR  X-Metrics-Token: <token>
@@ -158,6 +222,17 @@ class Settings(BaseSettings):
     # Secret for GET /health/detailed used by internal ops tooling (sidecars, runbooks).
     # Passed as X-Internal-Token header. Leave blank to restrict to authenticated users only.
     ops_health_token: str | None = None
+    # Error tracking (any Sentry-compatible service). Off unless set; see
+    # app/core/error_tracking.py for what is and is not sent.
+    sentry_dsn: SecretStr | None = None
+    # Share of requests sent as performance traces: 0 means errors only.
+    sentry_traces_sample_rate: float = Field(default=0.0, ge=0, le=1)
+
+    # Largest API request body accepted, checked before anything reads it.
+    # Per-file upload limits (20 MB) still apply inside it. The proxies in
+    # front (nginx, ingress) allow 65 MB so this app's JSON 413 is what a
+    # caller sees (audit 2026-12-15, P2-1).
+    max_request_bytes: int = 64 * 1024 * 1024
 
     # ── Rate limiting ────────────────────────────────────────────────────────
     rate_limit_per_minute: int = 600  # per IP per minute on /api/*
@@ -178,6 +253,11 @@ class Settings(BaseSettings):
     # to protect the ML/DB layer. Non-heavy endpoints still fail-open so
     # ordinary API traffic is not interrupted.
     rate_limit_heavy_fail_closed: bool = True
+    # Per-IP limit on the public account-creating and token-issuing writes
+    # (signup, Google signup, invite acceptance, sandbox and dev sign-in).
+    # They are unauthenticated, so the 600/min IP bucket alone would let one
+    # address create workspaces or guess invite tokens at speed (audit P2-11).
+    rate_limit_auth_write_per_minute: int = 10
     # Number of trusted reverse-proxy / load-balancer hops in front of the app.
     # The client IP is taken as the Nth-from-rightmost entry of X-Forwarded-For
     # so callers cannot spoof their IP by injecting extra header values.
@@ -216,9 +296,17 @@ class Settings(BaseSettings):
     @classmethod
     def validate_llm_base_url(cls, value: str) -> str:
         parts = urlsplit(value)
-        if (parts.scheme not in {"http", "https"} or not parts.hostname
-                or parts.username or parts.password or parts.query or parts.fragment):
-            raise ValueError("LLM_BASE_URL must be an HTTP(S) base URL without credentials or query")
+        if (
+            parts.scheme not in {"http", "https"}
+            or not parts.hostname
+            or parts.username
+            or parts.password
+            or parts.query
+            or parts.fragment
+        ):
+            raise ValueError(
+                "LLM_BASE_URL must be an HTTP(S) base URL without credentials or query"
+            )
         return value.rstrip("/")
 
     # ── API response cache ───────────────────────────────────────────────────
@@ -233,27 +321,14 @@ class Settings(BaseSettings):
     # ── Multi-region ─────────────────────────────────────────────────────────
     deploy_region: str = "us-east"  # cell identifier for this deployment
 
-    # ── Billing (Razorpay) ───────────────────────────────────────────────────
-    razorpay_key_id: str | None = None
-    razorpay_key_secret: str | None = None
-    razorpay_webhook_secret: str | None = None
-    # Billing cycles a new subscription runs for before completing (Razorpay
-    # requires a finite total_count). Interpreted per billing interval:
-    # monthly plans get this many months, yearly plans this many years — see
-    # RazorpayClient.cycles_for(). 120 monthly cycles is ~10 years.
-    razorpay_total_count: int = 120
-
-    # Public origin of the SPA, used to build the Razorpay `callback_url`
-    # server-side. The callback carries `razorpay_payment_id` and
-    # `razorpay_signature` as query params, so it must never be attacker-chosen:
-    # a tenant admin supplying their own `redirect_url` would have signed
-    # payment results delivered to a host they control. Falls back to the first
-    # entry in `allowed_origins` when unset.
+    # Public origin of the SPA, used for links in reports and notification
+    # emails. Server-configured, never client-derived, so a link can never point
+    # at a host a caller chose. Falls back to the first `allowed_origins` entry.
     app_base_url: str | None = None
 
     @property
-    def billing_callback_base(self) -> str:
-        """Trusted origin for payment-provider callbacks. Never client-derived."""
+    def app_origin(self) -> str:
+        """Trusted public origin of the SPA. Never client-derived."""
         if self.app_base_url:
             return self.app_base_url.rstrip("/")
         if self.allowed_origins:
@@ -277,12 +352,15 @@ class Settings(BaseSettings):
     whatsapp_digest_worker_enabled: bool = False
     whatsapp_digest_tick_s: int = Field(default=900, ge=60, le=3600)
 
+    buying_sheet_send_worker_enabled: bool = False
+    buying_sheet_send_tick_s: int = Field(default=900, ge=60, le=3600)
+
     # ── Webhook delivery ─────────────────────────────────────────────────────
     webhook_retry_worker_enabled: bool = True
     webhook_retry_interval_s: int = 30
 
     # ── Inbound webhook replay protection ────────────────────────────────────
-    # Inbound provider webhooks (Shopify, Razorpay) are authenticated by HMAC
+    # Inbound provider webhooks (Shopify) are authenticated by HMAC
     # but a captured-and-replayed body would still pass the signature check. We
     # additionally (a) reject deliveries whose timestamp is outside a freshness
     # window and (b) record each delivery id in Redis so a duplicate is dropped.
@@ -367,7 +445,7 @@ class Settings(BaseSettings):
     @classmethod
     def reject_weak_jwt_secret(cls, v: str, info) -> str:  # type: ignore[override]
         app_env = (info.data or {}).get("app_env", "development")
-        if app_env == "production" and v in _WEAK_JWT_SECRETS:
+        if app_env in {"staging", "production"} and v in _WEAK_JWT_SECRETS:
             raise ValueError(
                 "jwt_secret is set to a known-weak development value. "
                 "Generate a strong secret: openssl rand -hex 32"
@@ -383,13 +461,48 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def require_firebase_in_production(self) -> Settings:
-        """The local dev identity fallback must never be active in production."""
-        if self.app_env == "production" and not self.firebase_enabled:
+        """Shared environments need Firebase: dev-login exists only in development.
+
+        Without it a staging or production server would start and then refuse
+        every sign-in, so it refuses to start instead.
+        """
+        if self.app_env in ("staging", "production") and not self.firebase_enabled:
             raise ValueError(
                 "Firebase is not configured (FIREBASE_PROJECT_ID / "
-                "FIREBASE_CREDENTIALS_PATH) but APP_ENV=production. The local "
-                "dev-login fallback is disabled in production — configure Firebase."
+                f"FIREBASE_CREDENTIALS_PATH) but APP_ENV={self.app_env}. Dev-login "
+                "exists only in development, so nobody could sign in — configure Firebase."
             )
+        return self
+
+    @model_validator(mode="after")
+    def refuse_published_secrets(self) -> Settings:
+        """Never run a shared environment on a secret that was published.
+
+        Staging counts: a published JWT secret lets anyone mint a session for
+        any workspace there. Local development only warns, so a developer can
+        still start the stack while rotating.
+        """
+        published = [
+            name.upper()
+            for name in _SECRET_SETTINGS
+            if (value := getattr(self, name))
+            and hashlib.sha256(value.encode()).hexdigest() in _PUBLISHED_SECRET_SHA256
+        ]
+        if not published:
+            return self
+        if self.app_env in ("staging", "production"):
+            raise ValueError(
+                f"Refusing to start in {self.app_env}: {', '.join(published)} "
+                "use a value that was published in the public repository. "
+                "Generate a new one: openssl rand -hex 32"
+            )
+        import structlog as _structlog
+
+        _structlog.get_logger(__name__).warning(
+            "config.secrets.published",
+            fields=published,
+            note="Rotate these before anything else; staging and production refuse them",
+        )
         return self
 
     @model_validator(mode="after")
@@ -408,6 +521,23 @@ class Settings(BaseSettings):
             problems.append("DATABASE_URL still uses the default 'changeme' password")
         if self.metrics_enabled and not self.metrics_token:
             problems.append("METRICS_TOKEN is unset (the /metrics endpoint must be token-gated)")
+        if self.is_production and not (self.ops_health_token or "").strip():
+            problems.append("OPS_HEALTH_TOKEN is unset")
+        named_secrets = {
+            "JWT_SECRET": self.jwt_secret,
+            "ML_SERVICE_TOKEN": self.ml_service_token,
+            "INTEGRATION_ENCRYPTION_KEY": self.integration_encryption_key,
+            "METRICS_TOKEN": self.metrics_token,
+            "OPS_HEALTH_TOKEN": (self.ops_health_token or "").strip(),
+        }
+        names = list(named_secrets)
+        for idx, left in enumerate(names):
+            lv = named_secrets[left]
+            if not lv:
+                continue
+            for right in names[idx + 1 :]:
+                if lv == named_secrets[right]:
+                    problems.append(f"{right} must differ from {left}")
         if not self.ml_service_token:
             problems.append(
                 "ML_SERVICE_TOKEN is unset — it would fall back to JWT_SECRET; set a distinct secret"
@@ -430,6 +560,16 @@ class Settings(BaseSettings):
         )
         return self
 
+    @model_validator(mode="after")
+    def require_platform_mfa_in_production(self) -> Settings:
+        """Platform operators can reach every customer's metadata: no opt-out."""
+        if self.app_env in {"staging", "production"} and self.platform_admin_require_mfa is False:
+            raise ValueError(
+                "PLATFORM_ADMIN_REQUIRE_MFA=false is not allowed in production or staging; "
+                "platform operators must sign in with a second factor"
+            )
+        return self
+
     @property
     def firebase_enabled(self) -> bool:
         """True when real Firebase credentials are configured.
@@ -437,7 +577,11 @@ class Settings(BaseSettings):
         When False the backend falls back to the local dev identity provider
         so the app still runs end-to-end without a Firebase project.
         """
-        return bool(self.firebase_project_id or self.firebase_credentials_path)
+        return bool(
+            self.firebase_project_id
+            or self.firebase_credentials_path
+            or self.firebase_credentials_json
+        )
 
     @property
     def ml_service_token_effective(self) -> str:
@@ -453,6 +597,12 @@ class Settings(BaseSettings):
     @property
     def is_development(self) -> bool:
         return self.app_env == "development"
+
+    @property
+    def platform_mfa_required(self) -> bool:
+        if self.platform_admin_require_mfa is None:
+            return self.app_env in {"production", "staging"}
+        return self.platform_admin_require_mfa
 
 
 @lru_cache(maxsize=1)

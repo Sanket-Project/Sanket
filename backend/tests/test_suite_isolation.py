@@ -35,3 +35,21 @@ async def test_app_lifespan_does_not_poll_live_signal_sources(setup_schema, monk
         await asyncio.sleep(2.0)
 
     assert calls == []
+
+
+def test_suite_never_discovers_tenants_through_the_developer_scheduler_login():
+    """backend/.env may hold a real discovery login for the local dev database.
+
+    Tests that need one set a password on the test container's sanket_scheduler
+    role and build the URL themselves; everything else must fall back to the
+    container's own connection, never the developer's database.
+    """
+    from app.config import get_settings
+
+    get_settings.cache_clear()
+    try:
+        # Reduce to a bool first so a failure can never print the credential.
+        inherited = bool(getattr(get_settings(), "scheduler_database_url", None))
+    finally:
+        get_settings.cache_clear()
+    assert not inherited, "test settings picked up SCHEDULER_DATABASE_URL from backend/.env"

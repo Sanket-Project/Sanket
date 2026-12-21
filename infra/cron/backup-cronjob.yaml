@@ -1,3 +1,4 @@
+# Kubernetes / AWS reference only. Oracle uses infra/oracle systemd timers.
 # Nightly logical backup of Postgres → S3-compatible storage.
 # RPO target: 24h (combined with WAL streaming for near-zero RPO in prod).
 # RTO target: 30min via point-in-time restore from the most recent base + WAL.

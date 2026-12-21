@@ -1,0 +1,8 @@
+[Unit]
+Description=SANKET watchdog: unhealthy containers, disk, memory, replica lag (schedule)
+
+[Timer]
+OnCalendar=*-*-* *:00/2:00 Asia/Kolkata
+
+[Install]
+WantedBy=timers.target

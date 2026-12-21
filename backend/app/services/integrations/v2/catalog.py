@@ -15,8 +15,6 @@ from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from app.services.integrations.v2.contracts import SCHEMA_PRODUCTS, SCHEMA_SKUS
-
 VALID_PRODUCT_STATUSES = {"active", "seasonal", "clearance", "pre_launch", "discontinued"}
 VALID_SKU_STATUSES = {"active", "inactive", "discontinued"}
 
@@ -24,7 +22,9 @@ VALID_SKU_STATUSES = {"active", "inactive", "discontinued"}
 class ValidationError(ValueError):
     """V2 validation failure with machine-readable error code."""
 
-    def __init__(self, message: str, code: str = "VALIDATION_ERROR", details: dict[str, Any] | None = None):
+    def __init__(
+        self, message: str, code: str = "VALIDATION_ERROR", details: dict[str, Any] | None = None
+    ):
         super().__init__(message)
         self.message = message
         self.code = code
@@ -101,7 +101,9 @@ def _parse_attributes(value: Any) -> dict[str, Any]:
         try:
             parsed = json.loads(value)
         except json.JSONDecodeError as exc:
-            raise ValidationError("attributes_json must be valid JSON", code="INVALID_JSON") from exc
+            raise ValidationError(
+                "attributes_json must be valid JSON", code="INVALID_JSON"
+            ) from exc
         if isinstance(parsed, dict):
             return parsed
     raise ValidationError("attributes_json must be a JSON object", code="INVALID_JSON")

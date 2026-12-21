@@ -20,7 +20,7 @@ async def _import_and_duplicate(app_role_db, tenant) -> None:
     headers, records = fi.parse_table(
         "s.csv", b"order_id,sku,date,quantity\nG-1,KURTI-M,2026-08-24,3\nG-2,KURTI-L,2026-08-24,4"
     )
-    await fi.import_rows(
+    await fi.import_rows(allow_new_skus=True,
         db=app_role_db, tenant_id=tenant, industry=IndustryCode.fashion, kind="sales",
         headers=headers, records=records,
     )
@@ -73,7 +73,7 @@ async def test_gate_lifts_once_duplicates_are_removed(client, app_role_db, signe
 async def test_clean_history_is_not_gated(client, app_role_db, signed_in_workspace):
     tenant, headers = await signed_in_workspace()
     headers_csv, records = fi.parse_table("s.csv", b"sku,date,quantity\nKURTI-M,2026-08-24,3")
-    await fi.import_rows(
+    await fi.import_rows(allow_new_skus=True,
         db=app_role_db, tenant_id=tenant, industry=IndustryCode.fashion, kind="sales",
         headers=headers_csv, records=records,
     )

@@ -11,14 +11,15 @@ from a placeholder forecast is worse than no recommendation at all.
 
 from __future__ import annotations
 
+import math
 import uuid
-from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from dataclasses import dataclass, field, replace
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
-from typing import Any
+from typing import Any, cast
 
 import structlog
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
@@ -35,8 +36,10 @@ from app.services.decision_engine import (
     Decision,
     DemandBand,
     PolicyConfig,
+    Reason,
     SkuEconomics,
     decide,
+    plan_inventory,
 )
 from app.services.forecast_confidence import (
     ConfidenceScore,
@@ -84,14 +87,17 @@ def load_policy(tenant_settings: dict | None) -> PolicyConfig:
             service_level=float(raw.get("service_level", base.service_level)),
             review_period_days=int(raw.get("review_period_days", base.review_period_days)),
             holding_cost_pct=float(raw.get("holding_cost_pct", base.holding_cost_pct)),
-            min_confidence_to_act=int(
-                raw.get("min_confidence_to_act", base.min_confidence_to_act)
-            ),
+            min_confidence_to_act=int(raw.get("min_confidence_to_act", base.min_confidence_to_act)),
             min_allocation_units=int(raw.get("min_allocation_units", base.min_allocation_units)),
             min_transfer_units=int(raw.get("min_transfer_units", base.min_transfer_units)),
-            transfer_lead_time_days=int(raw.get("transfer_lead_time_days", base.transfer_lead_time_days)),
-            transfer_cost_per_unit=(None if raw.get("transfer_cost_per_unit") is None
-                                    else float(raw["transfer_cost_per_unit"])),
+            transfer_lead_time_days=int(
+                raw.get("transfer_lead_time_days", base.transfer_lead_time_days)
+            ),
+            transfer_cost_per_unit=(
+                None
+                if raw.get("transfer_cost_per_unit") is None
+                else float(raw["transfer_cost_per_unit"])
+            ),
         )
     except (TypeError, ValueError):
         log.warning("decisions.policy.invalid", raw=raw)
@@ -114,7 +120,7 @@ async def latest_completed_run(
             ForecastRun.tenant_id == tenant_id,
             ForecastRun.industry == industry,
             ForecastRun.status == "completed",
-            or_(mode.is_(None), mode != "backtest"),
+            or_(mode.is_(None), mode.not_in(("backtest", "hybrid", "scenario"))),
         )
         .order_by(ForecastRun.completed_at.desc())
         .limit(1)
@@ -122,7 +128,11 @@ async def latest_completed_run(
 
 
 async def forecast_bands(
-    session: AsyncSession, tenant_id: uuid.UUID, run_id: uuid.UUID
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    run_id: uuid.UUID,
+    *,
+    from_week: date | None = None,
 ) -> dict[uuid.UUID, DemandBand]:
     """Weekly p10/p50/p90 per SKU, ordered forward from the earliest date.
 
@@ -142,6 +152,7 @@ async def forecast_bands(
             .where(
                 ForecastResult.run_id == run_id,
                 ForecastResult.tenant_id == tenant_id,
+                *([ForecastResult.forecast_date >= from_week] if from_week else []),
             )
             .group_by(ForecastResult.sku_id, ForecastResult.forecast_date)
             .order_by(ForecastResult.sku_id, ForecastResult.forecast_date)
@@ -176,7 +187,7 @@ async def weekly_history(
         return {}
 
     cutoff = datetime.now(UTC) - timedelta(weeks=HISTORY_WEEKS)
-    week = week_bucket(HistoricalSale.sale_time).label("week")
+    week = week_bucket(HistoricalSale.sale_time.expression).label("week")
     rows = (
         await session.execute(
             select(
@@ -268,6 +279,44 @@ def confidence_for(
     return score_confidence(features), trailing
 
 
+def _planning_number(
+    attributes: dict,
+    key: str,
+    *,
+    positive: bool = False,
+    whole: bool = False,
+) -> float | None:
+    value = attributes.get(key)
+    if value is None:
+        return None
+    message = f"SKU attribute {key} must be a valid {'positive' if positive else 'nonnegative'} {'integer' if whole else 'number'}."
+    if isinstance(value, bool):
+        raise ValueError(message)
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError(message) from exc
+    if (
+        not math.isfinite(number)
+        or number < 0
+        or positive
+        and number == 0
+        or whole
+        and not number.is_integer()
+    ):
+        raise ValueError(message)
+    return number
+
+
+def validated_weekly_lineage(metrics: dict | None) -> dict:
+    if not metrics or metrics.get("validation_status") != "validated_tenant_hybrid":
+        return {}
+    lineage = metrics.get("model_lineage")
+    if isinstance(lineage, dict) and lineage.get("interval_validation") == "held_out_empirical":
+        return lineage
+    return {}
+
+
 async def build_decisions(
     session: AsyncSession,
     *,
@@ -325,38 +374,47 @@ async def build_decisions(
             run_id=run.id,
             skus_evaluated=0,
             reason=(
-                "The latest forecast run has no SKU-level results for the current or "
-                "future weeks."
+                "The latest forecast run has no SKU-level results for the current or future weeks."
             ),
         )
 
     ids = list(bands)[: get_settings().forecast_max_skus]
     sku_rows = (
-        await session.execute(
-            select(Sku).where(
-                Sku.tenant_id == tenant_id,
-                Sku.industry == ind,
-                Sku.id.in_(ids),
-                Sku.is_active.is_(True),
+        (
+            await session.execute(
+                select(Sku).where(
+                    Sku.tenant_id == tenant_id,
+                    Sku.industry == ind,
+                    Sku.id.in_(ids),
+                    Sku.is_active.is_(True),
+                )
             )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     skus = {s.id: s for s in sku_rows}
     if not skus:
         return BuildResult(
-            decisions=[], run_id=run.id, skus_evaluated=0,
+            decisions=[],
+            run_id=run.id,
+            skus_evaluated=0,
             reason="No active SKUs matched the latest forecast run.",
         )
 
     levels = (
-        await session.execute(
-            select(InventoryLevel).where(
-                InventoryLevel.tenant_id == tenant_id,
-                InventoryLevel.industry == ind,
-                InventoryLevel.sku_id.in_(list(skus)),
+        (
+            await session.execute(
+                select(InventoryLevel).where(
+                    InventoryLevel.tenant_id == tenant_id,
+                    InventoryLevel.industry == ind,
+                    InventoryLevel.sku_id.in_(list(skus)),
+                )
             )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     by_sku: dict[uuid.UUID, list[InventoryLevel]] = {}
     for lvl in levels:
         by_sku.setdefault(lvl.sku_id, []).append(lvl)
@@ -365,8 +423,21 @@ async def build_decisions(
     decisions: list[Decision] = []
     skipped: list[dict[str, str]] = []
     valid_until: dict[str, datetime] = {}
-    completed = run.completed_at if run.completed_at.tzinfo else run.completed_at.replace(tzinfo=UTC)
+    completed_at = cast(
+        datetime, run.completed_at
+    )  # _run_problem above rejects missing completion.
+    completed = completed_at if completed_at.tzinfo else completed_at.replace(tzinfo=UTC)
     run_valid_until = completed + timedelta(days=FORECAST_MAX_AGE_DAYS)
+    lineage = validated_weekly_lineage(run.metrics)
+    raw_calibrated = lineage.get("calibrated_sku_ids")
+    calibrated_ids = (
+        {uid for uid in raw_calibrated if isinstance(uid, str)}
+        if isinstance(raw_calibrated, list)
+        else set()
+    )
+    explanations = lineage.get("sku_explanations")
+    sku_explanations = explanations if isinstance(explanations, dict) else {}
+    calibrated_ids.update(sku_explanations)
     conf_by_sku: dict[uuid.UUID, tuple[int, str]] = {}
     for sku_id, sku in skus.items():
         band = bands[sku_id]
@@ -385,40 +456,82 @@ async def build_decisions(
             run_valid_until, oldest_stock + timedelta(days=STALE_STOCK_DAYS)
         )
 
-        econ = SkuEconomics(
-            sku_id=str(sku_id),
-            sku_code=sku.sku_code,
-            on_hand_units=sum(float(lvl.on_hand_units or 0) for lvl in rows),
-            reserved_units=sum(float(lvl.reserved_units or 0) for lvl in rows),
-            inbound_units=sum(float(lvl.inbound_units or 0) for lvl in rows),
-            lead_time_days=int(sku.lead_time_days or DEFAULT_LEAD_TIME_DAYS),
-            moq=int(sku.moq or 1),
-            unit_cost=float(sku.unit_cost or 0),
-            unit_price=float(sku.unit_price or 0),
-            currency=sku.currency or "INR",
-            configured_safety_stock=int(sku.safety_stock or 0),
-            cost_known=sku.unit_cost is not None,
-            price_known=sku.unit_price is not None,
-            lead_time_assumed=sku.lead_time_days is None,
+        try:
+            attributes = sku.attributes or {}
+            lead_time_std = _planning_number(attributes, "lead_time_std_days")
+            if lead_time_std is None:
+                lead_time_variance = _planning_number(attributes, "lead_time_variance_days2")
+                if lead_time_variance is not None:
+                    lead_time_std = math.sqrt(lead_time_variance)
+            shelf_life = _planning_number(attributes, "shelf_life_days", positive=True, whole=True)
+            econ = SkuEconomics(
+                sku_id=str(sku_id),
+                sku_code=sku.sku_code,
+                on_hand_units=sum(float(lvl.on_hand_units or 0) for lvl in rows),
+                reserved_units=sum(float(lvl.reserved_units or 0) for lvl in rows),
+                inbound_units=sum(float(lvl.inbound_units or 0) for lvl in rows),
+                lead_time_days=sku.lead_time_days
+                if sku.lead_time_days is not None
+                else DEFAULT_LEAD_TIME_DAYS,
+                moq=int(sku.moq or 1),
+                unit_cost=float(sku.unit_cost or 0),
+                unit_price=float(sku.unit_price or 0),
+                currency=sku.currency or "INR",
+                configured_safety_stock=int(sku.safety_stock or 0),
+                cost_known=sku.unit_cost is not None,
+                price_known=sku.unit_price is not None,
+                lead_time_assumed=sku.lead_time_days is None,
+                lead_time_std_days=lead_time_std,
+                shelf_life_days=int(shelf_life) if shelf_life is not None else None,
+                stockout_cost_per_unit=_planning_number(attributes, "stockout_cost_per_unit"),
+            )
+            plan = plan_inventory(sku=econ, band=band, policy=policy)
+        except ValueError as exc:
+            skipped.append({"sku_code": sku.sku_code, "reason": str(exc)})
+            continue
+        if plan.blocking_reason is not None:
+            skipped.append({"sku_code": sku.sku_code, "reason": plan.blocking_reason.text})
+        sku_decisions = decide(
+            sku=econ,
+            band=band,
+            confidence=confidence,
+            policy=policy,
+            trailing_weekly_mean=trailing,
+            plan=plan,
+            weekly_interval_validation="held_out_empirical"
+            if str(sku_id) in calibrated_ids
+            else None,
         )
-        decisions.extend(
-            decide(sku=econ, band=band, confidence=confidence, policy=policy,
-                   trailing_weekly_mean=trailing)
-        )
+        explanation = sku_explanations.get(str(sku_id))
+        if isinstance(explanation, str) and explanation.strip():
+            forecast_reason = Reason("forecast_driver", explanation.strip())
+            sku_decisions = [
+                replace(decision, reasons=[forecast_reason, *decision.reasons])
+                if decision.kind in {"purchase_order", "excess_stock"}
+                else decision
+                for decision in sku_decisions
+            ]
+        decisions.extend(sku_decisions)
 
     from app.services.network_decisions import build_network_decisions
 
     net = await build_network_decisions(
-        session, tenant_id=tenant_id, industry=industry, run=run, skus=skus,
-        levels=by_sku, confidence=conf_by_sku, policy=policy, now=now,
+        session,
+        tenant_id=tenant_id,
+        industry=industry,
+        run=run,
+        skus=skus,
+        levels=by_sku,
+        confidence=conf_by_sku,
+        policy=policy,
+        now=now,
     )
-    pooled_skipped = len(skipped)
     evaluated_ids = set(valid_until) | {d.sku_id for d in net.decisions}
     decisions.extend(net.decisions)
     skipped.extend(net.skipped)
     _sort(decisions)
     reason = None
-    if not decisions and pooled_skipped == len(skus):
+    if not decisions and not valid_until:
         reason = (
             "No SKU has a current stock position. Import stock recorded within the last "
             f"{STALE_STOCK_DAYS} days before recomputing decisions."
@@ -441,8 +554,11 @@ def _stock_problem(rows: list[InventoryLevel], now: datetime) -> str | None:
     stale = [lvl for lvl in rows if stock_is_stale(lvl.as_of, now)]
     if not stale:
         return None
-    dated = [lvl.as_of if lvl.as_of.tzinfo else lvl.as_of.replace(tzinfo=UTC)
-             for lvl in stale if lvl.as_of is not None]
+    dated = [
+        lvl.as_of if lvl.as_of.tzinfo else lvl.as_of.replace(tzinfo=UTC)
+        for lvl in stale
+        if lvl.as_of is not None
+    ]
     if not dated:
         return "Stock has no as-of date; a current stock position is required."
     age = max((now - d).days for d in dated)
@@ -491,14 +607,18 @@ async def persist_decisions(
     valid_until = valid_until or {}
 
     existing = (
-        await session.execute(
-            select(Recommendation).where(
-                Recommendation.tenant_id == tenant_id,
-                Recommendation.industry == ind,
-                Recommendation.status == DecisionStatus.open,
+        (
+            await session.execute(
+                select(Recommendation).where(
+                    Recommendation.tenant_id == tenant_id,
+                    Recommendation.industry == ind,
+                    Recommendation.status == DecisionStatus.open,
+                )
             )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     for row in existing:
         row.status = DecisionStatus.expired
 
@@ -533,7 +653,8 @@ async def persist_decisions(
             inputs=d.inputs,
             linked_alert_id=alerts.get(sku_uuid),
             expires_at=min(
-                now + timedelta(days=ttl_days), valid_until.get(d.sku_id, now + timedelta(days=ttl_days))
+                now + timedelta(days=ttl_days),
+                valid_until.get(d.sku_id, now + timedelta(days=ttl_days)),
             ),
         )
         session.add(rec)
@@ -570,7 +691,9 @@ async def refresh(
 
     run = await latest_completed_run(session, tenant_id, IndustryCode(industry))
     if run is not None and is_run_fresh(run, now):
-        split = await ensure_location_split(session, tenant_id=tenant_id, industry=industry, run=run, now=now)
+        split = await ensure_location_split(
+            session, tenant_id=tenant_id, industry=industry, run=run, now=now
+        )
         if split is not None:
             # The splitter updates metrics with SQL; refresh the ORM identity
             # before the network builder checks its degraded flag.
@@ -590,6 +713,15 @@ async def refresh(
         alerts=alerts,
         valid_until=result.valid_until,
         now=now,
+    )
+    # A card may only say "No action needed" once decisions have run for this forecast.
+    await session.execute(
+        text(
+            "UPDATE forecast_runs SET metrics = COALESCE(metrics, CAST('{}' AS jsonb)) "
+            "|| jsonb_build_object('decisions_refreshed_at', CAST(:at AS text)) "
+            "WHERE id = :run AND tenant_id = :t"
+        ),
+        {"at": now.isoformat(), "run": result.run_id, "t": tenant_id},
     )
     return result, rows
 

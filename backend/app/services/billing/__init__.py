@@ -1,16 +1,13 @@
-from app.services.billing.razorpay_client import RazorpayClient, get_razorpay_client
 from app.services.billing.subscription_manager import (
-    BillingNotConfiguredError,
+    ManualActivationRequiredError,
     PlanChangeNotSupportedError,
     SubscriptionManager,
     TrialAlreadyUsedError,
 )
 
 __all__ = [
-    "BillingNotConfiguredError",
+    "ManualActivationRequiredError",
     "PlanChangeNotSupportedError",
-    "RazorpayClient",
     "SubscriptionManager",
     "TrialAlreadyUsedError",
-    "get_razorpay_client",
 ]

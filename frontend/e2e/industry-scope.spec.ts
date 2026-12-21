@@ -28,7 +28,7 @@ const devToken = (page: Page) =>
  * would pass this test while telling us nothing about the industry boundary.
  * A real customer asking "can I reach Pharma?" is a paying one.
  *
- * Seeded through the database because the real path runs through Razorpay.
+ * Seeded through the database: an active paid plan is switched on by the team.
  * Matches the local-dev-stack assumption the other specs already make.
  */
 function grantSubscription(workspaceSlug: string) {

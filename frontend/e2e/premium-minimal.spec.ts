@@ -2,7 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 
-const evidence = path.resolve("../docs/audit/2026-10-29-premium-minimal");
+const evidence = process.env.EVIDENCE_DIR ? path.resolve(process.env.EVIDENCE_DIR) : path.resolve("../docs/audit/2026-10-29-premium-minimal");
 
 // The real shell and stylesheet, isolated from customer data and authentication.
 // Deliberately unavailable APIs exercise honest failure states, never fake health.
@@ -29,7 +29,7 @@ for (const width of [390, 768, 1280, 1536]) {
     } else {
       const opener = page.getByRole("button", { name: "Open navigation" });
       await opener.click();
-      await expect(page.getByRole("searchbox", { name: "Search navigation" })).toBeFocused();
+      await expect(page.getByRole("button", { name: "Close navigation" })).toBeFocused();
       await page.keyboard.press("Escape");
       await expect(opener).toBeFocused();
     }
@@ -44,6 +44,7 @@ for (const width of [390, 768, 1280, 1536]) {
 
 test("failed alert sources do not claim that the business is healthy", async ({ page }) => {
   await shell(page);
+  await page.getByRole("button", { name: "Open profile menu" }).click();
   await page.getByRole("button", { name: "Open notifications" }).click();
   await expect(page.getByText("Alerts unavailable", { exact: true })).toBeVisible();
   await expect(page.getByText("All Systems Healthy", { exact: true })).toHaveCount(0);
@@ -70,9 +71,9 @@ test("static panels use the same compact radius without suggesting clickability"
 
 test("forecast legend visually distinguishes recorded demand from the prediction", async ({ page }) => {
   await shell(page, false, "ChartReview");
-  const actual = page.getByText("Actual", { exact: true }).first().locator("span");
+  const actual = page.getByText("Past sales", { exact: true }).first().locator("span");
   await expect(actual).toHaveCSS("background-color", "rgb(18, 53, 72)");
-  const expected = page.getByText("Expected", { exact: true }).first().locator("span");
+  const expected = page.getByText("Future estimates", { exact: true }).first().locator("span");
   await expect(expected).toHaveCSS("border-top-color", "rgb(10, 153, 141)");
 });
 
@@ -117,10 +118,12 @@ for (const screen of screens) {
         await expect(page.getByRole("tab", { name: "Workspace", exact: true })).toHaveAttribute("aria-selected", "true");
       }
       if (screen === "HybridForecasts") {
-        const emptyPanel = page.getByText("No hybrid projections active", { exact: true }).locator("..").locator("..");
-        await expect(emptyPanel).toHaveCSS("background-image", "none");
+        // The saved run can't load here, so the page must say so, not claim there is no run.
+        await expect(page.getByText("No hybrid projections yet", { exact: true })).toHaveCount(0);
+        const errorPanel = page.getByText("The saved scenario could not be loaded", { exact: true }).locator("..");
+        await expect(errorPanel).toHaveCSS("background-image", "none");
       }
-      if (screen.startsWith("Onboarding") && dark) await expect(page.getByRole("img", { name: "SANKET", exact: true })).toBeVisible();
+      if (screen.startsWith("Onboarding") && dark) await expect(page.getByRole("img", { name: "Sanket — Supply Chain & Forecasting", exact: true })).toBeVisible();
       const oversized = page.locator('[class*="rounded-[20px]"][class*="bg-surface"]');
       for (const panel of await oversized.all()) await expect(panel).toHaveCSS("border-radius", "12px");
       mkdirSync(evidence, { recursive: true });
@@ -147,6 +150,59 @@ test("account popover avatar uses the readable dark accent foreground", async ({
   await expect(page.locator('div.rounded-full[style*="var(--accent)"]')).toHaveCSS("color", "rgb(11, 48, 47)");
 });
 
+const near = (actual: number, expected: number, what: string) =>
+  expect(Math.abs(actual - expected), `${what}: ${actual.toFixed(1)} vs ${expected.toFixed(1)}`).toBeLessThanOrEqual(1);
+
+// Forecast-first dashboard (16 Nov 2026): predict, then act, then two folded checks.
+async function dashboardSections(page: Page, width: number, query = "&fixture=planning") {
+  await page.setViewportSize({ width, height: 941 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto(`/e2e/review.html?screen=Dashboard${query}`);
+  await expect(page.getByRole("region", { name: "What we predict" })).toBeVisible();
+  if (!query.includes("fixture=unavailable")) await expect(page.getByRole("region", { name: "Buy plan" }).getByText(/units to make/)).toBeVisible();
+  await page.evaluate(async () => { await document.fonts.ready; });
+  const box = async (name: string) => {
+    const b = await page.getByRole("region", { name, exact: true }).boundingBox();
+    if (!b) throw new Error(`${name} is not on the page`);
+    return { left: b.x, top: b.y, right: b.x + b.width, bottom: b.y + b.height };
+  };
+  const [predict, act, plan, decision, risk] = await Promise.all(["What we predict", "What to do about it", "Buy plan", "Top decision", "Stock at risk"].map(box));
+  return { predict, act, plan, decision, risk };
+}
+
+for (const width of [1280, 1440, 1672]) {
+  test(`dashboard leads with the forecast and lines up the three actions at ${width}px`, async ({ page }) => {
+    const { predict, act, plan, decision, risk } = await dashboardSections(page, width);
+    near(predict.left, act.left, "sections share a left edge");
+    near(predict.right, act.right, "sections share a right edge");
+    expect(predict.bottom).toBeLessThanOrEqual(act.top);
+    for (const [card, name] of [[decision, "Top decision"], [risk, "Stock at risk"]] as const) {
+      near(card.top, plan.top, `${name} top`);
+      near(card.bottom, plan.bottom, `${name} bottom`);
+    }
+    near(plan.left, act.left, "Buy plan left edge");
+    near(risk.right, act.right, "Stock at risk right edge");
+    for (const title of ["Stock check", "Can you trust this forecast?"]) {
+      expect(await page.locator("details", { has: page.getByRole("heading", { name: title }) }).evaluate((d) => (d as HTMLDetailsElement).open)).toBe(false);
+    }
+  });
+}
+
+for (const width of [390, 768]) {
+  test(`dashboard stacks in order without sideways scroll at ${width}px`, async ({ page }) => {
+    const { predict, plan, decision, risk } = await dashboardSections(page, width);
+    expect(predict.bottom).toBeLessThanOrEqual(plan.top);
+    expect(plan.top).toBeLessThanOrEqual(decision.top);
+    expect(decision.top).toBeLessThanOrEqual(risk.top);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+}
+
+test("an unavailable forecast never shows a number in the headline", async ({ page }) => {
+  await dashboardSections(page, 1440, "&fixture=unavailable");
+  await expect(page.getByRole("region", { name: "What we predict" }).getByRole("heading", { level: 3 })).not.toHaveText(/\d/);
+});
+
 for (const width of [390, 768, 1280, 1672, 1680]) {
   test(`reference planning composition with synthetic review data at ${width}px`, async ({ page }) => {
     const errors: string[] = [];
@@ -154,17 +210,29 @@ for (const width of [390, 768, 1280, 1672, 1680]) {
     await page.setViewportSize({ width, height: 941 });
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/e2e/review.html?screen=Dashboard&fixture=planning");
-    await expect(page.getByRole("heading", { name: "Turn demand signals into confident decisions." })).toBeVisible();
-    await expect(page.getByRole("table", { name: "Recorded stock coverage and data confidence" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Dashboard", exact: true })).toBeVisible();
+    await expect(page.getByRole("group", { name: "Items sold" })).toHaveCount(0);
+    await expect(page.getByRole("group", { name: "Sales (before returns)" })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Top decision" }).getByText("Orders due")).toBeVisible();
+    await expect(page.getByRole("group", { name: "Busiest day" })).toHaveCount(0);
+    await expect(page.getByRole("group", { name: "Headline figures" })).toHaveCount(0);
+    // Stock coverage is folded under "Stock check": in the page, hidden until the fold opens.
+    const stockFold = page.locator("details", { has: page.getByRole("heading", { name: "Stock check" }) });
+    await expect(stockFold.getByRole("table", { name: "Recorded stock coverage and data confidence", includeHidden: true })).toHaveCount(1);
+    await expect(stockFold).not.toHaveAttribute("open", "");
     await page.evaluate(async () => { await document.fonts.ready; });
-    expect(await page.locator(".planning-hero-art").evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
     expect(await page.locator("#main-content").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     expect(errors).toEqual([]);
     if (width >= 1672) {
-      expect((await page.locator(".planning-forecast").boundingBox())!.y).toBeLessThan(480);
-      await expect(page.getByRole("heading", { name: "Decision readiness", exact: true })).toBeInViewport();
-      await expect(page.getByText("Review stock coverage before placing an order", { exact: true })).toBeInViewport();
-      await expect(page.getByRole("button", { name: "Review inventory", exact: true })).toBeInViewport();
+      // The forecast leads; the three actions follow on one row.
+      const predictHeading = page.getByRole("heading", { level: 2, name: "What we predict" });
+      await expect(predictHeading).toBeInViewport();
+      await expect(page.getByRole("button", { name: "Plan my next order" })).toBeInViewport();
+      const planBox = (await page.getByRole("heading", { level: 3, name: "Buy plan" }).boundingBox())!;
+      const decisionBox = (await page.getByRole("heading", { level: 3, name: "Top decision" }).boundingBox())!;
+      expect(Math.abs(planBox.y - decisionBox.y)).toBeLessThan(24);
+      expect(decisionBox.x).toBeGreaterThan(planBox.x);
+      await expect(page.getByRole("link", { name: "Review inventory", exact: true })).toBeVisible();
     }
     mkdirSync(evidence, { recursive: true });
     await page.screenshot({ path: path.join(evidence, `reference-planning-${width}.png`), fullPage: true });

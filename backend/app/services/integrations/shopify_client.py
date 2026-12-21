@@ -1,8 +1,7 @@
 """Thin async Shopify Admin REST API client.
 
 Scope is deliberately small — just what the MVP sync needs: validate the token,
-and page through products, locations, inventory levels, and orders. Built on
-httpx so it can share the app's connection pool.
+and page through products, locations, inventory levels, and orders. Uses a dedicated client per validated store.
 
 Handles the two things that bite every Shopify integration:
   * cursor pagination via the ``Link`` header (page_info), and
@@ -15,12 +14,17 @@ import asyncio
 import base64
 import hashlib
 import hmac
+import math
 import re
+import time
 from collections.abc import AsyncIterator
+from email.utils import parsedate_to_datetime
 from typing import Any
 
 import httpx
 import structlog
+
+from .network_safety import UnsafeDestinationError, resolve_connector_host
 
 log = structlog.get_logger(__name__)
 
@@ -53,14 +57,23 @@ def normalize_shop_domain(raw: str) -> str:
 
     Accepts ``mystore``, ``mystore.myshopify.com``, or a full URL.
     """
-    host = raw.strip().lower()
-    host = re.sub(r"^https?://", "", host)
-    host = host.split("/")[0].strip()
-    if not host:
-        raise ShopifyError("Shop domain is required")
-    if "." not in host:
-        host = f"{host}.myshopify.com"
+    host = raw.strip().lower().removeprefix("https://").removesuffix("/")
+    if "." not in host and host != "localhost":
+        host += ".myshopify.com"
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}\.myshopify\.com", host):
+        raise ShopifyError("Enter your store's myshopify.com domain")
     return host
+
+
+def _retry_delay(header: str) -> float:
+    try:
+        delay = float(header)
+    except ValueError:
+        try:
+            delay = parsedate_to_datetime(header).timestamp() - time.time()
+        except (ValueError, TypeError, OSError, OverflowError):
+            return 2
+    return min(60, max(0, delay)) if math.isfinite(delay) else 2
 
 
 class ShopifyClient:
@@ -70,23 +83,45 @@ class ShopifyClient:
         access_token: str,
         *,
         api_version: str = "2024-10",
-        http_client: httpx.AsyncClient | None = None,
     ) -> None:
         self.shop_domain = normalize_shop_domain(shop_domain)
         self._token = access_token
         self._api_version = api_version
         self._base = f"https://{self.shop_domain}/admin/api/{api_version}"
-        self._client = http_client
-        self._owns_client = http_client is None
+        self._client: httpx.AsyncClient | None = None
 
     async def __aenter__(self) -> ShopifyClient:
-        if self._client is None:
-            self._client = httpx.AsyncClient(timeout=30.0)
+        try:
+            self._ip = await resolve_connector_host(self.shop_domain, 443)
+        except UnsafeDestinationError as exc:
+            raise ShopifyError("Shopify destination unavailable") from exc
+        self._client = httpx.AsyncClient(timeout=30, trust_env=False, follow_redirects=False)
         return self
 
     async def __aexit__(self, *exc: Any) -> None:
-        if self._owns_client and self._client is not None:
+        if self._client is not None:
             await self._client.aclose()
+
+    async def _request(self, method: str, url: str, **kwargs: Any) -> httpx.Response:
+        assert self._client is not None
+        if not url.startswith(f"https://{self.shop_domain}/admin/api/"):
+            raise ShopifyError("Invalid Shopify API URL")
+        try:
+            target = httpx.URL(url)
+        except httpx.InvalidURL as exc:
+            raise ShopifyError("Invalid Shopify API URL") from exc
+        if not target.path.startswith("/admin/api/") or ".." in target.path.split("/"):
+            raise ShopifyError("Invalid Shopify API path")
+        response = await self._client.request(
+            method,
+            target.copy_with(host=self._ip),
+            headers={**self._headers, "Host": self.shop_domain},
+            extensions={"sni_hostname": self.shop_domain},
+            **kwargs,
+        )
+        if response.is_redirect:
+            raise ShopifyError("Shopify redirects are not allowed")
+        return response
 
     @property
     def _headers(self) -> dict[str, str]:
@@ -100,11 +135,11 @@ class ShopifyClient:
         """GET with rate-limit-aware retry. ``url`` may be absolute (pagination)
         or a path fragment like ``/products.json``."""
         assert self._client is not None
-        full = url if url.startswith("http") else f"{self._base}{url}"
+        full = f"{self._base}{url}" if url.startswith("/") and not url.startswith("//") else url
         for attempt in range(_MAX_RETRIES):
-            resp = await self._client.get(full, headers=self._headers, params=params)
+            resp = await self._request("GET", full, params=params)
             if resp.status_code == 429:
-                retry_after = float(resp.headers.get("Retry-After", "2"))
+                retry_after = _retry_delay(resp.headers.get("Retry-After", "2"))
                 log.warning("shopify.rate_limited", retry_after=retry_after, attempt=attempt)
                 await asyncio.sleep(retry_after)
                 continue
@@ -148,6 +183,8 @@ class ShopifyClient:
             nxt = self._next_url(resp)
             if not nxt:
                 return
+            if not nxt.startswith("https://"):
+                raise ShopifyError("Invalid Shopify pagination URL")
             resp = await self._get(nxt)
 
     # ── Public API ───────────────────────────────────────────────────────────
@@ -181,9 +218,9 @@ class ShopifyClient:
         """Register a webhook subscription (idempotent on Shopify's side per
         topic+address). Uses POST, so it doesn't go through the GET retry path."""
         assert self._client is not None
-        resp = await self._client.post(
+        resp = await self._request(
+            "POST",
             f"{self._base}/webhooks.json",
-            headers=self._headers,
             json={"webhook": {"topic": topic, "address": address, "format": "json"}},
         )
         if resp.status_code == 422:

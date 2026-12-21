@@ -142,7 +142,9 @@ async def build_digest(
                     Recommendation.confidence >= config.min_confidence,
                 )
             )
-        ).scalars().all()
+        )
+        .scalars()
+        .all()
     )
 
     if config.include_alerts:
@@ -159,9 +161,7 @@ async def build_digest(
         )
 
     if not recs:
-        digest.empty_reason = (
-            "No purchase recommendations above the confidence threshold today."
-        )
+        digest.empty_reason = "No purchase recommendations above the confidence threshold today."
         return digest
 
     codes = {
@@ -247,7 +247,9 @@ def render_text(digest: DailyDigest) -> str:
     lines = [f"Good morning, {digest.tenant_name}.", ""]
 
     if digest.items:
-        lines.append(f"*{len(digest.items)} order{'s' if len(digest.items) != 1 else ''} to place today*")
+        lines.append(
+            f"*{len(digest.items)} order{'s' if len(digest.items) != 1 else ''} to place today*"
+        )
         lines.append("")
         for item in digest.items:
             icon = _URGENCY_ICON.get(item.urgency, "•")

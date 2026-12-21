@@ -1,5 +1,7 @@
 # SANKET Multi-Region & Data Residency
 
+> **Status: Future / reference architecture.** Current production runs as a single Oracle Cloud Infrastructure VM deployment (`infra/oracle/compose.yml`, see [`docs/deploy/oracle-free-tier.md`](deploy/oracle-free-tier.md)). Multi-cell `RegionRouterMiddleware` routing is not active in the current deployment.
+
 ## Cell model
 
 SANKET runs as independent **regional cells**. Each cell is a full,
@@ -48,11 +50,9 @@ performs a hard navigation.
 
 ```sql
 INSERT INTO tenants (slug, display_name, tier, status,
-                     industries, active_industry,
-                     home_region, residency_zone)
+                     industry, home_region, residency_zone)
 VALUES ('acme-eu', 'Acme Europe', 'scale', 'active',
-        ARRAY['fashion']::industry_code[], 'fashion',
-        'eu-west', 'EU');
+        'fashion', 'eu-west', 'EU');
 ```
 
 After this insert, all requests for `acme-eu` must hit `eu-west.sanket.example`.
@@ -82,9 +82,6 @@ A documented full-cell DR rehearsal is performed quarterly.
 
 The only operations that legitimately cross cells:
 - **Marketing site / login redirector** — global, no PII
-- **Billing webhooks from Razorpay** — Razorpay webhook hits the cell that
-  registered the customer (encoded in `notes.tenant_id` on the Razorpay
-  customer); routing decisions happen at the ingress
 - **Aggregate metrics** — Prometheus federation pulls anonymized counters,
   never per-tenant rows
 
@@ -94,5 +91,4 @@ The only operations that legitimately cross cells:
 2. `kubectl apply -k infra/kubernetes/overlays/<new-region>`
 3. Insert the row into the `regions` table on the control-plane DB
 4. Add an entry in DNS for `<region>.sanket.example` → cell ingress IP
-5. Annotate the Razorpay customer notes key so Razorpay webhooks land here
-6. Update the marketing site's region picker
+5. Update the marketing site's region picker

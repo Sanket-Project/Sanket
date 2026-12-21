@@ -25,7 +25,7 @@ def totals_by_currency(
             by[code][k] += float(row.get(k) or 0)
     by_currency = {c: {k: round(v, 2) for k, v in vals.items()} for c, vals in by.items()}
     if len(by_currency) == 1:
-        (code, vals), = by_currency.items()
+        ((code, vals),) = by_currency.items()
         return code, dict(vals), by_currency
     if not by_currency:
         return None, dict.fromkeys(keys, 0.0), {}

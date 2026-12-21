@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from decimal import Decimal
-import pytest
 
 from app.services.integrations.v2 import valuation as v2_val
 

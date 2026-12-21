@@ -26,13 +26,27 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.webhook import WebhookDelivery, WebhookEndpoint, WebhookEventType
-from app.realtime.events import RealtimeEvent
+from app.services.integrations.network_safety import UnsafeDestinationError, resolve_connector_host
 
 log = structlog.get_logger(__name__)
 
 BACKOFF_SCHEDULE_SEC = [30, 120, 600, 3600, 21600]
 MAX_ATTEMPTS = len(BACKOFF_SCHEDULE_SEC) + 1
 DELIVERY_TIMEOUT_SEC = 10.0
+
+
+def delivery_client() -> httpx.AsyncClient:
+    """The client every webhook send uses.
+
+    trust_env=False: a proxy from the environment must not carry customer
+    payloads. No kept-alive connections: deliveries connect to the pinned IP,
+    so a pooled TLS session could reach another hostname on the same CDN IP.
+    """
+    return httpx.AsyncClient(
+        timeout=DELIVERY_TIMEOUT_SEC,
+        trust_env=False,
+        limits=httpx.Limits(max_keepalive_connections=0),
+    )
 
 
 def generate_secret() -> str:
@@ -83,7 +97,7 @@ async def dispatch(
 
     # Best-effort immediate attempt
     own_client = http_client is None
-    client = http_client or httpx.AsyncClient(timeout=DELIVERY_TIMEOUT_SEC)
+    client = http_client or delivery_client()
     try:
         for did in delivery_ids:
             await _try_deliver(session, did, client)
@@ -91,6 +105,27 @@ async def dispatch(
         if own_client:
             await client.aclose()
     return len(endpoints)
+
+
+DESTINATION_REFUSED = "Destination not allowed: webhooks go only to public https addresses."
+
+
+async def check_destination(url: str) -> tuple[httpx.URL, str]:
+    """Return the URL and the one public IP a webhook may be sent to.
+
+    Refuses anything but https, and any host that is, or resolves to, a
+    loopback, private, link-local (cloud metadata) or otherwise non-public
+    address (audit 2026-12-15, P2-2). The caller must connect to the returned
+    IP, never resolve the name again: a second lookup could answer differently.
+    """
+    try:
+        target = httpx.URL(url)
+    except httpx.InvalidURL as exc:
+        raise UnsafeDestinationError("Webhook URL is not valid") from exc
+    if target.scheme != "https" or not target.host:
+        raise UnsafeDestinationError("Webhook URL must use https")
+    address = await resolve_connector_host(target.host, target.port or 443)
+    return target, address
 
 
 async def _try_deliver(session: AsyncSession, delivery_id: int, client: httpx.AsyncClient) -> None:
@@ -125,7 +160,30 @@ async def _try_deliver(session: AsyncSession, delivery_id: int, client: httpx.As
 
     delivery.attempt_count += 1
     try:
-        r = await client.post(endpoint.url, content=body, headers=headers)
+        target, address = await check_destination(endpoint.url)
+    except UnsafeDestinationError:
+        # Checked when the endpoint was saved, but DNS can change since. Retry
+        # on the normal schedule in case the answer was transient.
+        delivery.response_status = None
+        delivery.response_body = DESTINATION_REFUSED
+        _schedule_retry(delivery, endpoint)
+        await session.flush()
+        log.warning(
+            "webhook.delivery.destination_refused",
+            delivery_id=delivery_id,
+            endpoint_id=str(endpoint.id),
+        )
+        return
+    try:
+        # Connect to the checked IP; Host and TLS (SNI + certificate) keep the
+        # original name. No redirects: a 3xx could point anywhere.
+        r = await client.post(
+            target.copy_with(host=address),
+            content=body,
+            headers={**headers, "Host": target.netloc.decode("ascii")},
+            extensions={"sni_hostname": target.host},
+            follow_redirects=False,
+        )
         delivery.response_status = r.status_code
         delivery.response_body = r.text[:2000]
         if 200 <= r.status_code < 300:
@@ -187,7 +245,7 @@ async def retry_worker_tick(session: AsyncSession, batch_size: int = 50) -> int:
     ids = [row.id for row in res]
     if not ids:
         return 0
-    async with httpx.AsyncClient(timeout=DELIVERY_TIMEOUT_SEC) as client:
+    async with delivery_client() as client:
         for did in ids:
             try:
                 async with session.begin_nested():  # SAVEPOINT per delivery
@@ -197,16 +255,10 @@ async def retry_worker_tick(session: AsyncSession, batch_size: int = 50) -> int:
     return len(ids)
 
 
-# Convenience to dispatch from a RealtimeEvent
-async def dispatch_event(session: AsyncSession, event: RealtimeEvent) -> int:
-    try:
-        event_type = WebhookEventType(event.type)
-    except ValueError:
-        # Not a webhook-eligible event (e.g. progress streams)
-        return 0
-    return await dispatch(
-        session,
-        tenant_id=event.tenant_id,
-        event_type=event_type,
-        payload=event.data,
-    )
+async def retry_all_tenants(db) -> int:
+    """Scheduler returns IDs; every retry transaction still runs under RLS."""
+    processed = 0
+    for tenant_id in await db.worker_tenant_ids("webhook_retry"):
+        async with db.session(str(tenant_id)) as session:
+            processed += await retry_worker_tick(session)
+    return processed

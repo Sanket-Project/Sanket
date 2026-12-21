@@ -145,12 +145,17 @@ class SignalIngestionPipeline:
                 log.error("signal_pipeline.persist.failed", industry=industry, error=str(exc))
                 counts[industry] = 0
                 per_industry[industry] = {
-                    "samples": len(samples), "persisted": 0, "error": str(exc)[:300]
+                    "samples": len(samples),
+                    "persisted": 0,
+                    "error": str(exc)[:300],
                 }
                 continue
             counts[industry] = len(samples)
-            per_industry[industry] = {"samples": len(samples), "persisted": len(samples),
-                                      "error": None}
+            per_industry[industry] = {
+                "samples": len(samples),
+                "persisted": len(samples),
+                "error": None,
+            }
             await self._broadcast(industry, samples)
         self.last_run = {"finished_at": datetime.now(UTC).isoformat(), "industries": per_industry}
         log.info("signal_pipeline.tick", counts=counts)
@@ -173,8 +178,7 @@ class SignalIngestionPipeline:
         return out
 
     async def _persist(self, samples: list[SignalSample]) -> None:
-        """Insert as global signals (tenant_id NULL). RLS is bypassed for the
-        ingest worker via session_no_rls()."""
+        """Insert global signals (tenant_id NULL) under their explicit RLS policy."""
         from app.models.enums import (
             IndustryCode,
             TrendSignalKind,
@@ -182,7 +186,7 @@ class SignalIngestionPipeline:
         )
         from app.models.trend import TrendSignal
 
-        async with self.db.session_no_rls() as session:
+        async with self.db.session() as session:
             for s in samples:
                 try:
                     row = TrendSignal(

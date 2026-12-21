@@ -21,11 +21,10 @@ def _fc(values, model_name="m"):
     )
 
 
-def test_mase_self_scaled_lag_difference():
-    # y = 0..9 (size 10 < default season 52 -> lag-1). |y_t - y_{t-1}| = 1 -> scale 1.
+def test_mase_requires_training_scale():
     yt = np.arange(10, dtype="float64")
     m = evaluate(yt, _fc(yt + 2.0))  # constant error of 2 -> MAE 2 -> MASE 2.0
-    assert abs(m.mase - 2.0) < 1e-9
+    assert m.mase is None
 
 
 def test_mase_with_supplied_naive_scale():
@@ -36,7 +35,7 @@ def test_mase_with_supplied_naive_scale():
 
 def test_perfect_forecast_has_zero_error():
     yt = np.arange(10, dtype="float64")
-    m = evaluate(yt, _fc(yt))
+    m = evaluate(yt, _fc(yt), naive_scale=1.)
     assert m.wape == 0.0 and m.mase == 0.0
 
 

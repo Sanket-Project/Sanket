@@ -1,0 +1,56 @@
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: AlertmanagerConfig
+metadata:
+  name: sanket
+  namespace: sanket
+spec:
+  route:
+    receiver: on-call
+  receivers:
+    - name: on-call
+      webhookConfigs:
+        - urlSecret: {name: sanket-alerts, key: url}
+          sendResolved: true
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: sanket-api
+  namespace: sanket
+spec:
+  selector: { matchLabels: { app: backend } }
+  podMetricsEndpoints:
+    - port: http
+      path: /metrics
+      authorization:
+        type: Bearer
+        credentials: { name: sanket-metrics, key: METRICS_TOKEN }
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: sanket-ml
+  namespace: sanket
+spec:
+  selector: { matchLabels: { app: ml-api } }
+  podMetricsEndpoints:
+    - port: http
+      path: /metrics
+      authorization:
+        type: Bearer
+        credentials: { name: sanket-metrics, key: METRICS_TOKEN }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-prometheus-scrapes
+  namespace: sanket
+spec:
+  podSelector:
+    matchExpressions:
+      - { key: app, operator: In, values: [backend, ml-api] }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } }
+      ports: [{ port: 8000, protocol: TCP }, { port: 8001, protocol: TCP }]

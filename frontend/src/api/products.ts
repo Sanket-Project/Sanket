@@ -100,3 +100,13 @@ export const productsApi = {
     return result;
   },
 };
+
+export interface CatalogSearchSku { id: string; sku_code: string; product_id: string; product_name: string; is_active: boolean }
+export interface CatalogSearchProduct { id: string; name: string; external_id: string | null; category: string; sku_count: number }
+export interface CatalogSearchResult { skus: CatalogSearchSku[]; products: CatalogSearchProduct[] }
+
+/** Quick actions search (GET /products/search). Tenant- and industry-scoped on the server. */
+export const catalogApi = {
+  search: (q: string, signal?: AbortSignal) =>
+    apiClient.get<CatalogSearchResult>("/products/search", { params: { q, limit: 5 }, signal }).then((r) => r.data),
+};

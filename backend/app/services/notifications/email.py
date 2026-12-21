@@ -48,6 +48,9 @@ def send_email(
     body: str,
     attachment: bytes | None = None,
     before_dispatch=None,
+    *,
+    attachment_name: str = "sanket-roi.pdf",
+    attachment_mime: str = "application/pdf",
 ) -> str:
     recipient = address(recipient)
     if "\r" in subject or "\n" in subject or not 1 <= len(subject) <= 200 or len(body) > 40000:
@@ -58,8 +61,9 @@ def send_email(
     message["From"], message["To"], message["Subject"] = address(config.sender), recipient, subject
     message.set_content(body)
     if attachment:
+        maintype, subtype = attachment_mime.split("/", 1)
         message.add_attachment(
-            attachment, maintype="application", subtype="pdf", filename="sanket-roi.pdf"
+            attachment, maintype=maintype, subtype=subtype, filename=attachment_name
         )
     dispatched = False
     try:

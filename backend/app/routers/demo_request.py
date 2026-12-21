@@ -19,7 +19,7 @@ async def create_demo_request(
 ) -> Any:
     db = request.app.state.db
 
-    async with db.session_no_rls() as session:
+    async with db.session() as session:
         new_lead = DemoRequest(
             name=body.name,
             email=body.email,
@@ -31,5 +31,5 @@ async def create_demo_request(
         session.add(new_lead)
         await session.flush()
 
-    log.info("demo_request.created", lead_id=str(new_lead.id), email=new_lead.email)
+    log.info("demo_request.created", lead_id=str(new_lead.id))
     return new_lead

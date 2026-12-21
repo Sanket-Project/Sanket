@@ -91,9 +91,7 @@ async def _is_sandbox_tenant(request: Request, tenant_id: uuid.UUID) -> bool:
     try:
         db = request.app.state.db
         async with db.session(str(tenant_id)) as session:
-            slug = await session.scalar(
-                select(Tenant.slug).where(Tenant.id == tenant_id)
-            )
+            slug = await session.scalar(select(Tenant.slug).where(Tenant.id == tenant_id))
     except Exception as exc:
         log.warning("entitlement.sandbox_check_failed", error=str(exc))
         return False
@@ -115,7 +113,7 @@ def require_active_subscription() -> Any:
 
     async def _check(request: Request) -> None:
         # Endpoints the auth middleware treats as public authenticate
-        # themselves (Shopify HMAC, Razorpay HMAC, the push-ingest token) and
+        # themselves (Shopify HMAC, the push-ingest token) and
         # have no JWT tenant context. Delegating to the middleware's own
         # predicate keeps the two lists from drifting apart.
         from app.middleware.tenant_context import TenantContextMiddleware

@@ -1,0 +1,161 @@
+name: deploy-oracle
+
+# Deploys one successful build-images run to the Oracle VM
+# (docs/deploy/oracle-free-tier.md). Manual only: the production environment
+# must require the owner's approval, which is what releases the SSH key.
+on:
+  workflow_dispatch:
+    inputs:
+      rollback:
+        description: Confirm previous images support the CURRENT schema. Rollback never downgrades the database. Supply the previous build run ID.
+        type: boolean
+        default: false
+      build_run_id:
+        description: Number of a successful build-images run on the default branch (from the run's URL)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-oracle
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    permissions:
+      actions: read
+      contents: read
+    runs-on: ubuntu-24.04
+    environment:
+      name: production
+    # deploy.sh waits up to 15 minutes for the ML model to load.
+    timeout-minutes: 40
+    env:
+      BUILD_RUN_ID: ${{ inputs.build_run_id }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Find the build's commit
+        id: release
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          [[ "$BUILD_RUN_ID" =~ ^[0-9]+$ ]]
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN_ID")
+          commit=$(jq -er --arg repo "$GITHUB_REPOSITORY" --arg branch "$DEFAULT_BRANCH" '
+            select(.head_repository.full_name == $repo and .path == ".github/workflows/build-images.yml"
+                   and .conclusion == "success" and (.event == "push" or .event == "workflow_dispatch")
+                   and (.head_branch == $branch or (.head_branch | test("^v[0-9]"))))
+            | .head_sha' <<< "$run")
+          [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
+          # The owner's approval is what guards the SSH key: refuse to run
+          # if the environment lost its required reviewer.
+          gh api "repos/$GITHUB_REPOSITORY/environments/production" | \
+            jq -e 'any(.protection_rules[]; .type == "required_reviewers" and (.reviewers | length) > 0)' >/dev/null
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+
+      # The VM gets the scripts and SQL of the commit the images were built
+      # from, never newer ones.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ steps.release.outputs.commit }}
+          persist-credentials: false
+
+      - name: Require passing checks for this release commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOY_SHA: ${{ steps.release.outputs.commit }}
+        run: python3 .github/release_checks.py "$DEPLOY_SHA"
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: release-image-*
+          path: release-receipts
+          merge-multiple: true
+          run-id: ${{ env.BUILD_RUN_ID }}
+          github-token: ${{ github.token }}
+
+      - name: Read the scanned digests
+        id: refs
+        env:
+          DEPLOY_SHA: ${{ steps.release.outputs.commit }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import sys
+          from pathlib import Path
+
+          sys.path.insert(0, "infra/kubernetes")
+          from render_release import verified_images
+
+          images, _ = verified_images(
+              Path("release-receipts"), os.environ["GITHUB_REPOSITORY"], os.environ["DEPLOY_SHA"]
+          )
+          refs = {"backend": images["backend"], "ml": images["ml-api"], "frontend": images["frontend"]}
+          for ref in refs.values():
+              if "@sha256:" not in ref:
+                  sys.exit(f"refusing {ref}: the VM deploys images by digest only")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.writelines(f"{key}={ref}\n" for key, ref in refs.items())
+          PY
+
+      - name: Trust only the VM's pinned host key
+        env:
+          ORACLE_HOST: ${{ secrets.ORACLE_HOST }}
+          ORACLE_USER: ${{ secrets.ORACLE_USER }}
+          ORACLE_SSH_KEY: ${{ secrets.ORACLE_SSH_KEY }}
+          ORACLE_KNOWN_HOSTS: ${{ secrets.ORACLE_KNOWN_HOSTS }}
+        run: |
+          for name in ORACLE_HOST ORACLE_USER ORACLE_SSH_KEY ORACLE_KNOWN_HOSTS; do
+            if [ -z "${!name}" ]; then
+              echo "::error::the production environment has no $name secret (docs/deploy/oracle-free-tier.md)."
+              exit 1
+            fi
+          done
+          install -m 700 -d ~/.ssh
+          install -m 600 /dev/null ~/.ssh/oracle
+          printf '%s\n' "$ORACLE_SSH_KEY" > ~/.ssh/oracle
+          printf '%s\n' "$ORACLE_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<CONF
+          Host oracle
+            HostName $ORACLE_HOST
+            User $ORACLE_USER
+            IdentityFile ~/.ssh/oracle
+            IdentitiesOnly yes
+            UserKnownHostsFile ~/.ssh/known_hosts
+            StrictHostKeyChecking yes
+            BatchMode yes
+          CONF
+          chmod 600 ~/.ssh/config
+
+      # Into a staging folder in the SSH user's home; bootstrap.sh --update
+      # copies it into /opt/sanket (bin/, postgres/, sql/, systemd units) the
+      # same way the first bootstrap did, and leaves .env and secrets alone.
+      - name: Ship this commit's scripts and SQL
+        if: ${{ !inputs.rollback }}
+        run: |
+          rsync -aR --delete infra/oracle/ infra/grafana/ backend/sql/ oracle:sanket-release/
+          ssh oracle sudo bash sanket-release/infra/oracle/bootstrap.sh --update
+
+      - name: Roll back verified previous images without changing schema
+        if: inputs.rollback
+        env:
+          BACKEND: ${{ steps.refs.outputs.backend }}
+          ML: ${{ steps.refs.outputs.ml }}
+          FRONTEND: ${{ steps.refs.outputs.frontend }}
+          DEPLOY_SHA: ${{ steps.release.outputs.commit }}
+        run: ssh oracle sudo -u sanket -H /opt/sanket/bin/deploy.sh --rollback "$BACKEND" "$ML" "$FRONTEND" "$DEPLOY_SHA"
+
+      - name: Deploy (snapshot, migrate, start, health-gate, roll back on failure)
+        if: ${{ !inputs.rollback }}
+        env:
+          DEPLOY_SHA: ${{ steps.release.outputs.commit }}
+          BACKEND: ${{ steps.refs.outputs.backend }}
+          ML: ${{ steps.refs.outputs.ml }}
+          FRONTEND: ${{ steps.refs.outputs.frontend }}
+        run: ssh oracle sudo -u sanket -H /opt/sanket/bin/deploy.sh "$BACKEND" "$ML" "$FRONTEND" "$DEPLOY_SHA"
+
+      - name: Forget the key
+        if: always()
+        run: rm -f ~/.ssh/oracle ~/.ssh/config

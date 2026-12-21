@@ -11,10 +11,10 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, date, datetime
 
+from sanket_ml.data.loader import panel_bounds, sales_panel_sql
 from sqlalchemy import text
 
 import app  # noqa: F401 — puts the ML package on sys.path
-from sanket_ml.data.loader import panel_bounds, sales_panel_sql
 
 
 async def _sale(db, tenant, sku, when, units):

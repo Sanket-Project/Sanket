@@ -8,9 +8,9 @@ const html = readFileSync("index.html", "utf8");
 
 describe("landing typography", () => {
   it("declares the three type roles as tokens", () => {
-    expect(css).toContain('--lc-font-display: "Space Grotesk"');
-    expect(css).toContain('--lc-font-body: "IBM Plex Sans"');
-    expect(css).toContain('--lc-font-mono: "IBM Plex Mono"');
+    expect(css).toContain('--lc-font-display: "DM Serif Display"');
+    expect(css).toContain('--lc-font-body: "DM Sans"');
+    expect(css).toContain('--lc-font-mono: "DM Mono"');
   });
 
   it("names no font family outside those tokens", () => {
@@ -36,6 +36,7 @@ describe("landing typography", () => {
 
   it("loads fonts from the document head, not an inline @import", () => {
     expect(page).not.toMatch(/@import url\('https:\/\/fonts\.googleapis\.com/);
-    expect(html).toMatch(/fonts\.googleapis\.com/);
+    expect(html).not.toMatch(/fonts\.(googleapis|gstatic)\.com/);
+    expect(html.split("</head>")[0]).toContain('href="/fonts/dm.css"');
   });
 });

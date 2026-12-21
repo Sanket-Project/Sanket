@@ -19,7 +19,6 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-import httpx
 import structlog
 from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -84,25 +83,59 @@ def _parse_shopify_dt(value: str | None) -> datetime:
         return datetime.now(tz=UTC)
 
 
+def _money(value) -> float:
+    try:
+        return float(value) if value not in (None, "") else 0.0
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _refunded_units(order: dict) -> dict[str, int]:
+    out: dict[str, int] = {}
+    for refund in order.get("refunds") or []:
+        for rli in refund.get("refund_line_items") or []:
+            key = str(rli.get("line_item_id"))
+            out[key] = out.get(key, 0) + int(rli.get("quantity") or 0)
+    return out
+
+
+def _line_discount(li: dict) -> float:
+    allocations = li.get("discount_allocations")
+    if allocations:
+        return sum(_money(a.get("amount")) for a in allocations)
+    return _money(li.get("total_discount"))
+
+
 def order_to_sale_rows(
     order: dict, variant_to_sku: dict[str, uuid.UUID], industry: str
 ) -> list[dict]:
-    """Map a Shopify order's line items to `historical_sales` rows.
+    """Map a Shopify order's line items to `historical_sales` rows of real demand.
 
-    Line items whose variant can't be resolved to a known SKU are skipped.
+    Cancelled and test orders give no rows. Gift-card lines and line items whose
+    variant can't be resolved to a known SKU are skipped. Refunded units are
+    subtracted from the line's quantity (a fully refunded line gives no row).
+    ``gross_revenue`` is list price x kept units; ``net_revenue`` also takes off
+    the line's discounts, pro rata to the units kept.
     """
+    if order.get("cancelled_at") or order.get("test"):
+        return []
     sale_time = _parse_shopify_dt(order.get("created_at"))
+    refunded = _refunded_units(order)
     rows: list[dict] = []
     for li in order.get("line_items", []):
+        if li.get("gift_card"):
+            continue
         vid = li.get("variant_id")
         sku_id = variant_to_sku.get(str(vid)) if vid is not None else None
         if sku_id is None:
             continue
-        qty = int(li.get("quantity") or 0)
+        ordered = int(li.get("quantity") or 0)
+        qty = ordered - refunded.get(str(li.get("id")), 0)
         if qty <= 0:
             continue
         price = li.get("price")
         gross = float(price) * qty if price not in (None, "") else None
+        net = None if gross is None else gross - _line_discount(li) * qty / ordered
         rows.append(
             {
                 "id": uuid.uuid4(),
@@ -112,7 +145,7 @@ def order_to_sale_rows(
                 "channel": SALES_SOURCE,
                 "units_sold": qty,
                 "gross_revenue": gross,
-                "net_revenue": gross,
+                "net_revenue": None if net is None else round(net, 2),
                 "metadata_": {
                     "source": SALES_SOURCE,
                     "order_id": order.get("id"),
@@ -252,7 +285,6 @@ async def run_shopify_sync(
     tenant_id: uuid.UUID,
     connection,
     scope: dict[str, bool],
-    http_client: httpx.AsyncClient | None = None,
     api_version: str = "2024-10",
 ) -> dict[str, Any]:
     """Run a full backfill for the given connection. Returns row-count stats.
@@ -269,9 +301,7 @@ async def run_shopify_sync(
     industry_enum = IndustryCode(industry)
     stats: dict[str, Any] = {"products": 0, "skus": 0, "inventory_levels": 0, "sales_rows": 0}
 
-    async with ShopifyClient(
-        connection.shop_domain, token, api_version=api_version, http_client=http_client
-    ) as client:
+    async with ShopifyClient(connection.shop_domain, token, api_version=api_version) as client:
         shop = await client.get_shop()
         currency = shop.get("currency", "USD")
         stats["shop_name"] = shop.get("name")
@@ -378,7 +408,6 @@ async def ingest_orders_incremental(
     db,
     tenant_id: uuid.UUID,
     connection,
-    http_client: httpx.AsyncClient | None = None,
     api_version: str = "2024-10",
     realtime=None,
 ) -> dict[str, Any]:
@@ -394,9 +423,7 @@ async def ingest_orders_incremental(
     )
     cursor = (connection.state or {}).get("orders_cursor")
 
-    async with ShopifyClient(
-        connection.shop_domain, token, api_version=api_version, http_client=http_client
-    ) as client:
+    async with ShopifyClient(connection.shop_domain, token, api_version=api_version) as client:
         orders = [o async for o in client.iter_orders(created_at_min=cursor)]
 
     if not orders:
@@ -409,8 +436,10 @@ async def ingest_orders_incremental(
         variant_to_sku = await _load_variant_sku_map(session, tenant_id)
         for order in orders:
             rows = order_to_sale_rows(order, variant_to_sku, industry)
+            # Always replace: an order that is now cancelled or fully refunded
+            # must lose the rows stored for it earlier.
+            await _replace_order_sales(session, tenant_id, order.get("id"), rows)
             if rows:
-                await _replace_order_sales(session, tenant_id, order.get("id"), rows)
                 total_units += sum(r["units_sold"] for r in rows)
                 total_revenue += sum((r["gross_revenue"] or 0) for r in rows)
             created = order.get("created_at")
@@ -453,8 +482,8 @@ async def ingest_single_order(
     async with db.session(str(tenant_id)) as session:
         variant_to_sku = await _load_variant_sku_map(session, tenant_id)
         rows = order_to_sale_rows(order_payload, variant_to_sku, industry)
-        if rows:
-            await _replace_order_sales(session, tenant_id, order_payload.get("id"), rows)
+        # Always replace: a cancelled or fully refunded order removes its old rows.
+        await _replace_order_sales(session, tenant_id, order_payload.get("id"), rows)
 
     units = sum(r["units_sold"] for r in rows)
     revenue = round(sum((r["gross_revenue"] or 0) for r in rows), 2)

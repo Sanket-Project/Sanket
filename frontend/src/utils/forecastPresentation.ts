@@ -1,9 +1,6 @@
 import type { Decision } from "@/api/decisions";
 import type { ForecastOmission, ForecastResponse } from "@/types/api";
 
-/** Charts per page on the Forecasts screen; every SKU stays reachable. */
-export const SKUS_PER_PAGE = 6;
-
 const SOURCES: Record<string, { short: string; detail: string; isModel: boolean }> = {
   chronos_zero_shot: {
     short: "Chronos zero-shot",
@@ -58,6 +55,8 @@ export function omissionReason(o: Pick<ForecastOmission, "reason" | "observation
       return "Never sold — a forecast needs sales history; none is invented for new products";
     case "insufficient_history":
       return `Only ${o.observations} week${o.observations === 1 ? "" : "s"} of sales — needs at least 8`;
+    case "insufficient_contiguous_history_or_category_prior":
+      return "Needs more weeks of sales or sales history from similar products";
     case "series_cap":
       return "Over the per-run SKU limit — narrow the scope or raise the limit";
     case "not_in_model":

@@ -1,8 +1,8 @@
 /**
  * Firebase initialisation.
  *
- * When the `VITE_FIREBASE_*` build vars are present we initialise the Firebase
- * Auth SDK and the app authenticates against Firebase. When they are absent
+ * Deployments may inject public runtime config via sanket-config.js. Local
+ * builds can supply VITE_FIREBASE_* variables. When they are absent
  * (local dev) `firebaseEnabled` is false and the app falls back to the backend
  * dev-login endpoint — no Firebase project required.
  *
@@ -11,7 +11,21 @@
 import { initializeApp, type FirebaseApp } from "firebase/app";
 import { getAuth, type Auth } from "firebase/auth";
 
-const config = {
+type FirebaseWebSettings = {
+  apiKey?: string;
+  authDomain?: string;
+  projectId?: string;
+  appId?: string;
+};
+
+declare global {
+  interface Window {
+    __SANKET_CONFIG__?: { firebase?: FirebaseWebSettings };
+  }
+}
+
+const runtimeConfig = typeof window === "undefined" ? undefined : window.__SANKET_CONFIG__?.firebase;
+const config = runtimeConfig ?? {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY as string | undefined,
   authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN as string | undefined,
   projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID as string | undefined,
@@ -27,9 +41,9 @@ let auth: Auth | null = null;
 if (firebaseEnabled) {
   app = initializeApp({
     apiKey: config.apiKey,
-    authDomain: config.authDomain ?? `${config.projectId}.firebaseapp.com`,
+    authDomain: config.authDomain || `${config.projectId}.firebaseapp.com`,
     projectId: config.projectId,
-    appId: config.appId,
+    appId: config.appId || undefined,
   });
   auth = getAuth(app);
 }

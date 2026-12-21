@@ -2,14 +2,14 @@
 import { fmtNumber } from "@/utils/format";
 
 /** `range` is a single series holding a `[low, high]` tuple, e.g. a P10–P90 band drawn as one Area. */
-export type TooltipSeries = { key: string; label: string; kind: "actual" | "expected" | "range" | "range-low" | "range-high" | "other"; format?: (v: number) => string };
+export type TooltipSeries = { key: string; label: string; kind: "actual" | "expected" | "range" | "range-low" | "range-high" | "other"; format?: (v: number) => string; hideEmpty?: boolean };
 
 const ORDER: Record<TooltipSeries["kind"], number> = { actual: 0, expected: 1, range: 2, "range-low": 3, "range-high": 4, other: 5 };
 
 interface Props {
   active?: boolean;
   label?: string | number;
-  payload?: { dataKey?: string | number; value?: unknown }[];
+  payload?: { dataKey?: string | number; value?: unknown; payload?: Record<string, unknown> }[];
   series: TooltipSeries[];
   labelFormatter?: (label: string) => string;
   unit?: string;
@@ -31,13 +31,16 @@ function formatValue(v: unknown, s: TooltipSeries, unit?: string): string {
 export const ChartTooltip = ({ active, label, payload, series, labelFormatter, unit }: Props) => {
   if (!active || !payload) return null;
   const values = new Map(payload.map((p) => [String(p.dataKey), p.value]));
-  const rows = [...series].sort((a, b) => ORDER[a.kind] - ORDER[b.kind]);
+  // Recharts only reports drawn series, so a figure with no mark of its own comes from the hovered row.
+  const row = payload[0]?.payload;
+  const valueOf = (s: TooltipSeries) => values.get(s.key) ?? row?.[s.key];
+  const rows = series.filter((s) => !s.hideEmpty || valueOf(s) != null).sort((a, b) => ORDER[a.kind] - ORDER[b.kind]);
   return (
     <div className="min-w-44 rounded-xl border border-line bg-surface px-3 py-2.5 text-xs shadow-md">
       {label !== undefined && <p className="mb-1.5 font-medium text-content">{labelFormatter ? labelFormatter(String(label)) : label}</p>}
       <ul className="space-y-1">
         {rows.map((s) => (
-          <li key={s.key} className="flex justify-between gap-4"><span className="text-content-muted">{s.label}</span><span className="tabular-nums font-medium text-content">{formatValue(values.get(s.key), s, unit)}</span></li>
+          <li key={s.key} className="flex justify-between gap-4"><span className="text-content-muted">{s.label}</span><span className="tabular-nums font-medium text-content">{formatValue(valueOf(s), s, unit)}</span></li>
         ))}
       </ul>
     </div>

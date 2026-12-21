@@ -1,0 +1,35 @@
+# Workspace release administration design
+
+Status · Approved, 19 November 2026
+
+## Entry point and permissions
+
+Add **Release admin** to the workspace navigation at `/workspace/admin`. Workspace owners and admins can view release evidence, queue training and evaluation, and retry eligible jobs. Owners can promote and roll back. Apply live database role checks to each endpoint. Resolve tenant and its single industry through the existing authenticated workspace dependencies, then use explicit scope predicates and PostgreSQL RLS for records, jobs and lineage. Direct access by a viewer, a former admin, or an operator in another workspace must fail. The console requires no cross-workspace role. Deployment operators use the existing infrastructure access path.
+
+## Dashboard
+
+Use the Astryx `shell-side-nav` template as the starting point. Keep Sanket's workspace shell and adapt the template's content frame to avoid duplicate navigation. Use Astryx tabs, metadata lists, cards, tables, status badges and confirmation dialogs. The workspace header identifies scope and the dashboard shows when each observation was collected. Implement the graphite and cobalt tokens, DM Sans, glass surfaces, solid data tables, focus behavior and mobile layout from `frontend/DESIGN.md`.
+
+| View | What operators can see and do |
+| --- | --- |
+| Overview | Environment and build, shared service readiness and worker heartbeat, workspace and industry queue backlog and recent failures, data through date, active version and configured fallback. Give every observation its collection time and scope. Explain unavailable and stale readings. |
+| Models | History and stock availability readiness, signed active and candidate versions, checkpoint revisions, chronology, matched sample sizes, native and calibrated coverage against the 80% band, pinball loss, and holding and stockout costs. Show the units, currency or scenario units, assumptions, and pass or fail reason per gate. Open lineage by forecast run and recommendation. |
+| Jobs | Queue training or evaluation, inspect status, and retry eligible failures. Owners get promotion and rollback confirmation dialogs with the current and requested versions, an explicit reason, and any blocking gate. |
+| CSV audits | Show the actor, timestamps, result and safe error code, upload bytes, row and SKU counts when parsed, and elapsed time. Show retained aggregate simulation results with dates, assumptions, and currency. Keep uploads and per-SKU content in the existing in-memory audit path. |
+
+Pin `@astryxdesign/core`, `@astryxdesign/theme-neutral` and `@astryxdesign/cli` to `0.7.14` and `@stylexjs/stylex` to `0.19.2`. Pin `react` and `react-dom` to `19.3.1` and both React type packages to `19.3.0`. The CLI requires Node 22.13 or later and the repository's CI uses Node 24. Use the documented Vite integration, keep existing routes on the existing UI kit, and load the Astryx theme with the admin route. Inspect CLI initialization output in a scratch copy of agent guidance before applying any changes. Preserve the root README's exact upstream URL and add the verified setup commands. Exercise existing workspace, planning, chart and navigation flows against React 19.
+
+## Release state and jobs
+
+- Make PostgreSQL the source of truth for release jobs and the active artifact pointer. Use the existing Redis/ARQ queue infrastructure, with a separate bounded training queue and an ML runner so training does not consume inference capacity. Persist a job before enqueueing, use a deterministic queue ID, and reconcile queued or interrupted jobs after failures. Claim jobs with a lease and fence completion by attempt. Serialize conflicting operations per workspace and industry. Store measured durations and bounded safe failure codes.
+- Reuse the RLS history loader and current training and evaluation pipeline. Retain failed and insufficient reports as safe summary evidence. Create immutable signed candidates under the existing artifact boundary. The serving path resolves the explicit pointer and verifies tenant, industry, signature, digest, dates, horizon and checkpoint dependencies before loading. Treat former automatically selected artifacts as requiring explicit evaluation and activation. Configure Chronos‑2 as the native fallback for missing, invalid, stale or unavailable active artifacts, including loss of a checkpoint required by the calibrated model.
+- Evaluate the deployed forecast horizon on a chronological model selection and fit window, a later non-overlapping calibration window, and a later non-overlapping holdout. Join the same eligible SKU, origin and target rows across the native and calibrated runs. Preserve the existing gate for origin count, sample size, minimum coverage, coverage error, pinball loss and simulated inventory cost. Show component cost totals and gate reasons. Offline evidence remains visible in the release record as offline evidence.
+- At promotion, read the current version and validate the selected immutable signed candidate and current serving configuration again. Move the pointer and append a strict audit entry in one scoped transaction. Check the expected active version and deduplicate command replays by key and payload. For rollback, revalidate the previous version under the same rules and fall back to Chronos‑2 if the prior version is no longer eligible. Log the actor, scope, time, approved reason and before and after state. Store bounded inputs and allowlisted output fields for all operational telemetry.
+
+## Rollout and evidence
+
+The checked-in target is GitHub Actions, GHCR and GKE. Confirm the authorized staging namespace, deployment ref and runtime before live changes. Repair the release chain using scanned image digests and a separate migration role from managed secrets. Verify Redis readiness and worker recovery, keep ML private, verify multi-replica artifact storage, and rehearse restore on an isolated database. Keep Timestral disabled until its runtime and deployment terms are verified. Exercise fallback deliberately in staging.
+
+Use one approved staging tenant and industry for the canary. Measure historical readiness, candidate gate, authorization, explicit activation, forecast and recommendation lineage, planner and PO draft, audit simulation, worker interruption and rollback. Record artifact and image versions, sample sizes, dated observations, agreed queue/latency/upload bounds, measurements and the smoke results under `docs/audit/`. The current 2 MiB and 100-SKU audit limits are existing caps. Confirm the queue and latency targets with the staging operator before judging the canary. Production requires separate live-change authorization and the measured staging release evidence.
+
+Sources · [Meta Astryx v0.7.14](https://github.com/meta/astryx/releases/tag/v0.7.14) · [Vite and peer requirements](https://github.com/meta/astryx/blob/v0.7.14/packages/core/README.md) · [CLI documentation](https://github.com/meta/astryx/blob/v0.7.14/packages/cli/README.md)

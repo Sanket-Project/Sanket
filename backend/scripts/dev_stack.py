@@ -113,10 +113,47 @@ def require_free_ports(ports: list[int]) -> None:
                 ) from exc
 
 
+def git_revision(repo: Path) -> str | None:
+    """Short commit of ``repo``, with ``-dirty`` when its files differ from it.
+
+    Uncommitted edits and new untracked files both count: either way the running
+    code is not exactly that commit. If the status check cannot finish, the commit
+    is still reported but never as clean. Returns None outside a checkout or
+    without git.
+    """
+    git = shutil.which("git")
+    if not git:
+        return None
+    try:
+        commit = subprocess.run(  # noqa: S603 — installed git, fixed read-only arguments
+            [git, "-C", str(repo), "rev-parse", "--short", "HEAD"],
+            capture_output=True, text=True, check=True, timeout=15,
+        ).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return None
+    try:
+        # Read-only probe: no index refresh/lock while the developer uses git, and
+        # bytes, because only emptiness matters (paths may not decode).
+        changes = subprocess.run(  # noqa: S603 — installed git, fixed read-only arguments
+            [git, "--no-optional-locks", "-C", str(repo), "status", "--porcelain"],
+            capture_output=True, check=True, timeout=30,
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return f"{commit}-dirty"
+    return f"{commit}-dirty" if changes.strip() else commit
+
+
 def service_environment(settings, *, api_port: int, ml_port: int) -> dict[str, str]:
     env = dict(os.environ)
+    # GET /health reports GIT_SHA; without it a local run says "unknown".
+    if revision := git_revision(ROOT):
+        env["GIT_SHA"] = revision
+    python_path = [str(ROOT / "backend/ml")]
+    if inherited_path := env.get("PYTHONPATH"):
+        python_path.append(inherited_path)
     env.update(
         {
+            "PYTHONPATH": os.pathsep.join(python_path),
             "DATABASE_URL": settings.database_url,
             "ML_DATABASE_URL": settings.database_url.replace(
                 "postgresql+asyncpg://", "postgresql://"
@@ -126,11 +163,15 @@ def service_environment(settings, *, api_port: int, ml_port: int) -> dict[str, s
             "ML_SERVICE_TOKEN": settings.ml_service_token_effective,
             "ML_REQUIRE_AUTH": "true",
             "ML_DEVICE": "cpu",
-            "ML_CHRONOS_REPO": "amazon/chronos-t5-small",
+            "ML_CHRONOS_REPO": "amazon/chronos-2",
+            "ML_ZERO_SHOT_CROSS_LEARNING": "true",
             "MLFLOW_ALLOW_FILE_STORE": "true",
             "PUBLIC_SIGNUP_ENABLED": "false",
             "SANDBOX_ENABLED": "false",
             "REDIS_URL": settings.redis_url or "redis://127.0.0.1:6379/0",
+            # The model-release worker (Release Admin's train/evaluate queue)
+            # refuses to start without its own Redis URL; use the stack's Redis.
+            "ML_RELEASE_REDIS_URL": settings.redis_url or "redis://127.0.0.1:6379/0",
             "VITE_API_BASE_URL": "/api/v1",
             "VITE_PROXY_TARGET": f"http://127.0.0.1:{api_port}",
             "VITE_WS_BASE_URL": f"ws://127.0.0.1:{api_port}",
@@ -139,7 +180,79 @@ def service_environment(settings, *, api_port: int, ml_port: int) -> dict[str, s
             "WHATSAPP_DIGEST_WORKER_ENABLED": "false",
         }
     )
+    # Background tenant discovery (webhook retry, buying-sheet sends) needs its own
+    # discovery-only login; hand the API and worker the one this launcher resolved.
+    if scheduler_url := getattr(settings, "scheduler_database_url", None):
+        env["SCHEDULER_DATABASE_URL"] = scheduler_url
     return env
+
+
+def service_specs(
+    *, api_port: int, ml_port: int, web_port: int, ml_python: Path, npm: str
+) -> list[tuple[str, Path, list[str], str | None]]:
+    """Every service the launcher supervises: (name, cwd, argv, readiness URL or None)."""
+    return [
+        (
+            "backend",
+            ROOT / "backend",
+            [
+                sys.executable,
+                "-m",
+                "uvicorn",
+                "app.main:app",
+                "--host",
+                "127.0.0.1",
+                "--port",
+                str(api_port),
+                "--reload",
+            ],
+            f"http://127.0.0.1:{api_port}/health",
+        ),
+        (
+            "ml",
+            ROOT / "backend/ml",
+            [
+                str(ml_python),
+                "-m",
+                "uvicorn",
+                "sanket_ml.inference.api:app",
+                "--host",
+                "127.0.0.1",
+                "--port",
+                str(ml_port),
+            ],
+            f"http://127.0.0.1:{ml_port}/health",
+        ),
+        (
+            "worker",
+            ROOT / "backend",
+            [sys.executable, "-m", "arq", "app.workers.forecast_worker.WorkerSettings"],
+            None,
+        ),
+        (
+            # Runs Release Admin's queued train and evaluate jobs (sanket:release).
+            "release-worker",
+            ROOT / "backend/ml",
+            [str(ml_python), "-m", "arq", "sanket_ml.inference.release_worker.WorkerSettings"],
+            None,
+        ),
+        (
+            "frontend",
+            ROOT / "frontend",
+            [
+                npm,
+                "run",
+                "dev",
+                "--",
+                "--host",
+                "127.0.0.1",
+                "--port",
+                str(web_port),
+                "--strictPort",
+            ],
+            f"http://127.0.0.1:{web_port}",
+        ),
+    ]
 
 
 def wait_ready(url: str, process: subprocess.Popen, seconds: int = 180) -> None:
@@ -215,61 +328,13 @@ def main() -> int:
         asyncio.run(verify_database())
         log_dir = ROOT / "tmp/dev-stack"
         log_dir.mkdir(parents=True, exist_ok=True)
-        specs = [
-            (
-                "backend",
-                ROOT / "backend",
-                [
-                    sys.executable,
-                    "-m",
-                    "uvicorn",
-                    "app.main:app",
-                    "--host",
-                    "127.0.0.1",
-                    "--port",
-                    str(args.api_port),
-                    "--reload",
-                ],
-                f"http://127.0.0.1:{args.api_port}/health",
-            ),
-            (
-                "ml",
-                ROOT / "backend/ml",
-                [
-                    str(ml_python),
-                    "-m",
-                    "uvicorn",
-                    "sanket_ml.inference.api:app",
-                    "--host",
-                    "127.0.0.1",
-                    "--port",
-                    str(args.ml_port),
-                ],
-                f"http://127.0.0.1:{args.ml_port}/health",
-            ),
-            (
-                "worker",
-                ROOT / "backend",
-                [sys.executable, "-m", "arq", "app.workers.forecast_worker.WorkerSettings"],
-                None,
-            ),
-            (
-                "frontend",
-                ROOT / "frontend",
-                [
-                    npm,
-                    "run",
-                    "dev",
-                    "--",
-                    "--host",
-                    "127.0.0.1",
-                    "--port",
-                    str(args.web_port),
-                    "--strictPort",
-                ],
-                f"http://127.0.0.1:{args.web_port}",
-            ),
-        ]
+        specs = service_specs(
+            api_port=args.api_port,
+            ml_port=args.ml_port,
+            web_port=args.web_port,
+            ml_python=ml_python,
+            npm=npm,
+        )
         for name, cwd, command, url in specs:
             handle = (log_dir / f"{name}.log").open("w", encoding="utf-8")
             handles.append(handle)

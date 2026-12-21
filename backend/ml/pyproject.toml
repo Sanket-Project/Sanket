@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "sanket-ml"
 version = "0.1.0"
-description = "SANKET ML stack — forecasting, causal inference, supply-chain optimization"
+description = "SANKET ML stack — forecasting and supply-chain optimization"
 requires-python = ">=3.12"
 dependencies = [
     # core scientific
@@ -21,54 +21,36 @@ dependencies = [
     "asyncpg>=0.30",
     "psycopg2-binary>=2.9",
 
-    # statistical / classical
-    "statsforecast>=1.7",
-    "utilsforecast>=0.2",
-
-    # gradient boosting
-    "lightgbm>=4.5",
-    "mlforecast>=0.13",
-
-    # deep learning forecasters
-    "torch>=2.4",
-    "pytorch-lightning>=2.4",
-    "darts[torch]>=0.31",
-    "neuralforecast>=1.7",
-
-    # foundation models
+    # Chronos-2
+    "torch==2.12.1",
     "transformers>=4.45",
     "accelerate>=0.34",
-    "chronos-forecasting>=1.4",
+    "chronos-forecasting==2.3.0",
     "huggingface-hub>=0.25",
+    "lightgbm==4.6.0",
 
-    # causal inference
-    "dowhy>=0.12",
-    "econml>=0.15",
+    # anomaly detection (STL); pinned to match the backend
+    "statsmodels==0.14.6",
 
     # supply optimization
     "ortools>=9.11",
-    "ray[rllib]>=2.37",
-    "gymnasium>=0.29",
-
-    # explainability
-    "shap>=0.46",
 
     # tracking & serving
     "mlflow>=2.16",
     "joblib>=1.4",
     "structlog>=24.4",
+    # Opt-in error tracking: off unless ML_SENTRY_DSN is set (sanket_ml.error_tracking)
+    "sentry-sdk>=3.1,<4",
     "pydantic>=2.9",
     "pydantic-settings>=2.5",
     "fastapi>=0.115",
     "uvicorn>=0.30",
-
-    # workflow
-    "prefect>=3.0",
+    "arq==0.28.0",
 ]
 
 [project.optional-dependencies]
 gpu = [
-    "torch>=2.4",
+    "torch==2.12.1",
 ]
 dev = [
     "pytest>=8.3",

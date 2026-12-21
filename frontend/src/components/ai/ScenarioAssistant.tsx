@@ -41,7 +41,7 @@ function Assistant({ onApply, language }: { onApply: (values: ScenarioAssumption
     } catch { if (!request.signal.aborted) setError(true); }
     finally { if (!request.signal.aborted) setBusy(false); }
   };
-  return <section aria-label="Scenario interpretation" className="space-y-3 rounded-2xl border border-line bg-surface p-4">
+  return <section aria-label="Scenario interpretation" className="space-y-3 rounded-2xl surface-glass p-4">
     <h2 className="font-semibold text-content">Describe a what-if</h2>
     <p className="text-sm text-content-subtle">For example: “Demand increases by 20% and lead time increases by 2 weeks.” Review assumptions, apply them to the controls, then choose Run simulation.</p>
     <label className="block space-y-1 text-sm"><span>Describe a scenario</span>

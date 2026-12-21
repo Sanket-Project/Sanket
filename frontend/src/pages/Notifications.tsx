@@ -7,10 +7,13 @@ import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
-import { PageLoader } from "@/components/ui/Spinner";
+import { Select } from "@/components/ui/Select";
+import { LoadingState, QueryBoundary, UnavailableState } from "@/components/ui/StateViews";
 import { useWorkspaceIndustry } from "@/hooks/useWorkspaceIndustry";
 import { getErrorMessage } from "@/utils/errors";
 import { notificationsApi, type WhatsAppConfig, type WhatsAppRecipient } from "@/api/notifications";
+import { buyingSheetApi, type BuyingSheetSendInput } from "@/api/buyingSheet";
+import { useAuthStore } from "@/stores/auth";
 
 const HOURS = Array.from({ length: 24 }, (_, i) => i);
 
@@ -22,22 +25,24 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
  * renders the exact body from live data, which is the only way to tune the
  * thresholds without spamming a real phone.
  */
-export const NotificationsPage = () => {
+const WhatsAppDigest = () => {
   const industry = useWorkspaceIndustry();
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<WhatsAppConfig | null>(null);
   const [newPhone, setNewPhone] = useState("");
   const [newName, setNewName] = useState("");
 
-  const { data, isLoading } = useQuery({
+  const config = useQuery({
     queryKey: ["whatsapp-config"],
     queryFn: notificationsApi.getWhatsApp,
   });
+  const { data } = config;
 
-  const { data: preview, isFetching: previewing } = useQuery({
+  const digest = useQuery({
     queryKey: ["whatsapp-preview", industry],
     queryFn: notificationsApi.previewDigest,
   });
+  const { data: preview } = digest;
 
   useEffect(() => {
     if (data?.config && draft === null) setDraft(data.config);
@@ -65,7 +70,24 @@ export const NotificationsPage = () => {
     onError: (e) => toast.error(getErrorMessage(e)),
   });
 
-  if (isLoading || !data || !draft) return <PageLoader />;
+  const header = (
+    <PageHeader
+      eyebrow={<><MessageCircle size={14} aria-hidden="true" /> WhatsApp</>}
+      title="The morning digest"
+      description="One message a day with what to order and what it is worth. No dashboard required."
+    />
+  );
+
+  if (!data || !draft) {
+    return (
+      <div className="space-y-3">
+        {header}
+        <QueryBoundary query={config} loading={<LoadingState variant="card" label="Loading digest settings" />} errorTitle="Couldn't load digest settings" retryLabel="Retry digest settings">
+          {() => null}
+        </QueryBoundary>
+      </div>
+    );
+  }
 
   const set = <K extends keyof WhatsAppConfig>(key: K, value: WhatsAppConfig[K]) =>
     setDraft((d) => (d ? { ...d, [key]: value } : d));
@@ -85,13 +107,8 @@ export const NotificationsPage = () => {
   const dirty = JSON.stringify(draft) !== JSON.stringify(data.config);
 
   return (
-    <div className="space-y-6">
-      <div>
-        <div className="flex items-center gap-2 text-sm font-medium uppercase tracking-wider text-emerald-600">
-          <MessageCircle size={14} /> WhatsApp
-        </div>
-        <PageHeader title="The morning digest" description={<> One message a day with what to order and what it is worth. No dashboard required. </>} />
-      </div>
+    <div className="space-y-3">
+      {header}
 
       {!data.delivery.configured && (
         <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 dark:border-amber-500/30 dark:bg-amber-500/10">
@@ -108,8 +125,8 @@ export const NotificationsPage = () => {
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <div className="space-y-6">
+      <div className="grid gap-3 lg:grid-cols-2">
+        <div className="space-y-3">
           <Card title="Recipients" description="Owners and buyers who should get the digest.">
             <div className="space-y-2">
               {draft.recipients.length === 0 && (
@@ -125,8 +142,9 @@ export const NotificationsPage = () => {
                     {r.name && <p className="truncate text-xs text-content-subtle">{r.name}</p>}
                   </div>
                   <button
+                    type="button"
                     onClick={() => removeRecipient(r.phone)}
-                    className="shrink-0 rounded-lg p-1.5 text-content-subtle transition-colors hover:bg-rose-500/10 hover:text-rose-600"
+                    className="focus-ring shrink-0 rounded-lg p-1.5 text-content-subtle transition-colors duration-fast ease-standard hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400"
                     aria-label={`Remove ${r.phone}`}
                   >
                     <Trash2 size={15} />
@@ -164,8 +182,8 @@ export const NotificationsPage = () => {
           </Card>
 
           <Card title="When and what" description="Tuning that decides whether people keep reading.">
-            <div className="space-y-5">
-              <label className="flex items-center justify-between gap-4">
+            <div className="space-y-2.5">
+              <label className="flex items-center justify-between gap-2">
                 <div>
                   <p className="text-sm font-medium text-content">Send the daily digest</p>
                   <p className="text-xs text-content-subtle">
@@ -180,20 +198,12 @@ export const NotificationsPage = () => {
                 />
               </label>
 
-              <label className="block">
-                <span className="text-sm font-medium text-content-muted">Send at</span>
-                <select
-                  value={draft.send_hour}
-                  onChange={(e) => set("send_hour", Number(e.target.value))}
-                  className="mt-1.5 w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm"
-                >
-                  {HOURS.map((h) => (
-                    <option key={h} value={h}>
-                      {String(h).padStart(2, "0")}:00 {draft.timezone}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <Select
+                label="Send at"
+                value={String(draft.send_hour)}
+                onChange={(e) => set("send_hour", Number(e.target.value))}
+                options={HOURS.map((h) => ({ value: String(h), label: `${String(h).padStart(2, "0")}:00 ${draft.timezone}` }))}
+              />
 
               <div>
                 <div className="flex items-baseline justify-between text-sm">
@@ -207,9 +217,10 @@ export const NotificationsPage = () => {
                   step={5}
                   value={draft.min_confidence}
                   onChange={(e) => set("min_confidence", Number(e.target.value))}
+                  aria-label="Minimum confidence"
                   className="mt-2 w-full accent-[var(--accent)]"
                 />
-                <p className="mt-1 text-[11px] text-content-subtle">
+                <p className="mt-1 text-xs text-content-subtle">
                   Recommendations below this score stay in the app rather than on someone's phone.
                 </p>
               </div>
@@ -226,11 +237,12 @@ export const NotificationsPage = () => {
                   step={1}
                   value={draft.max_items}
                   onChange={(e) => set("max_items", Number(e.target.value))}
+                  aria-label="Items per message"
                   className="mt-2 w-full accent-[var(--accent)]"
                 />
               </div>
 
-              <label className="flex items-center justify-between gap-4">
+              <label className="flex items-center justify-between gap-2">
                 <span className="text-sm font-medium text-content">Include open shortage alerts</span>
                 <input
                   type="checkbox"
@@ -269,19 +281,21 @@ export const NotificationsPage = () => {
             )
           }
         >
-          {previewing && !preview ? (
-            <PageLoader />
-          ) : (
-            <div className="rounded-2xl bg-[#0b141a] p-4">
-              <div className="max-w-[85%] rounded-2xl rounded-tl-md bg-[#1f2c33] px-3.5 py-2.5">
-                <pre className="whitespace-pre-wrap break-words font-sans text-[13px] leading-relaxed text-[#e9edef]">
-                  {preview?.body ?? ""}
+          {preview ? (
+            <div className="rounded-2xl bg-surface-3 p-4">
+              <div className="max-w-[85%] rounded-2xl rounded-tl-md bg-surface px-3.5 py-2.5 shadow-sm">
+                <pre className="whitespace-pre-wrap break-words font-sans text-[13px] leading-relaxed text-content">
+                  {preview.body}
                 </pre>
-                <p className="mt-1.5 text-right text-[10px] text-[#8696a0]">
+                <p className="mt-1.5 text-right text-xs text-content-subtle">
                   {new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                 </p>
               </div>
             </div>
+          ) : digest.isError ? (
+            <UnavailableState title="Preview unavailable" reason="The digest could not be built from your data right now." action={<Button variant="secondary" size="sm" onClick={() => void digest.refetch()}>Retry preview</Button>} />
+          ) : (
+            <LoadingState label="Building the preview" />
           )}
 
           {preview && !preview.would_send && (
@@ -297,4 +311,105 @@ export const NotificationsPage = () => {
       </div>
     </div>
   );
+};
+
+const emailStateLabel = (state: string) => ({
+  sent: "Sent", sending: "Sending — delivery is not yet confirmed", failed: "Not delivered",
+  unavailable: "Email is not configured", ambiguous: "Delivery is uncertain; check before sending again",
+  pending: "Pending — delivery is not yet confirmed",
+}[state] ?? state);
+
+const BuyingSheetEmail = ({ tenantId, userId }: { tenantId: string | null; userId: string | null }) => {
+  const queryClient = useQueryClient();
+  const queryKey = ["buying-sheet-send", tenantId, userId];
+  const config = useQuery({ queryKey, queryFn: buyingSheetApi.getSend });
+  const [draft, setDraft] = useState<BuyingSheetSendInput | null>(null);
+  const [recipients, setRecipients] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const [testStatus, setTestStatus] = useState("");
+  const save = useMutation({
+    mutationFn: buyingSheetApi.updateSend,
+    onSuccess: (res) => {
+      queryClient.setQueryData(queryKey, res);
+      setDraft(null);
+      setRecipients(null);
+      setError("");
+      toast.success("Email settings saved");
+    },
+    onError: (e) => setError(getErrorMessage(e)),
+  });
+  const test = useMutation({
+    mutationFn: buyingSheetApi.sendTest,
+    onSuccess: (res) => setTestStatus(res.state === "sent"
+      ? "Test email sent to your own account address."
+      : `Test email was not confirmed sent. ${emailStateLabel(res.state)}.`),
+    onError: (e) => setTestStatus(`Test email was not confirmed sent. ${getErrorMessage(e)}`),
+  });
+
+  const data = config.data;
+  const current = draft ?? data?.config;
+  const set = <K extends keyof BuyingSheetSendInput>(key: K, value: BuyingSheetSendInput[K]) => {
+    if (current) setDraft({ enabled: current.enabled, recipients: current.recipients,
+      send_hour: current.send_hour, timezone: current.timezone, [key]: value });
+  };
+  const submit = () => {
+    if (!current) return;
+    const addresses = (recipients ?? current.recipients.join(", ")).split(",").map(v => v.trim()).filter(Boolean);
+    if (addresses.length > 5) { setError("Add at most 5 email addresses."); return; }
+    if (addresses.some(v => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v))) {
+      setError("Enter valid email addresses separated by commas."); return;
+    }
+    try { new Intl.DateTimeFormat("en", { timeZone: current.timezone }); }
+    catch { setError("Enter a valid timezone, such as Asia/Kolkata."); return; }
+    setError("");
+    save.mutate({ enabled: current.enabled, recipients: addresses,
+      send_hour: current.send_hour, timezone: current.timezone });
+  };
+  const status = data?.config.last_status;
+  return (
+    <Card title="Buying sheet email" description="Send procurement today's Excel sheet. If it cannot be built, the email explains why.">
+      <QueryBoundary query={config} loading={<LoadingState label="Loading email settings" />} errorTitle="Couldn't load email settings" retryLabel="Retry email settings">
+        {() => data && current ? (
+          <div className="space-y-2.5">
+            {!data.delivery.configured && <p role="status" className="text-sm text-content-muted">{data.delivery.detail}</p>}
+            {!data.worker_enabled && <p className="text-sm text-content-muted">Scheduled email is switched off on the server. Ask your operator to enable it after setup.</p>}
+            <label className="flex items-center justify-between gap-2 text-sm font-medium text-content">
+              Send the daily buying sheet
+              <input type="checkbox" checked={current.enabled} onChange={e => set("enabled", e.target.checked)} className="h-5 w-5 accent-[var(--accent)]" />
+            </label>
+            <Input label="Email recipients" name="buying-sheet-recipients" value={recipients ?? current.recipients.join(", ")} onChange={e => setRecipients(e.target.value)} hint="Up to 5 addresses, separated by commas." />
+            <div className="grid gap-2 sm:grid-cols-2">
+              <Select label="Email send hour" value={String(current.send_hour)} onChange={e => set("send_hour", Number(e.target.value))} options={HOURS.map(h => ({ value: String(h), label: `${String(h).padStart(2, "0")}:00` }))} />
+              <Input label="Email timezone" name="buying-sheet-timezone" value={current.timezone} onChange={e => set("timezone", e.target.value)} hint="For example, Asia/Kolkata or Europe/London." />
+            </div>
+            <p className="text-xs text-content-subtle">One attempt each day, at or after this local hour. Failed sends are not retried automatically.</p>
+            {error && <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">{error}</p>}
+            <div className="flex flex-wrap gap-2">
+              <Button loading={save.isPending} onClick={submit}>Save email settings</Button>
+              <Button variant="secondary" icon={<Send size={15} />} loading={test.isPending} onClick={() => { setTestStatus(""); test.mutate(); }}>Send test email</Button>
+            </div>
+            <p className="text-xs text-content-subtle">Send test email sends today's sheet only to your own account address.</p>
+            {testStatus && <p role="status" className="text-sm text-content">{testStatus}</p>}
+            <div className="space-y-1 border-t border-line pt-4 text-sm text-content-muted" aria-live="polite">
+              <p>Last attempt: {data.config.last_attempt_on ?? "No attempt yet"}</p>
+              <p>Last successful send: {data.config.last_sent_on ?? "None confirmed"}</p>
+              <p>{status ? emailStateLabel(typeof status === "string" ? status : status.state) : "No send status yet."}</p>
+              {status && typeof status !== "string" && <>
+                {status.detail && <p>{status.detail}</p>}
+                {status.recipients.map((r, i) => <p key={`${r.recipient}-${i}`} className="break-words">{r.recipient}: {emailStateLabel(r.state)}</p>)}
+              </>}
+            </div>
+          </div>
+        ) : null}
+      </QueryBoundary>
+    </Card>
+  );
+};
+
+export const NotificationsPage = () => {
+  const { role, tenantId, userId } = useAuthStore();
+  return <div className="space-y-3">
+    <WhatsAppDigest />
+    {(role === "owner" || role === "admin") && <BuyingSheetEmail key={`${tenantId}-${userId}`} tenantId={tenantId} userId={userId} />}
+  </div>;
 };

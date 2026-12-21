@@ -28,9 +28,13 @@ it("offers period totals during onboarding and reports a replay honestly", async
   await user.click(within(sales).getByText("Choose file"));
   await user.click(await within(sales).findByLabelText("Weekly/daily totals (corrections replace)"));
   await user.click(within(sales).getByRole("button", { name: "Import" }));
-  expect(await screen.findByText("0 new · 459 already imported · 0 corrected")).toBeInTheDocument();
+  // The wizard shows the same result screen as everywhere else; Done returns to the wizard.
+  const dialog = await screen.findByRole("dialog", { name: "Nothing new to import" });
+  expect(within(dialog).getByText("Already imported").nextElementSibling).toHaveTextContent("459");
+  await user.click(within(dialog).getByRole("button", { name: "Done" }));
+  expect(screen.getByText("0 new · 459 already imported · 0 corrected")).toBeInTheDocument();
   expect(api.upload).toHaveBeenCalledWith(expect.any(File), "sales", expect.any(Object), { identity: "period" });
-  expect(api.success).toHaveBeenCalledWith("0 new · 459 already imported · 0 corrected");
+  expect(api.success).not.toHaveBeenCalled();
 });
 
 it("uses the shared workspace format review during onboarding", async () => {

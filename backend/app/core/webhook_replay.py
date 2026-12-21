@@ -1,4 +1,4 @@
-"""Replay protection for inbound provider webhooks (Shopify, Razorpay).
+"""Replay protection for inbound provider webhooks (Shopify).
 
 HMAC signature verification proves a payload was produced by someone holding the
 shared secret — it does NOT prove the payload is *fresh*. An attacker (or a
@@ -10,10 +10,10 @@ Two independent defences, both best-effort and fail-open on Redis errors so a
 Redis blip never drops legitimate provider traffic:
 
 1. **Freshness window** — if the provider stamps the delivery with a timestamp
-   (Shopify does not by default; Razorpay events carry ``created_at``) we reject
+   (Shopify does not by default) we reject
    anything older than ``max_age_s``.
 2. **Delivery-id dedupe** — each delivery carries a stable unique id
-   (``X-Shopify-Webhook-Id`` / Razorpay event ``id``). We record it in Redis with
+   (``X-Shopify-Webhook-Id``). We record it in Redis with
    ``SET NX EX``; if it already exists the delivery is a duplicate and is dropped.
 
 The dedupe TTL is kept >= the freshness window so a replay cannot beat the

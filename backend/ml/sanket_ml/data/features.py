@@ -88,7 +88,7 @@ def add_intermittency_flags(
 ) -> pd.DataFrame:
     """Per-series average inter-demand interval (ADI) and CV² of demand,
     which classify a series as smooth, intermittent, erratic, or lumpy
-    (Syntetos & Boylan 2005). Used to route series to Croston vs. ML models."""
+    (Syntetos & Boylan 2005). Used to describe the demand pattern."""
     out = df.copy()
     stats: list[dict] = []
     for uid, g in df.groupby(id_col, sort=False):
@@ -133,8 +133,6 @@ def join_signals(
     out["ds"] = pd.to_datetime(out["ds"])
     signals = signals.copy()
     signals["ds"] = pd.to_datetime(signals["ds"])
-    np.log(2) / decay_halflife_days
-
     pivot_pieces: list[pd.DataFrame] = []
     for stype, g in signals.groupby("signal_type"):
         g2 = g.sort_values("ds")

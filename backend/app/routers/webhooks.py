@@ -12,6 +12,7 @@ from app.core.exceptions import NotFoundError, PermissionDeniedError, Validation
 from app.models.webhook import WebhookDelivery, WebhookEndpoint, WebhookEventType
 from app.routers.industry_router import TenantId, UserId
 from app.services import audit, webhooks
+from app.services.integrations.network_safety import UnsafeDestinationError
 
 log = structlog.get_logger(__name__)
 router = APIRouter(prefix="/webhooks", tags=["webhooks"])
@@ -78,6 +79,13 @@ async def create_endpoint(
     user_id: UserId,
 ) -> dict[str, Any]:
     _require_admin(request)
+    try:
+        await webhooks.check_destination(body.url)
+    except UnsafeDestinationError as exc:
+        raise ValidationError(
+            "Webhook URL must be a public https address, not localhost, a private "
+            "network or a cloud metadata address."
+        ) from exc
     db = request.app.state.db
     secret = webhooks.generate_secret()
     async with db.session(str(tenant_id)) as session:
@@ -229,7 +237,6 @@ async def retry_delivery(
 ) -> dict[str, Any]:
     _require_admin(request)
     db = request.app.state.db
-    import httpx
 
     # Phase 1: Reset the delivery status in its own committed transaction.
     async with db.session(str(tenant_id)) as session:
@@ -248,7 +255,7 @@ async def retry_delivery(
 
     # Phase 2: Attempt delivery in a fresh session (previous one is closed).
     async with db.session(str(tenant_id)) as session:
-        async with httpx.AsyncClient(timeout=10.0) as client:
+        async with webhooks.delivery_client() as client:
             await webhooks._try_deliver(session, delivery_id, client)
         d = await session.scalar(select(WebhookDelivery).where(WebhookDelivery.id == delivery_id))
     return {

@@ -33,9 +33,7 @@ async def report(
     """Full dataset audit: health score, findings, and what to fix first."""
     db = request.app.state.db
     async with db.session(str(tenant_id)) as session:
-        return await data_quality_audit.audit(
-            session, tenant_id=tenant_id, industry=ctx.code
-        )
+        return await data_quality_audit.audit(session, tenant_id=tenant_id, industry=ctx.code)
 
 
 @router.post("/fix")

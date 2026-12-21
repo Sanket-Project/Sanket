@@ -6,7 +6,7 @@ import time
 import uuid
 
 from app.config import Settings
-from app.services.llm.contracts import AIResult, TaskInput, validate_output
+from app.services.llm.contracts import AIResult, TaskInput
 from app.services.llm.errors import AIError, TokenUsage
 from app.services.llm.policy import AIContext, Policy, project_input
 from app.services.llm.state import cache_key
@@ -24,17 +24,37 @@ Allowed reasons: header_meaning, value_type, ambiguous, unsupported.
 
 
 def _failure(code):
-    state = "rate_limited" if code in {"request_limit", "token_limit"} else (
-        "disabled" if code in {"feature_disabled", "task_disabled"} else (
-            "policy_blocked" if code in {"sharing_disabled", "policy_changed", "invalid_context"} else "unavailable"))
+    state = (
+        "rate_limited"
+        if code in {"request_limit", "token_limit"}
+        else (
+            "disabled"
+            if code in {"feature_disabled", "task_disabled"}
+            else (
+                "policy_blocked"
+                if code in {"sharing_disabled", "policy_changed", "invalid_context"}
+                else "unavailable"
+            )
+        )
+    )
     return AIResult(state=state, reason=code)
 
 
 class AIService:
     """The only application entry point for workspace-scoped model dispatch."""
 
-    def __init__(self, settings: Settings, policies, state, client, telemetry, *,
-                 clock=time.monotonic, sleep=asyncio.sleep, jitter=None):
+    def __init__(
+        self,
+        settings: Settings,
+        policies,
+        state,
+        client,
+        telemetry,
+        *,
+        clock=time.monotonic,
+        sleep=asyncio.sleep,
+        jitter=None,
+    ):
         self.settings, self.policies, self.state = settings, policies, state
         self.client, self.telemetry = client, telemetry
         self.clock, self.sleep = clock, sleep
@@ -43,7 +63,9 @@ class AIService:
     async def aclose(self):
         await self.client.aclose()
 
-    async def run(self, ctx: AIContext, task: TaskInput, *, rows: list[dict] | None = None) -> AIResult:
+    async def run(
+        self, ctx: AIContext, task: TaskInput, *, rows: list[dict] | None = None
+    ) -> AIResult:
         deadline = self.clock() + self.settings.llm_deadline_s
         try:
             async with asyncio.timeout(self.settings.llm_deadline_s):
@@ -68,19 +90,32 @@ class AIService:
             return _failure("task_disabled")
         if policy.sharing == "disabled":
             return _failure("sharing_disabled")
-        if self.settings.deepseek_api_key is None or not self.settings.deepseek_api_key.get_secret_value().strip():
+        if (
+            self.settings.deepseek_api_key is None
+            or not self.settings.deepseek_api_key.get_secret_value().strip()
+        ):
             return _failure("configuration_missing")
         if task.spec.permission == "aggregates" and not policy.aggregate_context:
             return _failure("sharing_disabled")
         if task.spec.permission == "product_names" and not policy.product_names:
             return _failure("sharing_disabled")
-        payload = (project_input(task.input, policy, rows) if task.name in {"import_mapping", "import_plan"}
-                   else task.input.model_dump(mode="json"))
+        payload = (
+            project_input(task.input, policy, rows)
+            if task.name in {"import_mapping", "import_plan"}
+            else task.input.model_dump(mode="json")
+        )
         tenant = str(ctx.tenant_id)
-        key = cache_key(tenant=tenant, policy=policy.sharing, payload=payload, config=self.settings,
-                        task_name=task.name, schema_version=task.schema_version,
-                        language=getattr(task.input, "language", "en"),
-                        actor_scope=str(ctx.user_id), snapshot=getattr(task.input, "snapshot", ""))
+        key = cache_key(
+            tenant=tenant,
+            policy=policy.sharing,
+            payload=payload,
+            config=self.settings,
+            task_name=task.name,
+            schema_version=task.schema_version,
+            language=getattr(task.input, "language", "en"),
+            actor_scope=str(ctx.user_id),
+            snapshot=getattr(task.input, "snapshot", ""),
+        )
         await self.state.admit(tenant)
         owner = uuid.uuid4().hex
         while True:
@@ -137,18 +172,28 @@ class AIService:
                     raise AIError("timeout")
                 # Leave bounded time inside the total deadline for accounting.
                 async with asyncio.timeout(remaining):
-                    reply = await self.client.complete(task, payload, system=task.spec.system, timeout_s=remaining)
+                    reply = await self.client.complete(
+                        task, payload, system=task.spec.system, timeout_s=remaining
+                    )
             except AIError as exc:
                 error = exc
             except TimeoutError:
                 error = AIError("timeout", transient=True)
             usage = reply.usage if reply is not None else error.usage
             try:
-                await self.telemetry.record(ctx, attempt, "finished", policy=policy, usage=usage,
-                                            reason=error.code if error else None,
-                                            latency_ms=min(120000, int((self.clock() - before) * 1000)))
+                await self.telemetry.record(
+                    ctx,
+                    attempt,
+                    "finished",
+                    policy=policy,
+                    usage=usage,
+                    reason=error.code if error else None,
+                    latency_ms=min(120000, int((self.clock() - before) * 1000)),
+                )
                 await self.state.settle(reservation, usage)
-                await self.state.breaker_finish(attempt.hex, failed=error.transient if error else False)
+                await self.state.breaker_finish(
+                    attempt.hex, failed=error.transient if error else False
+                )
             except AIError:
                 # Keep the budget reservation if recording failed; release only
                 # the probe, without treating the provider as recovered.
@@ -162,9 +207,12 @@ class AIService:
                 if task.spec.cacheable:
                     await self.state.put(key, owner, reply.value.model_dump_json())
                 return AIResult(state="success", value=reply.value)
-            delay = max(error.retry_after, 0.2 * (2 ** index) + self.jitter())
-            if (not error.transient or index == self.settings.llm_max_retries
-                    or deadline - self.clock() <= delay + slack):
+            delay = max(error.retry_after, 0.2 * (2**index) + self.jitter())
+            if (
+                not error.transient
+                or index == self.settings.llm_max_retries
+                or deadline - self.clock() <= delay + slack
+            ):
                 raise error
             await self.sleep(delay)
         raise AIError("provider_error")

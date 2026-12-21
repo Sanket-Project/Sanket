@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState, useCallback } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router";
 import {
   motion,
   AnimatePresence,
@@ -20,7 +20,7 @@ import {
   Menu,
 } from "@/components/ui/icons";
 import { useAuthStore } from "@/stores/auth";
-import { LogoMark } from "@/components/ui/Logo";
+import { BrandLogo } from "@/components/ui/Logo";
 import { getErrorMessage } from "@/utils/errors";
 import { LiveConsoleLanding } from "./landing/LiveConsoleLanding";
 
@@ -73,26 +73,13 @@ const IntroLoader = ({ onDone }: { onDone: () => void }) => {
         transition={{ duration: 0.7, ease: [0.76, 0, 0.24, 1], delay: 1.4 }}
       />
       {/* Logo */}
-      <div className="relative flex flex-col items-center gap-4">
+      <div className="relative flex flex-col items-center gap-2">
         <motion.div
           initial={{ opacity: 0, scale: 0.8, y: 12 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
         >
-          <LogoMark
-            size={56}
-            variant="bare"
-            curveColor="#E8E5D0"
-            className="mb-1"
-          />
-        </motion.div>
-        <motion.div
-          initial={{ opacity: 0, y: 20, letterSpacing: "0.6em" }}
-          animate={{ opacity: 1, y: 0, letterSpacing: "0.35em" }}
-          transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1], delay: 0.2 }}
-          className="font-display text-5xl sm:text-7xl font-light text-[#E8E5D0]"
-        >
-          SANKET
+          <BrandLogo height={44} tagline onDark />
         </motion.div>
         <motion.div
           initial={{ scaleX: 0 }}
@@ -145,7 +132,7 @@ const LiveTicker = () => {
   }, []);
 
   return (
-    <div className="absolute bottom-0 left-0 right-0 z-30 flex items-center gap-4 border-t border-white/[0.06] bg-black/50 backdrop-blur-xl px-6 md:px-10 py-3">
+    <div className="absolute bottom-0 left-0 right-0 z-30 flex items-center gap-2 border-t border-white/[0.06] bg-black/50 backdrop-blur-xl px-6 md:px-10 py-3">
       <div className="flex items-center gap-2 shrink-0">
         <span className="relative flex h-1.5 w-1.5">
           <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
@@ -605,7 +592,7 @@ export const LandingPage = () => {
         <div className="relative h-full rounded-2xl md:rounded-2xl overflow-hidden flex flex-col justify-end">
           {reducedMotion ? (
             <img
-              src={`${import.meta.env.BASE_URL}assets/predictive_model.png`}
+              src={`${import.meta.env.BASE_URL}assets/predictive_model.webp`}
               alt=""
               className="absolute inset-0 w-full h-full object-cover"
             />
@@ -615,7 +602,7 @@ export const LandingPage = () => {
                 <video
                   src="https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260405_170732_8a9ccda6-5cff-4628-b164-059c500a2b41.mp4"
                   autoPlay loop muted playsInline
-                  poster={`${import.meta.env.BASE_URL}assets/predictive_model.png`}
+                  poster={`${import.meta.env.BASE_URL}assets/predictive_model.webp`}
                   preload="metadata"
                   className="absolute inset-0 w-full h-full object-cover"
                 />
@@ -659,7 +646,7 @@ export const LandingPage = () => {
               </h1>
             </div>
 
-            <div className="flex flex-col sm:flex-row items-start sm:items-end gap-6 sm:gap-12">
+            <div className="flex flex-col sm:flex-row items-start sm:items-end gap-3 sm:gap-12">
               <motion.p
                 initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -705,8 +692,7 @@ export const LandingPage = () => {
             {/* Brand */}
             <div className="col-span-2 md:col-span-1">
               <div className="flex items-center gap-2.5">
-                <LogoMark size={28} variant="bare" curveColor="#BDD9D7" />
-                <span className="font-mono text-xs tracking-[0.35em] text-white/70 uppercase">SANKET</span>
+                <BrandLogo height={24} onDark />
               </div>
               <p className="text-sm text-white/55 leading-relaxed mt-3 max-w-[180px]">
                 Demand forecasting for supply chain teams.
@@ -758,7 +744,7 @@ export const LandingPage = () => {
             </div>
           </div>
 
-          <div className="mt-14 pt-8 border-t border-white/[0.05] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div className="mt-14 pt-8 border-t border-white/[0.05] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
             <div className="font-mono text-[10px] text-white/45 tracking-[0.2em] uppercase">© 2026 SANKET Technologies — All rights reserved</div>
             <div className="font-mono text-[10px] text-white/40 tracking-[0.2em] uppercase">Built for Fashion · Electronics · Pharma · Hardware · Agrocenter</div>
           </div>
@@ -786,11 +772,11 @@ export const LandingPage = () => {
               className="relative w-full max-w-md border border-white/[0.08] bg-[#0A0A0A] rounded-2xl p-7 shadow-2xl"
             >
               <button onClick={() => setModal(null)} aria-label="Close dialog" data-modal-initial
-                className="absolute right-4 top-4 w-10 h-10 rounded-full border border-white/[0.08] flex items-center justify-center text-white/50 hover:text-white/80 hover:border-white/20 transition-all outline-none focus-visible:ring-2 focus-visible:ring-[#BDD9D7]/70">
+                className="absolute right-4 top-4 w-10 h-10 rounded-full border border-white/[0.08] flex items-center justify-center text-white/50 hover:text-white/80 hover:border-white/20 transition-all outline-none focus-visible:ring-2 focus-visible:ring-[#FDF7F0]/70">
                 <X size={14} />
               </button>
 
-              <div className="flex gap-4 mb-7 pb-5 border-b border-white/[0.06]">
+              <div className="flex gap-2 mb-7 pb-5 border-b border-white/[0.06]">
                 {(["book", "sandbox"] as const).map((t) => (
                   <button key={t} onClick={() => setModal(t)}
                     className={`font-mono text-[10px] tracking-[0.2em] uppercase transition-colors ${modal === t ? "text-[#DEDBC8]/80" : "text-white/45 hover:text-white/40"}`}>
@@ -808,9 +794,9 @@ export const LandingPage = () => {
                     <button onClick={() => setModal(null)} className="mt-6 w-full border border-white/[0.08] hover:border-white/20 text-white/30 hover:text-white/60 font-mono text-[10px] tracking-widest uppercase py-3 rounded-lg transition-all outline-none">Dismiss</button>
                   </div>
                 ) : (
-                  <form onSubmit={submitDemo} className="flex flex-col gap-5">
+                  <form onSubmit={submitDemo} className="flex flex-col gap-2.5">
                     <h3 id="landing-modal-title" className="text-lg font-light text-white/80">Schedule a Technical Briefing</h3>
-                    <div className="grid gap-5 sm:grid-cols-2">
+                    <div className="grid gap-2.5 sm:grid-cols-2">
                       <label className="block">
                         <span className="font-mono text-[9px] tracking-[0.2em] text-white/45 uppercase block mb-2">Full Name</span>
                         <input required value={lead.name} onChange={(e) => setLead({ ...lead, name: e.target.value })} className={inputCls} placeholder="Jane Doe" />

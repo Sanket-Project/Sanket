@@ -13,6 +13,7 @@ from app.models.invite import Invite
 from app.models.location import Location, LocationForecastResult
 from app.models.pharma import PharmaBatch
 from app.models.product import Product, Sku
+from app.models.production_lock import ProductionLock
 from app.models.recommendation import Recommendation
 from app.models.sales import HistoricalSale
 from app.models.signal import ExternalSignal, SignalCluster
@@ -28,6 +29,7 @@ __all__ = [
     "ForecastResult",
     "ForecastRun",
     "HistoricalSale",
+    "ProductionLock",
     "HybridForecastRun",
     "Industry",
     "IndustryProfile",

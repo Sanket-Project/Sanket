@@ -8,6 +8,7 @@ from datetime import date, timedelta
 
 import pytest
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 pytestmark = pytest.mark.asyncio
@@ -48,7 +49,7 @@ async def test_cold_chain_batch_without_temps_rejected_by_constraint(
     db_session: AsyncSession, test_tenant_id: uuid.UUID
 ) -> None:
     _, sku_id = await _setup_pharma_data(db_session, test_tenant_id)
-    with pytest.raises(Exception) as exc:
+    with pytest.raises(IntegrityError, match="chk_cold_chain_temps") as exc:
         async with db_session.begin_nested():
             await db_session.execute(
                 text(
@@ -80,7 +81,7 @@ async def test_expiry_after_manufacture_constraint(
     db_session: AsyncSession, test_tenant_id: uuid.UUID
 ) -> None:
     _, sku_id = await _setup_pharma_data(db_session, test_tenant_id)
-    with pytest.raises(Exception):
+    with pytest.raises(IntegrityError, match="chk_expiry|check|expiry"):
         async with db_session.begin_nested():
             await db_session.execute(
                 text(

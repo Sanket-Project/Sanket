@@ -88,3 +88,26 @@ def test_group_rejects_non_numeric_quantities_instead_of_zeroing():
     out, _ = t.group_pieces([{"st": "1", "q": None}], brand=None, style="st", colour=None, size=None,
                             location=None, sums=["q"])
     assert out[0]["q"] is None
+
+
+def test_parse_variant_reads_name_then_colour_slash_size():
+    """Catalogue exports write "Product Name - Colour / Size" (SANKET Dev Tenant,
+    2026-12-01); reading it as POS "... - colour - size" made the name the colour."""
+    assert t.parse_variant("Ishani Chanderi Silk Paisley Motif Saree - Turquoise / One Size") == (
+        "TURQUOISE", "ONE SIZE")
+    assert t.parse_variant("Aadhya Modal Puff Sleeve Top - Powder Blue / XL") == ("POWDER BLUE", "XL")
+    # A POS description already names colour and size; a slash inside its size stays.
+    assert t.parse_variant("WESTREN - Straight Pant - SUKANYA - 49159 - BLACK - S/M") == ("BLACK", "S/M")
+
+
+def test_style_is_not_read_from_a_catalogue_name():
+    """Review 2026-12-01: reading "Name - Colour / Size" must not turn the
+    product name into the style, or grouped imports ignore the style column
+    and merge different styles that share a name."""
+    assert t.parse_style("Cotton Kurta - Blue / M") is None
+
+
+def test_only_a_spaced_slash_splits_colour_from_size():
+    # "S/M" is a size; a catalogue writes "Colour / Size" with spaces.
+    assert t.parse_variant("Palazzo Set - S/M") == ("PALAZZO SET", "S/M")
+    assert t.parse_variant("Palazzo-Blue / M") == ("PALAZZO", "BLUE / M")

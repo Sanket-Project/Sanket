@@ -48,11 +48,7 @@ def list_all() -> list[str]:
 
 
 def _bootstrap() -> None:
-    # Lazy import each model wrapper. Each module calls register() at import time.
-    from sanket_ml.models.deep import deepar, nhits, tft  # noqa: F401
-    from sanket_ml.models.foundation import chronos, lag_llama, moirai, timesfm  # noqa: F401
-    from sanket_ml.models.gradient_boost import lightgbm_forecaster  # noqa: F401
-    from sanket_ml.models.statistical import croston, ets, naive  # noqa: F401
+    from sanket_ml.models.foundation import chronos  # noqa: F401
 
 
 # ──────────────────────────────────────────────────────────────────────────
@@ -60,9 +56,9 @@ def _bootstrap() -> None:
 # ──────────────────────────────────────────────────────────────────────────
 
 INDUSTRY_STACKS: dict[str, list[str]] = {
-    "fashion": ["lightgbm", "chronos"],
-    "electronics": ["timesfm", "chronos", "deepar", "tft", "lightgbm"],
-    "pharma": ["tft", "croston", "nhits", "lightgbm", "chronos"],
+    "fashion": ["chronos"],
+    "electronics": ["chronos"],
+    "pharma": ["chronos"],
 }
 
 

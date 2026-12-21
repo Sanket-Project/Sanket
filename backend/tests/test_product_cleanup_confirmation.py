@@ -2,7 +2,6 @@ import uuid
 
 import pytest
 from sqlalchemy import text
-
 from test_import_confirmation import seed
 
 
@@ -15,7 +14,7 @@ async def product(db, ctx):
 
 
 async def test_cleanup_confirmation_is_scoped_revision_checked_and_audited(app_role_db):
-    from app.services.llm.product_cleanup import current_products, apply_cleanup
+    from app.services.llm.product_cleanup import apply_cleanup, current_products
     ctx = await seed(app_role_db)
     pid, sid = await product(app_role_db, ctx)
     before = await current_products(app_role_db, ctx, [sid])
@@ -31,18 +30,18 @@ async def test_cleanup_confirmation_is_scoped_revision_checked_and_audited(app_r
     with pytest.raises(ValueError, match="changed"):
         await apply_cleanup(app_role_db, ctx, [change], confirm=True)
     other = await seed(app_role_db)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="."):
         await apply_cleanup(app_role_db, other, [change], confirm=True)
 
 
 async def test_cleanup_rejects_economic_fields_and_rolls_back_if_audit_fails(app_role_db, monkeypatch):
-    from app.services.llm.product_cleanup import current_products, apply_cleanup
     from app.services import audit
+    from app.services.llm.product_cleanup import apply_cleanup, current_products
     ctx = await seed(app_role_db)
     _, sid = await product(app_role_db, ctx)
     before = await current_products(app_role_db, ctx, [sid])
     change = {"sku_id": str(sid), "field": "unit_price", "value": "100", "revision": before[0]["revision"]}
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="."):
         await apply_cleanup(app_role_db, ctx, [change], confirm=True)
     change.update(field="color", value="Blue")
     async def fail(*args, **kwargs):
@@ -64,7 +63,7 @@ async def test_cleanup_api_disabled_does_not_load_product_names(client, signed_i
 
 
 async def test_variant_category_conflicts_do_not_silently_overwrite_each_other(app_role_db):
-    from app.services.llm.product_cleanup import current_products, apply_cleanup
+    from app.services.llm.product_cleanup import apply_cleanup, current_products
     ctx = await seed(app_role_db)
     pid, first = await product(app_role_db, ctx)
     second = uuid.uuid4()

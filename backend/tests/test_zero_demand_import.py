@@ -92,11 +92,11 @@ async def test_zero_weeks_are_stored_and_only_the_true_gap_is_missing(app_role_d
     tenant = await make_tenant()
     headers, records = fi.parse_table("weekly.csv", _SERIES.strip().encode())
 
-    first = await fi.import_rows(
+    first = await fi.import_rows(allow_new_skus=True,
         db=app_role_db, tenant_id=tenant, industry=IndustryCode.fashion, kind="sales",
         headers=headers, records=records, identity="period",
     )
-    replay = await fi.import_rows(
+    replay = await fi.import_rows(allow_new_skus=True,
         db=app_role_db, tenant_id=tenant, industry=IndustryCode.fashion, kind="sales",
         headers=headers, records=records, identity="period",
     )

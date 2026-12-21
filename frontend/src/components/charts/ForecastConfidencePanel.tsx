@@ -46,7 +46,7 @@ export const ForecastConfidencePanel = () => {
   if (isError) return (
     <Card padding="none">
       <div role="alert">
-        <EmptyState variant="subtle" icon={<Gauge size={20} />}
+        <EmptyState art="chart" variant="subtle" icon={<Gauge size={20} />}
           title="Readiness unavailable"
           description="We could not load the readiness scores. Try again to check your forecast inputs."
           action={<Button size="sm" variant="secondary" loading={isFetching} onClick={() => void refetch()}>Try again</Button>} />
@@ -57,7 +57,7 @@ export const ForecastConfidencePanel = () => {
   if (!data || data.scored === 0) {
     return (
       <Card padding="none">
-        <EmptyState
+        <EmptyState art="chart"
           variant="subtle"
           icon={<Gauge size={20} />}
           title="No readiness scores yet"

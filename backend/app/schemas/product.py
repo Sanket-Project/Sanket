@@ -132,3 +132,26 @@ class ProductBulkDelete(BaseModel):
 
 class SkuBulkDelete(BaseModel):
     sku_ids: list[str] = Field(min_length=1)
+
+
+class CatalogSearchSku(BaseModel):
+    id: uuid.UUID
+    sku_code: str
+    product_id: uuid.UUID
+    product_name: str
+    is_active: bool
+
+
+class CatalogSearchProduct(BaseModel):
+    id: uuid.UUID
+    name: str
+    external_id: str | None
+    category: str
+    sku_count: int
+
+
+class CatalogSearchOut(BaseModel):
+    """Quick actions search (GET /products/search): matching SKUs and products, tenant- and industry-scoped."""
+
+    skus: list[CatalogSearchSku]
+    products: list[CatalogSearchProduct]

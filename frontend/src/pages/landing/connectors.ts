@@ -17,7 +17,6 @@ export const CONNECTORS: Connector[] = [
   { name: "MySQL" },
   { name: "Google Sheets" },
   { name: "Excel / CSV" },
-  { name: "Razorpay" },
   { name: "Delhivery" },
   { name: "Shiprocket" },
   { name: "Blue Dart" },

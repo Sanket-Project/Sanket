@@ -110,13 +110,42 @@ CITY_STATE_MAP = {
 }
 
 INDIAN_STATES = {
-    "Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chhattisgarh", "Goa",
-    "Gujarat", "Haryana", "Himachal Pradesh", "Jharkhand", "Karnataka", "Kerala",
-    "Madhya Pradesh", "Maharashtra", "Manipur", "Meghalaya", "Mizoram", "Nagaland",
-    "Odisha", "Punjab", "Rajasthan", "Sikkim", "Tamil Nadu", "Telangana", "Tripura",
-    "Uttar Pradesh", "Uttarakhand", "West Bengal", "Andaman and Nicobar Islands",
-    "Chandigarh", "Dadra and Nagar Haveli and Daman and Diu", "Delhi", "Jammu and Kashmir",
-    "Ladakh", "Lakshadweep", "Puducherry",
+    "Andhra Pradesh",
+    "Arunachal Pradesh",
+    "Assam",
+    "Bihar",
+    "Chhattisgarh",
+    "Goa",
+    "Gujarat",
+    "Haryana",
+    "Himachal Pradesh",
+    "Jharkhand",
+    "Karnataka",
+    "Kerala",
+    "Madhya Pradesh",
+    "Maharashtra",
+    "Manipur",
+    "Meghalaya",
+    "Mizoram",
+    "Nagaland",
+    "Odisha",
+    "Punjab",
+    "Rajasthan",
+    "Sikkim",
+    "Tamil Nadu",
+    "Telangana",
+    "Tripura",
+    "Uttar Pradesh",
+    "Uttarakhand",
+    "West Bengal",
+    "Andaman and Nicobar Islands",
+    "Chandigarh",
+    "Dadra and Nagar Haveli and Daman and Diu",
+    "Delhi",
+    "Jammu and Kashmir",
+    "Ladakh",
+    "Lakshadweep",
+    "Puducherry",
 }
 
 
@@ -129,14 +158,29 @@ def region_metadata(name: str) -> dict:
     clean = name.strip().casefold()
     state = next((s for s in INDIAN_STATES if s.casefold() == clean), None)
     if state:
-        return {"state": state, "city": None, "district": None,
-                "geography_level": "state", "tier": None}
+        return {
+            "state": state,
+            "city": None,
+            "district": None,
+            "geography_level": "state",
+            "tier": None,
+        }
     if clean in CITY_STATE_MAP:
         tier = "TIER1" if clean in TIER_1_METROS else "TIER2" if clean in TIER_2_CITIES else "TIER3"
-        return {"state": CITY_STATE_MAP[clean], "city": name.strip().title(), "district": None,
-                "geography_level": "city", "tier": tier}
-    return {"state": None, "city": None, "district": None,
-            "geography_level": "unknown", "tier": None}
+        return {
+            "state": CITY_STATE_MAP[clean],
+            "city": name.strip().title(),
+            "district": None,
+            "geography_level": "city",
+            "tier": tier,
+        }
+    return {
+        "state": None,
+        "city": None,
+        "district": None,
+        "geography_level": "unknown",
+        "tier": None,
+    }
 
 
 class RegionalDemandConnector(SignalConnector):

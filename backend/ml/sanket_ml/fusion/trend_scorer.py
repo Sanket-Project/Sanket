@@ -150,6 +150,11 @@ class TrendScorer:
         }
 
         # ── industry-weighted blend across kinds ───────────────────────────
+        # An industry with no weight table (agrocenter, hardware) counts every
+        # kind it has signals for equally. Treating a missing table as all-zero
+        # weights reported "no trend" however strong the signals were.
+        if not kind_w:
+            kind_w = dict.fromkeys(by_kind, 1.0)
         total_w = sum(kind_w.get(k, 0.0) for k in by_kind) or 1.0
         score = sum(by_kind[k] * kind_w.get(k, 0.0) for k in by_kind) / total_w
         score = max(-1.0, min(1.0, score))

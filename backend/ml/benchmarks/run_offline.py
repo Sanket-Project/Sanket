@@ -9,12 +9,8 @@ Usage:
     cd backend/ml
     python -m benchmarks.run_offline --series 40 --weeks 156 --horizon 13 --folds 4
 
-Optionally include the real LightGBM model when its deps are installed:
-    python -m benchmarks.run_offline --with-lightgbm
-
 This benchmarks the *measurement framework and naive comparison* on synthetic
-data — it is not a claim about production accuracy. Run the full model zoo on
-real tenant data with ``python -m scripts.benchmark <tenant_id> <industry>``.
+data — it is not a claim about production accuracy.
 """
 
 from __future__ import annotations
@@ -38,7 +34,7 @@ def _factory(cls, freq: str, season: int):
 
 
 def run(series: int, weeks: int, horizon: int, folds: int, season: int, seed: int,
-        with_lightgbm: bool, csv: str | None) -> int:
+        csv: str | None) -> int:
     panel = make_demand_panel(n_series=series, weeks=weeks, season=season, seed=seed)
     n_obs = len(panel)
     n_uid = panel["unique_id"].nunique()
@@ -49,16 +45,6 @@ def run(series: int, weeks: int, horizon: int, folds: int, season: int, seed: in
     factories: dict[str, object] = {
         name: _factory(cls, "W", season) for name, cls in ALL_BASELINES.items()
     }
-
-    if with_lightgbm:
-        try:
-            from sanket_ml.registry import get as registry_get
-
-            spec = registry_get("lightgbm")
-            factories["lightgbm"] = lambda: spec.factory(horizon=horizon, freq="W")
-            print("Including registered model: lightgbm")
-        except Exception as exc:
-            print(f"(lightgbm unavailable — skipping: {exc})")
 
     for name, factory in factories.items():
         try:
@@ -96,9 +82,8 @@ if __name__ == "__main__":
     ap.add_argument("--folds", type=int, default=4)
     ap.add_argument("--season", type=int, default=52)
     ap.add_argument("--seed", type=int, default=7)
-    ap.add_argument("--with-lightgbm", action="store_true")
     ap.add_argument("--csv", type=str, default=None)
     a = ap.parse_args()
     raise SystemExit(
-        run(a.series, a.weeks, a.horizon, a.folds, a.season, a.seed, a.with_lightgbm, a.csv)
+        run(a.series, a.weeks, a.horizon, a.folds, a.season, a.seed, a.csv)
     )

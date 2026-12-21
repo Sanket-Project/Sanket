@@ -90,7 +90,7 @@ def _source_url(path):
     from app.config import get_settings
 
     # The origin is configured by the operator, never accepted from request/model data.
-    return get_settings().billing_callback_base.rstrip("/") + path
+    return get_settings().app_origin.rstrip("/") + path
 
 
 def project_report(summary: dict, *, now: datetime | None = None) -> dict:

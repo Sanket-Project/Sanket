@@ -13,35 +13,38 @@ spec:
   template:
     metadata:
       labels: { app: ml-api, component: inference }
-      annotations:
-        prometheus.io/scrape: "true"
-        prometheus.io/port: "8001"
-        prometheus.io/path: "/metrics"
     spec:
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
+        fsGroup: 1000
         seccompProfile:
           type: RuntimeDefault
       containers:
         - name: inference
-          image: ghcr.io/sanket-project/ml-api:latest
+          image: ghcr.io/sanket-project/ml-api:release-digest-required
           imagePullPolicy: IfNotPresent
           ports: [{ name: http, containerPort: 8001 }]
           env:
+            - { name: ML_ENVIRONMENT, value: production }
             - name: ML_DATABASE_URL
               valueFrom: { secretKeyRef: { name: sanket-db-url, key: ML_DATABASE_URL } }
             # Service-to-service auth — rejects any request without this bearer.
+            - name: ML_METRICS_TOKEN
+              valueFrom: { secretKeyRef: { name: sanket-metrics, key: METRICS_TOKEN } }
             - name: ML_SERVICE_TOKEN
               valueFrom: { secretKeyRef: { name: sanket-secrets, key: ML_SERVICE_TOKEN } }
+            - name: ML_ARTIFACT_SIGNING_KEY
+              valueFrom: { secretKeyRef: { name: sanket-model-release, key: ML_ARTIFACT_SIGNING_KEY } }
             - { name: ML_REQUIRE_AUTH, value: "true" }
             - { name: ML_CHRONOS_PRELOAD_ON_STARTUP, value: "true" }
             - { name: ML_DEVICE, value: cpu }
             - { name: ML_ARTIFACT_ROOT, value: /var/sanket/artifacts }
-            - { name: HF_HOME, value: /var/sanket/hf-cache }
+            - { name: ML_TENANT_HYBRID_ENABLED, value: "false" }
+            - { name: ML_TENANT_HYBRID_TIMESTRAL_ENABLED, value: "false" }
             - { name: OMP_NUM_THREADS, value: "4" }
           resources:
-            # Chronos-T5-Large fits in ~3 GiB; we leave headroom for batched inference.
+            # Leave headroom for pinned Chronos-2 and batched inference.
             requests: { cpu: "1",   memory: 4Gi }
             limits:   { cpu: "4",   memory: 8Gi }
           startupProbe:
@@ -49,7 +52,7 @@ spec:
             periodSeconds: 10
             failureThreshold: 18   # 3 min for cold weight load
           readinessProbe:
-            httpGet: { path: /health, port: http }
+            httpGet: { path: /ready, port: http }
             periodSeconds: 15
           livenessProbe:
             httpGet: { path: /health, port: http }
@@ -59,11 +62,9 @@ spec:
             allowPrivilegeEscalation: false
             capabilities: { drop: [ALL] }
           volumeMounts:
-            - { name: artifacts, mountPath: /var/sanket/artifacts }
-            - { name: hf-cache,  mountPath: /var/sanket/hf-cache }
+            - { name: artifacts, mountPath: /var/sanket/artifacts, readOnly: true }
       volumes:
         - { name: artifacts, persistentVolumeClaim: { claimName: ml-artifacts } }
-        - { name: hf-cache,  emptyDir: { sizeLimit: 10Gi } }
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
@@ -71,7 +72,7 @@ metadata:
   name: ml-artifacts
   namespace: sanket
 spec:
-  accessModes: [ReadWriteMany]   # multi-replica reads; falls back to RWO if RWX unavailable
+  accessModes: [ReadWriteMany]   # shared across all ML replicas and the release worker
   resources:
     requests: { storage: 100Gi }
 ---

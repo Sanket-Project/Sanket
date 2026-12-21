@@ -2,15 +2,23 @@ import clsx from "clsx";
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 interface Tab<V extends string> { value: V; label: ReactNode; content: ReactNode; badge?: ReactNode }
-interface Props<V extends string> { label: string; tabs: Tab<V>[]; value?: V; defaultValue?: V; onChange?: (value: V) => void }
+interface Props<V extends string> {
+  label: string; tabs: Tab<V>[]; value?: V; defaultValue?: V; onChange?: (value: V) => void;
+  /** "manual": arrows move focus and Enter selects. "automatic": arrows select too. */
+  activation?: "manual" | "automatic";
+}
 
-export function Tabs<V extends string>({ label, tabs, value, defaultValue, onChange }: Props<V>) {
+export function Tabs<V extends string>({ label, tabs, value, defaultValue, onChange, activation = "manual" }: Props<V>) {
   const base = useId();
   const [inner, setInner] = useState<V>(defaultValue ?? tabs[0].value);
   const current = value ?? inner;
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const select = (v: V) => { if (value === undefined) setInner(v); onChange?.(v); };
-  const focusAt = (i: number) => refs.current[(i + tabs.length) % tabs.length]?.focus();
+  const focusAt = (i: number) => {
+    const next = (i + tabs.length) % tabs.length;
+    refs.current[next]?.focus();
+    if (activation === "automatic") select(tabs[next].value);
+  };
   const onKeyDown = (e: KeyboardEvent, i: number) => {
     const keys: Record<string, () => void> = {
       ArrowRight: () => focusAt(i + 1), ArrowLeft: () => focusAt(i - 1),

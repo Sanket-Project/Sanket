@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { act, render, screen, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useCurrencyStore } from "@/stores/currency";
@@ -59,5 +59,23 @@ describe("Financial impact currency (audit F03)", () => {
 
     expect((await screen.findAllByText("₹2K · $2K")).length).toBeGreaterThan(0);
     expect(screen.queryByText(/4K/)).not.toBeInTheDocument();
+  });
+  it("leaves a currency's missing total unavailable instead of showing zero", async () => {
+    api.impact.mockResolvedValue({ industry: "fashion", horizon_weeks: 12, currency: null,
+      total_revenue_at_risk: null, total_excess_cost: null, net_impact: null,
+      totals_by_currency: { INR: { revenue_at_risk: 2000 }, USD: { revenue_at_risk: 2000 } },
+      by_sku: [row("INR"), row("USD")] });
+    renderPage();
+    const tile = (await screen.findByText("Excess inventory cost")).closest("div.group") as HTMLElement;
+    expect(within(tile).getByText("—")).toBeInTheDocument();
+    // Scoped to the tile: the cost section's recorded ₹0 totals and the rows' real 0 excess are observed zeros.
+    expect(within(tile).queryByText(/₹0|\$0/)).not.toBeInTheDocument();
+  });
+
+  it("reports a failed exposure load with a named retry", async () => {
+    api.impact.mockRejectedValue(new Error("down"));
+    renderPage();
+    const alert = await screen.findByRole("alert");
+    expect(within(alert).getByRole("button", { name: "Retry exposure" })).toBeInTheDocument();
   });
 });

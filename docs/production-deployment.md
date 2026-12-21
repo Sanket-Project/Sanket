@@ -11,15 +11,14 @@ Several developer-tier and development-phase secrets were exposed on disk and mu
 ### A. Supabase Database Password
 - **Action**: Rotate the database password.
 - **Where**: Supabase Dashboard → Project Settings → Database → Reset database password.
-- **Note**: The new password must be long, random, and not reuse the development password (`Iphone@17pro`).
+- **Note**: The new password must be long, random, and unique to production.
 
 ### B. Firebase Service Account & Web API Keys
 - **Action**: Revoke the compromised development key and generate a fresh one.
 - **Where**: 
   1. GCP Console → IAM & Admin → Service Accounts → Select the `firebase-adminsdk` service account.
-  2. Under the **Keys** tab, locate key ID `0d2d068d8b768e1d3db9607645cf90c9277d964a` and click **Delete**.
+  2. Under the **Keys** tab, locate the previously exposed development key and click **Delete**.
   3. Click **Add Key** → **Create new key** (JSON format) to generate a fresh service account key file.
-- **Razorpay Keys**: Mark the development keys (`rzp_test_T0L0EvzhRrTQnb`) as compromised and generate fresh production keys in the Razorpay Dashboard.
 
 ### C. JWT Secret & Other Tokens
 - **Action**: Generate fresh, random 32-byte hex keys for JWT authentication and ML communication.
@@ -96,6 +95,46 @@ SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = 'sanket_app';
 
 > [!IMPORTANT]
 > If either column returns `t` (true), the role can bypass tenant isolation. The startup guard **will fail**, preventing the container from starting.
+
+### C. Give the scheduler discovery role its own login
+
+The API leader's background loops (webhook retry, Shopify poll, WhatsApp digest, buying-sheet send) first list which tenants have work, then open a tenant-scoped session for each one. The listing uses a separate discovery-only role, `sanket_scheduler`, so it can never read customer rows. Migration `0040` creates it as `LOGIN NOSUPERUSER NOBYPASSRLS NOINHERIT` with `EXECUTE` on `public.sanket_worker_tenants` and nothing else, **but without a password**.
+
+In production, `Database.worker_tenant_ids` raises when `SCHEDULER_DATABASE_URL` is missing, and it refuses any login that is a superuser, can bypass RLS, can read or write an RLS table, or belongs to `sanket_app` or `sanket_identity_lookup`. Do not grant the role anything to make it work.
+
+Do this once per database cluster (production `postgres`, staging `stg-postgres`), **before the first deploy that carries migration 0040**: the deploy checks for the secret before it migrates, so the role has to exist first.
+
+1. If the cluster has not run migration 0040 yet, create the role yourself as the admin role. 0040 accepts a role that already exists and applies its grants to it:
+   ```sql
+   CREATE ROLE sanket_scheduler LOGIN NOSUPERUSER NOBYPASSRLS NOINHERIT;
+   ```
+2. Generate a password that differs from the `sanket_app` one:
+   ```bash
+   python3 -c "import secrets; print(secrets.token_urlsafe(32))"
+   ```
+3. Set it. In `psql`, `\password` hashes it on the client, so the plaintext never reaches the server log or `pg_stat_statements`:
+   ```sql
+   \password sanket_scheduler
+   ```
+4. Check the role is still discovery-only:
+   ```sql
+   SELECT rolcanlogin, rolsuper, rolbypassrls, rolinherit
+   FROM pg_roles WHERE rolname = 'sanket_scheduler';
+   -- expected: t | f | f | f
+   -- rolcanlogin = f (a role created elsewhere without LOGIN): ALTER ROLE sanket_scheduler LOGIN;
+   ```
+5. Supply the secret through the managed secret sync (see `infra/kubernetes/DEPLOY.md`), key `SCHEDULER_DATABASE_URL`:
+   - production (`sanket`): `postgresql+asyncpg://sanket_scheduler:<PASSWORD>@postgres-pooler-rw:5432/sanket`
+   - staging (`sanket-staging`): the same with host `stg-postgres-pooler-rw`
+
+   The API pods reach PostgreSQL only through the pooler (`base/ingress.yaml`), and `DB_PGBOUNCER_MODE=true` keeps this connection pooler-safe. If you must create it by hand, read the URL from a file so the password stays out of shell history and the process list:
+   ```bash
+   kubectl -n sanket create secret generic sanket-scheduler-db-url \
+     --from-file=SCHEDULER_DATABASE_URL=./scheduler-url.txt && shred -u ./scheduler-url.txt
+   ```
+
+> [!IMPORTANT]
+> `.github/workflows/deploy.yml` checks for `sanket-scheduler-db-url` before it migrates or rolls out, along with every other secret key the rendered pods require (`infra/kubernetes/check_release_secrets.py`: present, not blank, not a `REPLACE_ME` placeholder, no `changeme` database password, and a scheduler login that is `sanket_scheduler` with its own password). Until they all pass, the deploy stops at **Check provisioned dependencies**. That is intended: the alternative is an API that boots and then fails tenant discovery every 30 seconds.
 
 ---
 

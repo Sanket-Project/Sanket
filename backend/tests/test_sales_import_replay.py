@@ -29,7 +29,7 @@ def _csv(body: str) -> tuple[list[str], list[dict]]:
 
 async def _import(db, tenant, body_or_table, **kw):
     headers, records = _csv(body_or_table) if isinstance(body_or_table, str) else body_or_table
-    return await fi.import_rows(
+    return await fi.import_rows(allow_new_skus=True,
         db=db,
         tenant_id=tenant,
         industry=IndustryCode.fashion,
@@ -124,15 +124,13 @@ async def test_period_mode_correction_replaces_the_value(app_role_db, make_tenan
 
 async def test_period_mode_rejects_two_rows_for_the_same_key(app_role_db, make_tenant):
     tenant = await make_tenant()
-    stats = await _import(
-        app_role_db,
-        tenant,
-        "sku,date,quantity\nKURTI-M,2026-08-24,10\nKURTI-M,2026-08-24,11\nKURTI-L,2026-08-24,3",
-        identity="period",
-    )
-    assert stats["rows_inserted"] == 1
-    assert stats["rows_skipped"] == 2
-    assert any("duplicate period row" in e for e in stats["errors"])
+    with pytest.raises(ValueError, match="duplicate period row"):
+        await _import(
+            app_role_db, tenant,
+            "sku,date,quantity\nKURTI-M,2026-08-24,10\nKURTI-M,2026-08-24,11\nKURTI-L,2026-08-24,3",
+            identity="period",
+        )
+    assert (await _totals(app_role_db, tenant))["rows"] == 0
 
 
 async def test_concurrent_uploads_of_the_same_file_insert_once(app_role_db, make_tenant):
@@ -212,7 +210,7 @@ async def test_replay_never_touches_rows_that_already_have_duplicate_copies(app_
 def test_unknown_identity_mode_is_rejected():
     with pytest.raises(ValueError, match="identity"):
         asyncio.run(
-            fi.import_rows(
+            fi.import_rows(allow_new_skus=True,
                 db=None,
                 tenant_id=uuid.uuid4(),
                 industry=IndustryCode.fashion,

@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 import structlog
+from numpy.typing import NDArray
 from scipy.optimize import minimize
 
 from sanket_ml.models.base import ForecastQuantiles
@@ -23,39 +24,35 @@ def weighted_average(forecasts: list[ForecastQuantiles], weights: list[float]) -
     if len(forecasts) != len(weights):
         raise ValueError(f"forecasts ({len(forecasts)}) vs weights ({len(weights)}) length mismatch")
 
-    w = np.asarray(weights, dtype="float32")
-    w = w / w.sum()
-
-    base = forecasts[0]
-    keys = list(zip(base.unique_id, [pd.Timestamp(d) for d in base.ds]))
-
-    p10_acc = np.zeros(len(keys), dtype="float32")
-    p50_acc = np.zeros(len(keys), dtype="float32")
-    p90_acc = np.zeros(len(keys), dtype="float32")
-
-    for _i, (fc, wi) in enumerate(zip(forecasts, w)):
-        fc_keys = list(zip(fc.unique_id, [pd.Timestamp(d) for d in fc.ds]))
-        if fc_keys != keys:
-            # Re-align by building a dict
-            lookup = {k: idx for idx, k in enumerate(fc_keys)}
-            idx = np.array([lookup.get(k, -1) for k in keys])
-            valid = idx >= 0
-            p10_acc[valid] += wi * fc.p10[idx[valid]]
-            p50_acc[valid] += wi * fc.p50[idx[valid]]
-            p90_acc[valid] += wi * fc.p90[idx[valid]]
-        else:
-            p10_acc += wi * fc.p10
-            p50_acc += wi * fc.p50
-            p90_acc += wi * fc.p90
-
-    return ForecastQuantiles(
+    w = np.asarray(weights, dtype="float64")
+    if not np.isfinite(w).all() or (w < 0).any() or w.sum() <= 0:
+        raise ValueError("Ensemble weights must be finite, nonnegative and have positive sum")
+    w /= w.sum()
+    lookups = []
+    for fc in forecasts:
+        fc.validate()
+        lookups.append({(str(uid), pd.Timestamp(ds)): i
+                        for i, (uid, ds) in enumerate(zip(fc.unique_id, fc.ds))})
+    keys = sorted({key for lookup, wi in zip(lookups, w) if wi > 0 for key in lookup})
+    accum: NDArray[np.float64] = np.zeros((3, len(keys)), dtype="float64")
+    denominators: NDArray[np.float64] = np.zeros(len(keys), dtype="float64")
+    for fc, lookup, wi in zip(forecasts, lookups, w):
+        for j, key in enumerate(keys):
+            if key in lookup and wi > 0:
+                i = lookup[key]
+                accum[:, j] += wi * np.array([fc.p10[i], fc.p50[i], fc.p90[i]])
+                denominators[j] += wi
+    accum /= denominators
+    result = ForecastQuantiles(
         unique_id=[k[0] for k in keys],
         ds=[k[1] for k in keys],
-        p10=p10_acc,
-        p50=p50_acc,
-        p90=np.maximum(p90_acc, p50_acc),
+        p10=accum[0],
+        p50=accum[1],
+        p90=accum[2],
         model_name="ensemble_weighted",
     )
+    result.validate()
+    return result
 
 
 @dataclass
@@ -72,6 +69,12 @@ class StackedEnsemble:
         quantiles: tuple[float, ...] = (0.1, 0.5, 0.9),
     ) -> StackedEnsemble:
         """validation: DataFrame with columns [unique_id, ds, y]."""
+        if not forecasts:
+            raise ValueError("No forecasts to fit ensemble weights")
+        if len({fc.model_name for fc in forecasts}) != len(forecasts):
+            raise ValueError("Ensemble model names must be unique")
+        for fc in forecasts:
+            fc.validate()
         validation = validation.copy()
         validation["ds"] = pd.to_datetime(validation["ds"])
 
@@ -81,7 +84,7 @@ class StackedEnsemble:
         n = len(keys_v)
         m = len(forecasts)
         nq = len(quantiles)
-        P = np.zeros((n, m, nq), dtype="float64")
+        P: NDArray[np.float64] = np.zeros((n, m, nq), dtype="float64")
 
         for j, fc in enumerate(forecasts):
             fc_keys = list(zip(fc.unique_id, [pd.Timestamp(d) for d in fc.ds]))
@@ -96,13 +99,11 @@ class StackedEnsemble:
                     arr = preds_per_q.get(q, fc.p50)
                     P[i, j, q_idx] = arr[idx]
 
-        valid_rows = ~np.isnan(P).any(axis=(1, 2))
+        valid_rows = np.isfinite(P).all(axis=(1, 2)) & np.isfinite(y_true)
         P = P[valid_rows]
         y_true = y_true[valid_rows]
         if len(P) == 0:
-            self.weights = {fc.model_name: 1 / m for fc in forecasts}
-            self.model_names = [fc.model_name for fc in forecasts]
-            return self
+            raise ValueError("No complete overlap between validation and model forecasts")
 
         def loss(w: np.ndarray) -> float:
             w = np.abs(w)
@@ -122,6 +123,8 @@ class StackedEnsemble:
             constraints={"type": "eq", "fun": lambda w: w.sum() - 1.0},
             options={"maxiter": 200, "ftol": 1e-6},
         )
+        if not result.success or not np.isfinite(result.x).all() or result.x.sum() <= 0:
+            raise RuntimeError("Ensemble weight optimization failed")
         w_opt = np.abs(result.x)
         w_opt = w_opt / w_opt.sum()
         self.model_names = [fc.model_name for fc in forecasts]

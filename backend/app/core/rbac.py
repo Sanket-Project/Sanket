@@ -37,6 +37,7 @@ Two dependency factories are provided:
 
 from __future__ import annotations
 
+import re
 import uuid
 from typing import Any
 
@@ -44,6 +45,32 @@ from fastapi import Depends, Request
 from sqlalchemy import select
 
 from app.core.exceptions import AuthenticationError, PermissionDeniedError
+
+#: Write requests a viewer may still make: their own session and preferences,
+#: and requests that compute an answer without storing anything.
+_VIEWER_WRITABLE = (
+    re.compile(r"^/api/v1/auth/"),
+    re.compile(r"^/api/v1/communications/preferences$"),
+    re.compile(r"^/api/v1/ai/data-qa$"),
+    re.compile(r"^/api/v1/ai/summary/[^/]+$"),
+    re.compile(r"^/api/v1/ai/scenarios/interpret$"),
+    re.compile(r"^/api/v1/scenarios/simulate$"),
+    re.compile(r"^/api/v1/management/roi/preview$"),
+    re.compile(r"^/api/v1/management/supplier/[^/]+/preview$"),
+)
+_SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+
+
+def viewer_may_write(method: str, path: str) -> bool:
+    """Whether a ``viewer`` may make this request. Viewers are read-only.
+
+    Enforced for every route in ``TenantContextMiddleware`` so a new mutating
+    endpoint is closed to viewers by default instead of by remembering a
+    decorator (audit 2026-11-16, finding S1).
+    """
+    if method.upper() in _SAFE_METHODS:
+        return True
+    return any(rule.match(path) for rule in _VIEWER_WRITABLE)
 
 
 def require_role(roles: list[str]) -> Any:
@@ -132,9 +159,7 @@ def require_role_db(roles: list[str]) -> Any:
         except Exception:
             # If the DB is unreachable, fail closed — do not grant access based
             # solely on a potentially-stale token claim for sensitive mutations.
-            raise PermissionDeniedError(
-                "Unable to verify current role — please retry"
-            )
+            raise PermissionDeniedError("Unable to verify current role — please retry")
 
         if db_role_val is None:
             raise AuthenticationError()  # user deactivated / not found

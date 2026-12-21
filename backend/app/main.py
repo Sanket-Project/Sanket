@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import asyncio
+import hmac
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 import structlog
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -12,10 +14,13 @@ from fastapi.responses import JSONResponse
 from app.config import get_settings
 from app.core.database import Database
 from app.core.entitlement import require_active_subscription
+from app.core.error_tracking import init_error_tracking
 from app.core.exceptions import SanketBaseError
 from app.core.industry_scope import require_industry
 from app.core.logging import configure_logging
-from app.core.observability import configure_observability
+from app.core.observability import configure_observability, worker_exit
+from app.middleware.api_minute_metrics import ApiMinuteMetricsMiddleware, maybe_prune
+from app.middleware.body_limit import BodyLimitMiddleware
 from app.middleware.idempotency import IdempotencyMiddleware
 from app.middleware.rate_limit import RateLimitMiddleware
 from app.middleware.region_router import RegionRouterMiddleware
@@ -32,22 +37,47 @@ async def _init_redis(redis_url: str | None):
     """Return an async Redis client if REDIS_URL is configured, else None."""
     if not redis_url:
         return None
+    client = None
     try:
         import redis.asyncio as aioredis  # type: ignore[import-untyped]
 
-        client = aioredis.from_url(redis_url, decode_responses=True)
+        client = aioredis.from_url(
+            redis_url,
+            decode_responses=True,
+            socket_connect_timeout=2,
+            socket_timeout=2,
+            health_check_interval=30,
+            retry_on_timeout=True,
+        )
         await client.ping()
-        log.info("startup.redis.connected", url=redis_url)
+        log.info("startup.redis.connected")
         return client
     except Exception as exc:
-        log.warning("startup.redis.unavailable", error=str(exc))
+        if client is not None:
+            await client.aclose()
+        log.warning("startup.redis.unavailable", error_type=type(exc).__name__)
         return None
+
+
+async def _check_platform_read(db, settings) -> list[str]:
+    """Refuse to serve in production unless the platform read role is safe."""
+    problems = await db.platform_role_problems()
+    if problems and settings.is_production:
+        raise RuntimeError(
+            "Refusing to start: the platform admin console needs PLATFORM_DATABASE_URL "
+            "with a safe read-only role — " + "; ".join(problems)
+        )
+    if problems:
+        log.warning("startup.platform_read.unavailable", problems=problems)
+    return problems
 
 
 @asynccontextmanager
 async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
     configure_logging(settings)
+    # Before anything that can fail, so a failed startup can be reported too.
+    init_error_tracking(settings)
 
     # Side-effect import so SQLAlchemy registers every ORM model before
     # anything queries the database or seed runs.
@@ -65,9 +95,18 @@ async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
             await db.close()
             raise
 
+    # Production refuses to start without a safe platform read role; elsewhere
+    # the console's cross-customer views report the problem as unavailable.
+    try:
+        fastapi_app.state.platform_read_problems = await _check_platform_read(db, settings)
+    except Exception:
+        await db.close()
+        raise
+
     # Redis — shared client for rate limiting and WebSocket pub/sub
     redis_client = await _init_redis(settings.redis_url)
     fastapi_app.state.redis = redis_client
+    fastapi_app.state.redis_required = bool(settings.is_production and settings.redis_url)
     if redis_client is None:
         log.warning(
             "startup.rate_limit.mode",
@@ -93,7 +132,7 @@ async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
             arq_pool = await create_pool(RedisSettings.from_dsn(settings.redis_url))
             log.info("startup.arq.connected")
         except Exception as exc:
-            log.warning("startup.arq.unavailable", error=str(exc))
+            log.warning("startup.arq.unavailable", error_type=type(exc).__name__)
     else:
         log.warning(
             "startup.arq.disabled",
@@ -138,7 +177,6 @@ async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
     # retries. `run_as_leader` makes a single replica the leader; standbys take
     # over within the lease TTL if it dies. With no Redis the lock is a no-op and
     # the loops run in-process exactly as before (correct for single-node dev).
-    import asyncio
 
     from app.core.distributed_lock import run_as_leader
 
@@ -146,23 +184,46 @@ async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
         """Runs only while this replica holds the leader lease."""
         from app.services import webhooks as wh
 
-        if settings.signal_pipeline_enabled:
-            await signal_pipeline.start()
-        if settings.shopify_poll_enabled:
-            await shopify_poller.start()
-        log.info("leader.singletons.started")
         try:
+            if settings.signal_pipeline_enabled:
+                await signal_pipeline.start()
+            if settings.shopify_poll_enabled:
+                await shopify_poller.start()
+            log.info("leader.singletons.started")
             # The webhook-retry tick doubles as the leader heartbeat: while we
             # hold the lease we keep ticking; losing the lease ends the loop and
             # `run_as_leader` releases + re-contends.
             last_digest_tick = 0.0
+            last_buying_sheet_tick = 0.0
+            last_metrics_prune = 0.0
+            next_retention = 0.0
             while True:
+                # Fleet API minute metrics are kept for a bounded window (§11.2).
+                last_metrics_prune = await maybe_prune(
+                    db,
+                    days=settings.platform_api_metrics_retention_days,
+                    last_tick=last_metrics_prune,
+                    now=asyncio.get_running_loop().time(),
+                )
+
+                if (
+                    settings.scheduler_database_url
+                    and asyncio.get_running_loop().time() >= next_retention
+                ):
+                    from app.services.privacy import run_retention
+
+                    try:
+                        await run_retention(db)
+                        next_retention = asyncio.get_running_loop().time() + 86400
+                    except Exception as exc:
+                        log.error("privacy.discovery_failed", error=type(exc).__name__)
+                        next_retention = asyncio.get_running_loop().time() + 300
+
                 if settings.webhook_retry_worker_enabled:
                     try:
-                        async with db.session_no_rls() as session:
-                            await wh.retry_worker_tick(session)
+                        await wh.retry_all_tenants(db)
                     except Exception as exc:
-                        log.error("webhook.retry_loop.error", error=str(exc))
+                        log.error("webhook.retry_loop.error", error=type(exc).__name__)
 
                 # The morning WhatsApp digest rides the same leader loop but on
                 # its own (much slower) cadence — the retry tick runs every 30s
@@ -178,7 +239,18 @@ async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
                                 db, settings, getattr(fastapi_app.state, "http", None)
                             )
                         except Exception as exc:
-                            log.error("whatsapp.digest_loop.error", error=str(exc))
+                            log.error("whatsapp.digest_loop.error", error=type(exc).__name__)
+
+                if settings.buying_sheet_send_worker_enabled:
+                    now = asyncio.get_running_loop().time()
+                    if now - last_buying_sheet_tick >= settings.buying_sheet_send_tick_s:
+                        last_buying_sheet_tick = now
+                        try:
+                            from app.workers import buying_sheet_send
+
+                            await buying_sheet_send.tick(db, settings)
+                        except Exception as exc:
+                            log.error("buying_sheet.send_loop.error", error=type(exc).__name__)
 
                 await asyncio.sleep(settings.webhook_retry_interval_s)
         finally:
@@ -188,15 +260,19 @@ async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
             await shopify_poller.stop()
             log.info("leader.singletons.stopped")
 
-    leader_task: asyncio.Task | None = asyncio.create_task(
-        run_as_leader(
-            redis_client,
+    async def supervise_singletons() -> None:
+        while settings.redis_url and fastapi_app.state.redis is None:
+            await asyncio.sleep(5)
+            fastapi_app.state.redis = await _init_redis(settings.redis_url)
+        await run_as_leader(
+            fastapi_app.state.redis,
             "background-singletons",
             _run_singletons,
             ttl_s=settings.worker_leader_lock_ttl_s,
             renew_interval_s=settings.worker_leader_renew_interval_s,
         )
-    )
+
+    leader_task = asyncio.create_task(supervise_singletons())
     fastapi_app.state.leader_task = leader_task
 
     healthy = await db.healthcheck()
@@ -215,12 +291,13 @@ async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
                 # Self-healing backstop so a long-lived replica never runs out of
                 # range partitions between CronJob ticks (best-effort, never fatal).
                 await db.maintain_partitions()
-                from app.core.database import seed_database_if_empty
+                if settings.is_development:
+                    from app.core.database import seed_database_if_empty
 
-                await seed_database_if_empty()
+                    await seed_database_if_empty(db)
                 log.info("startup.db_initialization.complete")
             except Exception as exc:
-                log.error("startup.db_initialization.failed", error=str(exc))
+                log.error("startup.db_initialization.failed", error=type(exc).__name__)
 
         asyncio.create_task(run_db_initialization())
 
@@ -237,12 +314,22 @@ async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
     from app.services.llm.state import AIState
     from app.services.llm.telemetry import Telemetry
 
-    ai_service = AIService(settings, PolicyStore(db), AIState(redis_client, settings),
-                           ProviderClient(settings), Telemetry(db, settings))
+    ai_service = AIService(
+        settings,
+        PolicyStore(db),
+        AIState(redis_client, settings),
+        ProviderClient(settings),
+        Telemetry(db, settings),
+    )
     fastapi_app.state.ai = ai_service
     try:
         yield
     finally:
+        middleware = fastapi_app.middleware_stack
+        while middleware is not None:
+            if isinstance(middleware, (ApiMinuteMetricsMiddleware, UsageMeteringMiddleware)):
+                await middleware.drain(fastapi_app)
+            middleware = getattr(middleware, "app", None)
         await ai_service.aclose()
         if leader_task is not None:
             leader_task.cancel()
@@ -260,6 +347,7 @@ async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
         if fastapi_app.state.redis is not None:
             await fastapi_app.state.redis.aclose()
         await db.close()
+        worker_exit()
         log.info("shutdown.complete")
 
 
@@ -321,16 +409,22 @@ def create_app() -> FastAPI:
     app.add_middleware(TenantContextMiddleware)
     app.add_middleware(RegionRouterMiddleware, deploy_region=settings.deploy_region)
     app.add_middleware(UsageMeteringMiddleware)
+    # Outside tenant context, so fleet metrics also count its 401s (spec §11.2).
+    app.add_middleware(ApiMinuteMetricsMiddleware)
     # Per-IP bucket — MUST be outside (added after) TenantContext so unauthenticated
     # floods are dropped before Firebase verification runs.
     app.add_middleware(
         RateLimitMiddleware,
         ip_only=True,
         per_minute=settings.rate_limit_per_minute,
+        auth_write_per_minute=settings.rate_limit_auth_write_per_minute,
         trusted_proxy_count=settings.trusted_proxy_count,
     )
     if settings.metrics_enabled:
         configure_observability(app, settings)
+    # Inside SecurityHeaders (so the 413 carries them) and CORS (so a browser
+    # can read the 413 rather than a CORS error).
+    app.add_middleware(BodyLimitMiddleware, max_bytes=settings.max_request_bytes)
     app.add_middleware(SecurityHeadersMiddleware, enable_hsts=settings.is_production)
     app.add_middleware(
         CORSMiddleware,
@@ -384,9 +478,30 @@ def create_app() -> FastAPI:
         ]
         return JSONResponse(status_code=422, content={"detail": safe_errors})
 
+    # Platform console: a 403 carries a machine-readable code (mfa_required,
+    # permission_denied), and an unusable read role is a 503 with its reason.
+    from app.core.platform_authz import PlatformAccessError
+    from app.services.admin.platform_read import PlatformReadUnavailable
+
+    @app.exception_handler(PlatformAccessError)
+    async def platform_access_error_handler(
+        request: Request, exc: PlatformAccessError
+    ) -> JSONResponse:
+        return JSONResponse(status_code=403, content={"detail": exc.detail, "code": exc.code})
+
+    @app.exception_handler(PlatformReadUnavailable)
+    async def platform_read_unavailable_handler(
+        request: Request, exc: PlatformReadUnavailable
+    ) -> JSONResponse:
+        return JSONResponse(status_code=503, content={"detail": exc.detail, "reason": exc.reason})
+
     @app.exception_handler(Exception)
     async def generic_error_handler(request: Request, exc: Exception) -> JSONResponse:
-        log.exception("unhandled.exception", path=request.url.path, error=str(exc))
+        log.error(
+            "unhandled.exception",
+            route=getattr(request.scope.get("route"), "path", "__unmatched__"),
+            error=type(exc).__name__,
+        )
         return JSONResponse(
             status_code=500,
             content={"detail": "An unexpected error occurred"},
@@ -402,6 +517,7 @@ def create_app() -> FastAPI:
     from app.routers.export import router as export_router
     from app.routers.financial import router as financial_router
     from app.routers.forecast_accuracy import router as forecast_accuracy_router
+    from app.routers.forecast_board import router as forecast_board_router
     from app.routers.forecasts import router as forecasts_router
     from app.routers.hybrid_forecast import router as hybrid_forecast_router
     from app.routers.industries.agrocenter import router as agrocenter_router
@@ -413,18 +529,20 @@ def create_app() -> FastAPI:
     from app.routers.integrations import router as integrations_router
     from app.routers.integrations_hub import router as integrations_hub_router
     from app.routers.inventory import router as inventory_router
-    from app.routers.locations import router as locations_router
     from app.routers.invites import router as invites_router
+    from app.routers.locations import router as locations_router
     from app.routers.notifications import router as notifications_router
     from app.routers.onboarding import router as onboarding_router
     from app.routers.planning import router as planning_router
     from app.routers.products import router as products_router
+    from app.routers.release_admin import router as release_admin_router
     from app.routers.roi import router as roi_router
     from app.routers.sales_analytics import router as sales_analytics_router
     from app.routers.scenarios import router as scenarios_router
     from app.routers.shortage_alerts import router as shortage_alerts_router
     from app.routers.signals import router as signals_router
     from app.routers.skus import router as skus_router
+    from app.routers.team import router as team_router
     from app.routers.trends import router as trends_router
     from app.routers.webhooks import router as webhooks_router
     from app.routers.websocket import router as ws_router
@@ -443,10 +561,11 @@ def create_app() -> FastAPI:
     #   industry      the shell and the paywall render from /industry/profile
     #   onboarding    setup precedes purchase
     #   invites       onboarding's team step calls it
+    #   team          removing a member must not depend on having paid
     #   planning      onboarding's calendar step reads and writes /planning/config;
     #                 it is tenant configuration and returns no product value
     #   demo_request  public lead capture, pre-tenant
-    #   billing       gating the checkout behind a subscription is a deadlock
+    #   billing       choosing a plan cannot require already having one
     #   websocket     realtime is push-only and carries no data the REST API
     #                 does not already gate; see docs/audit/05
     #
@@ -457,21 +576,30 @@ def create_app() -> FastAPI:
     # setup and import a catalogue, and see none of it.
     gated = [require_active_subscription()]
 
-    from app.routers.ai import settings_router as ai_settings_router, router as ai_business_router
+    from app.routers.ai import router as ai_business_router
+    from app.routers.ai import settings_router as ai_settings_router
+
     app.include_router(ai_settings_router, prefix=api_prefix)
     app.include_router(ai_business_router, prefix=api_prefix, dependencies=gated)
     from app.routers.ai_interactive import router as ai_interactive_router
+
     app.include_router(ai_interactive_router, prefix=api_prefix, dependencies=gated)
-    from app.routers.communications import preferences_router, router as communications_router
+    from app.routers.communications import preferences_router
+    from app.routers.communications import router as communications_router
     from app.routers.management_reports import router as management_reports_router
+
     app.include_router(preferences_router, prefix=api_prefix)
     app.include_router(communications_router, prefix=api_prefix, dependencies=gated)
     app.include_router(management_reports_router, prefix=api_prefix, dependencies=gated)
+    from app.routers.privacy import router as privacy_router
+
+    app.include_router(privacy_router, prefix=api_prefix)
     app.include_router(auth_router, prefix=api_prefix)
     app.include_router(industry_router, prefix=api_prefix)
     app.include_router(onboarding_router, prefix=api_prefix)
     app.include_router(planning_router, prefix=api_prefix)
     app.include_router(invites_router, prefix=api_prefix)
+    app.include_router(team_router, prefix=api_prefix)
     app.include_router(products_router, prefix=api_prefix, dependencies=gated)
     app.include_router(skus_router, prefix=api_prefix, dependencies=gated)
     app.include_router(signals_router, prefix=api_prefix, dependencies=gated)
@@ -517,11 +645,21 @@ def create_app() -> FastAPI:
     app.include_router(sales_analytics_router, prefix=api_prefix, dependencies=gated)
     app.include_router(export_router, prefix=api_prefix, dependencies=gated)
     app.include_router(forecast_accuracy_router, prefix=api_prefix, dependencies=gated)
+    app.include_router(forecast_board_router, prefix=api_prefix, dependencies=gated)
     app.include_router(forecasts_router, prefix=api_prefix, dependencies=gated)
     # Decision engine, digital twin and the ROI ledger built on top of them.
+    from app.routers.buying_sheet import router as buying_sheet_router
+
+    app.include_router(buying_sheet_router, prefix=api_prefix, dependencies=gated)
     app.include_router(decisions_router, prefix=api_prefix, dependencies=gated)
     app.include_router(scenarios_router, prefix=api_prefix, dependencies=gated)
     app.include_router(roi_router, prefix=api_prefix, dependencies=gated)
+    app.include_router(release_admin_router, prefix=api_prefix, dependencies=gated)
+    # Platform console. Deliberately NOT gated by the paywall: operators have no
+    # subscription. require_platform_admin, attached inside, is the gate.
+    from app.routers.admin import build_admin_router
+
+    app.include_router(build_admin_router(), prefix=api_prefix)
     # Data quality is gated with the rest: it reads the tenant's ingested data.
     # Onboarding's own readiness view lives on the ungated onboarding router,
     # so a tenant that has not paid can still see why their import is failing.
@@ -537,14 +675,18 @@ def create_app() -> FastAPI:
     # WebSocket is mounted at /ws, not under /api/v1
     app.include_router(ws_router)
 
-    # Standard Web Checkout direct /api/ routes
-    from app.routers.billing import create_order as _create_order_handler
-    from app.routers.billing import verify_payment as _verify_payment_handler
-
-    app.post("/api/create-order", tags=["billing"])(_create_order_handler)
-    app.post("/api/verify-payment", tags=["billing"])(_verify_payment_handler)
-
     # ── Health endpoints ─────────────────────────────────────────────────────
+    @app.get("/livez", tags=["ops"], include_in_schema=False)
+    async def livez() -> dict[str, str]:
+        """Liveness: the process is up and serving. Touches nothing else.
+
+        Kubernetes restarts a pod whose liveness probe fails. Probing /health
+        (which checks the database) for liveness meant a database blip
+        restarted every healthy API pod at once (audit 2026-12-15, P2-7).
+        Readiness stays on /health, which takes a pod out of rotation instead.
+        """
+        return {"status": "alive"}
+
     @app.get("/health", tags=["ops"])
     async def health(request: Request) -> JSONResponse:
         """Minimal liveness probe for load balancer health checks.
@@ -580,9 +722,7 @@ def create_app() -> FastAPI:
         db_ok = await request.app.state.db.healthcheck()
         ml_ok = False
         try:
-            response = await request.app.state.http.get(
-                f"{settings.ml_api_url}/health", timeout=2.0
-            )
+            response = await request.app.state.http.get(f"{settings.ml_api_url}/ready", timeout=2.0)
             if response.status_code == 200:
                 ml_ok = True
         except Exception:
@@ -601,19 +741,18 @@ def create_app() -> FastAPI:
 
     @app.get("/health/detailed", tags=["ops"])
     async def health_detailed(request: Request) -> dict:
-        """Full diagnostic health check. Requires an authenticated request.
+        """Only a trusted probe or an authenticated platform operator may inspect state."""
+        from app.core.platform_authz import require_platform_admin
 
-        Returns version, environment, and per-subsystem statuses.
-        """
-        if getattr(request.state, "tenant_id", None) is None:
-            # Allow internal callers (e.g. sidecar, ops tooling) via a header
-            # secret set in deployment; reject everyone else.
-            internal_token = request.headers.get("X-Internal-Token", "")
-            ops_secret = getattr(settings, "ops_health_token", "") or ""
-            if not ops_secret or internal_token != ops_secret:
-                from fastapi import HTTPException
-
-                raise HTTPException(status_code=401, detail="Authentication required")
+        internal_token = request.headers.get("X-Internal-Token", "")
+        ops_secret = settings.ops_health_token
+        if not ops_secret or not hmac.compare_digest(internal_token.encode(), ops_secret.encode()):
+            try:
+                await require_platform_admin(request)
+            except HTTPException as exc:
+                if exc.status_code == 404:
+                    raise HTTPException(status_code=403, detail="Access denied") from exc
+                raise
         db_ok = await request.app.state.db.healthcheck()
         redis_ok = False
         if request.app.state.redis is not None:

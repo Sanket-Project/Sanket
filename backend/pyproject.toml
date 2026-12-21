@@ -13,6 +13,8 @@ dependencies = [
     "uvicorn[standard]>=0.30.0",
     "numpy>=1.26.0",
     "pandas>=2.2.0",
+    "scikit-learn==1.9.1",
+    "statsmodels==0.14.6",
 
     # Database
     "sqlalchemy[asyncio]>=2.0.36",
@@ -38,19 +40,21 @@ dependencies = [
     # Utilities
     "python-multipart>=0.0.12",
     "email-validator>=2.2.0",
-    "orjson>=3.10.0",
     # Excel file uploads (CSV uses stdlib; .xlsx needs openpyxl)
     "openpyxl>=3.1.0",
+    "defusedxml>=0.7.1",
 
     # Observability
     "prometheus-client>=0.21.0",
+    # Opt-in error tracking: off unless SENTRY_DSN is set (app.core.error_tracking).
+    # 3.1+ for data_collection; FastAPI is instrumented without an extra.
+    "sentry-sdk>=3.1,<4",
 
     # Firebase SDK
     "firebase-admin>=6.5.0",
 
-    # Real-time + billing + webhook delivery
+    # Real-time + webhook delivery
     "redis>=5.1.0",
-    "razorpay>=1.4.2",
     "websockets>=13.1",
 
     # Async job queue (durable background forecast runs)
@@ -96,6 +100,10 @@ target-version = "py312"
 [tool.ruff.lint]
 select = ["E", "F", "I", "N", "UP", "S", "B", "A", "C4", "PT"]
 ignore = ["S101", "S104", "E501", "S311", "N817", "S110", "S112", "B905", "A003", "B904", "S105", "S324", "E741"]
+
+[tool.ruff.lint.per-file-ignores]
+# Test modules import shared fixtures directly from tests.platform_fixtures.
+"tests/**" = ["F811"]
 
 [tool.mypy]
 python_version = "3.12"

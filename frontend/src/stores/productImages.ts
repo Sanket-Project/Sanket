@@ -49,25 +49,25 @@ export function getProductImage(
   const asset = (name: string) => `${import.meta.env.BASE_URL}assets/products/${name}`;
 
   if (lowerInd === "fashion") {
-    if (/short/.test(product)) return asset("fashion-shorts-black.png");
-    if (/trench|overcoat|coat/.test(product)) return asset("fashion-trench-taupe.png");
-    if (/denim|jean/.test(product)) return asset("fashion-jeans-indigo.png");
-    if (/sweater|wool|knit/.test(product)) return asset("fashion-sweater-cream.png");
+    if (/short/.test(product)) return asset("fashion-shorts-black.webp");
+    if (/trench|overcoat|coat/.test(product)) return asset("fashion-trench-taupe.webp");
+    if (/denim|jean/.test(product)) return asset("fashion-jeans-indigo.webp");
+    if (/sweater|wool|knit/.test(product)) return asset("fashion-sweater-cream.webp");
     if (/linen|button down|shirt/.test(product) && !/t\s?shirt|tee/.test(product)) {
-      return asset("fashion-shirt-white-linen.png");
+      return asset("fashion-shirt-white-linen.webp");
     }
-    if (/windbreaker|jacket/.test(product)) return asset("fashion-jacket-olive.png");
+    if (/windbreaker|jacket/.test(product)) return asset("fashion-jacket-olive.webp");
     if (/sneaker|shoe|footwear/.test(product)) {
-      if (/black/.test(product)) return asset("fashion-sneaker-black.png");
-      if (/white/.test(product)) return asset("fashion-sneaker-white.png");
-      return asset("fashion-sneaker-red-canvas.png");
+      if (/black/.test(product)) return asset("fashion-sneaker-black.webp");
+      if (/white/.test(product)) return asset("fashion-sneaker-white.webp");
+      return asset("fashion-sneaker-red-canvas.webp");
     }
     if (/t\s?shirt|tee|cotton/.test(product)) {
-      if (/red/.test(product)) return asset("fashion-tshirt-red.png");
-      if (/white/.test(product)) return asset("fashion-tshirt-white.png");
-      return asset("fashion-tshirt-black.png");
+      if (/red/.test(product)) return asset("fashion-tshirt-red.webp");
+      if (/white/.test(product)) return asset("fashion-tshirt-white.webp");
+      return asset("fashion-tshirt-black.webp");
     }
-    return asset("fashion-trench-taupe.png");
+    return asset("fashion-trench-taupe.webp");
   }
 
   // 3. Every sandbox industry uses real category-specific catalogue

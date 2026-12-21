@@ -33,6 +33,9 @@ describe("omissionReason", () => {
       "Only 3 weeks of sales — needs at least 8",
     );
     expect(omissionReason({ reason: "series_cap", observations: 40 })).toMatch(/limit/i);
+    expect(omissionReason({ reason: "insufficient_contiguous_history_or_category_prior", observations: 2 })).toBe(
+      "Needs more weeks of sales or sales history from similar products",
+    );
   });
 });
 

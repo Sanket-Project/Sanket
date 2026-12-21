@@ -1,0 +1,128 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: forecast-worker
+  namespace: sanket
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: forecast-worker } }
+  strategy: { type: Recreate }
+  template:
+    metadata:
+      labels: { app: forecast-worker }
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 90
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: worker
+          image: ghcr.io/sanket-project/backend:release-digest-required
+          args: ["python", "-m", "arq", "app.workers.forecast_worker.WorkerSettings"]
+          env:
+            - { name: APP_ENV, value: production }
+            - { name: LOG_FORMAT, value: json }
+            - { name: DB_PGBOUNCER_MODE, value: "true" }
+            - { name: ML_API_URL, value: http://ml-api:8001 }
+            - { name: DB_POOL_SIZE, value: "5" }
+            - { name: DB_MAX_OVERFLOW, value: "3" }
+            - name: PLATFORM_DATABASE_URL
+              valueFrom: { secretKeyRef: { name: sanket-platform-db-url, key: PLATFORM_DATABASE_URL } }
+            - name: SENTRY_DSN
+              valueFrom: { secretKeyRef: { name: sanket-secrets, key: SENTRY_DSN, optional: true } }
+            - name: DATABASE_URL
+              valueFrom: { secretKeyRef: { name: sanket-db-url, key: DATABASE_URL } }
+            - name: REDIS_URL
+              valueFrom: { secretKeyRef: { name: sanket-redis, key: REDIS_URL } }
+            - name: JWT_SECRET
+              valueFrom: { secretKeyRef: { name: sanket-secrets, key: JWT_SECRET } }
+            - name: ML_SERVICE_TOKEN
+              valueFrom: { secretKeyRef: { name: sanket-secrets, key: ML_SERVICE_TOKEN } }
+            - name: OPS_HEALTH_TOKEN
+              valueFrom: { secretKeyRef: { name: sanket-secrets, key: OPS_HEALTH_TOKEN } }
+            - { name: ENABLE_PLATFORM_POOL, value: "false" }
+            - { name: ENABLE_SCHEDULER_POOL, value: "false" }
+            - name: METRICS_TOKEN
+              valueFrom: { secretKeyRef: { name: sanket-metrics, key: METRICS_TOKEN } }
+            - name: INTEGRATION_ENCRYPTION_KEY
+              valueFrom: { secretKeyRef: { name: sanket-secrets, key: INTEGRATION_ENCRYPTION_KEY } }
+            - name: DEEPSEEK_API_KEY
+              valueFrom: { secretKeyRef: { name: sanket-secrets, key: DEEPSEEK_API_KEY, optional: true } }
+            - name: FIREBASE_PROJECT_ID
+              valueFrom: { secretKeyRef: { name: sanket-firebase, key: FIREBASE_PROJECT_ID, optional: true } }
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { cpu: "1", memory: 1Gi }
+          readinessProbe:
+            exec:
+              command: ["python", "-m", "arq", "--check", "app.workers.forecast_worker.WorkerSettings"]
+            periodSeconds: 15
+            timeoutSeconds: 8
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - { name: tmp, emptyDir: {} }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: release-worker
+  namespace: sanket
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: release-worker } }
+  strategy: { type: Recreate }
+  template:
+    metadata:
+      labels: { app: release-worker }
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 90
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: worker
+          image: ghcr.io/sanket-project/ml-api:release-digest-required
+          args: ["python", "-m", "arq", "sanket_ml.inference.release_worker.WorkerSettings"]
+          env:
+            - name: ML_DATABASE_URL
+              valueFrom: { secretKeyRef: { name: sanket-db-url, key: ML_DATABASE_URL } }
+            - name: ML_SENTRY_DSN
+              valueFrom: { secretKeyRef: { name: sanket-secrets, key: SENTRY_DSN, optional: true } }
+            - { name: ML_ENVIRONMENT, value: production }
+            - name: ML_METRICS_TOKEN
+              valueFrom: { secretKeyRef: { name: sanket-metrics, key: METRICS_TOKEN } }
+            - name: ML_SERVICE_TOKEN
+              valueFrom: { secretKeyRef: { name: sanket-secrets, key: ML_SERVICE_TOKEN } }
+            - name: ML_RELEASE_REDIS_URL
+              valueFrom: { secretKeyRef: { name: sanket-redis, key: REDIS_URL } }
+            - name: ML_ARTIFACT_SIGNING_KEY
+              valueFrom: { secretKeyRef: { name: sanket-model-release, key: ML_ARTIFACT_SIGNING_KEY } }
+            - { name: ML_ARTIFACT_ROOT, value: /var/sanket/artifacts }
+            - { name: ML_DEVICE, value: cpu }
+            - { name: ML_TORCH_NUM_THREADS, value: "2" }
+            - { name: ML_TENANT_HYBRID_TIMESTRAL_ENABLED, value: "false" }
+          resources:
+            requests: { cpu: 200m, memory: 1Gi }
+            limits: { cpu: "2", memory: 4Gi }
+          readinessProbe:
+            exec:
+              command: ["python", "-m", "arq", "--check", "sanket_ml.inference.release_worker.WorkerSettings"]
+            periodSeconds: 15
+            timeoutSeconds: 8
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: artifacts, mountPath: /var/sanket/artifacts }
+      volumes:
+        - { name: artifacts, persistentVolumeClaim: { claimName: ml-artifacts } }

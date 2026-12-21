@@ -61,3 +61,32 @@ it("renders rows as cards on small screens when mobile='cards'", () => {
   expect(within(list).getAllByRole("listitem")).toHaveLength(3);
   expect(within(list).getByText("Jacket")).toBeInTheDocument();
 });
+
+it("renders a rowHeader column as a row header cell", () => {
+  render(<Table data={[{ id: "a", name: "Alwal", n: 3 }]} rowKey={(r) => r.id} caption="Locations"
+    columns={[{ key: "name", header: "Location", rowHeader: true, render: (r) => r.name }, { key: "n", header: "Units", render: (r) => r.n }]} />);
+  expect(screen.getByRole("rowheader", { name: "Alwal" })).toBeInTheDocument();
+  expect(screen.getByRole("cell", { name: "3" })).toBeInTheDocument();
+});
+
+it("renders expanded content in a full-width row under its row", () => {
+  render(<Table data={rows} columns={cols} rowKey={(r) => r.id}
+    expandedRow={(r) => (r.id === "a" ? <p>Stores for Tee</p> : null)} />);
+  const all = screen.getAllByRole("row");
+  expect(all).toHaveLength(5); // header, Tee, Tee's expansion, Dress, Jacket
+  const cell = within(all[2]).getByRole("cell");
+  expect(cell).toHaveAttribute("colspan", "2");
+  expect(cell).toHaveTextContent("Stores for Tee");
+});
+
+it("select-all adds and removes only the visible rows and keeps other pages' selections", () => {
+  const onChange = vi.fn();
+  const view = (selected: Set<string>) => <Table data={rows} columns={cols} rowKey={(r) => r.id}
+    selection={{ selected, onChange, allLabel: "Select all SKUs on page" }} />;
+  const { rerender } = render(view(new Set(["z"])));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Select all SKUs on page" }));
+  expect([...onChange.mock.calls[0][0]].sort()).toEqual(["a", "b", "c", "z"]);
+  rerender(view(new Set(["a", "b", "c", "z"])));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Select all SKUs on page" }));
+  expect([...onChange.mock.calls[1][0]]).toEqual(["z"]);
+});

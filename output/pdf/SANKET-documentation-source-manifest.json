@@ -1,0 +1,667 @@
+[
+  {
+    "file": "frontend/src/pages/AcceptInvite.tsx",
+    "sha256": "03318a35ff185ff3611b1bb22481aa3c9b75b02601045ecaebff58c2abcf0bbe",
+    "static_entries": 6
+  },
+  {
+    "file": "frontend/src/components/ui/icons.tsx",
+    "sha256": "f2678211017a5c7b9b02965dbb6c630cf4d698962ff31fb74828b9531434d9b5",
+    "static_entries": 0
+  },
+  {
+    "file": "frontend/src/components/ui/Button.tsx",
+    "sha256": "3e3b68a6ac0e97c54c28bfd6b1f5552267b3e624c7c68878bbc690274f06b91c",
+    "static_entries": 0
+  },
+  {
+    "file": "frontend/src/components/ui/Input.tsx",
+    "sha256": "2abdb9b0095667eed7be0b70b0ff1ab8fa2bcb7b0eea507633c303ec0a76bec5",
+    "static_entries": 0
+  },
+  {
+    "file": "frontend/src/components/ui/Logo.tsx",
+    "sha256": "7db5401c441f58d7a2168037e70a11c0cd0d07eee1e7dff5dbbb96934ad45c64",
+    "static_entries": 1
+  },
+  {
+    "file": "frontend/src/pages/Billing.tsx",
+    "sha256": "b04ab5496b8c6903bbd9fadc27717f031a29ca35eca83ed40bf7d73f40dfcfa9",
+    "static_entries": 21
+  },
+  {
+    "file": "frontend/src/components/ui/PageHeader.tsx",
+    "sha256": "1e5006a6c2aa82d03157c1bef143ab96ccfa3da5530c4718948dbcfac321f067",
+    "static_entries": 0
+  },
+  {
+    "file": "frontend/src/components/ui/Card.tsx",
+    "sha256": "f619524b838a6e106ab6cfdbecde9e06588c020bdcb9d193fc7f069e48c8d8fa",
+    "static_entries": 0
+  },
+  {
+    "file": "frontend/src/components/ui/Badge.tsx",
+    "sha256": "0769eba800f5251c1e28c39ba69b0d3ea6ae6f716b93126dd3e50811dd64da39",
+    "static_entries": 0
+  },
+  {
+    "file": "frontend/src/components/ui/MetricTile.tsx",
+    "sha256": "bfaee1b7588d4efafe6896fb63f43f0674cf2b468a6d8e5627da34327b738d3d",
+    "static_entries": 0
+  },
+  {
+    "file": "frontend/src/components/ui/Modal.tsx",
+    "sha256": "f6d15f28fd4345f99b64fe2baceabe529bce646ce223cdca358ee011b06057d5",
+    "static_entries": 1
+  },
+  {
+    "file": "frontend/src/components/ui/useDialogFocus.ts",
+    "sha256": "acb6a2470ad426a5e00d57a82230dae53894c19342f373c97c1434b1f38ea81b",
+    "static_entries": 1
+  },
+  {
+    "file": "frontend/src/components/ui/ConfirmDialog.tsx",
+    "sha256": "27714372ea068d5018e4411d1ed94893f3382e33ddc96125ab698da6b2f3307a",
+    "static_entries": 1
+  },
+  {
+    "file": "frontend/src/components/ui/StateViews.tsx",
+    "sha256": "e51bc87413d8ddbb2124beb1a43934dfc78d09d3e8b994864dae604c847434b9",
+    "static_entries": 5
+  },
+  {
+    "file": "frontend/src/components/ui/Skeleton.tsx",
+    "sha256": "05e0340e06ba98ab0dad8c71e6bc1612c00df4475b54ef20fbd1952095d5deb5",
+    "static_entries": 0
+  },
+  {
+    "file": "frontend/src/components/billing/RazorpayCheckoutButton.tsx",
+    "sha256": "af2260ab064174e58642e9449561d1a54bef0080703a5f75c71fc48fac5bbb68",
+    "static_entries": 1
+  },
+  {
+    "file": "frontend/src/pages/BuyingSheet.tsx",
+    "sha256": "535eb19191b9348d0baef4860c35b8cd5836f020b89ad61b12cc6cf2b8335204",
+    "static_entries": 20
+  },
+  {
+    "file": "frontend/src/components/buying/HorizonToggle.tsx",
+    "sha256": "a1fbd322ae39c3d1cc4921bf035dfeec903c250f89552d491529fbd62e96d66e",
+    "static_entries": 1
+  },
+  {
+    "file": "frontend/src/components/buying/InProductionTable.tsx",
+    "sha256": "ab0990dcb1d601c33861dbfceff89156cfcc8891ba31e6f440c9952b602fcc87",
+    "static_entries": 7
+  },
+  {
+    "file": "frontend/src/components/buying/matrixColumns.ts",
+    "sha256": "51d0f5e6a31472bde9875e81909643ada1e5b39321d763407d5220f4ad9d3a46",
+    "static_entries": 0
+  },
+  {
+    "file": "frontend/src/components/buying/LockDialog.tsx",
+    "sha256": "25d36cff22d45aa194ffabbd16acc45cea418f4555041bd1ced8fc2af274d93e",
+    "static_entries": 4
+  },
+  {
+    "file": "frontend/src/components/buying/MatrixTable.tsx",
+    "sha256": "e8060ad2391ba8c497893040aaae3cf063599a4214e10898cf43558cc6e71c7a",
+    "static_entries": 12
+  },
+  {
+    "file": "frontend/src/components/ui/FilterBar.tsx",
+    "sha256": "d99a52af6a71c0154e806580ef19fa4cae9e66806a63400d53a6dc50b6a8e47b",
+    "static_entries": 0
+  },
+  {
+    "file": "frontend/src/components/ui/Tabs.tsx",
+    "sha256": "c3ff19f06ef6c516a33a73f7e3183e3c0368209ae93fb0218907143c08b8a48f",
+    "static_entries": 0
+  },
+  {
+    "file": "frontend/src/pages/Dashboard.tsx",
+    "sha256": "8591407ee702b59956262a911915bda2b714669cd8bf36dd49ed7f75d214c43d",
+    "static_entries": 0
+  },
+  {
+    "file": "frontend/src/components/dashboard/PlanningBriefDashboard.tsx",
+    "sha256": "14dff98f2301a05fed0ec3f184768a41def2773a1ce951a2308e2e37daecb1c3",
+    "static_entries": 30
+  },
+  {
+    "file": "frontend/src/components/dashboard/InventorySnapshot.tsx",
+    "sha256": "c93ef4df9f45cce14513688278c8ee4d6dddd07e785555f8d1dfd2f3749c07ef",
+    "static_entries": 12
+  },
+  {
+    "file": "frontend/src/components/dashboard/BestSellers.tsx",
+    "sha256": "f34a9ff94f51ee87d8360cb5a454dada25485dd4582de8d54a0375b9e5032462",
+    "static_entries": 18
+  },
+  {
+    "file": "frontend/src/components/ui/Select.tsx",
+    "sha256": "c448086b84525d4a9fcfc33c41473e3590a0a7e7c7f92d33810ade359dd5cd2a",
+    "static_entries": 0
+  },
+  {
+    "file": "frontend/src/components/ui/Table.tsx",
+    "sha256": "1dbc9cd12601b6bbe8fa58b3331c71e1a894b083db4670449f0cc2aa290b40ee",
+    "static_entries": 1
+  },
+  {
+    "file": "frontend/src/components/sales/KpiTrendCard.tsx",
+    "sha256": "b7303419c4d78aa325ed0546e7350342712f31eec64d2e0caf62a3ff0534de0d",
+    "static_entries": 1
+  },
+  {
+    "file": "frontend/src/components/dashboard/dashboardData.ts",
+    "sha256": "bf5996e4f6a82a8ac46511a7c8c38831a85498fb9640081e37f4518086129637",
+    "static_entries": 0
+  },
+  {
+    "file": "frontend/src/components/charts/forecastChartData.ts",
+    "sha256": "223e611417694a56a5a8ce09b9ad2ba067193ab83a4682b87b536612ae448d9a",
+    "static_entries": 7
+  },
+  {
+    "file": "frontend/src/components/charts/chartInsights.ts",
+    "sha256": "ea1798c98ded56563d27f44d61ef5b26efd90609ea931532c759d6cf9e98c877",
+    "static_entries": 2
+  },
+  {
+    "file": "frontend/src/components/charts/ForecastChart.tsx",
+    "sha256": "43c6351b71594af8ae32165965c7c37f483d7fcd2ed5d8964fdf9d8fbc18d1bf",
+    "static_entries": 16
+  },
+  {
+    "file": "frontend/src/components/charts/ChartTypeSelect.tsx",
+    "sha256": "919c25f9544230bd3ef44421cc229c0836d03747266af03771aa17b1c545e164",
+    "static_entries": 1
+  },
+  {
+    "file": "frontend/src/components/charts/useChartType.ts",
+    "sha256": "6a90b6b20900edab7332dd1240b1be69e762465e8880fdb371ae2c0e15f6b1a4",
+    "static_entries": 0
+  },
+  {
+    "file": "frontend/src/components/charts/ForecastRunStatus.tsx",
+    "sha256": "731c885a4e2c45777bfba51495578c44c686ccce85414f8f749e29f5e4587fdc",
+    "static_entries": 1
+  },
+  {
+    "file": "frontend/src/pages/DataQuality.tsx",
+    "sha256": "134f4fb5a237915cbf5af41f6b7b1e9009d972783c1572d8c8d52908e26ceeba",
+    "static_entries": 15
+  },
+  {
+    "file": "frontend/src/components/ui/Drawer.tsx",
+    "sha256": "4fae131f44685955346a8f2fd44fa9c5329f23972237dc9aa0f4fb54ba0ba06b",
+    "static_entries": 1
+  },
+  {
+    "file": "frontend/src/components/ui/EmptyState.tsx",
+    "sha256": "a18e002aa0048900e4044f5b3a02da24cf5c2e90a1926fd74d50a8a599ad318d",
+    "static_entries": 0
+  },
+  {
+    "file": "frontend/src/components/ai/AISummary.tsx",
+    "sha256": "78812d947a0d56efe7a6c220b5574b98f3cf38bdd87bb2f5c4e15cb943ab305d",
+    "static_entries": 1
+  },
+  {
+    "file": "frontend/src/pages/Decisions.tsx",
+    "sha256": "264a1acd6567fe4689bfeb62f23ee1be3cc0b6d3dcf9ec34ec82984a033a0892",
+    "static_entries": 46
+  },
+  {
+    "file": "frontend/src/components/ai/SupplierDraft.tsx",
+    "sha256": "d804aca9ef487bedbe68c003b577a986a21cebc4059f2749b7b5b1d6cd8b1197",
+    "static_entries": 2
+  },
+  {
+    "file": "frontend/src/components/ai/ReviewedEmail.tsx",
+    "sha256": "92e96b3945d4e449bc059ff85090220df1c72bcfeba8a41add38bee9e02f0ac7",
+    "static_entries": 5
+  },
+  {
+    "file": "frontend/src/components/ai/ArtifactSummary.tsx",
+    "sha256": "fd0600939ba44ba1fb2970b4e117d2b3e1bc07282a1bd0453e709591908b5563",
+    "static_entries": 2
+  },
+  {
+    "file": "frontend/src/components/ui/SegmentedControl.tsx",
+    "sha256": "bea82ff6230730b92259b52083e6ddf266b4773bddf1714c172059e92b30f6e7",
+    "static_entries": 0
+  },
+  {
+    "file": "frontend/src/components/ui/Section.tsx",
+    "sha256": "098a8d6f95483bcd45f77c88cd49e898eddcb8f075d1f730d3ede121cb84081e",
+    "static_entries": 0
+  },
+  {
+    "file": "frontend/src/pages/detail/ProductDetail.tsx",
+    "sha256": "1dfdf2760221e95b4bc602498ec816a22369082522b766723f1808daf2895bb7",
+    "static_entries": 39
+  },
+  {
+    "file": "frontend/src/pages/detail/SkuDetail.tsx",
+    "sha256": "396380764b72f13a9e4dad72956f40a17503baa04f4444f9c21273b3a7d0cf17",
+    "static_entries": 45
+  },
+  {
+    "file": "frontend/src/pages/FinancialImpact.tsx",
+    "sha256": "83606ed11899f56c566197e9a6922d3138eaa48d012371231de365fe1d61eff3",
+    "static_entries": 40
+  },
+  {
+    "file": "frontend/src/pages/Forecasts.tsx",
+    "sha256": "017927661c5d01e73f4dde73f63498ec2d3fa4f0eb0fd2f2590eafa2b7aab31b",
+    "static_entries": 42
+  },
+  {
+    "file": "frontend/src/components/forecast-board/ForecastBoard.tsx",
+    "sha256": "5aa5c2387f444e0f74184b43db6e6560404e8cfa7bf919a47986342d9b25e025",
+    "static_entries": 37
+  },
+  {
+    "file": "frontend/src/components/forecast-board/SkuCard.tsx",
+    "sha256": "29339a71375b2efc630cdfe60cc8d81b25d5d106b9eeb0389778bd67cbbade6a",
+    "static_entries": 2
+  },
+  {
+    "file": "frontend/src/components/forecast-board/SkuSparkline.tsx",
+    "sha256": "c6a2b526892f68d7f30f22839f616780377c9b28c41c299d7c6a5495fb2e102f",
+    "static_entries": 2
+  },
+  {
+    "file": "frontend/src/components/forecast-board/WhyDialog.tsx",
+    "sha256": "993328c1367aa2f57ea9edee71573348274b53680befd96671839a938cbc4812",
+    "static_entries": 17
+  },
+  {
+    "file": "frontend/src/components/forecast-board/LocationForecastView.tsx",
+    "sha256": "7e31dd0a9506350825a868ef4dc415804d5f32b7bc384ac7533705184f606ff0",
+    "static_entries": 6
+  },
+  {
+    "file": "frontend/src/components/charts/ForecastConfidencePanel.tsx",
+    "sha256": "a4c4c8ea00c4da0586d7c2df81f21f74690840cf34d75cb293b2308f201dbd33",
+    "static_entries": 9
+  },
+  {
+    "file": "frontend/src/components/charts/AverageSalesProjection.tsx",
+    "sha256": "86ec7c3f4e7307b28f530da9540881f32756f7d8aa3afde5847966f17a23c376",
+    "static_entries": 29
+  },
+  {
+    "file": "frontend/src/components/ui/Spinner.tsx",
+    "sha256": "c2ccbde638d56360adf23aea2f7f71963877cd5d6cf7c3462f25eebb0fbea3f5",
+    "static_entries": 1
+  },
+  {
+    "file": "frontend/src/pages/ForgotPassword.tsx",
+    "sha256": "69f219fd1d69fdd4abbc8472753845bf1d0776c195ef936e8a0d2eebc5304c5b",
+    "static_entries": 4
+  },
+  {
+    "file": "frontend/src/components/auth/AuthCard.tsx",
+    "sha256": "cb9cf41e46a2a4bce1f54084c0834d3764e9edd0e9122d1b3bdb5681a0a95e4c",
+    "static_entries": 0
+  },
+  {
+    "file": "frontend/src/pages/HybridForecasts.tsx",
+    "sha256": "85ac06d0b4a9536ed4ed8572a95632458c748fdeec5648423e7d92cd04b41d73",
+    "static_entries": 20
+  },
+  {
+    "file": "frontend/src/components/charts/ScenarioBands.tsx",
+    "sha256": "87e938bfd35e2c14cb6835e9daa8ff6c3c3382d2168160069a22c19207c5b859",
+    "static_entries": 0
+  },
+  {
+    "file": "frontend/src/components/signals/TrendPanel.tsx",
+    "sha256": "6aa34b316aaac2786be01b90f886db48de00f69640575daf60268f022e606b3e",
+    "static_entries": 11
+  },
+  {
+    "file": "frontend/src/components/charts/ForecastExplainer.tsx",
+    "sha256": "0691a2193b7a4726a3837bc5c5ae7470eae6094d589bf89652e8057979fe14e7",
+    "static_entries": 5
+  },
+  {
+    "file": "frontend/src/components/charts/ForecastChangeExplanation.tsx",
+    "sha256": "974b1f5feeb2a0769bfd4d85e88ff3d6ebb808f9889e3a05539bb9ef6a71367d",
+    "static_entries": 8
+  },
+  {
+    "file": "frontend/src/pages/industries/AgrocenterdDashboard.tsx",
+    "sha256": "712b56ab8d274aa3b4e128ee932782f168d3a4ec3bf259c452cd5515e2de06a1",
+    "static_entries": 18
+  },
+  {
+    "file": "frontend/src/components/dashboard/IndustryHero.tsx",
+    "sha256": "3240362f0e7a39bc3f1fdc8d2743203455aa69b24c0469d80a99312a26dbd7ee",
+    "static_entries": 2
+  },
+  {
+    "file": "frontend/src/components/dashboard/IndustryBoundary.tsx",
+    "sha256": "27801631e72e3d978285a8b8b2dea62a2d6f5367c90da78527718880c54dd64b",
+    "static_entries": 8
+  },
+  {
+    "file": "frontend/src/components/dashboard/RankedCategories.tsx",
+    "sha256": "2095e898a6561e5d8c6acd7ec82a0cbdba469a8d358df59267ddbbb8f09a8b51",
+    "static_entries": 1
+  },
+  {
+    "file": "frontend/src/pages/industries/ElectronicsDashboard.tsx",
+    "sha256": "f674575c16fbf2bb40226441bc8409e92be450be235c01a5f4e0f77371fe5108",
+    "static_entries": 18
+  },
+  {
+    "file": "frontend/src/pages/industries/FashionDashboard.tsx",
+    "sha256": "aac1d4ac3c3d1f494b1fad3519d69327347a2e3d4dc2e36abb51cbdd2a232c3b",
+    "static_entries": 17
+  },
+  {
+    "file": "frontend/src/pages/industries/HardwareDashboard.tsx",
+    "sha256": "d2e074c95b6c5be99cd50fe93b9d6cbabfc4aab92b190b4845f38db21087d39f",
+    "static_entries": 18
+  },
+  {
+    "file": "frontend/src/pages/industries/PharmaDashboard.tsx",
+    "sha256": "bd941c85afcfbb65d2cf0860e64f31d9c26ff70678f985a195493aa2d2e90b1a",
+    "static_entries": 25
+  },
+  {
+    "file": "frontend/src/components/dashboard/InsightCallout.tsx",
+    "sha256": "d19b4a27e9b1707205e8afe8986d2d777a3296d0424f106712abf5b61c0f20ac",
+    "static_entries": 0
+  },
+  {
+    "file": "frontend/src/components/dashboard/ExpiryTimeline.tsx",
+    "sha256": "749c166d32a1e6c3aa708a2c39285adf7d89be440e20eff1ea15e75b060d1bdb",
+    "static_entries": 1
+  },
+  {
+    "file": "frontend/src/pages/Integrations.tsx",
+    "sha256": "4bf87a3e0b877b44af79ca1251ec1b762b8f42c8eeb07acf3b1992b0dc61535b",
+    "static_entries": 49
+  },
+  {
+    "file": "frontend/src/components/integrations/ImportUploader.tsx",
+    "sha256": "37dad9c99c4a893a5814eae856df8036d55184341be57bc36660bc428a039dba",
+    "static_entries": 35
+  },
+  {
+    "file": "frontend/src/components/ui/FileDropzone.tsx",
+    "sha256": "4acb6f17c15275741dde2eb52c49798d2f00cfc878e8b578e37a8e9ab7ebbb39",
+    "static_entries": 2
+  },
+  {
+    "file": "frontend/src/components/integrations/SmartImport.tsx",
+    "sha256": "897ead0a62a0312a1e7f0dbbf423734c20ea37f541e7b61bd2ee2f07c6041629",
+    "static_entries": 29
+  },
+  {
+    "file": "frontend/src/pages/Inventory.tsx",
+    "sha256": "8917a007df077c3cc70ec09d46965fdbad2164389881510852e70dcec85e5629",
+    "static_entries": 69
+  },
+  {
+    "file": "frontend/src/components/ui/ImportModal.tsx",
+    "sha256": "3d492389be4c0ed898a6b9cefceb3a4a8a25340dc8b31b05b45530bae3e1f6a2",
+    "static_entries": 34
+  },
+  {
+    "file": "frontend/src/pages/Legal.tsx",
+    "sha256": "f4fb4c83d895462d452cdb63ad4bc73924a399088d119a0f0f5654603b65c74c",
+    "static_entries": 8
+  },
+  {
+    "file": "frontend/src/pages/LiveSales.tsx",
+    "sha256": "3a0b599ad3592353db8eea76883b0686ba76762e4dde3b9701ee87dff690bbbe",
+    "static_entries": 20
+  },
+  {
+    "file": "frontend/src/pages/Login.tsx",
+    "sha256": "a5704493d97762752c4c23c14819fd66f7295ed01fa8603ee9d5cd4b2bbc8d65",
+    "static_entries": 18
+  },
+  {
+    "file": "frontend/src/pages/NotFound.tsx",
+    "sha256": "1779080e5d864e92fb6046f7aa31722b2857ffed153a3171425255488ecea2f4",
+    "static_entries": 5
+  },
+  {
+    "file": "frontend/src/pages/Notifications.tsx",
+    "sha256": "92cad282fa5d5e958102d50f7a42d2c26f1ca821c2e0315696d0d330dde011b6",
+    "static_entries": 38
+  },
+  {
+    "file": "frontend/src/pages/onboarding/OnboardingPage.tsx",
+    "sha256": "f1b23d0210765b9c2e96c49b8710b734610e025345c9e4e85c4cb71de0398e36",
+    "static_entries": 11
+  },
+  {
+    "file": "frontend/src/components/ui/Stepper.tsx",
+    "sha256": "be35f279d2c10d1073816d2d8e85e2509899ee25348a460a69ae7dbee18b0435",
+    "static_entries": 1
+  },
+  {
+    "file": "frontend/src/pages/onboarding/StepBaseline.tsx",
+    "sha256": "1a820471b8dc79190732da5af64059a781bdbc6963c53eeff0bded15d441d0f6",
+    "static_entries": 0
+  },
+  {
+    "file": "frontend/src/pages/onboarding/StepCalendar.tsx",
+    "sha256": "23128b248fd0cbec3b9b712bca8cb7b24603805d7c2a210109a926530f748384",
+    "static_entries": 15
+  },
+  {
+    "file": "frontend/src/pages/onboarding/StepData.tsx",
+    "sha256": "1f07ef832cdc581876ed176f1aa37c8e88041b93a327decd4f9f6f588d2fbeca",
+    "static_entries": 5
+  },
+  {
+    "file": "frontend/src/components/ai/OnboardingHelper.tsx",
+    "sha256": "17e095d1e2c1dbe0e426ef798b804c3c076d9fc3657b2e2f17f346721a645c91",
+    "static_entries": 4
+  },
+  {
+    "file": "frontend/src/pages/onboarding/StepIndustry.tsx",
+    "sha256": "ef811bedaf36f22ed66a790ac515fbca2d2d79c0f2d2f0a4ba34d04d6c6b18c5",
+    "static_entries": 1
+  },
+  {
+    "file": "frontend/src/pages/onboarding/StepTeam.tsx",
+    "sha256": "9b7555b9044c84bb89e3c711adb856b666367386ef4348d14b62f62bf8812e4e",
+    "static_entries": 11
+  },
+  {
+    "file": "frontend/src/pages/PharmaBatches.tsx",
+    "sha256": "d98d936518933ff4d84501b2ff5d7a455f6412f71b55709319d49500f5ac012d",
+    "static_entries": 19
+  },
+  {
+    "file": "frontend/src/pages/Products.tsx",
+    "sha256": "9d12eec1735cde6c4bfafc8aed5086ab4f03675fafe7df538f6349052e48be16",
+    "static_entries": 61
+  },
+  {
+    "file": "frontend/src/components/products/ProductCleanup.tsx",
+    "sha256": "c67e7cedd7d87c0e1acc764e41069e676d40a3b288f68aabbc306886f0705d5a",
+    "static_entries": 11
+  },
+  {
+    "file": "frontend/src/pages/Profile.tsx",
+    "sha256": "9b03000ea2cdcb9600bbde56ef4869112a117ec3b8fa3e60ac8ef84b5c305535",
+    "static_entries": 13
+  },
+  {
+    "file": "frontend/src/pages/ResetPassword.tsx",
+    "sha256": "ece74ee4ac38d05fe8fb306f3e1fc373f6992b23341a87fa6385fa43f3eef01a",
+    "static_entries": 5
+  },
+  {
+    "file": "frontend/src/pages/ROIDashboard.tsx",
+    "sha256": "50767a2bf1ea7bed9ec79dcdb0bb073b11f805cbe9525ba090a9346b834877b2",
+    "static_entries": 12
+  },
+  {
+    "file": "frontend/src/components/ai/ManagementReport.tsx",
+    "sha256": "4532c90a7792435b9139772a2ed05e4a6881906cecdc25deb079c0aff3d4a012",
+    "static_entries": 3
+  },
+  {
+    "file": "frontend/src/pages/SalesAnalytics.tsx",
+    "sha256": "e166c5044dab54e26fc9f1af48906d4b18d0928630ec5c3b98596d9021f7d71b",
+    "static_entries": 62
+  },
+  {
+    "file": "frontend/src/components/charts/BranchSales.tsx",
+    "sha256": "ebe0684f93b227c43ed90fb085ab5085336cd24a00ab5b7b6a42414c76fee474",
+    "static_entries": 9
+  },
+  {
+    "file": "frontend/src/components/sales/DateRangePill.tsx",
+    "sha256": "ccc25dbcf12cf57609506a98c09b0a80c99c66954a9addc79a5d82bdf9a2d2e8",
+    "static_entries": 0
+  },
+  {
+    "file": "frontend/src/components/sales/SalesTrendPlot.tsx",
+    "sha256": "7a07babb149c1bed045bc17311ff7f8ff086cf7345e3af6f1506536d6ef940f5",
+    "static_entries": 2
+  },
+  {
+    "file": "frontend/src/components/realtime/LiveIndicator.tsx",
+    "sha256": "1a5dac1d7150ee9e1a82c2b6833dfdf17a8365fd640d8cb7843e39c8861d9b41",
+    "static_entries": 0
+  },
+  {
+    "file": "frontend/src/components/dashboard/ClientReports.tsx",
+    "sha256": "61b3eec84396de9af9c2f61dc89b0a3a41c25eb43936ccd7632fc6742fe0fdd4",
+    "static_entries": 20
+  },
+  {
+    "file": "frontend/src/pages/Settings.tsx",
+    "sha256": "3afdd9b938764acefc359d701a35142ac89f02d5e09f349b1a6efb070018d70c",
+    "static_entries": 42
+  },
+  {
+    "file": "frontend/src/components/settings/FocusProfileCard.tsx",
+    "sha256": "4872a8f2f1b12aefca6874b914b59316af71d5897ff59f69a6dcebc77f0c1b89",
+    "static_entries": 8
+  },
+  {
+    "file": "frontend/src/components/settings/NetworkCard.tsx",
+    "sha256": "388c647775c18cec8d544bafa09a1f5343b9dc58e4f2c0f3feddaba3249c4b4d",
+    "static_entries": 17
+  },
+  {
+    "file": "frontend/src/components/ai/AISettings.tsx",
+    "sha256": "47b1365fae116153ef769631d30c09c13f8bfe61f0ad20edfcd4851e1cac044c",
+    "static_entries": 16
+  },
+  {
+    "file": "frontend/src/components/ai/ImportFormats.tsx",
+    "sha256": "dd3b7829d30746e80372782bf8a1ef629b483d426e903d14c22d482caa14b69f",
+    "static_entries": 8
+  },
+  {
+    "file": "frontend/src/components/ai/CommunicationPreferences.tsx",
+    "sha256": "476a44e0a79404f4bc3294024302f618c540e50b37a4bd19f01f22749a76f977",
+    "static_entries": 19
+  },
+  {
+    "file": "frontend/src/pages/ShortageAlerts.tsx",
+    "sha256": "e279061c88a9c43ab84f5ca783bf3cddef8038158ff45f17037ff5e7807a0560",
+    "static_entries": 38
+  },
+  {
+    "file": "frontend/src/pages/Skus.tsx",
+    "sha256": "9c5a7723cad3a937183127e18487486d0217d1f22a6a79c5b4b90af20baa783f",
+    "static_entries": 52
+  },
+  {
+    "file": "frontend/src/pages/TrendAnalysis.tsx",
+    "sha256": "ba3e5e05523a1fe42bcc196ea96a8a72731f2647cdd63e65f7e6967e18620e4b",
+    "static_entries": 42
+  },
+  {
+    "file": "frontend/src/components/ui/SearchableSelect.tsx",
+    "sha256": "77bf5a7aa72da35e1a11560756327adb580716a7f8809c17d5ababcdd32e4f19",
+    "static_entries": 0
+  },
+  {
+    "file": "frontend/src/components/charts/TrendScoreGauge.tsx",
+    "sha256": "3e5f78cd0ae7fe0dd4d9573a951d66ce87b8a958d1d1807a8bea8f7591320516",
+    "static_entries": 8
+  },
+  {
+    "file": "frontend/src/pages/Webhooks.tsx",
+    "sha256": "8a3dca8f345e4c4047a7d77be1333ec60c92639537345f40467cf89f29d67621",
+    "static_entries": 44
+  },
+  {
+    "file": "frontend/src/components/layout/AppShell.tsx",
+    "sha256": "e90cc5165103bae9b129ad036cc3ec05ef066e52ead6a1798c834f26b9947674",
+    "static_entries": 0
+  },
+  {
+    "file": "frontend/src/components/layout/Sidebar.tsx",
+    "sha256": "e3fcc8a11b4779e32f2a709011b4c0e62b4fd7d23f0bd3e23fa2ef833bf9c6be",
+    "static_entries": 26
+  },
+  {
+    "file": "frontend/src/components/layout/TopBar.tsx",
+    "sha256": "37f4e950dfdf8614254ed3e1656c96f145e21e837dd1b52e80c260249aa959f4",
+    "static_entries": 42
+  },
+  {
+    "file": "frontend/src/components/layout/WorkspaceIndustryBadge.tsx",
+    "sha256": "c18a1d0cd6370fcc35c57a9680e4c20d63c46329d14332af766a6da8be5fbba6",
+    "static_entries": 5
+  },
+  {
+    "file": "frontend/src/components/auth/SubscriptionGate.tsx",
+    "sha256": "bfa99d0820686bb4c2ac1e084ad5bc41238f3f2fb8dd57d61100ca303029411e",
+    "static_entries": 33
+  },
+  {
+    "file": "frontend/src/components/onboarding/SetupBanner.tsx",
+    "sha256": "e7d5067492c2021013cb3aa8f1e65b2ec1d98553bc4b6797b17740b0c18f2550",
+    "static_entries": 2
+  },
+  {
+    "file": "frontend/src/components/layout/ScrollManager.tsx",
+    "sha256": "0bd55ccb2247df67ad5eb978d90014b95f235d85171c0a6774580b85714b65d4",
+    "static_entries": 0
+  },
+  {
+    "file": "frontend/src/components/ai/DataChat.tsx",
+    "sha256": "cf2ab96ce2f11fcc9587244d641d72d971e48de0863ae6782f93ebf0e87e31f3",
+    "static_entries": 17
+  },
+  {
+    "file": "frontend/src/components/dashboard/ConfidenceGauge.tsx",
+    "sha256": "7e8bad6ae4b89bb016f695c708058a305d672d6a0fccca0932b45219c3c685ee",
+    "static_entries": 3
+  },
+  {
+    "file": "frontend/src/components/dashboard/SalesKpiRow.tsx",
+    "sha256": "bc286fbbe6bb5ffae7b1fcd8a03725dd1d3d4079c77d2ec21c3bd48701b6efca",
+    "static_entries": 5
+  },
+  {
+    "file": "frontend/src/components/dashboard/WeekdayActivity.tsx",
+    "sha256": "41efd8d78154b3200f00682d08576385ba588d2cf93cd8043fa71668b8e64a21",
+    "static_entries": 7
+  },
+  {
+    "file": "frontend/src/components/dashboard/WhatsAppStatus.tsx",
+    "sha256": "8ccff7aff8e7c82798170ac0f744bf2f8cc8f22eefa8594bf5a52111133293b2",
+    "static_entries": 2
+  }
+]

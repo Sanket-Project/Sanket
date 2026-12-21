@@ -74,9 +74,7 @@ def require_industry(code: IndustryCode) -> Any:
     return Depends(_check)
 
 
-def assert_industry(
-    requested: str | IndustryCode | None, tenant: IndustryCode
-) -> IndustryCode:
+def assert_industry(requested: str | IndustryCode | None, tenant: IndustryCode) -> IndustryCode:
     """Resolve a client-supplied industry against the workspace's own.
 
     ``None`` means "the workspace's" -- the only correct default now that a

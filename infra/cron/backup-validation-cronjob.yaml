@@ -1,3 +1,4 @@
+# Kubernetes / AWS reference only. Oracle uses infra/oracle systemd timers.
 # ─────────────────────────────────────────────────────────────────────────────
 # Automated backup VALIDATION. A backup you have never restored is a backup you
 # do not have. Two layers:
@@ -37,7 +38,7 @@ spec:
           securityContext: { runAsNonRoot: true, runAsUser: 26 }
           containers:
             - name: check
-              image: ghcr.io/cloudnative-pg/postgresql:16
+              image: ghcr.io/sanket/postgres-ha:16-pgvector
               command: ["/bin/bash", "-c"]
               args:
                 - |
@@ -103,7 +104,7 @@ spec:
           securityContext: { runAsNonRoot: true, runAsUser: 26, fsGroup: 26 }
           containers:
             - name: restore-drill
-              image: ghcr.io/cloudnative-pg/postgresql:16
+              image: ghcr.io/sanket/postgres-ha:16-pgvector
               command: ["/bin/bash", "-c"]
               args:
                 - |
@@ -127,6 +128,7 @@ spec:
                   pg_ctl -D "$RESTORE_DIR" -o "-p 5499 -c listen_addresses=''" -w -t 600 start
 
                   echo "[5/5] Asserting data invariants on the recovered DB ..."
+                  psql -p 5499 -d sanket -v ON_ERROR_STOP=1 -c "SELECT '[1,2]'::vector"
                   TENANTS=$(psql -p 5499 -d sanket -tAc "SELECT count(*) FROM tenants")
                   echo "Recovered tenants row count: $TENANTS"
                   [ "$TENANTS" -ge 1 ] || { echo "FAIL: recovered DB has no tenants"; exit 1; }

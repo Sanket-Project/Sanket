@@ -2,8 +2,8 @@
 from __future__ import annotations
 
 import uuid
-import pytest
 
+import pytest
 from sqlalchemy import text
 
 
@@ -102,6 +102,7 @@ async def test_forecast_without_fresh_run_explains_gap(client, signed_in_workspa
 @pytest.mark.parametrize('forecast_path', ['manual_split', 'ml_proxy'])
 async def test_location_forecast_p50_reconciles(client, signed_in_workspace, db_session, monkeypatch, forecast_path):
     from datetime import UTC, datetime, timedelta
+
     from app.core.calendar import current_week_start, week_start_instant
     from app.services.location_forecast import split_run_by_location
 
@@ -131,6 +132,7 @@ async def test_location_forecast_p50_reconciles(client, signed_in_workspace, db_
         await db_session.commit()
     else:
         import httpx
+
         from app.routers import forecasts
         async def fake_ml(*args, **kwargs):
             return httpx.Response(200, json={'run_id': str(run), 'rows': []},
@@ -149,6 +151,7 @@ async def _saved_location_run(db, tenant, *, value=10, age_days=0, mode="zero_sh
                               industry="fashion", status="completed"):
     import json
     from datetime import UTC, datetime, timedelta
+
     from app.core.calendar import current_week_start
 
     pid, sku, run, loc = (uuid.uuid4() for _ in range(4))
@@ -218,6 +221,7 @@ async def test_location_bands_limits_selected_sku_in_sql(
     db_session, app_role_db, make_tenant, monkeypatch,
 ):
     from datetime import UTC, datetime
+
     from app.services.location_forecast import location_bands
 
     tenant = await make_tenant()

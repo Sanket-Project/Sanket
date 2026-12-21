@@ -1,6 +1,5 @@
 """Real app-role RLS and disposable Redis; provider transport always mocked."""
 import json
-import uuid
 from dataclasses import replace
 from decimal import Decimal
 from types import SimpleNamespace
@@ -8,15 +7,15 @@ from types import SimpleNamespace
 import httpx
 import pytest
 from sqlalchemy import text
+from test_rls import seed_workspace
 
-from app.models.inventory import InventoryLevel
 from app.models.enums import IndustryCode
+from app.models.inventory import InventoryLevel
 from app.services.llm.errors import AIError
 from app.services.llm.interactive import ToolStep, question_input
-from app.services.llm.interactive_service import read_operation, answer
-from app.services.llm.policy import PolicyStore, Policy
+from app.services.llm.interactive_service import answer, read_operation
+from app.services.llm.policy import Policy, PolicyStore
 from app.services.llm.tasks import request_for
-from test_rls import seed_workspace
 
 
 async def test_qa_adapters_enforce_real_rls_and_scope_foreign_sku(app_role_db):
@@ -55,7 +54,7 @@ async def test_qa_disabled_or_inactive_user_never_dispatches_real_data(app_role_
 
 async def test_question_tasks_never_store_questions_or_answers_in_redis(ai_redis):
     from test_client import envelope
-    from test_service import service, context
+    from test_service import context, service
     calls = []
     def handler(request):
         calls.append(request)
@@ -81,13 +80,14 @@ async def test_question_tasks_never_store_questions_or_answers_in_redis(ai_redis
 
 
 async def test_authenticated_http_question_and_scenario_journey(client, signed_in_workspace, app_role_db, ai_redis, monkeypatch):
+    from test_client import envelope
+    from test_config import settings
+    from test_roi_tiers import _rec
+
     from app.services.llm.client import ProviderClient
     from app.services.llm.service import AIService
     from app.services.llm.state import AIState
     from app.services.llm.telemetry import Telemetry
-    from test_config import settings
-    from test_client import envelope
-    from test_roi_tiers import _rec
     tid, headers = await signed_in_workspace("fashion")
     async with app_role_db.session(str(tid)) as session:
         rec = await _rec(session, tid)
@@ -120,8 +120,10 @@ async def test_authenticated_http_question_and_scenario_journey(client, signed_i
             "sharing": "headers_only", "aggregate_context": True, "product_names": False,
         })
         assert enabled.status_code == 200, enabled.text
-        answer_response = await client.post("/api/v1/ai/data-qa", headers=headers, json={"text": "Show available inventory"})
+        answer_response = await client.post("/api/v1/ai/data-qa", headers=headers, json={"text": "Show available inventory", "page": "inventory"})
         assert answer_response.status_code == 200, answer_response.text
+        # The screen the question came from reaches the planner, and only the planner.
+        assert calls[0]["page"] == "inventory"
         assert answer_response.json()["state"] == "success", answer_response.text
         assert "17" in answer_response.json()["blocks"][0]["text"]
         assert answer_response.headers["cache-control"] == "no-store"

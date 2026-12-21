@@ -8,11 +8,11 @@ import {
   type ForwardRefExoticComponent,
   type RefAttributes,
 } from "react";
-import { Navigate, useNavigate } from "react-router-dom";
+import { Navigate, useNavigate } from "react-router";
 
 import { onboardingApi } from "@/api/onboarding";
 import { Button } from "@/components/ui/Button";
-import { LogoMark } from "@/components/ui/Logo";
+import { BrandLogo } from "@/components/ui/Logo";
 import { Stepper, type StepperItem } from "@/components/ui/Stepper";
 import { useAuthStore } from "@/stores/auth";
 import type { OnboardingStateUpdate, OnboardingStepKey } from "@/types/api";
@@ -179,10 +179,7 @@ export const OnboardingPage = () => {
       {/* ── Rail ── */}
       <aside className="hidden w-[320px] shrink-0 flex-col justify-between border-r border-line bg-surface px-8 py-9 lg:flex">
         <div>
-          <div className="mb-9 flex items-center gap-2.5">
-            <LogoMark size={36} />
-            <span className="font-heading text-lg font-bold tracking-tight text-content">SANKET</span>
-          </div>
+          <BrandLogo height={44} tagline className="mb-9" />
 
           <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-content-subtle">
             Set up your workspace
@@ -205,7 +202,7 @@ export const OnboardingPage = () => {
         <button
           type="button"
           onClick={() => logout()}
-          className="inline-flex items-center gap-2 text-xs font-medium text-content-subtle tactile-press hover:text-content"
+          className="focus-ring inline-flex items-center gap-2 rounded text-xs font-medium text-content-subtle transition-colors duration-fast ease-standard hover:text-content"
         >
           <LogOut size={14} aria-hidden="true" />
           Sign out
@@ -217,9 +214,10 @@ export const OnboardingPage = () => {
         {/* progress meter */}
         <div className="h-1 w-full bg-surface-3">
           <div
-            className="h-full bg-accent transition-[width] duration-500 ease-out"
+            className="h-full bg-accent transition-[width] duration-base ease-standard"
             style={{ width: `${progress}%` }}
             role="progressbar"
+            aria-label="Setup progress"
             aria-valuenow={progress}
             aria-valuemin={0}
             aria-valuemax={100}
@@ -237,7 +235,7 @@ export const OnboardingPage = () => {
                 type="button"
                 onClick={handleSkipAll}
                 disabled={busy}
-                className="text-xs font-medium text-content-subtle tactile-press hover:text-content"
+                className="focus-ring rounded text-xs font-medium text-content-subtle transition-colors duration-fast ease-standard hover:text-content"
               >
                 Skip setup for now
               </button>

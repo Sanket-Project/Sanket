@@ -6,11 +6,13 @@ metadata:
   labels: { app: redis }
 spec:
   replicas: 1
+  strategy: { type: Recreate }
   selector: { matchLabels: { app: redis } }
   template:
     metadata:
       labels: { app: redis }
     spec:
+      automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
         runAsUser: 999
@@ -19,14 +21,17 @@ spec:
           type: RuntimeDefault
       containers:
         - name: redis
-          image: redis:7.4-alpine
-          args: ["--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru", "--appendonly", "no"]
+          image: redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+          args: ["/var/run/redis/redis.conf", "--dir", "/data", "--maxmemory", "256mb", "--maxmemory-policy", "noeviction", "--appendonly", "yes", "--appendfsync", "everysec"]
+          env:
+            - name: REDISCLI_AUTH
+              valueFrom: { secretKeyRef: { name: sanket-redis, key: REDIS_PASSWORD } }
           ports: [{ name: redis, containerPort: 6379 }]
           resources:
             requests: { cpu: 100m, memory: 128Mi }
             limits:   { cpu: 500m, memory: 384Mi }
           readinessProbe:
-            tcpSocket: { port: redis }
+            exec: { command: ["redis-cli", "-e", "PING"] }
             periodSeconds: 5
           livenessProbe:
             tcpSocket: { port: redis }
@@ -35,8 +40,22 @@ spec:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities: { drop: [ALL] }
-          volumeMounts: [{ name: tmp, mountPath: /tmp }]
-      volumes: [{ name: tmp, emptyDir: {} }]
+          volumeMounts:
+            - { name: config, mountPath: /var/run/redis, readOnly: true }
+            - { name: data, mountPath: /data }
+      volumes:
+        - { name: config, secret: { secretName: sanket-redis, items: [{ key: redis.conf, path: redis.conf }] } }
+        - { name: data, persistentVolumeClaim: { claimName: redis-data } }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: redis-data
+  namespace: sanket
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests: { storage: 5Gi }
 ---
 apiVersion: v1
 kind: Service
@@ -58,5 +77,6 @@ spec:
   ingress:
     - from:
         - podSelector: { matchLabels: { app: backend } }
-        - podSelector: { matchLabels: { app: ml-api } }
+        - podSelector: { matchLabels: { app: forecast-worker } }
+        - podSelector: { matchLabels: { app: release-worker } }
       ports: [{ port: 6379, protocol: TCP }]

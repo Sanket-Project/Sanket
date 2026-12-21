@@ -1,0 +1,4937 @@
+[
+  {
+    "file": "backend/app/connectors/catalog.py",
+    "entries": [
+      {
+        "line": 42,
+        "text": "Sales & E-commerce",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 43,
+        "text": "Point of Sale",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 44,
+        "text": "ERP & Inventory",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 45,
+        "text": "Warehouse Management",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 46,
+        "text": "Streaming",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 47,
+        "text": "Data Warehouses",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 48,
+        "text": "Files",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 49,
+        "text": "Databases",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 50,
+        "text": "Developer / API",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 101,
+        "text": "from-slate-500 to-slate-600",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 112,
+        "text": "API key",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 116,
+        "text": "Found in your provider's developer / API settings.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 120,
+        "text": "Instance / base URL",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 130,
+        "text": "Sales query",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 134,
+        "text": "A read-only SELECT. Columns are matched the same way CSV headers are (e.g. sku/quantity/timestamp, with common aliases).",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 139,
+        "text": "Inventory query",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 146,
+        "text": "Products query",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 159,
+        "text": "Account / instance identifier",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 160,
+        "text": "e.g. tenant id, instance URL, or account name",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 165,
+        "text": "Integration contact email",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 179,
+        "text": "CSV Upload",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 182,
+        "text": "Upload sales, inventory, or product files as CSV. The fastest way to get any dataset into SANKET.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 186,
+        "text": "from-violet-500 to-purple-600",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 190,
+        "text": "Excel Upload",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 193,
+        "text": "Upload .xlsx workbooks of sales, inventory, or products. Columns are auto-mapped to the canonical schema.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 197,
+        "text": "from-emerald-500 to-green-600",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 202,
+        "text": "REST API / Push",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 205,
+        "text": "Push canonical sale events to SANKET from any system via a token-authenticated HTTPS endpoint. Ideal for custom backends.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 209,
+        "text": "from-sky-500 to-blue-600",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 213,
+        "text": "Generic Webhooks",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 216,
+        "text": "Receive real-time sale events from any webhook source via a token-authenticated push endpoint.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 220,
+        "text": "from-cyan-500 to-teal-600",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 225,
+        "text": "Shopify",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 228,
+        "text": "Sync products, variants, inventory and order history. Real-time sales via webhooks.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 233,
+        "text": "Store domain",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 237,
+        "text": "Admin API access token",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 245,
+        "text": "from-emerald-500 to-green-600",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 249,
+        "text": "WooCommerce",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 252,
+        "text": "WordPress / WooCommerce store orders, products and stock.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 256,
+        "text": "Consumer key",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 257,
+        "text": "Consumer secret",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 260,
+        "text": "from-purple-500 to-indigo-600",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 264,
+        "text": "Magento",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 267,
+        "text": "Adobe Commerce / Magento order and catalog sync.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 271,
+        "text": "from-orange-500 to-red-600",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 275,
+        "text": "BigCommerce",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 278,
+        "text": "BigCommerce storefront orders, products and inventory.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 281,
+        "text": "Store hash",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 282,
+        "text": "Access token",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 285,
+        "text": "from-slate-600 to-slate-800",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 289,
+        "text": "Amazon Seller",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 292,
+        "text": "Amazon Selling Partner API — orders, FBA inventory and settlement data.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 295,
+        "text": "Seller ID",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 296,
+        "text": "LWA refresh token",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 299,
+        "text": "from-amber-500 to-orange-600",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 303,
+        "text": "Flipkart Seller",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 306,
+        "text": "Flipkart Seller Hub orders and listings.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 309,
+        "text": "Application ID",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 311,
+        "text": "Application secret",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 315,
+        "text": "from-yellow-500 to-amber-600",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 320,
+        "text": "Square",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 323,
+        "text": "Square POS transactions, catalog and inventory counts.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 326,
+        "text": "Access token",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 329,
+        "text": "from-slate-700 to-black",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 333,
+        "text": "Lightspeed",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 336,
+        "text": "Lightspeed Retail sales and inventory.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 340,
+        "text": "from-red-500 to-rose-600",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 344,
+        "text": "Toast",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 347,
+        "text": "Toast restaurant POS orders and menu items.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 349,
+        "text": "We'll reach out to provision Toast partner API access.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 351,
+        "text": "from-orange-500 to-amber-600",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 355,
+        "text": "Clover",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 358,
+        "text": "Clover POS payments, orders and inventory.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 360,
+        "text": "Merchant ID",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 362,
+        "text": "from-green-600 to-emerald-700",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 370,
+        "text": "SAP S/4HANA / Business One — sales orders, stock, purchase orders and material master.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 375,
+        "text": "Client ID",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 376,
+        "text": "Client secret",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 379,
+        "text": "from-blue-600 to-indigo-700",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 383,
+        "text": "Oracle ERP",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 386,
+        "text": "Oracle ERP Cloud — order management, inventory and procurement.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 390,
+        "text": "Username",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 391,
+        "text": "Password",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 394,
+        "text": "from-red-600 to-rose-700",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 398,
+        "text": "Microsoft Dynamics 365",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 401,
+        "text": "Dynamics 365 Finance & Supply Chain — sales, stock and POs.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 405,
+        "text": "Azure tenant ID",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 406,
+        "text": "Client secret",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 409,
+        "text": "from-sky-600 to-blue-700",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 413,
+        "text": "Oracle NetSuite",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 416,
+        "text": "NetSuite ERP — transactions, item records and inventory.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 419,
+        "text": "Account ID",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 420,
+        "text": "Token secret",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 423,
+        "text": "from-blue-500 to-cyan-600",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 427,
+        "text": "Odoo",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 430,
+        "text": "Odoo ERP sales, inventory and purchase modules.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 434,
+        "text": "Database name",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 435,
+        "text": "API key",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 438,
+        "text": "from-violet-600 to-purple-700",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 449,
+        "text": "QuickBills",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 452,
+        "text": "Planned product catalog import from QuickBills. Export format and field mapping will be confirmed with your team before setup.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 456,
+        "text": "We'll confirm your QuickBills version and a sample product export before enabling imports.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 459,
+        "text": "from-blue-600 to-indigo-700",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 460,
+        "text": "IN",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 464,
+        "text": "Tally Prime / ERP 9",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 467,
+        "text": "Tally Prime & ERP 9 — sales vouchers, stock summary and item masters over Tally's XML/HTTP gateway.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 473,
+        "text": "Tally gateway URL",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 476,
+        "text": "Enable 'Act as Server' in Tally (F1 → Settings → Connectivity). The port defaults to 9000.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 481,
+        "text": "Company name in Tally",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 482,
+        "text": "Exactly as it appears in Tally's company list",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 486,
+        "text": "Tally username",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 488,
+        "text": "Only needed if the company has security control enabled.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 492,
+        "text": "Tally password",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 500,
+        "text": "from-blue-700 to-indigo-800",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 501,
+        "text": "IN",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 505,
+        "text": "Zoho Books",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 508,
+        "text": "Zoho Books — invoices, credit notes and customer ledgers as a sales feed.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 512,
+        "text": "Organization ID",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 515,
+        "text": "Data centre",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 518,
+        "text": "`in` for zoho.in accounts — most Indian tenants.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 520,
+        "text": "Client ID",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 521,
+        "text": "Client secret",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 522,
+        "text": "Refresh token",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 526,
+        "text": "from-red-600 to-orange-700",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 527,
+        "text": "IN",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 531,
+        "text": "Zoho Inventory",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 534,
+        "text": "Zoho Inventory — stock on hand by warehouse, item masters and sales orders.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 538,
+        "text": "Organization ID",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 541,
+        "text": "Data centre",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 545,
+        "text": "Client ID",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 546,
+        "text": "Client secret",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 547,
+        "text": "Refresh token",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 551,
+        "text": "from-red-500 to-rose-600",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 552,
+        "text": "IN",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 556,
+        "text": "Busy Accounting",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 559,
+        "text": "Busy — sales registers, stock and item masters via its SQL/ODBC data layer.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 565,
+        "text": "SQL host or ODBC data-source name",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 566,
+        "text": "192.168.1.20\\BUSY  or  BUSY_SERVER",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 567,
+        "text": "Busy stores its data in SQL Server; we read it read-only. Put the host or DSN name here and the login below — never a full connection string with the password embedded in it.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 571,
+        "text": "Company code",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 572,
+        "text": "Database user",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 574,
+        "text": "Database password",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 579,
+        "text": "from-emerald-600 to-teal-700",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 580,
+        "text": "IN",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 584,
+        "text": "Marg ERP",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 587,
+        "text": "Marg ERP — the default in Indian pharma distribution: batch-wise sales, stock and expiry.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 593,
+        "text": "Marg server host",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 595,
+        "text": "Marg runs on your LAN; we connect to its data service read-only.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 597,
+        "text": "Company code",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 598,
+        "text": "API user",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 600,
+        "text": "API password",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 605,
+        "text": "from-cyan-600 to-blue-700",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 606,
+        "text": "IN",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 610,
+        "text": "Vyapar",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 613,
+        "text": "Vyapar — mobile-first billing used by smaller retailers and wholesalers; sales and stock exports.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 617,
+        "text": "Vyapar has no public API yet — we'll set up a scheduled export drop (the same CSV/Excel path the file connector uses).",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 621,
+        "text": "from-indigo-600 to-violet-700",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 622,
+        "text": "IN",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 626,
+        "text": "ERPNext / Frappe",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 629,
+        "text": "ERPNext — Sales Invoice, Bin (stock) and Item doctypes over the Frappe REST API.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 635,
+        "text": "Site URL",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 639,
+        "text": "API key",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 640,
+        "text": "API secret",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 644,
+        "text": "from-sky-600 to-cyan-700",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 645,
+        "text": "IN",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 649,
+        "text": "Unicommerce",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 652,
+        "text": "Unicommerce — multi-marketplace order and inventory management used across Indian D2C and retail.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 658,
+        "text": "Tenant URL",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 662,
+        "text": "Client ID",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 663,
+        "text": "Client secret",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 666,
+        "text": "from-amber-600 to-yellow-700",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 667,
+        "text": "IN",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 672,
+        "text": "Manhattan Associates",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 675,
+        "text": "Manhattan WMS — bins, pick times, lead times and stock by location.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 677,
+        "text": "We'll coordinate Manhattan Active integration access.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 679,
+        "text": "from-amber-600 to-orange-700",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 683,
+        "text": "Blue Yonder",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 686,
+        "text": "Blue Yonder (JDA) warehouse and fulfillment data.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 688,
+        "text": "We'll coordinate Blue Yonder integration access.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 690,
+        "text": "from-blue-600 to-sky-700",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 694,
+        "text": "Infor WMS",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 697,
+        "text": "Infor CloudSuite WMS stock, locations and movements.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 699,
+        "text": "We'll coordinate Infor ION integration access.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 701,
+        "text": "from-rose-600 to-red-700",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 705,
+        "text": "Fishbowl",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 708,
+        "text": "Fishbowl inventory and warehouse management.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 712,
+        "text": "Username",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 713,
+        "text": "Password",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 716,
+        "text": "from-teal-600 to-emerald-700",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 721,
+        "text": "Apache Kafka",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 724,
+        "text": "Consume sale/inventory events from Kafka topics.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 729,
+        "text": "Bootstrap servers",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 732,
+        "text": "Topic",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 735,
+        "text": "SASL password",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 742,
+        "text": "from-slate-700 to-zinc-800",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 746,
+        "text": "RabbitMQ",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 749,
+        "text": "Consume events from RabbitMQ queues.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 752,
+        "text": "AMQP URL",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 753,
+        "text": "Queue",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 756,
+        "text": "from-orange-600 to-amber-700",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 760,
+        "text": "AWS Kinesis",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 763,
+        "text": "Consume records from Amazon Kinesis data streams.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 766,
+        "text": "Stream name",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 767,
+        "text": "AWS region",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 769,
+        "text": "Secret access key",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 773,
+        "text": "from-yellow-600 to-orange-700",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 777,
+        "text": "Google Pub/Sub",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 780,
+        "text": "Consume messages from Google Cloud Pub/Sub topics.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 783,
+        "text": "GCP project ID",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 784,
+        "text": "Subscription",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 787,
+        "text": "Service account JSON",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 793,
+        "text": "from-blue-500 to-red-500",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 798,
+        "text": "Snowflake",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 801,
+        "text": "Query sales/inventory tables directly from your Snowflake warehouse.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 804,
+        "text": "Account identifier",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 805,
+        "text": "Warehouse",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 806,
+        "text": "Password / key",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 809,
+        "text": "from-sky-500 to-cyan-600",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 813,
+        "text": "Databricks",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 816,
+        "text": "Read curated tables from your Databricks lakehouse.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 819,
+        "text": "Workspace host",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 820,
+        "text": "SQL warehouse HTTP path",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 821,
+        "text": "Access token",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 824,
+        "text": "from-red-500 to-orange-600",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 828,
+        "text": "Google BigQuery",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 831,
+        "text": "Query sales/inventory datasets from BigQuery.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 834,
+        "text": "GCP project ID",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 835,
+        "text": "Dataset",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 838,
+        "text": "Service account JSON",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 844,
+        "text": "from-blue-500 to-indigo-600",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 848,
+        "text": "Amazon Redshift",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 851,
+        "text": "Read from your Amazon Redshift cluster.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 854,
+        "text": "Cluster endpoint",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 855,
+        "text": "Database",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 856,
+        "text": "Password",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 859,
+        "text": "from-indigo-600 to-blue-700",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 863,
+        "text": "Azure Synapse",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 866,
+        "text": "Read from Azure Synapse Analytics.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 869,
+        "text": "Server",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 870,
+        "text": "Database",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 871,
+        "text": "Password",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 874,
+        "text": "from-cyan-600 to-sky-700",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 883,
+        "text": "PostgreSQL",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 886,
+        "text": "Connect a read-only PostgreSQL source. Provide a SELECT per feed; columns are auto-mapped to the canonical schema.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 892,
+        "text": "Connection string (DSN)",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 896,
+        "text": "A read-only role is strongly recommended.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 904,
+        "text": "from-blue-600 to-sky-700",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 908,
+        "text": "MySQL",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 911,
+        "text": "Connect a read-only MySQL source. Provide a SELECT per feed; columns are auto-mapped to the canonical schema.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 917,
+        "text": "Connection string (DSN)",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 921,
+        "text": "A read-only user is strongly recommended.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 929,
+        "text": "from-orange-600 to-amber-700",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/routers/ai.py",
+    "entries": [
+      {
+        "line": 59,
+        "text": "Preview the affected records before confirming",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 78,
+        "text": "Products cannot be safely suggested; review them manually",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 104,
+        "text": "Summary source is unavailable or invalid",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 140,
+        "text": "Only workspace owners and admins can manage saved formats",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 153,
+        "text": "Saved format is unavailable or changed; refresh the list",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/routers/ai_interactive.py",
+    "entries": [
+      {
+        "line": 48,
+        "text": "Use explicit supported assumptions or a read-only workspace data question",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/routers/auth.py",
+    "entries": [
+      {
+        "line": 276,
+        "text": "Too many failed login attempts. Try again later.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 372,
+        "text": "Sandbox is temporarily unavailable",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 388,
+        "text": "Sandbox is temporarily unavailable",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 503,
+        "text": "Access is by invitation. Contact your SANKET administrator.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 509,
+        "text": "f\"Email '{body.email}' is already registered\"",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 518,
+        "text": "f\"Workspace '{body.tenant_slug}' is not available\"",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 576,
+        "text": "Account provisioning failed. Please try again.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 603,
+        "text": "Access is by invitation. Contact your SANKET administrator.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 627,
+        "text": "f\"An account for '{email}' already exists. Please sign in instead.\"",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 632,
+        "text": "f\"Workspace '{body.workspace_slug}' is not available\"",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 671,
+        "text": "Account provisioning failed — please try again.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 769,
+        "text": "f\"An account for '{invite.email}' already exists. Sign in instead.\"",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 779,
+        "text": "This workspace has no seats available. Ask an admin to free one or upgrade the plan.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 810,
+        "text": "f\"An account for '{invite.email}' already exists. Sign in instead.\"",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 835,
+        "text": "Account provisioning failed. Please try again.",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/routers/billing.py",
+    "entries": [
+      {
+        "line": 59,
+        "text": "Amount must be at least 100 paise (₹1.00)",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 160,
+        "text": "Payments are temporarily unavailable. Please try again later.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 170,
+        "text": "A subscription is already being set up for this workspace.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 231,
+        "text": "Razorpay is not configured. Set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 254,
+        "text": "f'Failed to create Razorpay order: {exc}'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 267,
+        "text": "Razorpay is not configured. Set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 274,
+        "text": "Missing required payment verification fields",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 285,
+        "text": "Invalid signature verification request",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 293,
+        "text": "Payment signature verification failed",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 297,
+        "text": "Payment verified successfully",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 351,
+        "text": "Razorpay subscription",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 358,
+        "text": "Razorpay subscription page",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 398,
+        "text": "Razorpay webhook not configured",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 406,
+        "text": "invalid signature",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/routers/buying_sheet.py",
+    "entries": [
+      {
+        "line": 34,
+        "text": "f\"Horizon must be one of {', '.join(map(str, HORIZONS))} days\"",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 94,
+        "text": "The expected date cannot be in the past",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 121,
+        "text": "f'Nothing to lock for {error}'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 177,
+        "text": "Email delivery is configured.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 177,
+        "text": "Email is not configured. Ask your operator to configure SMTP.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 211,
+        "text": "Confirm the test email before sending",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 217,
+        "text": "An active administrator with a valid email address is required",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 219,
+        "text": "The buying sheet test email could not be sent",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/routers/decisions.py",
+    "entries": [
+      {
+        "line": 234,
+        "text": "f'Already {rec.status}'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 239,
+        "text": "f'Recommendation expired at {rec.expires_at.isoformat()}. Recompute decisions to act on current stock, forecast and lead-time inputs.'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 272,
+        "text": "f'Already {rec.status}'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 334,
+        "text": "Recommendation not found",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/routers/export.py",
+    "entries": [
+      {
+        "line": 33,
+        "text": "The buying sheet is not ready",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 37,
+        "text": "f'attachment; filename=\"{filename}\"'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 55,
+        "text": "text/csv; charset=utf-8",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 71,
+        "text": "attachment; filename=\"sanket-roi.pdf\"",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 87,
+        "text": "openpyxl not installed",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 122,
+        "text": "Week start (Mon, UTC)",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 154,
+        "text": "f'attachment; filename=\"{filename}\"'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 224,
+        "text": "f'attachment; filename=\"{filename}\"'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 239,
+        "text": "f'attachment; filename=\"{filename}\"'",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/routers/forecasts.py",
+    "entries": [
+      {
+        "line": 121,
+        "text": "cutoff must be a Monday (the start of a UTC week)",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 124,
+        "text": "cutoff must be before the current week — a backtest looks back",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 173,
+        "text": "f'Bearer {settings.ml_service_token_effective}'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 188,
+        "text": "The forecast run was not persisted; location split unavailable",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 196,
+        "text": "Location split failed; the SKU forecast is still available",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 200,
+        "text": "Forecast service timed out",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 212,
+        "text": "Check ML_SERVICE_TOKEN matches between backend and ml service",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 216,
+        "text": "Forecast service configuration error",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 221,
+        "text": "Forecast service error",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 224,
+        "text": "Forecast service unavailable",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 251,
+        "text": "Forecast request rejected",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 287,
+        "text": "No completed forecast run yet.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 300,
+        "text": "The latest run has no current or future forecast weeks.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 341,
+        "text": "A rule-based 0–100 input-readiness score, not a probability of forecast accuracy.",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/routers/hybrid_forecast.py",
+    "entries": [
+      {
+        "line": 136,
+        "text": "Forecast run not found",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 185,
+        "text": "Hybrid forecast failed",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/routers/industry_router.py",
+    "entries": [
+      {
+        "line": 56,
+        "text": "Industry context missing from token",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 222,
+        "text": "setup is already complete",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 225,
+        "text": "f'SELECT 1 FROM {table} WHERE tenant_id = :tid LIMIT 1'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 229,
+        "text": "this workspace already holds data",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 276,
+        "text": "f'This workspace is set to {tenant.industry.value} and cannot be changed because {locked}. Contact support to migrate.'",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/routers/integrations.py",
+    "entries": [
+      {
+        "line": 203,
+        "text": "Shopify is not connected",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 205,
+        "text": "A sync is already running",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 233,
+        "text": "Backfill started",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 377,
+        "text": "Missing shop domain",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 394,
+        "text": "Invalid webhook signature",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 421,
+        "text": "Invalid JSON body",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/routers/integrations_hub.py",
+    "entries": [
+      {
+        "line": 165,
+        "text": "f'Unknown provider: {provider}'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 168,
+        "text": "Use POST /integrations/shopify/connect for Shopify",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 172,
+        "text": "File sources connect via POST /integrations/upload",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 179,
+        "text": "f\"Missing required field(s): {', '.join(missing)}\"",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 189,
+        "text": "Provide at least one of: ",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 200,
+        "text": "Missing WooCommerce credentials",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 207,
+        "text": "f'Could not connect: {exc}'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 289,
+        "text": "f'Unknown provider: {provider}'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 291,
+        "text": "Use DELETE /integrations/shopify for Shopify",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 330,
+        "text": "f'Unknown provider: {provider}'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 332,
+        "text": "f'{spec.name} does not support on-demand sync'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 338,
+        "text": "f'{spec.name} is not connected'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 340,
+        "text": "A sync is already running",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 416,
+        "text": "No connection string stored for this connection",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 476,
+        "text": "kind must be sales, inventory, or products",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 480,
+        "text": "Uploaded file is empty",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 482,
+        "text": "File exceeds the 20 MB limit",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 487,
+        "text": "Header selection must be an object",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 498,
+        "text": "f\"{file.filename or 'Uploaded file'} is empty\"",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 500,
+        "text": "f\"{file.filename or 'File'} exceeds the 20 MB limit\"",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 508,
+        "text": "decision must be JSON",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 521,
+        "text": "f'Upload between 1 and {MAX_FILES} files at once'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 522,
+        "text": "f'file-{i + 1}'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 601,
+        "text": "kind must be sales, inventory, or products",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 606,
+        "text": "Uploaded file is empty",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 608,
+        "text": "File exceeds the 20 MB limit",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 616,
+        "text": "V2 files use /integrations/v2/preview and /integrations/v2/confirm",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 626,
+        "text": "Malformed V2 file; use the V2 preview endpoint to review actionable errors",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 632,
+        "text": "Analyze the file and confirm the selected mapping before importing",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 648,
+        "text": "No data rows found in the file",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 655,
+        "text": "column_mapping must be a JSON object",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 657,
+        "text": "f'Invalid column_mapping JSON: {exc}'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 759,
+        "text": "Missing push token",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 773,
+        "text": "Invalid push token",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 778,
+        "text": "Invalid JSON body",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 781,
+        "text": "No events in payload",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 808,
+        "text": "Event quantity must be a positive whole number",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 810,
+        "text": "Event quantity must be a positive whole number",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 815,
+        "text": "Each sales event requires an unambiguous timestamp",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/routers/inventory.py",
+    "entries": [
+      {
+        "line": 91,
+        "text": "f'Invalid sku_id: {it.sku_id!r}'",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/routers/invites.py",
+    "entries": [
+      {
+        "line": 100,
+        "text": "f'{email} is already a member of this workspace'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 111,
+        "text": "f'{email} already has a pending invite'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 115,
+        "text": "f'Workspace seat limit reached ({tenant.max_users}). Revoke a pending invite or upgrade your plan.'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 149,
+        "text": "Invite not found",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/routers/locations.py",
+    "entries": [
+      {
+        "line": 96,
+        "text": "Forecast run not found",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 101,
+        "text": "f'No forecast from the last {FORECAST_MAX_AGE_DAYS} days'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 115,
+        "text": "No location forecast for this SKU",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 131,
+        "text": "Location not found",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 137,
+        "text": "Parent must be a warehouse of this workspace",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/routers/management_reports.py",
+    "entries": [
+      {
+        "line": 57,
+        "text": "Subject must be a single line",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 92,
+        "text": "Review and confirm a fresh preview before sending",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 111,
+        "text": "Current workspace membership is required",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 132,
+        "text": "Recommendation is unavailable",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 141,
+        "text": "Recommendation SKU is unavailable",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 153,
+        "text": "Current workspace membership is required",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 203,
+        "text": "Report selection changed; review again",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 208,
+        "text": "Report source changed; review again",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 221,
+        "text": "Report source changed; review again",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 283,
+        "text": "Draft language changed; review again",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 288,
+        "text": "Decision changed; review a new supplier draft",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 295,
+        "text": "Decision changed; review a new supplier draft",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/routers/notifications.py",
+    "entries": [
+      {
+        "line": 65,
+        "text": "Live delivery is active.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 67,
+        "text": "No WhatsApp credentials configured",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 68,
+        "text": ". Messages are rendered and logged, not sent.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 188,
+        "text": "No recipients configured. Add a number first, or pass `to`.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 198,
+        "text": "Pass confirm: true to actually transmit.",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/routers/products.py",
+    "entries": [
+      {
+        "line": 59,
+        "text": "f'Cannot delete products: {batch_count} pharma batch record(s) under their SKUs must be retained (GxP).'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 132,
+        "text": "f'Cannot clear products: {batch_count} pharma batch record(s) in this industry must be retained (GxP).'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 222,
+        "text": "f\"Product with external_id '{body.external_id}' already exists\"",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 301,
+        "text": "f\"Cannot delete product '{product.name}': {batch_count} pharma batch record(s) under its SKUs must be retained (GxP).\"",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/routers/sales_analytics.py",
+    "entries": [
+      {
+        "line": 54,
+        "text": "Some imported sales cannot be matched uniquely to an industry; sales were not deleted.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 117,
+        "text": "f'unknown period {period!r}'",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/routers/scenarios.py",
+    "entries": [
+      {
+        "line": 45,
+        "text": "Custom scenario",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 99,
+        "text": "f\"Unknown preset '{body.preset}'\"",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 127,
+        "text": "No completed forecast run to simulate against. Generate a forecast first — the twin runs on your real demand curve, not a synthetic one.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 141,
+        "text": "The latest forecast run has no SKU-level results for the current or future weeks. Generate a new forecast.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 158,
+        "text": "No active SKUs matched the forecast run.",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/routers/shortage_alerts.py",
+    "entries": [
+      {
+        "line": 171,
+        "text": "f'{ctx.code}-default (unsaved)'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 196,
+        "text": "Creating alert rules requires analyst role+",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 231,
+        "text": "Updating alert rules requires analyst role+",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/routers/signals.py",
+    "entries": [
+      {
+        "line": 95,
+        "text": "Signal validation requires analyst role or above",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/routers/skus.py",
+    "entries": [
+      {
+        "line": 59,
+        "text": "f\"SKU attribute errors: {'; '.join(errors)}\"",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 126,
+        "text": "f\"SKU code '{body.sku_code}' already exists\"",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 233,
+        "text": "f\"{'.'.join((str(p) for p in e['loc']))}: {e['msg']}\"",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 244,
+        "text": "f\"No product with code or id '{row.product}'\"",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 251,
+        "text": "f'Barcode {row.gtin} is already used by another SKU'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 257,
+        "text": "f'External id {row.external_id} is already used by another SKU'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 261,
+        "text": "f'SKU limit reached ({tenant_row.max_skus} on this plan)'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 329,
+        "text": "f'Cannot delete SKUs: {batch_count} pharma batch record(s) must be retained (GxP).'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 392,
+        "text": "f'Cannot clear SKUs: {batch_count} pharma batch record(s) in this industry must be retained (GxP).'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 459,
+        "text": "f\"Cannot delete SKU '{sku.sku_code}': it has {batch_count} pharma batch record(s) that must be retained (GxP). Deactivate it instead.\"",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/routers/trends.py",
+    "entries": [
+      {
+        "line": 66,
+        "text": "Trend refresh requires owner or admin",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 76,
+        "text": "Market interest refresh queue unavailable; retry later.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 78,
+        "text": "A refresh was already requested in this 15-minute window.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 292,
+        "text": "Trend refresh requires owner or admin",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 296,
+        "text": "pipeline not configured",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/routers/webhooks.py",
+    "entries": [
+      {
+        "line": 32,
+        "text": "f'Unknown event types: {unknown}. Valid: {sorted(_VALID_EVENTS)}'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 45,
+        "text": "Only owner/admin can manage webhooks",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 111,
+        "text": "Store this secret now — it will not be shown again.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 130,
+        "text": "f'Unknown event types: {unknown}'",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/schemas/alert.py",
+    "entries": [
+      {
+        "line": 49,
+        "text": "f'weights must sum to 1.0 (got {total})'",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/schemas/auth.py",
+    "entries": [
+      {
+        "line": 15,
+        "text": "The workspace's single industry. Chosen once, when the workspace is created; every member inherits it, and it locks as soon as setup completes or real data arrives.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 100,
+        "text": "Firebase ID token from signInWithPopup",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 105,
+        "text": "Desired workspace slug (unique across all tenants)",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 107,
+        "text": "User's display name",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/schemas/integrations.py",
+    "entries": [
+      {
+        "line": 17,
+        "text": "Deprecated. The workspace's own industry is always used; supplying a different one is refused.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 24,
+        "text": "e.g. my-store or my-store.myshopify.com",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 25,
+        "text": "Admin API access token",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/schemas/invite.py",
+    "entries": [
+      {
+        "line": 34,
+        "text": "One-time acceptance link for the invitee",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/schemas/signal.py",
+    "entries": [
+      {
+        "line": 32,
+        "text": "expires_at must be after effective_at",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/schemas/trends.py",
+    "entries": [
+      {
+        "line": 34,
+        "text": "Aggregate trend score",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 40,
+        "text": "Source disagreement. Null when there is too little evidence to measure agreement — never read null as 'sources agree'.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 51,
+        "text": "Weather/macro signals that modify demand but aren't product trends",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 92,
+        "text": "Additive contribution to the median forecast change; 0.03 means +3%.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 118,
+        "text": "Source of the baseline, as reported by the ML service: 'trained' (a tenant-trained artifact) or 'chronos_zero_shot' / 'timesfm_zero_shot'. There is no synthetic baseline: if the ML service is unavailable the run fails.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 141,
+        "text": "pending | running | completed | failed",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/services/integrations/analytics_readiness.py",
+    "entries": [
+      {
+        "line": 11,
+        "text": "Revenue by date",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 12,
+        "text": "Sales by product",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 14,
+        "text": "Regional revenue",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 25,
+        "text": "No imported records",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 25,
+        "text": "f\"Missing fields: {', '.join(missing)}\"",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/services/integrations/file_import.py",
+    "entries": [
+      {
+        "line": 271,
+        "text": "Unsupported file type — upload a .csv, .tsv or .xlsx file",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 278,
+        "text": "CSV must use valid UTF-8 encoding",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 289,
+        "text": "Invalid CSV file",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 294,
+        "text": "Blank or duplicate headers require the analyzed column-review flow",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 296,
+        "text": "A data row has more cells than the header; review the delimiter and columns",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 322,
+        "text": "Excel support is unavailable on this server — upload a CSV instead",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 349,
+        "text": "Worksheet is empty",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 354,
+        "text": "Blank or duplicate headers require the analyzed column-review flow",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 366,
+        "text": "Workbook is empty",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 471,
+        "text": "%Y-%m-%d %H:%M:%S",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 480,
+        "text": "%Y/%m/%d %H:%M:%S",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 540,
+        "text": "f\"unreadable {field} value '{value}' for SKU {sku} — use yes or no\"",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 549,
+        "text": "f'invalid {field} for SKU {sku} — remove ambiguous thousands separators or use a numeric workbook cell'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 584,
+        "text": "missing SKU or product name",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 590,
+        "text": "f'invalid quantity for SKU {sku}'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 593,
+        "text": "f'negative quantity for SKU {sku} — book returns in the returns column, not as negative sales'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 603,
+        "text": "f\"unreadable currency '{currency_raw}' for SKU {sku} — use a code like INR\"",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 607,
+        "text": "f'invalid returns for SKU {sku} — use a whole number'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 609,
+        "text": "f'returns for SKU {sku} cannot be negative'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 612,
+        "text": "f'missing/invalid date for SKU {sku}'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 614,
+        "text": "f'date {when.date()} for SKU {sku} is outside the supported range'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 656,
+        "text": "f'missing stock quantity for SKU {sku}'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 674,
+        "text": "missing SKU or product name",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 759,
+        "text": "Existing SKU case collision; repair the catalogue before importing",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 821,
+        "text": "A new SKU requires explicit catalogue creation review",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 951,
+        "text": "f\"Row {r.get('_row', '?')}: duplicate period row for SKU {r.get('_sku_code')} on {r['sale_time'].date()} — the file has more than one total for it\"",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 1030,
+        "text": "f'{shadowed} row(s) match sales that already have duplicate copies from earlier imports and were left unchanged. Remove the duplicates in Data Quality, then re-upload to apply any corrections.'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 1073,
+        "text": "f'Unknown import kind: {kind}'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 1075,
+        "text": "f\"Unknown identity mode '{identity}' — use transaction or period\"",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 1081,
+        "text": "Must map either SKU or Product Name",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 1083,
+        "text": "Missing mapping for required column(s): quantity, timestamp",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 1086,
+        "text": "Missing mapping for required column(s): SKU, Available Stock",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 1089,
+        "text": "Must map either SKU or Product Name",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 1098,
+        "text": "f'File is missing required column(s) for {kind}: {pretty}'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 1117,
+        "text": "f'Row {idx}: {exc}'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 1121,
+        "text": "f'File contains {len(records) - len(mapped)} invalid sales row(s); no sales were imported. Review and correct the file before importing. '",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 1159,
+        "text": "f'{len(new_codes)} new SKU(s) require explicit creation review. Analyze and confirm the file, or register these SKUs in the catalogue first.'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 1178,
+        "text": "f\"Row {m['_row']}: SKU {m['_sku_code']}: {'; '.join(problems)}\"",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 1286,
+        "text": "f\"Row {m['_row']}: SKU {m['_sku_code']} is priced in {sku_currency}, but this row is in {declared_currency} — revenue in different currencies cannot be combined. No sales were imported.\"",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 1293,
+        "text": "f'{len(created_without_currency)} new SKU(s) were created without a currency and default to USD. Add a currency column, choose a currency on upload, or set the workspace currency.'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 1307,
+        "text": "No sales were imported: ",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/services/integrations/file_limits.py",
+    "entries": [
+      {
+        "line": 25,
+        "text": "File exceeds the 20 MiB limit",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 32,
+        "text": "Table exceeds 200,000 data rows",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 34,
+        "text": "Table exceeds 200 columns",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 37,
+        "text": "Table exceeds 3,000,000 examined cells",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 50,
+        "text": "Workbook exceeds 1,000 archive entries",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 52,
+        "text": "Expanded workbook exceeds 100 MiB",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 54,
+        "text": "Workbook expansion ratio exceeds 100:1",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 56,
+        "text": "Encrypted workbooks are not supported",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 58,
+        "text": "Invalid Excel workbook",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 61,
+        "text": "Invalid Excel workbook",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 63,
+        "text": "Workbook exceeds 20 sheets",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 80,
+        "text": "Table exceeds 200 columns",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 82,
+        "text": "Workbook exceeds bounded rows or cells",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 89,
+        "text": "Table exceeds 200,000 data rows",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 96,
+        "text": "Invalid workbook cell coordinates",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 99,
+        "text": "Table exceeds 200 columns",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 101,
+        "text": "Table exceeds 200,000 data rows",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 103,
+        "text": "Workbook exceeds 3,000,000 examined cells",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 105,
+        "text": "Workbook exceeds bounded rows or cells",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 110,
+        "text": "Workbook exceeds 3,000,000 examined cells across sheets",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 112,
+        "text": "Invalid Excel workbook",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/services/integrations/import_dates.py",
+    "entries": [
+      {
+        "line": 5,
+        "text": "^(\\d{1,2})[/-](\\d{1,2})[/-](\\d{4})([ T].*)?$",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 39,
+        "text": "Invalid date order",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 50,
+        "text": "A source date is invalid for the selected date order",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 61,
+        "text": "Select a date order before importing ambiguous or invalid dates",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 64,
+        "text": "Source dates use conflicting date orders; review the file",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/services/integrations/import_layout.py",
+    "entries": [
+      {
+        "line": 31,
+        "text": "Unknown import kind",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 38,
+        "text": "Mapping refers to unsupported fields or unknown columns",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 40,
+        "text": "A column cannot map to multiple fields",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 42,
+        "text": "Map all required fields before importing",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 101,
+        "text": "File exceeds the 20 MiB limit",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 114,
+        "text": "Table exceeds 200 columns",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 116,
+        "text": "Workbook exceeds 3,000,000 examined cells",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 125,
+        "text": "Invalid Excel workbook",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 127,
+        "text": "Use CSV, TSV or XLSX",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 136,
+        "text": "Table exceeds 200 columns",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 139,
+        "text": "Table exceeds 3,000,000 examined cells",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 161,
+        "text": "f'Column {i + 1}'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 199,
+        "text": "f'{sheet}!{get_column_letter(merge.min_col)}{offset}: merged data cell is missing; no forward fill'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 205,
+        "text": "f'{sheet}!{cell}: formula has no cached value'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 233,
+        "text": "Unknown sheet for header selection",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 241,
+        "text": "Invalid header row selection",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 259,
+        "text": "No data table found; select a sheet and header row",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/services/integrations/import_profiles.py",
+    "entries": [
+      {
+        "line": 30,
+        "text": "File analysis is stale or invalid; analyze this file again",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 45,
+        "text": "Saved format changed concurrently; analyze the file again",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 66,
+        "text": "Only an owner or admin can manage saved formats",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 81,
+        "text": "Invalid format revision or state",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 87,
+        "text": "Saved format is unavailable or changed; refresh the list",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/services/integrations/import_review.py",
+    "entries": [
+      {
+        "line": 36,
+        "text": "Current workspace membership does not permit this import",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 57,
+        "text": "Unknown table for mapping suggestions",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 107,
+        "text": "Saved format is disabled or has incompatible data types; review this mapping",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 135,
+        "text": "Select one or more data tables",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 138,
+        "text": "Selection differs from file analysis",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 140,
+        "text": "Invalid sales identity mode",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 147,
+        "text": "Unknown confirmation fields",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 150,
+        "text": "New SKU creation requires an explicit true or false choice",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 155,
+        "text": "Invalid row review",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 157,
+        "text": "Unknown or conflicting row review",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 159,
+        "text": "Review ambiguous rows before importing",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 164,
+        "text": "No accepted detail rows selected",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 177,
+        "text": "No rows accepted; saved format was not trusted",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 179,
+        "text": "Selected rows did not all validate; review the source before importing",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/services/integrations/import_transforms.py",
+    "entries": [
+      {
+        "line": 78,
+        "text": "f'SKU {sku}: {value!r} is not a number'",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/services/integrations/network_safety.py",
+    "entries": [
+      {
+        "line": 22,
+        "text": "Connector destination is not allowed",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 30,
+        "text": "Connector destination is not allowed",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 41,
+        "text": "Connector destination is not allowed",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 51,
+        "text": "Connector destination could not be resolved",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 53,
+        "text": "Connector destination could not be resolved",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/services/integrations/shopify_client.py",
+    "entries": [
+      {
+        "line": 60,
+        "text": "Shop domain is required",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 113,
+        "text": "Shopify rejected the access token (check the token and its scopes)",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 117,
+        "text": "Shop not found — check the store domain",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 123,
+        "text": "f'Shopify API error {resp.status_code}: {resp.text[:200]}'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 127,
+        "text": "Shopify API: exceeded retry budget (rate limited / 5xx)",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 194,
+        "text": "f'Failed to register webhook {topic}: {resp.status_code} {resp.text[:160]}'",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/services/integrations/shopify_sync.py",
+    "entries": [
+      {
+        "line": 46,
+        "text": "Untitled product",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/services/integrations/smart_import.py",
+    "entries": [
+      {
+        "line": 44,
+        "text": "Variant SKU (brand-style-colour-size)",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 44,
+        "text": "Colour (from description)",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 45,
+        "text": "Size (from description)",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 71,
+        "text": "No data table found in this file",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 85,
+        "text": "Unknown plan decision fields",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 89,
+        "text": "Unknown import destination",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 94,
+        "text": "Mapping refers to unsupported fields or unknown columns",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 96,
+        "text": "A column cannot map to multiple fields",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 99,
+        "text": "Unknown transform",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 104,
+        "text": "f\"Turn on {DERIVED[column].replace('_', ' ')} to use {_DERIVED_LABELS[column]}\"",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 107,
+        "text": "Grouping pieces needs a style column or style read from the description",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 109,
+        "text": "Grouping pieces would merge dated sales lines; turn it off for sales",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 113,
+        "text": "Size codes can map only to a known size or blank",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 119,
+        "text": "Period needs ISO start and end dates",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 121,
+        "text": "Period start is after its end",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 125,
+        "text": "Currency must be a 3-letter code",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 264,
+        "text": "f'Upload between 1 and {MAX_FILES} files'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 272,
+        "text": "This file could not be read",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 286,
+        "text": "File analysis is stale or invalid; analyze this file again",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 289,
+        "text": "File analysis is stale or invalid; analyze this file again",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 307,
+        "text": "f\"SKU {sku or '(blank)'}: quantity is missing or not a number\"",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 337,
+        "text": "Choose at least one destination for this file",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 340,
+        "text": "Map required fields first: ",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 340,
+        "text": "f\"{d}: {', '.join(m)}\"",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 343,
+        "text": "No item rows left to import",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 364,
+        "text": "f\"{destination}: {stats['rows_skipped']} rows did not validate — \"",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/services/integrations/sql_source.py",
+    "entries": [
+      {
+        "line": 93,
+        "text": "f'Unsupported SQL provider: {provider}'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 98,
+        "text": "Could not parse connection string",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 101,
+        "text": "f\"{provider} expects a {'/'.join(accepted)} connection string, got {url.drivername!r}\"",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 104,
+        "text": "Connection string options are not supported; use host, port and database fields",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 106,
+        "text": "A connection destination and database are required",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 115,
+        "text": "Only SELECT / WITH queries are allowed",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 118,
+        "text": "Only a single statement is allowed per query",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 130,
+        "text": "f'Could not connect: {exc}'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 153,
+        "text": "f'Connection to {provider} timed out'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 155,
+        "text": "Could not connect to the configured source; check credentials and TLS settings",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 167,
+        "text": "f'SELECT * FROM ({safe_query}) AS sanket_src LIMIT {_MAX_ROWS}'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 178,
+        "text": "f'Query timed out after {_QUERY_TIMEOUT_S}s'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 180,
+        "text": "Query failed; check source permissions and query configuration",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 228,
+        "text": "No feed queries configured (sales_query / inventory_query / products_query)",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/services/integrations/v2/catalog.py",
+    "entries": [
+      {
+        "line": 87,
+        "text": "f'{field_name} must be a valid number'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 89,
+        "text": "f'{field_name} cannot be negative'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 102,
+        "text": "attributes_json must be valid JSON",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 105,
+        "text": "attributes_json must be a JSON object",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 111,
+        "text": "product_code is required",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 115,
+        "text": "product_name is required",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 119,
+        "text": "category_code is required",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 124,
+        "text": "f\"invalid product status '{status}'. Must be one of: {', '.join(sorted(VALID_PRODUCT_STATUSES))}\"",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 151,
+        "text": "sku_code is required",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 155,
+        "text": "product_code is required for SKU",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 158,
+        "text": "INR",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 158,
+        "text": "USD",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 158,
+        "text": "EUR",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 158,
+        "text": "GBP",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 158,
+        "text": "AED",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 158,
+        "text": "SGD",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 159,
+        "text": "currency is required (3-letter ISO code)",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 164,
+        "text": "f\"invalid sku status '{status}'. Must be one of: {', '.join(sorted(VALID_SKU_STATUSES))}\"",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 204,
+        "text": "f\"duplicate option signature '{sig}' for product '{sku.product_code}'\"",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/services/integrations/v2/contracts.py",
+    "entries": [
+      {
+        "line": 250,
+        "text": "CSV headers must not be blank",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 253,
+        "text": "CSV contains duplicate or normalization-colliding headers",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 260,
+        "text": "f'CSV row {reader.line_num} has {len(r)} cells; expected {len(headers)}'",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/services/integrations/v2/event_registry.py",
+    "entries": [
+      {
+        "line": 111,
+        "text": "f'Conflicting payload under event identity {source_system}/{entity_kind}/{external_event_id}/{line_id}'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 239,
+        "text": "f'Conflicting payload under event identity {ret.source_system}/return/{ret.return_id}/{ret.return_line_id}'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 245,
+        "text": "f'Conflicting payload under event identity {ret.source_system}/return/{ret.return_id}/{ret.return_line_id}'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 287,
+        "text": "f\"Original transaction '{ret.original_transaction_id}' line '{ret.original_order_line_id}' not found\"",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 291,
+        "text": "Return SKU does not match the original sale",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 293,
+        "text": "Return currency does not match the original sale",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 295,
+        "text": "Return cannot precede the original sale",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 316,
+        "text": "f'Return quantity {ret.returns} exceeds remaining sold quantity {remaining_sold} (sold={sold_qty}, returned={already_returned})'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 324,
+        "text": "Cumulative return value exceeds original sale",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 326,
+        "text": "Cumulative return tax exceeds original sale",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 329,
+        "text": "Final return must receive the original allocation remainder",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 338,
+        "text": "Return value does not match the original quantity allocation",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 340,
+        "text": "Return tax does not match the original discounted allocation",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/services/integrations/v2/inventory.py",
+    "entries": [
+      {
+        "line": 52,
+        "text": "f'{field_name} is required'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 58,
+        "text": "f'{field_name} must be an integer piece quantity'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 61,
+        "text": "f'{field_name} must be an integer'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 67,
+        "text": "snapshot_id is required",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 71,
+        "text": "as_of timestamp is required",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 75,
+        "text": "f\"invalid as_of timestamp '{as_of_str}'\"",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 77,
+        "text": "as_of must include a timezone offset",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 81,
+        "text": "sku_code is required",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 85,
+        "text": "location_code is required",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 91,
+        "text": "on_hand_qty cannot be negative",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 95,
+        "text": "reserved_qty cannot be negative",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 99,
+        "text": "damaged_qty cannot be negative",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 103,
+        "text": "quarantine_qty cannot be negative",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 108,
+        "text": "in_transit_qty and open_po_qty cannot be negative",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 112,
+        "text": "f'sum of reserved ({reserved}), damaged ({damaged}), and quarantine ({quarantine}) exceeds on_hand_qty ({on_hand})'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 123,
+        "text": "reported_stock_value_ex_tax must be decimal",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/services/integrations/v2/sales_returns.py",
+    "entries": [
+      {
+        "line": 33,
+        "text": "f'{field_name} is required'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 38,
+        "text": "f'{field_name} must be finite'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 41,
+        "text": "f'{field_name} must be a valid decimal number'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 48,
+        "text": "f'{field_name} is required'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 53,
+        "text": "f'{field_name} must be an integer piece quantity'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 56,
+        "text": "f'{field_name} must be an integer'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 123,
+        "text": "transaction_id is required",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 127,
+        "text": "order_id is required",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 131,
+        "text": "order_line_id is required",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 135,
+        "text": "transaction_at is required",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 139,
+        "text": "f\"invalid transaction_at '{txn_at_str}'\"",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 141,
+        "text": "transaction_at must include a timezone offset",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 145,
+        "text": "sku_code is required",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 149,
+        "text": "location_code is required",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 154,
+        "text": "channel_code is required",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 159,
+        "text": "quantity_sold cannot be negative",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 164,
+        "text": "returns must be exactly 0 in V2 sales; returns post exclusively through returns.csv",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 170,
+        "text": "f\"invalid order_status '{order_status}'\"",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 173,
+        "text": "completed sales must have quantity_sold > 0",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 177,
+        "text": "unit_price_ex_tax cannot be negative",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 184,
+        "text": "discount_ex_tax cannot be negative",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 188,
+        "text": "discount_ex_tax cannot exceed gross_sales_ex_tax",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 194,
+        "text": "tax_code is required",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 198,
+        "text": "tax_rate_pct cannot be negative",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 202,
+        "text": "tax_amount cannot be negative",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 206,
+        "text": "f'tax_amount {tax_amount} does not match taxable value {net_sale} at {tax_rate}%'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 212,
+        "text": "currency is required (3-letter ISO code)",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 226,
+        "text": "cancelled sales rows must have zero payment_amount, zero quantity and zero revenue",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 263,
+        "text": "return_id is required",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 267,
+        "text": "return_line_id is required",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 271,
+        "text": "return_at is required",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 275,
+        "text": "f\"invalid return_at '{ret_at_str}'\"",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 277,
+        "text": "return_at must include a timezone offset",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 283,
+        "text": "original_transaction_id is required for linked returns",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 287,
+        "text": "sku_code is required",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 291,
+        "text": "location_code is required",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 295,
+        "text": "returns quantity must be strictly positive",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 299,
+        "text": "return_value_ex_tax cannot be negative",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 303,
+        "text": "tax_amount cannot be negative",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 307,
+        "text": "tax_code is required",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 311,
+        "text": "currency is required (3-letter ISO code)",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 315,
+        "text": "reason_code is required",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 319,
+        "text": "f\"invalid disposition '{disposition}'\"",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 323,
+        "text": "f\"invalid return status '{status}'\"",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 329,
+        "text": "refund_amount cannot be negative",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 336,
+        "text": "refund_at must be a valid timestamp",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 338,
+        "text": "refund_at must include a timezone offset",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 340,
+        "text": "refund_amount must equal the credited value including tax",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/services/integrations/v2/upload.py",
+    "entries": [
+      {
+        "line": 59,
+        "text": "V2 preview is stale or invalid; preview this file again",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 75,
+        "text": "f'schema_version must be {schema}'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 90,
+        "text": "This V2 file type is not enabled for import",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 132,
+        "text": "f\"SKU '{value.sku_code}' is not registered for this tenant\"",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 134,
+        "text": "f\"Location '{value.location_code}' is not registered for this tenant\"",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 136,
+        "text": "f\"Fulfillment location '{value.fulfillment_location_code}' is not registered for this tenant\"",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 155,
+        "text": "This V2 file type is not enabled for import",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 159,
+        "text": "V2 validation failed; review all errors before confirming",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 168,
+        "text": "V2 reference validation failed: ",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 306,
+        "text": "Inventory snapshot identity conflicts with an existing payload",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 315,
+        "text": "Inventory snapshot is stale for this SKU and location",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 382,
+        "text": "Inventory snapshot identity conflicts with an existing payload",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/services/integrations/woocommerce_client.py",
+    "entries": [
+      {
+        "line": 37,
+        "text": "Base URL is required",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 43,
+        "text": "Invalid store URL",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 45,
+        "text": "WooCommerce requires HTTPS to protect store credentials",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 48,
+        "text": "Store URL must contain only a host and optional store path",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 106,
+        "text": "Could not connect to the configured WooCommerce store",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 111,
+        "text": "Store redirect refused; configure the final store URL",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 122,
+        "text": "WooCommerce rejected credentials (check consumer key and secret)",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 128,
+        "text": "WooCommerce API endpoint not found (verify base URL)",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 134,
+        "text": "f'WooCommerce server error {resp.status_code}'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 142,
+        "text": "f'WooCommerce API error {resp.status_code}'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 148,
+        "text": "WooCommerce API: exceeded retry budget",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/services/integrations/woocommerce_sync.py",
+    "entries": [
+      {
+        "line": 49,
+        "text": "Untitled product",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 226,
+        "text": "WooCommerce Store",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 285,
+        "text": "Missing WooCommerce configuration or credentials",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/services/notifications/communications.py",
+    "entries": [
+      {
+        "line": 22,
+        "text": "Current workspace membership is required",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 69,
+        "text": "Confirm the reviewed email before sending",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 71,
+        "text": "Invalid delivery identity",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 84,
+        "text": "Sending requires administrator permission",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 86,
+        "text": "Weekly messages use the authenticated member address",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 116,
+        "text": "Delivery identity already belongs to a different reviewed message",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 146,
+        "text": "Delivery lease expired; review retry state",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/services/notifications/digest.py",
+    "entries": [
+      {
+        "line": 41,
+        "text": "f'{currency} {amount:,.0f}'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 45,
+        "text": "f'{sign}₹{a / 10000000:.2f} Cr'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 47,
+        "text": "f'{sign}₹{a / 100000:.2f} L'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 163,
+        "text": "No purchase recommendations above the confidence threshold today.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 228,
+        "text": "f'stock runs out in {cover:.0f} days, supplier takes {lead:.0f}'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 229,
+        "text": "f'{cover:.0f} days of stock left, supplier takes {lead:.0f}'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 233,
+        "text": "forecast demand exceeds stock on hand",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 239,
+        "text": "No purchase recommendations or open alerts are recorded.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 241,
+        "text": "f'Good morning, {digest.tenant_name}.\\n\\n{reason}\\nReview demand and stock coverage in SANKET; an empty queue does not establish that stock is sufficient.\\n\\n— SANKET'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 247,
+        "text": "f'Good morning, {digest.tenant_name}.'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 250,
+        "text": "f\"*{len(digest.items)} order{('s' if len(digest.items) != 1 else '')} to place today*\"",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 254,
+        "text": "f'{icon} *{item.sku_code}*'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 255,
+        "text": "f'   Order {item.units:,} units'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 256,
+        "text": "f'   Why: {item.reason}'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 259,
+        "text": "f'   {item.value_label.capitalize()} {format_money(item.value, digest.currency)}'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 263,
+        "text": "f'   ⚠️ Forecast confidence only {item.confidence}% — worth a check'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 267,
+        "text": "f'…and {digest.more_count} more in the app.'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 273,
+        "text": "f'{digest.unvalued} {plural} no recorded value, so no total is shown — add unit costs and prices in the app.'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 278,
+        "text": "f'Total at stake: {format_money(digest.total_value, digest.currency)} across {digest.total_units:,} units.'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 283,
+        "text": "f'🔔 {digest.open_alerts} open shortage alert(s).'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 286,
+        "text": "Reply STOP to pause these messages.",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/services/notifications/email.py",
+    "entries": [
+      {
+        "line": 37,
+        "text": "Invalid email header",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 41,
+        "text": "Invalid email address",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 57,
+        "text": "Invalid email content",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/services/notifications/localization.py",
+    "entries": [
+      {
+        "line": 5,
+        "text": "Weekly planning summary",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 7,
+        "text": "Data unavailable",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 8,
+        "text": "Realised savings",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 9,
+        "text": "Forecast improvement vs. naive",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 10,
+        "text": "Revenue at risk on open recommendations",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 11,
+        "text": "Cost of open recommended orders",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 12,
+        "text": "Working capital below the spreadsheet baseline (estimate at approval)",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 13,
+        "text": "Carrying cost implied by that difference (derived — not additional)",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 14,
+        "text": "Revenue at risk covered by approved orders (estimate)",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 15,
+        "text": "Approved orders on SKUs with an open shortage alert",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 16,
+        "text": "Open recommendations — forecast-based estimates of what is at stake",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 17,
+        "text": "Estimated when you approved — not observed savings",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 18,
+        "text": "Observed outcomes",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 19,
+        "text": "Recommended order",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 20,
+        "text": "Spreadsheet baseline",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 21,
+        "text": "Decision confidence",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 23,
+        "text": "Supplier lead time",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 26,
+        "text": "Protection window",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 27,
+        "text": "Recorded unit cost",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 28,
+        "text": "Recorded unit price",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 29,
+        "text": "Modeled capital required",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 33,
+        "text": "Open recommendations",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 34,
+        "text": "Accepted recommendations",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 39,
+        "text": "Approved order quantity",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 40,
+        "text": "Connector availability",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 59,
+        "text": "Forecast median demand over protection window",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 60,
+        "text": "Forecast upper demand over protection window",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 61,
+        "text": "Modeled revenue protected",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 62,
+        "text": "Modeled working capital versus baseline",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 63,
+        "text": "Recorded shortage risk score",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 64,
+        "text": "Recorded stock coverage",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 65,
+        "text": "Forecast lower demand",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 66,
+        "text": "Forecast median demand",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 67,
+        "text": "Forecast upper demand",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 68,
+        "text": "Recorded trend score",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 69,
+        "text": "Detected anomalous weeks",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 70,
+        "text": "Recorded sales during a flagged week",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 71,
+        "text": "Data-quality findings",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 72,
+        "text": "Open purchase orders in the displayed queue",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 73,
+        "text": "Recommended order quantity in the displayed queue",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 74,
+        "text": "Critical decisions in the displayed queue",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 75,
+        "text": "Modeled revenue protected by displayed open orders",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 76,
+        "text": "Recorded units sold",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 77,
+        "text": "Recorded transactions",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 78,
+        "text": "Recorded returns",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 79,
+        "text": "Recorded gross revenue",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 80,
+        "text": "Recorded net revenue",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 81,
+        "text": "SKUs with recorded inventory",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 82,
+        "text": "Available inventory in recorded positions",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 83,
+        "text": "Recorded inbound inventory",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 84,
+        "text": "Current comparison-period sales",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 85,
+        "text": "Previous comparison-period sales",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 86,
+        "text": "Measured sales change",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 87,
+        "text": "Recorded SKU lead time",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 88,
+        "text": "Recorded SKU minimum order quantity",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 89,
+        "text": "Recorded SKU unit cost",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 90,
+        "text": "Recorded SKU unit price",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 91,
+        "text": "Active SKUs in the first catalogue page (maximum twenty)",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 92,
+        "text": "SKUs in the saved forecast",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 93,
+        "text": "Saved forecast horizon",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 94,
+        "text": "Saved forecast lower demand",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 95,
+        "text": "Saved forecast median demand",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 96,
+        "text": "Saved forecast upper demand",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 97,
+        "text": "This answer includes only the first twenty saved forecast weeks; open the source for the full horizon",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 98,
+        "text": "Simulation horizon",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 99,
+        "text": "Baseline unfulfilled demand",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 100,
+        "text": "Scenario unfulfilled demand",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 101,
+        "text": "Baseline fill rate (fraction)",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 102,
+        "text": "Scenario fill rate (fraction)",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 103,
+        "text": "Baseline modeled gross margin",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 104,
+        "text": "Scenario modeled gross margin",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 113,
+        "text": "Skus with stock",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 119,
+        "text": "No inventory positions are recorded. Upload inventory to ground reorder decisions.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 120,
+        "text": "This connector is planned. Request access in Integrations; automatic sync is not yet available.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 121,
+        "text": "Recommended units x unit cost for open purchase recommendations.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 122,
+        "text": "Forecast demand that current stock would not cover over each open order's protection window, valued at selling price. An estimate of what is at stake.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 123,
+        "text": "For approved purchase orders: (baseline units - units approved) x the unit cost frozen on the recommendation. Baseline = P90 demand over the full lead-time + review window. It becomes a saving only if the order is placed and received as approved, which Sanket does not record.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 123,
+        "text": "स्वीकृत खरीद आदेशों के लिए: (आधाररेखा इकाइयाँ − स्वीकृत इकाइयाँ) × सिफारिश में दर्ज स्थिर इकाई लागत। आधाररेखा = पूरी आपूर्ति और समीक्षा अवधि की P90 मांग। बचत तभी बनती है जब आदेश स्वीकृति के अनुसार दिया और प्राप्त किया जाए; संकेत इसे दर्ज नहीं करता।",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 123,
+        "text": "ఆమోదించిన కొనుగోలు ఆర్డర్లకు: (ఆధార యూనిట్లు − ఆమోదిత యూనిట్లు) × సిఫార్సులో స్థిరపరిచిన యూనిట్ ఖర్చు. ఆధారం = పూర్తి సరఫరా సమయం + సమీక్ష కాలం P90 డిమాండ్. ఆమోదించినట్లు ఆర్డర్ ఇచ్చి స్వీకరించినప్పుడే పొదుపు; సంకేత్ దానిని నమోదు చేయదు.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 123,
+        "text": "ஒப்புதல் கொள்முதல் ஆணைகளுக்கு: (அடிப்படை அலகுகள் − ஒப்புதல் அலகுகள்) × பரிந்துரையில் உறையவைத்த அலகுச் செலவு. அடிப்படை = முழு வழங்கல் காலம் + மதிப்பாய்வுக் காலத்தின் P90 தேவை. ஒப்புதலின்படி ஆணையிட்டு பெற்றால் மட்டுமே சேமிப்பு; சங்கெட் அதைப் பதிவு செய்வதில்லை.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 124,
+        "text": "The working-capital difference x the holding-cost rate, pro-rated over each order's protection window. Derived from the line above; adding the two double-counts.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 125,
+        "text": "Forecast demand stock on hand would not have covered, valued at selling price, for each approved order. Revenue, not profit, and not observed sales.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 126,
+        "text": "Approved purchase orders whose SKU had an open or acknowledged shortage alert when the recommendation was generated. A count of approvals, not of stockouts avoided: whether a stockout was avoided is not observed.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 127,
+        "text": "Not measurable yet. Sanket records approvals, but no supplier order, goods receipt or post-order sell-through, so no saving or avoided stockout has been observed. Measuring it needs those records, compared against the baseline for the same weeks.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 128,
+        "text": "Weighted absolute percentage error of the model against a naive last-week-repeats baseline, over weeks that were forecast before they happened.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 129,
+        "text": "No out-of-sample forecast weeks have matured yet.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 130,
+        "text": "Estimates use the inputs frozen on each recommendation. Approving a recommendation is a decision, not an outcome: none of these figures is money saved until orders, receipts and sales confirm it.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 133,
+        "text": "Supplier lead time is assumed; verify it before ordering",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 134,
+        "text": "Stock coverage is missing; this does not establish a measured demand drop",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 135,
+        "text": "The alert records risk, but does not establish a cause. Check ingestion, dated stock and location coverage before attributing a change",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 136,
+        "text": "A season is recorded for this item. Review its selling window before committing to replenishment",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 137,
+        "text": "A model year is recorded. Review product lifecycle and replacement compatibility before a long replenishment commitment",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 138,
+        "text": "A cold-storage class is recorded. Verify storage capacity and supplier handling before replenishment; this is operational advice",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 139,
+        "text": "An agricultural input type is recorded. Verify the local crop calendar and storage constraints before committing to bulk stock",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 140,
+        "text": "A hardware product type is recorded. Verify specifications, compatibility and supplier pack sizes before replenishment",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 141,
+        "text": "No verified industry-specific event is supplied. Review the recorded stock, demand and supplier constraints; event-specific advice is unavailable",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 142,
+        "text": "An anomaly flags unusual recorded sales. It does not distinguish lost demand from missing ingestion or establish a cause",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 143,
+        "text": "A current completed forecast is unavailable; refresh the source forecast before acting",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 144,
+        "text": "Planning brief: active workspace and industry; latest saved run; open queue limited to the displayed twenty decisions",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 145,
+        "text": "No sales observations are available for the selected period",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 146,
+        "text": "No recorded inventory positions are available",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 147,
+        "text": "Inventory totals cover recorded positions; unrecorded stock is unknown",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 148,
+        "text": "Company trend observations are unavailable for this scope",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 149,
+        "text": "No matching external trend evidence is available",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 150,
+        "text": "No saved forecast run is available",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 151,
+        "text": "The saved forecast is stale; this answer does not refresh it",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 152,
+        "text": "These simulation results are advisory because input coverage is incomplete or stale",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 158,
+        "text": "(.+) connector availability",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 159,
+        "text": "Location id: (.+)",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 160,
+        "text": "Source location id: (.+)",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 162,
+        "text": "Values describe the saved decision at (.+)",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 163,
+        "text": "Saved forecast run (.+); completed (.+)",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 164,
+        "text": "Only (\\d+) comparable week\\(s\\) so far — need at least (\\d+)\\.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 165,
+        "text": "(\\d+) orders? ha(?:s|ve) no recorded unit cost or price, so no total is shown\\.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 166,
+        "text": "Model WAPE ([\\d.]+%) vs naive last-week-repeats WAPE ([\\d.]+%) across (\\d+) out-of-sample SKU-weeks\\.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 166,
+        "text": "मॉडल WAPE {0}, पिछले सप्ताह दोहराने की आधाररेखा WAPE {1}; नमूने से बाहर {2} एसकेयू-सप्ताह।",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 166,
+        "text": "మోడల్ WAPE {0}, గత వారం పునరావృత ఆధార WAPE {1}; నమూనా వెలుపల {2} ఎస్కేయూ-వారాలు.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 166,
+        "text": "மாதிரி WAPE {0}, முந்தைய வார மீட்பு அடிப்படை WAPE {1}; மாதிரிக்கு வெளியே {2} எஸ்கேயூ-வாரங்கள்.",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/services/notifications/preferences.py",
+    "entries": [
+      {
+        "line": 23,
+        "text": "Choose a valid IANA timezone",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/services/notifications/weekly.py",
+    "entries": [
+      {
+        "line": 69,
+        "text": "Accepted recommendations",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 69,
+        "text": "Open recommendations",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 143,
+        "text": "Weekly preference or AI policy changed before dispatch",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 151,
+        "text": "Weekly planning summary",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/services/notifications/whatsapp.py",
+    "entries": [
+      {
+        "line": 56,
+        "text": "Phone number is empty",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 63,
+        "text": "f\"'{raw}' is not a valid phone number\"",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 190,
+        "text": "No WhatsApp credentials configured",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 258,
+        "text": "f'Bearer {self._token}'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 292,
+        "text": "f'{exc.response.status_code}: {detail}'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 350,
+        "text": "f'{exc.response.status_code}: {exc.response.text[:200]}'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 379,
+        "text": "WHATSAPP_ACCESS_TOKEN / WHATSAPP_PHONE_NUMBER_ID are not set",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 389,
+        "text": "Twilio WhatsApp credentials are not set",
+        "kind": "server wording/template"
+      }
+    ]
+  },
+  {
+    "file": "backend/app/services/roi.py",
+    "entries": [
+      {
+        "line": 53,
+        "text": "Open recommendations — forecast-based estimates of what is at stake",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 54,
+        "text": "Estimated when you approved — not observed savings",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 55,
+        "text": "Observed outcomes",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 109,
+        "text": "f'{basis} {unvalued} {plural} no recorded unit cost or price, so no total is shown.'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 186,
+        "text": "Revenue at risk on open recommendations",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 189,
+        "text": "Forecast demand that current stock would not cover over each open order's protection window, valued at selling price. An estimate of what is at stake.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 196,
+        "text": "Cost of open recommended orders",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 199,
+        "text": "Recommended units x unit cost for open purchase recommendations.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 246,
+        "text": "Working capital below the spreadsheet baseline (estimate at approval)",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 249,
+        "text": "For approved purchase orders: (baseline units - units approved) x the unit cost frozen on the recommendation. Baseline = P90 demand over the full lead-time + review window. It becomes a saving only if the order is placed and received as approved, which Sanket does not record.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 259,
+        "text": "Carrying cost implied by that difference (derived — not additional)",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 262,
+        "text": "The working-capital difference x the holding-cost rate, pro-rated over each order's protection window. Derived from the line above; adding the two double-counts.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 270,
+        "text": "Revenue at risk covered by approved orders (estimate)",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 273,
+        "text": "Forecast demand stock on hand would not have covered, valued at selling price, for each approved order. Revenue, not profit, and not observed sales.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 279,
+        "text": "Approved orders on SKUs with an open shortage alert",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 284,
+        "text": "Approved purchase orders whose SKU had an open or acknowledged shortage alert when the recommendation was generated. A count of approvals, not of stockouts avoided: whether a stockout was avoided is not observed.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 304,
+        "text": "Realised savings",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 309,
+        "text": "Not measurable yet. Sanket records approvals, but no supplier order, goods receipt or post-order sell-through, so no saving or avoided stockout has been observed. Measuring it needs those records, compared against the baseline for the same weeks.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 330,
+        "text": "Forecast improvement vs. naive",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 334,
+        "text": "Weighted absolute percentage error of the model against a naive last-week-repeats baseline, over weeks that were forecast before they happened.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 352,
+        "text": " No out-of-sample forecast weeks have matured yet.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 374,
+        "text": "f' Only {matched} comparable week(s) so far — need at least 8.'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 378,
+        "text": " The naive baseline has no error, so relative improvement is undefined.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 380,
+        "text": " Observed sales total is zero, so relative improvement is undefined.",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 390,
+        "text": "Forecast improvement vs. naive",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 394,
+        "text": "f'Model WAPE {wape_model:.1%} vs naive last-week-repeats WAPE {wape_naive:.1%} across {matched} out-of-sample SKU-weeks using history before each forecast origin. Late imports and corrections can change this comparison; historical availability is not verified.'",
+        "kind": "server wording/template"
+      },
+      {
+        "line": 453,
+        "text": "Estimates use the inputs frozen on each recommendation. Approving a recommendation is a decision, not an outcome: none of these figures is money saved until orders, receipts and sales confirm it.",
+        "kind": "server wording/template"
+      }
+    ]
+  }
+]

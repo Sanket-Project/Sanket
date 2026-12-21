@@ -13,7 +13,7 @@ Enforces:
 from __future__ import annotations
 
 from dataclasses import dataclass
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import ROUND_HALF_UP, Decimal
 
 _TWO_DP = Decimal("0.01")
 _FOUR_DP = Decimal("0.0001")
@@ -59,8 +59,12 @@ def calculate_period_profitability(
     net_revenue = _round_paise(total_net_sale - total_credit)
 
     # Check if any sale or return has unknown historical unit cost
-    has_unknown_sale_cost = any(s.historical_unit_cost is None for s in sales if s.quantity_sold > 0)
-    has_unknown_return_cost = any(r.original_unit_cost is None for r in returns if r.returned_qty > 0)
+    has_unknown_sale_cost = any(
+        s.historical_unit_cost is None for s in sales if s.quantity_sold > 0
+    )
+    has_unknown_return_cost = any(
+        r.original_unit_cost is None for r in returns if r.returned_qty > 0
+    )
 
     if has_unknown_sale_cost or has_unknown_return_cost:
         return ProfitabilityResult(
@@ -94,7 +98,9 @@ def calculate_period_profitability(
     # Gross margin % based on sale (denominator = net_revenue_ex_tax)
     gross_margin_pct: Decimal | None = None
     if net_revenue > Decimal("0"):
-        gross_margin_pct = (100 * gross_profit / net_revenue).quantize(_FOUR_DP, rounding=ROUND_HALF_UP)
+        gross_margin_pct = (100 * gross_profit / net_revenue).quantize(
+            _FOUR_DP, rounding=ROUND_HALF_UP
+        )
 
     # Markup % based on cost (denominator = net_cogs)
     markup_pct: Decimal | None = None

@@ -31,6 +31,15 @@ describe("WorkspaceIndustryBadge", () => {
     expect(screen.getByText("Pharmaceuticals")).toBeInTheDocument();
   });
 
+  it("colours the icon by industry", () => {
+    signIn("fashion");
+    const { container, unmount } = render(<WorkspaceIndustryBadge />);
+    expect(container.querySelector(".tone-terracotta svg")).not.toBeNull();
+    unmount();
+    signIn("pharma");
+    expect(render(<WorkspaceIndustryBadge />).container.querySelector(".tone-teal svg")).not.toBeNull();
+  });
+
   it("does not name any other industry", () => {
     signIn("fashion");
     render(<WorkspaceIndustryBadge />);

@@ -1,6 +1,6 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { ClientReports } from "./ClientReports";
+import { ClientReports, type ClientReportData } from "./ClientReports";
 
 const report = {
   industry: "fashion", currency: "INR", imported_at: "2026-10-27",
@@ -31,8 +31,8 @@ describe("ClientReports", () => {
     ] } }} />);
     const branches = screen.getByRole("region", { name: "Sales by branch" });
     expect(branches.textContent!.indexOf("North")).toBeLessThan(branches.textContent!.indexOf("South"));
-    expect(screen.getByText("75% of branch sales")).toBeInTheDocument();
-    expect(screen.getByText(/North has the highest sales/)).toBeInTheDocument();
+    expect(screen.getByText("75% of branch sales amount")).toBeInTheDocument();
+    expect(screen.getByText("North accounts for 75% of sales amount.")).toBeInTheDocument();
   });
 
   it("omits branch sections when the source has no named branches", () => {
@@ -51,4 +51,18 @@ describe("ClientReports", () => {
     expect(screen.getByText(/Returns exceeded sales/)).toBeInTheDocument();
     expect(screen.queryByText(/100% of branch sales/)).not.toBeInTheDocument();
   });
+});
+
+const sortable: ClientReportData = {
+  ...report,
+  gross_profit: { ...report.gross_profit, stores: [{ name: "North", profit: 100, sales_ex_tax: 500 }, { name: "South", profit: 300, sales_ex_tax: 400 }] },
+};
+
+it("lists report tables with captions, row headers and sortable profit", () => {
+  render(<ClientReports report={sortable} />);
+  const table = screen.getByRole("table", { name: "Profit by branch" });
+  expect(within(table).getAllByRole("rowheader").map((c) => c.textContent)).toEqual(["South", "North"]);
+  fireEvent.click(within(table).getByRole("button", { name: /Gross profit/ }));
+  expect(within(table).getAllByRole("rowheader").map((c) => c.textContent)).toEqual(["North", "South"]);
+  expect(screen.getByRole("table", { name: "Supplier purchases" })).toBeInTheDocument();
 });

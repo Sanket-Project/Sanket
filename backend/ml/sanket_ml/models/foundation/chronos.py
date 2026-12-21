@@ -4,19 +4,16 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-import structlog
-import torch
 
 from sanket_ml.config import get_ml_settings
+from sanket_ml.data.calendar import anchored_freq
+from sanket_ml.inference.zero_shot import predict_chronos
 from sanket_ml.models.base import BaseForecaster, ForecastQuantiles
 from sanket_ml.registry import ModelSpec, register
 
-log = structlog.get_logger(__name__)
-
 
 class ChronosForecaster(BaseForecaster):
-    """Amazon Chronos — T5-based TS foundation model. Tokenizes time-series
-    into a fixed vocabulary and samples futures autoregressively."""
+    """Offline Chronos forecasts through the shared, batched serving predictor."""
 
     name = "chronos"
     supports_probabilistic = True
@@ -24,44 +21,14 @@ class ChronosForecaster(BaseForecaster):
 
     def __init__(
         self,
-        repo: str | None = None,
-        num_samples: int = 100,
-        temperature: float = 1.0,
-        top_k: int = 50,
-        top_p: float = 1.0,
         freq: str = "W",
         context_len: int = 512,
         **kwargs: Any,
     ) -> None:
-        super().__init__(
-            repo=repo, num_samples=num_samples, temperature=temperature,
-            top_k=top_k, top_p=top_p, freq=freq, context_len=context_len, **kwargs,
-        )
-        settings = get_ml_settings()
-        self._repo = repo or settings.chronos_repo
-        self._num_samples = num_samples
-        self._temperature = temperature
-        self._top_k = top_k
-        self._top_p = top_p
+        super().__init__(freq=freq, context_len=context_len, **kwargs)
         self._freq = freq
         self._context_len = context_len
         self._history: pd.DataFrame | None = None
-        self._pipeline = None
-
-    def _ensure_model(self) -> None:
-        if self._pipeline is not None:
-            return
-        from chronos import ChronosPipeline  # type: ignore
-
-        settings = get_ml_settings()
-        device = "cuda" if (torch.cuda.is_available() and settings.device != "cpu") else "cpu"
-        dtype = torch.bfloat16 if device == "cuda" else torch.float32
-        self._pipeline = ChronosPipeline.from_pretrained(
-            self._repo,
-            device_map=device,
-            torch_dtype=dtype,
-        )
-        log.info("chronos.loaded", repo=self._repo, device=device)
 
     def fit(self, train: pd.DataFrame, static_features: pd.DataFrame | None = None) -> ChronosForecaster:
         self._history = train[["unique_id", "ds", "y"]].copy()
@@ -77,35 +44,20 @@ class ChronosForecaster(BaseForecaster):
     ) -> ForecastQuantiles:
         self._require_fitted()
         assert self._history is not None
-        self._ensure_model()
-
-        ids = self._history["unique_id"].unique()
-        ctx_list: list[torch.Tensor] = []
-        for uid in ids:
-            ys = self._history[self._history["unique_id"] == uid].sort_values("ds")["y"].to_numpy()
-            ctx = torch.tensor(ys[-self._context_len:], dtype=torch.float32)
-            ctx_list.append(ctx)
-
-        # ChronosPipeline.predict expects a list of 1D tensors (or stacks them)
-        forecast = self._pipeline.predict(  # type: ignore[union-attr]
-            ctx_list,
-            prediction_length=horizon,
-            num_samples=self._num_samples,
-            temperature=self._temperature,
-            top_k=self._top_k,
-            top_p=self._top_p,
-        )
-        # shape: (N, num_samples, horizon)
-        arr = forecast.cpu().numpy() if isinstance(forecast, torch.Tensor) else np.asarray(forecast)
-        p10 = np.quantile(arr, 0.1, axis=1)
-        p50 = np.quantile(arr, 0.5, axis=1)
-        p90 = np.quantile(arr, 0.9, axis=1)
+        settings = get_ml_settings()
+        context = {
+            str(uid): series.sort_values("ds")["y"].to_numpy(dtype=np.float32)[-self._context_len:]
+            for uid, series in self._history.groupby("unique_id", sort=False)
+        }
+        p10, p50, p90 = predict_chronos(settings, context, horizon)
 
         max_ds = self._history["ds"].max()
+        # Continue the history's own weekday (Monday buckets), not pandas' Sunday "W".
+        freq = anchored_freq(self._freq, max_ds)
         future_dates = pd.date_range(
-            max_ds + pd.tseries.frequencies.to_offset(self._freq),
+            max_ds + pd.tseries.frequencies.to_offset(freq),
             periods=horizon,
-            freq=self._freq,
+            freq=freq,
         )
 
         uid_col: list[str] = []
@@ -113,7 +65,7 @@ class ChronosForecaster(BaseForecaster):
         p10_flat: list[float] = []
         p50_flat: list[float] = []
         p90_flat: list[float] = []
-        for i, uid in enumerate(ids):
+        for i, uid in enumerate(context):
             for t in range(horizon):
                 uid_col.append(uid)
                 ds_col.append(future_dates[t])

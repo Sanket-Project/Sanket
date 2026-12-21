@@ -15,12 +15,20 @@ from __future__ import annotations
 
 import uuid
 
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import get_settings
 from app.models.enums import IndustryCode, TenantStatus, TenantTier
 from app.models.industry import IndustryProfile
 from app.models.tenant import Tenant
 from app.schemas.onboarding import default_onboarding_state
+
+
+def is_reserved_slug(slug: str) -> bool:
+    """Slugs signup may never claim: the operator workspace's (spec §4.1)."""
+    return slug.strip().lower() == get_settings().platform_operator_tenant_slug.strip().lower()
+
 
 INDUSTRY_FEATURE_FLAGS: dict[str, dict[str, bool]] = {
     "fashion": {"markdown_optimizer": True, "assortment_planning": True},
@@ -71,6 +79,12 @@ async def create_tenant(
         # Seed setup readiness so the SPA routes the first user into the
         # onboarding wizard. Legacy tenants (no key) stay implicitly done.
         settings={"onboarding": default_onboarding_state().model_dump(mode="json")},
+    )
+    # A fresh workspace's generated ID is its RLS scope from its first insert.
+    # The caller does not gain read access to any existing workspace.
+    await session.execute(
+        text("SELECT set_config('app.current_tenant_id',:tid,true)"),
+        {"tid": str(tenant.id)},
     )
     session.add(tenant)
     await session.flush()

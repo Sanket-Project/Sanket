@@ -8,15 +8,16 @@ session's ``TimeZone`` can never move a sale into a different week.
 from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
+from typing import Any
 
-from sqlalchemy import func
+from sqlalchemy import SQLColumnExpression, func
 from sqlalchemy.sql.elements import ColumnElement
 
 CALENDAR = "W-MON-UTC"
 WEEK = timedelta(weeks=1)
 
 
-def week_bucket(column: ColumnElement) -> ColumnElement:
+def week_bucket(column: SQLColumnExpression[Any]) -> ColumnElement[Any]:
     """``date_trunc('week', <timestamptz> AT TIME ZONE 'UTC')`` — a naive UTC Monday."""
     return func.date_trunc("week", func.timezone("UTC", column))
 

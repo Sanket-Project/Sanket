@@ -122,7 +122,7 @@ def test_field_registry_only_includes_persisted_fields():
     assert "available" in fields_for("inventory")
     assert "reorder_point" not in fields_for("inventory")
     assert "cogs" not in fields_for("products")
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="Unknown import kind"):
         fields_for("unknown")
 
 

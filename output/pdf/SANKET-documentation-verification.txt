@@ -1,0 +1,12 @@
+Documentation verification - 2 November 2026
+Deliverable: SANKET-Dashboards-to-WhatsApp-Complete-Guide.pdf
+88 pages; 133 frontend source files; 1,675 captured static text entries; 41 page source files.
+PDF rendered and contact sheets visually reviewed; representative narrative pages inspected at readable scale.
+Automated checks: zero content outside page bounds; zero Unicode replacement glyphs; two embedded historical figures.
+Current authenticated screenshots, runtime-generated values/copy and live-provider evidence remain explicit placeholders.
+Frontend npm run typecheck: passed.
+Frontend npm run lint: 0 errors; 1 react-refresh/only-export-components warning in SkuCard.tsx.
+Frontend npm test: 127 files passed; 713 tests passed; duration 398.68 seconds. React Router and act warnings were emitted.
+Backend uv run pytest: collected 1,508 items; reported a failure in tests/test_allocation.py; stopped at approximately 54 percent, before final traceback/summary. Full suite incomplete.
+Focused backend rerun: uv run pytest tests/test_allocation.py -q -x: 9 passed in 1.33s. Initial property-test failure did not reproduce in the focused run.
+No application source was edited for this documentation task. Existing unrelated working-tree changes were preserved.

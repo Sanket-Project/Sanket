@@ -198,7 +198,7 @@ async def test_pre_dispatch_lease_recovers_and_rejected_send_retries_are_bounded
         if checks == 2:
             raise ValueError("Revoked before SMTP DATA")
 
-    def transport_with_data_boundary(*args):
+    def transport_with_data_boundary(*args, **kwargs):
         args[-1]()
         raise AssertionError("SMTP DATA must not run after revocation")
 

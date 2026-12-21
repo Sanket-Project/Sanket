@@ -1,6 +1,5 @@
-import uuid
 import asyncio
-from dataclasses import replace
+import uuid
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -48,8 +47,8 @@ async def test_disabled_interpretation_does_not_call_model_or_load_business_data
 
 async def test_qa_uses_only_bounded_authorized_adapters_and_fact_rendered_answer(monkeypatch):
     service, policy = allow(monkeypatch)
+    from app.services.llm.facts import NarrativeBlock, NarrativeOutput
     from app.services.llm.interactive import ToolPlan, ToolStep
-    from app.services.llm.facts import NarrativeOutput, NarrativeBlock
     ai = SimpleNamespace(run=AsyncMock(side_effect=[
         AIResult(state="success", value=ToolPlan(steps=[ToolStep(operation="inventory")])),
         AIResult(state="success", value=NarrativeOutput(blocks=[NarrativeBlock(proposition="fact", fact_ids=["inventory_available_units"])])),
@@ -92,7 +91,7 @@ async def test_revoked_membership_between_steps_stops_execution(monkeypatch):
 
 async def test_scenario_explanation_uses_engine_facts_without_changing_results(monkeypatch):
     service, _ = allow(monkeypatch)
-    from app.services.llm.facts import NarrativeOutput, NarrativeBlock
+    from app.services.llm.facts import NarrativeBlock, NarrativeOutput
     ai = SimpleNamespace(run=AsyncMock(return_value=AIResult(state="success", value=NarrativeOutput(blocks=[NarrativeBlock(proposition="fact", fact_ids=["scenario_short_units"])]))))
     payload = {"run_id": str(uuid.uuid4()), "baseline": {"short_units": 2, "fill_rate": 0.9},
                "result": {"short_units": 8, "fill_rate": 0.7, "gross_margin": None, "currency": "INR"},
@@ -127,9 +126,9 @@ async def test_http_disconnect_cancels_inflight_operation():
 
 
 def test_saved_forecast_projects_bounded_source_quantities_and_dates():
+    from app.services.llm.context import Ledger
     from app.services.llm.interactive import ToolStep
     from app.services.llm.interactive_service import project_operation
-    from app.services.llm.context import Ledger
     ledger = Ledger()
     project_operation(ledger, ToolStep(operation="saved_forecast"), {"stale": True, "forecast": {
         "run_id": "source-run", "total_skus": 2, "horizon_weeks": 12,

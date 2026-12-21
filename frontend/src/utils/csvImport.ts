@@ -1,5 +1,4 @@
 import Papa from "papaparse";
-import ExcelJS from "exceljs";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -89,6 +88,7 @@ function parseCSV(text: string): ParseResult {
 }
 
 async function parseXLSX(buffer: ArrayBuffer): Promise<ParseResult> {
+  const { default: ExcelJS } = await import("exceljs");
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(buffer);
 
@@ -128,7 +128,7 @@ export async function parseFile(file: File): Promise<ParseResult> {
   if (ext === "csv") {
     const text = await file.text();
     return parseCSV(text);
-  } else if (ext === "xlsx" || ext === "xls") {
+  } else if (ext === "xlsx") {
     const buffer = await file.arrayBuffer();
     return parseXLSX(buffer);
   } else {

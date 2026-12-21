@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -60,7 +60,8 @@ class HybridForecastRequest(BaseModel):
     # tenant's IndustryProfile.custom_horizon_weeks override). Resolved in the
     # router before the run row is created so downstream always sees a concrete int.
     horizon_weeks: int | None = Field(default=None, ge=1, le=52)
-    include_alerts: bool = True
+    # Trend uplift is an unvalidated scenario, not an operational demand signal.
+    include_alerts: Literal[False] = False
     inventory_overrides: dict[str, dict] = Field(default_factory=dict)
 
 
@@ -81,6 +82,13 @@ class HybridForecastSeriesOut(BaseModel):
     p50: list[float]
     p90: list[float]
     baseline_p50: list[float]
+    #: How the baseline was made: the SKU's own history (8+ weeks), a short
+    #: history, or the forecasts of similar SKUs (it has never sold).
+    #: Known values: history, short_history, comparable_skus. A plain string, so
+    #: a newer ML service's label never fails a run on an older backend.
+    basis: str = "history"
+    peer_scope: str | None = None
+    peer_count: int | None = None
 
 
 class ForecastExplanationDriverOut(BaseModel):
@@ -105,6 +113,7 @@ class HybridForecastOut(BaseModel):
     industry: IndustryCode
     horizon_weeks: int
     generated_at: datetime
+    validation_status: Literal["unvalidated_scenario"] = "unvalidated_scenario"
     trend: TrendScoreOut
     explanation: ForecastExplanationOut
     scenarios: dict[str, ScenarioOut]
@@ -121,6 +130,12 @@ class HybridForecastOut(BaseModel):
     #: Weekly calendar of the series dates and where the baseline's history ended.
     calendar: str | None = None
     history_end: date | None = None
+    #: First forecast week (this week, live). Weeks between ``history_end`` and
+    #: it had no sales data and were forecast through (``bridged_weeks``).
+    first_forecast_week: date | None = None
+    bridged_weeks: int = 0
+    #: Series count per basis: history / short_history / comparable_skus.
+    coverage: dict[str, int] = Field(default_factory=dict)
     #: Active SKUs the baseline did not forecast, with the reason.
     omitted: list[dict] = Field(default_factory=list)
 

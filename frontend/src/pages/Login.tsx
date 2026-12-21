@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import { Lock, Mail, Building2, Workflow, ArrowRight, CheckCircle2 } from "@/components/ui/icons";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import toast from "react-hot-toast";
@@ -7,7 +7,7 @@ import { GoogleAuthProvider, signInWithPopup, signOut } from "firebase/auth";
 import { useAuthStore } from "@/stores/auth";
 import { firebaseAuth, firebaseEnabled } from "@/lib/firebase";
 import { Button } from "@/components/ui/Button";
-import { LogoMark } from "@/components/ui/Logo";
+import { BrandLogo } from "@/components/ui/Logo";
 import { Input } from "@/components/ui/Input";
 import { getErrorMessage } from "@/utils/errors";
 
@@ -67,29 +67,22 @@ const GoogleIcon = () => (
 const NARRATIVE = ["Plan, not guess", "Signals that move demand", "Built for the enterprise"];
 
 const NarrativePanel = ({ isSignUp, reduceMotion }: { isSignUp: boolean; reduceMotion: boolean }) => (
-  <aside className="relative hidden min-h-screen overflow-hidden bg-[linear-gradient(145deg,#03363D_0%,#022429_72%,#021a1d_100%)] px-12 py-10 text-white lg:flex lg:flex-col xl:px-16 xl:py-12">
-    <div aria-hidden className="pointer-events-none absolute -left-24 top-1/3 h-80 w-80 rounded-full bg-[#BDD9D7]/[0.08] blur-3xl" />
+  <aside className="relative hidden h-full overflow-hidden bg-[rgb(var(--graphite-900))] px-12 py-8 text-white lg:flex lg:flex-col xl:px-16 xl:py-10">
     <div
       aria-hidden
       className="pointer-events-none absolute inset-0 opacity-[0.045]"
       style={{
         backgroundImage:
-          "linear-gradient(to right, #fff 1px, transparent 1px), linear-gradient(to bottom, #fff 1px, transparent 1px)",
+          "linear-gradient(to right, currentColor 1px, transparent 1px), linear-gradient(to bottom, currentColor 1px, transparent 1px)",
         backgroundSize: "56px 56px",
       }}
     />
 
-    <div className="relative flex items-center gap-3">
-      <LogoMark size={40} variant="tile" className="rounded-xl ring-1 ring-white/10" />
-      <div>
-        <div className="font-heading text-lg font-bold tracking-tight text-white">SANKET</div>
-        <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#BDD9D7]/60">Predictive OS</div>
-      </div>
-    </div>
+    <BrandLogo height={56} tagline onDark className="relative" />
 
-    <div className="relative my-auto max-w-xl py-12">
-      <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-white/10 bg-surface/[0.06] px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#BDD9D7]">
-        <span className="h-1.5 w-1.5 rounded-full bg-[#BDD9D7]" />
+    <div className="relative my-auto max-w-xl py-4 [@media(max-height:760px)]:py-0">
+      <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/10 bg-surface/[0.06] px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-[rgb(var(--cream))]">
+        <span className="h-1.5 w-1.5 rounded-full bg-[rgb(var(--cream))]" />
         Secure planning access
       </div>
       <AnimatePresence mode="wait">
@@ -100,37 +93,37 @@ const NarrativePanel = ({ isSignUp, reduceMotion }: { isSignUp: boolean; reduceM
           exit={{ opacity: 0, y: -8 }}
           transition={reduceMotion ? { duration: 0 } : { duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
         >
-          <h2 className="max-w-[15ch] font-heading text-4xl font-semibold leading-[1.08] tracking-[-0.035em] text-white xl:text-5xl">
+          <h2 className="max-w-[18ch] font-heading text-4xl font-semibold leading-[1.08] tracking-[-0.035em] text-white [@media(min-height:860px)]:xl:text-5xl">
             {isSignUp
               ? "Build a workspace around the signals that matter."
               : "Return to the decisions your supply chain is waiting on."}
           </h2>
-          <p className="mt-5 max-w-lg text-base leading-7 text-white/65">
+          <p className="mt-4 max-w-lg text-base leading-7 text-white/65">
             One calm operating layer for demand signals, forecasts, scenarios, and the decisions they support.
           </p>
         </motion.div>
       </AnimatePresence>
 
-      <div className="mt-10 rounded-[24px] border border-white/10 bg-surface/[0.055] p-5 shadow-2xl shadow-black/10 backdrop-blur-sm">
+      <div className="mt-8 rounded-[24px] border border-white/10 [@media(max-height:760px)]:mt-5 bg-surface/[0.055] p-5 shadow-2xl shadow-black/10 backdrop-blur-sm">
         <div className="flex items-center justify-between border-b border-white/10 pb-4">
           <div>
-            <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#BDD9D7]/60">Planning flow</div>
+            <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[rgb(var(--cream))]/60">Planning flow</div>
             <div className="mt-1 text-sm font-semibold text-white">From signal to accountable action</div>
           </div>
-          <Workflow size={20} className="text-[#BDD9D7]" aria-hidden="true" />
+          <Workflow size={20} className="text-[rgb(var(--cream))]" aria-hidden="true" />
         </div>
-        <div className="grid grid-cols-[1fr_auto_1fr_auto_1fr] items-center gap-2 py-5 text-center">
+        <div className="grid grid-cols-[1fr_auto_1fr_auto_1fr] items-center gap-2 py-4 text-center">
           {["Signals", "Forecast", "Decision"].map((label, index) => (
             <div key={label} className="contents">
               <div className="rounded-xl border border-white/10 bg-black/10 px-2 py-3 text-xs font-semibold text-white/80">{label}</div>
-              {index < 2 && <ArrowRight size={15} className="text-[#BDD9D7]/55" aria-hidden="true" />}
+              {index < 2 && <ArrowRight size={15} className="text-[rgb(var(--cream))]/55" aria-hidden="true" />}
             </div>
           ))}
         </div>
         <div className="flex flex-wrap gap-x-5 gap-y-2 border-t border-white/10 pt-4 text-xs text-white/55">
           {NARRATIVE.map((item) => (
             <span key={item} className="inline-flex items-center gap-1.5">
-              <CheckCircle2 size={13} className="text-[#BDD9D7]" aria-hidden="true" />
+              <CheckCircle2 size={13} className="text-[rgb(var(--cream))]" aria-hidden="true" />
               {item}
             </span>
           ))}
@@ -187,13 +180,13 @@ export const LoginPage = () => {
     } finally { setLoading(false); }
   };
   return (
-    <div className="min-h-screen bg-canvas lg:grid lg:grid-cols-[minmax(0,1.08fr)_minmax(480px,0.92fr)]">
+    <div className="min-h-screen bg-canvas lg:grid lg:h-dvh lg:min-h-0 lg:overflow-hidden lg:grid-cols-[minmax(0,1.08fr)_minmax(480px,0.92fr)]">
       <a href="#login-form" className="sr-only focus:not-sr-only">Skip to main content</a>
       <NarrativePanel isSignUp={false} reduceMotion={reduceMotion} />
-      <main id="login-form" className="flex min-h-screen items-center justify-center px-4 py-8 sm:px-8">
+      <main id="login-form" className="flex min-h-screen items-center justify-center overflow-y-auto px-4 py-6 sm:px-8 lg:h-full lg:min-h-0">
         <section className="w-full max-w-[520px] rounded-2xl border border-line-strong bg-surface p-6 shadow-xl sm:p-8">
-                  <form onSubmit={onSubmit} className="space-y-4" aria-label="Sign in form">
-                    <header className="mb-6">
+                  <form onSubmit={onSubmit} className="space-y-2" aria-label="Sign in form">
+                    <header className="mb-5">
                       <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-content-subtle">Workspace access</p>
                       <h1 className="font-heading text-3xl font-semibold tracking-[-0.03em] text-content">Welcome back</h1>
                       <p className="mt-2 text-sm leading-6 text-content-subtle">Sign in to continue to your planning workspace.</p>
@@ -258,7 +251,7 @@ export const LoginPage = () => {
                     </Button>
                     <LegalConsent action="signing in" />
                   </form>
-          <p className="mt-6 text-center text-sm text-content-subtle">Access is by invitation. Contact your SANKET administrator for an account.</p>
+          <p className="mt-4 text-center text-sm text-content-subtle">Access is by invitation. Contact your SANKET administrator for an account.</p>
         </section>
       </main>
     </div>

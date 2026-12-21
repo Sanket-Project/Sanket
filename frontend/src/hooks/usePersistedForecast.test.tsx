@@ -23,7 +23,7 @@ it("reads saved results before requesting background refresh, without waiting fo
   const { result } = renderHook(() => usePersistedForecast({ horizon: 12, view: "summary" }), { wrapper });
   await waitFor(() => expect(result.current.data?.run_id).toBe("saved"));
   expect(api.latest).toHaveBeenCalledWith({ view: "summary", offset: 0, limit: 6 });
-  await waitFor(() => expect(api.refresh).toHaveBeenCalledWith({ horizon: 12, force: false, force_zero_shot: true }));
+  await waitFor(() => expect(api.refresh).toHaveBeenCalledWith({ horizon: 12, force: false, force_zero_shot: false }));
   expect(result.current.refreshing).toBe(true);
 });
 
@@ -43,7 +43,7 @@ it("keeps saved forecast when refresh fails and allows an explicit retry", async
   expect(api.refresh).toHaveBeenCalledTimes(1);
   api.refresh.mockResolvedValue({ refresh: queued, stale: true });
   await act(async () => result.current.requestRefresh());
-  expect(api.refresh).toHaveBeenLastCalledWith({ horizon: 12, force: true, force_zero_shot: true });
+  expect(api.refresh).toHaveBeenLastCalledWith({ horizon: 12, force: true, force_zero_shot: false });
 });
 
 it("does not claim first generation started before enqueue succeeds", async () => {
@@ -88,7 +88,7 @@ it("requests a longer horizon while retaining the saved run's actual horizon", a
   await waitFor(() => expect(result.current.data?.horizon_weeks).toBe(12));
   expect(api.refresh).not.toHaveBeenCalled();
   rerender({ horizon: 26 });
-  await waitFor(() => expect(api.refresh).toHaveBeenCalledWith({ horizon: 26, force: false, force_zero_shot: true }));
+  await waitFor(() => expect(api.refresh).toHaveBeenCalledWith({ horizon: 26, force: false, force_zero_shot: false }));
   expect(result.current.data?.horizon_weeks).toBe(12);
 });
 
@@ -98,7 +98,7 @@ it.each(["fashion", "electronics"])("reconciles an old %s reservation without st
   api.refresh.mockResolvedValue({ refresh: pending, stale: true });
   const { result } = renderHook(() => usePersistedForecast({ horizon: 12 }), { wrapper });
   await waitFor(() => expect(api.refresh).toHaveBeenCalledOnce());
-  expect(api.refresh).toHaveBeenCalledWith({ horizon: 12, force: false, force_zero_shot: true });
+  expect(api.refresh).toHaveBeenCalledWith({ horizon: 12, force: false, force_zero_shot: false });
   expect(result.current.data?.run_id).toBe("saved");
 });
 
@@ -139,7 +139,7 @@ it("queues the desired industry after a competing tenant-wide run releases its s
   phase = "released";
   await act(async () => { await result.current.refetch(); });
   await waitFor(() => expect(api.refresh).toHaveBeenCalledTimes(2));
-  expect(api.refresh).toHaveBeenLastCalledWith({ horizon: 12, force: false, force_zero_shot: true });
+  expect(api.refresh).toHaveBeenLastCalledWith({ horizon: 12, force: false, force_zero_shot: false });
   expect(result.current.refreshStatus?.id).toBe("job");
 });
 
@@ -173,7 +173,7 @@ it("preserves a manual force-refresh of fresh data while another industry holds 
   phase = "released";
   await act(async () => { await result.current.refetch(); });
   await waitFor(() => expect(api.refresh).toHaveBeenCalledTimes(2));
-  expect(api.refresh).toHaveBeenLastCalledWith({ horizon: 12, force: true, force_zero_shot: true });
+  expect(api.refresh).toHaveBeenLastCalledWith({ horizon: 12, force: true, force_zero_shot: false });
 });
 
 it("upgrades a deferred automatic request when the user explicitly forces refresh", async () => {
@@ -186,12 +186,39 @@ it("upgrades a deferred automatic request when the user explicitly forces refres
   });
   const { result } = renderHook(() => usePersistedForecast({ horizon: 12 }), { wrapper });
   await waitFor(() => expect(result.current.waitingForOtherIndustry).toBe(true));
-  expect(api.refresh).toHaveBeenLastCalledWith({ horizon: 12, force: false, force_zero_shot: true });
+  expect(api.refresh).toHaveBeenLastCalledWith({ horizon: 12, force: false, force_zero_shot: false });
   await act(async () => result.current.requestRefresh());
   await waitFor(() => expect(api.refresh).toHaveBeenCalledTimes(2));
   busy = false;
   api.latest.mockResolvedValue({ forecast: null, refresh: null, stale: true });
   await act(async () => { await result.current.refetch(); });
   await waitFor(() => expect(api.refresh).toHaveBeenCalledTimes(3));
-  expect(api.refresh).toHaveBeenLastCalledWith({ horizon: 12, force: true, force_zero_shot: true });
+  expect(api.refresh).toHaveBeenLastCalledWith({ horizon: 12, force: true, force_zero_shot: false });
+});
+
+it("refreshes the SKU board once a refresh job completes, not before", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  const boardKey = ["forecast-board", "summary", null, "fashion", {}];
+  client.setQueryData(boardKey, { state: "ready" });
+  const own = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  api.latest.mockResolvedValue({ forecast: saved, refresh: { ...queued, status: "running" }, stale: true });
+  const { result } = renderHook(() => usePersistedForecast({ horizon: 12 }), { wrapper: own });
+  await waitFor(() => expect(result.current.refreshing).toBe(true));
+  expect(client.getQueryState(boardKey)?.isInvalidated).toBe(false);
+
+  api.latest.mockResolvedValue({ forecast: { ...saved, run_id: "new-run" }, refresh: { ...queued, status: "completed" }, stale: false });
+  await act(async () => { await result.current.refetch(); });
+  await waitFor(() => expect(result.current.data?.run_id).toBe("new-run"));
+  expect(client.getQueryState(boardKey)?.isInvalidated).toBe(true);
+});
+
+it("leaves the SKU board alone when a refresh was never seen running", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  const boardKey = ["forecast-board", "summary", null, "fashion", {}];
+  client.setQueryData(boardKey, { state: "ready" });
+  const own = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  api.latest.mockResolvedValue({ forecast: saved, refresh: { ...queued, status: "completed" }, stale: false });
+  const { result } = renderHook(() => usePersistedForecast({ horizon: 12 }), { wrapper: own });
+  await waitFor(() => expect(result.current.data?.run_id).toBe("saved"));
+  expect(client.getQueryState(boardKey)?.isInvalidated).toBe(false);
 });

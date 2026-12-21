@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { motion, useReducedMotion } from "framer-motion";
 import {
   ArrowRight,
@@ -9,7 +9,7 @@ import {
   ShieldCheck,
   Sparkles,
 } from "@/components/ui/icons";
-import { LogoMark } from "@/components/ui/Logo";
+import { BrandLogo } from "@/components/ui/Logo";
 import { CONNECTORS } from "./connectors";
 import "./live-console.css";
 import { ConnectorGrid } from "./sections/ConnectorGrid";
@@ -129,7 +129,7 @@ const SYSTEMS = [
 
 const NETWORK = [
   { label: "Days of cover", value: "4.0", tone: "warn" },
-  { label: "Forecast accuracy", value: "89.9%", tone: "ok" },
+  { label: "Locations", value: "6", tone: "flat" },
   { label: "SKUs tracked", value: "1,240", tone: "flat" },
   { label: "Open decisions", value: "3", tone: "flat" },
 ];
@@ -548,8 +548,7 @@ export const LiveConsoleLanding = ({ onBook, onSandbox }: LiveConsoleLandingProp
         <div className="lc-shell">
           <div className="lc-footer-top">
             <div className="lc-footer-brand">
-              <LogoMark size={28} variant="bare" curveColor="#03363D" />
-              <span>SANKET</span>
+              <BrandLogo height={22} />
               <p>Demand forecasting and inventory decisions for supply-chain teams.</p>
             </div>
             <nav aria-label="Footer navigation">

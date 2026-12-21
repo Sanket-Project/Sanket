@@ -1,0 +1,109 @@
+{
+  "panel_sha256": "39a560cc653d55333fdcbdbd975b245bdb86c808cba81872748408bb984a8347",
+  "sku_count": 36,
+  "trained_through": "2026-10-26",
+  "horizon_weeks": 26,
+  "cost_scenario": {
+    "holding_per_unit_week": 1,
+    "stockout_per_unit": 9,
+    "lead_time_weeks": 1,
+    "opening_stock": 0
+  },
+  "checkpoints": {
+    "chronos2": "29ec3766d36d6f73f0696f85560a422f50e8498c",
+    "timestral28": "49b26409ac87b5935539a5d8ffe7f397b720db47",
+    "timestral209": "9874d252ab0aae16f7f7c999f98f98d6ad7d8365"
+  },
+  "point_in_time_plans": false,
+  "published_events": false,
+  "routes": [
+    {
+      "tier": "A",
+      "category": "",
+      "model": "chronos2"
+    },
+    {
+      "tier": "B",
+      "category": "",
+      "model": "timestral28"
+    },
+    {
+      "tier": "C",
+      "category": "",
+      "model": "chronos2"
+    }
+  ],
+  "promotable": false,
+  "evaluation": {
+    "fit_rows": 676,
+    "calibration_rows": 676,
+    "calibration_status": "held_out_empirical",
+    "base": {
+      "rows": 936,
+      "coverage": 0.8461538461538461,
+      "at_or_below_p90": 0.9145299145299145,
+      "width_units": 25.989029674193798,
+      "pinball": 2.3002054974649027,
+      "pinball_by_quantile": {
+        "p10": 1.4922566768195895,
+        "p50": 3.5721925774700622,
+        "p90": 1.8361672381050564
+      },
+      "inventory_cost": 41.172008547008545,
+      "inventory_windows": 36
+    },
+    "hybrid": {
+      "rows": 936,
+      "coverage": 0.8696581196581197,
+      "at_or_below_p90": 0.9326923076923077,
+      "width_units": 27.399810632548526,
+      "pinball": 2.3218866751518377,
+      "pinball_by_quantile": {
+        "p10": 1.5779333997184037,
+        "p50": 3.576505296130213,
+        "p90": 1.811221329606896
+      },
+      "inventory_cost": 39.965811965811966,
+      "inventory_windows": 36
+    },
+    "adjusted_base": {
+      "rows": 676,
+      "coverage": 0.8431952662721893,
+      "at_or_below_p90": 0.8979289940828402,
+      "width_units": 28.947999065091626,
+      "pinball": 2.6188743047577856,
+      "pinball_by_quantile": {
+        "p10": 1.6813033904902328,
+        "p50": 4.095203368621465,
+        "p90": 2.08011615516166
+      },
+      "inventory_cost": 47.62278106508876,
+      "inventory_windows": 26
+    },
+    "adjusted_hybrid": {
+      "rows": 676,
+      "coverage": 0.8757396449704142,
+      "at_or_below_p90": 0.9230769230769231,
+      "width_units": 30.901388084352014,
+      "pinball": 2.648894396939695,
+      "pinball_by_quantile": {
+        "p10": 1.7999326991193603,
+        "p50": 4.101174825227828,
+        "p90": 2.0455756664718985
+      },
+      "inventory_cost": 45.95266272189349,
+      "inventory_windows": 26
+    },
+    "origins": {
+      "fit": [
+        "2025-05-05"
+      ],
+      "calibration": [
+        "2025-11-03"
+      ],
+      "evaluation": [
+        "2026-05-04"
+      ]
+    }
+  }
+}

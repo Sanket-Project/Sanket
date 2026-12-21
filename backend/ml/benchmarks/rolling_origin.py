@@ -145,10 +145,9 @@ def evaluate(panel, models: dict[str, Model], val_cutoffs, test_cutoff, horizon)
             if set(map(tuple, sample[keys].to_numpy())) == set(map(tuple, group[keys].to_numpy())) and score(sample)["wape"] is not None:
                 candidates[name] = score(sample)["wape"]
         per_sku[str(uid)] = min(candidates, key=candidates.get) if candidates else "chronos"
-    # Cohorts/rule use history before the earliest validation cutoff, never heldout.
+    # Cohorts use history before the earliest validation cutoff.
     first = validation[0].train
     cohorts = {str(uid): ("intermittent" if (g.y == 0).mean() > .5 else "regular") for uid, g in first.groupby("unique_id")}
-    intermittent = {uid: "adida" if cohort == "intermittent" and "adida" in models else "chronos" for uid, cohort in cohorts.items()}
 
     def route(rows_by_model, mapping):
         baseline = rows_by_model["chronos"]
@@ -160,7 +159,7 @@ def evaluate(panel, models: dict[str, Model], val_cutoffs, test_cutoff, horizon)
             raise ValueError("routing must score the same SKU-weeks as Chronos")
         return routed
 
-    rules = {"per_sku": per_sku, "intermittency": intermittent}
+    rules = {"per_sku": per_sku, "chronos": {uid: "chronos" for uid in cohorts}}
     rule_scores = {name: score(route(val_rows, mapping)) for name, mapping in rules.items()}
     chosen = min(rules, key=lambda name: rule_scores[name]["wape"] if rule_scores[name]["wape"] is not None else float("inf"))
     # Only now execute the untouched test fold.
@@ -202,49 +201,15 @@ def chronos_training(train, settings):
 
 
 def real_models(settings):
-    import torch
-    from sanket_ml.inference.zero_shot import get_chronos_pipeline
-    from sanket_ml.models.adida import ADIDAForecaster
-    from statsforecast.models import CrostonSBA
+    from benchmarks.harness.models import build
 
-    def adapter(method):
-        def predict(train, horizon):
-            pieces = []
-            if method == "chronos":
-                train = chronos_training(train, settings)
-            groups = list(train.sort_values("ds").groupby("unique_id", sort=True))
-            quantiles = None
-            if method == "chronos":
-                torch.manual_seed(SEED)
-                pipeline = get_chronos_pipeline(settings)
-                contexts = [torch.tensor(g.y.to_numpy()[-settings.zero_shot_default_context_weeks:], dtype=torch.float32) for _, g in groups]
-                with torch.inference_mode():
-                    samples = pipeline.predict(contexts, prediction_length=horizon, num_samples=settings.zero_shot_num_samples)
-                quantiles = np.quantile(samples.cpu().numpy(), [.1, .5, .9], axis=1)
-            for i, (uid, group) in enumerate(groups):
-                y = group.y.to_numpy(dtype=float)
-                dates = pd.date_range(group.ds.max() + pd.Timedelta(weeks=1), periods=horizon, freq="W-MON")
-                frame = pd.DataFrame({"unique_id": uid, "ds": dates})
-                if method == "chronos":
-                    for j, column in enumerate(("p10", "p50", "p90")):
-                        frame[column] = np.clip(quantiles[j, i], 0, None)
-                elif method == "last_value":
-                    frame["p50"] = y[-1]
-                elif method == "ma4":
-                    frame["p50"] = y[-4:].mean()
-                elif method == "seasonal_naive52":
-                    frame["p50"] = y[-52:][np.arange(horizon) % 52]
-                elif method == "croston_sba":
-                    frame["p50"] = CrostonSBA().forecast(y=y, h=horizon)["mean"]
-                elif method == "adida":
-                    prediction = ADIDAForecaster(horizon=horizon).forecast(str(uid), pd.Series(y))
-                    for column in ("p10", "p50", "p90"):
-                        frame[column] = getattr(prediction, column)
-                pieces.append(frame)
-            return pd.concat(pieces, ignore_index=True)
-        return predict
-    return {name: Model(adapter(name), 52 if name == "seasonal_naive52" else 8)
-            for name in ("chronos", "last_value", "ma4", "seasonal_naive52", "croston_sba", "adida")}
+    adapters = build(["chronos", "last_value", "ma4", "seasonal_naive"], settings)
+    return {
+        "chronos": Model(adapters["chronos"].predict, adapters["chronos"].min_history),
+        "last_value": Model(adapters["last_value"].predict, 8),
+        "ma4": Model(adapters["ma4"].predict, 8),
+        "seasonal_naive52": Model(adapters["seasonal_naive"].predict, 52),
+    }
 
 
 def main():
@@ -252,7 +217,6 @@ def main():
     import torch
     import platform
     from importlib.metadata import version
-    from sanket_ml.inference.zero_shot import get_chronos_pipeline
     parser = argparse.ArgumentParser(description=__doc__)
     root = Path(__file__).resolve().parents[3]
     fixture = root / "docs/audit/2026-10-25-fashion-readiness"
@@ -260,24 +224,19 @@ def main():
     parser.add_argument("--heldout", type=Path, default=fixture / "synthetic-heldout-sales.csv")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
-    settings = MLSettings(device="cpu", zero_shot_num_samples=100)
+    settings = MLSettings(device="cpu")
     torch.set_num_threads(settings.torch_num_threads)
     result = evaluate(load_fixture(args.training, args.heldout), real_models(settings), VALIDATION, TEST, 8)
-    pipeline = get_chronos_pipeline(settings)
-    revision = getattr(pipeline.model.model.config, "_commit_hash", None)
-    if not revision:
-        raise RuntimeError("Cannot identify immutable Chronos model revision")
-    result["execution"] = {"device": "cpu", "model": settings.chronos_repo, "model_revision": revision,
-                           "versions": {name: version(name) for name in ("numpy", "pandas", "torch", "chronos-forecasting", "statsforecast", "transformers")},
+    result["execution"] = {"device": "cpu", "model": settings.chronos_repo, "model_revision": settings.chronos_revision,
+                           "versions": {name: version(name) for name in ("numpy", "pandas", "torch", "chronos-forecasting", "transformers")},
                            "python": platform.python_version(),
                            "censoring": {key: value for key, value in settings.model_dump().items() if key.startswith("censoring_")},
-                           "num_samples": settings.zero_shot_num_samples,
                            "context_weeks": settings.zero_shot_default_context_weeks,
                            "fixtures": {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in (args.training, args.heldout)}}
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "results.json").write_text(json.dumps(result, indent=2, allow_nan=False), encoding="utf-8")
     lines = ["# Rolling-origin fashion evaluation", "", "Synthetic diagnostic only; does not establish Swecha accuracy.", "",
-             f"CPU · {settings.chronos_repo} · 100 samples · seed {SEED} · Monday UTC · 8-week horizon.", "",
+             f"CPU · {settings.chronos_repo} · direct quantiles · seed {SEED} · Monday UTC · 8-week horizon.", "",
              "| Model | Validation WAPE % | Test WAPE % | Test bias % | Interval coverage % | Test points |", "| --- | --- | --- | --- | --- | --- |"]
     for name, report in result["models"].items():
         test = report["test"]
@@ -285,7 +244,7 @@ def main():
     lines.extend(["", "Routing was selected from validation only; test evaluated once after freezing the rule.",
                   f"Selected rule: {result['routing']['selected_rule']}. Production gate: {result['routing']['eligible_for_production']}.",
                   "", "Full per-SKU, cohort, omission, spread and fixture hashes are in results.json.",
-                  "Point-only baselines have no interval coverage; ADIDA intervals are the repository's approximate Poisson intervals."])
+                  "Point-only baselines have no interval coverage."])
     (args.out / "results.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(json.dumps({"models": {k: v['test']['wape'] for k, v in result['models'].items()}, "routing": result['routing']}, indent=2))
 

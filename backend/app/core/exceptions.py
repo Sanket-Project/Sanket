@@ -21,19 +21,9 @@ class InvalidCredentialsError(AuthenticationError):
         super().__init__("Invalid email or password")
 
 
-class TokenExpiredError(AuthenticationError):
-    def __init__(self) -> None:
-        super().__init__("Token has expired")
-
-
 class TokenInvalidError(AuthenticationError):
     def __init__(self) -> None:
         super().__init__("Token is invalid or malformed")
-
-
-class RefreshTokenInvalidError(AuthenticationError):
-    def __init__(self) -> None:
-        super().__init__("Refresh token is invalid or has been revoked")
 
 
 class PermissionDeniedError(SanketBaseError):
@@ -105,12 +95,4 @@ class GxPComplianceError(SanketBaseError):
         super().__init__(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"GxP compliance violation: {detail}",
-        )
-
-
-class DatabaseError(SanketBaseError):
-    def __init__(self, detail: str = "A database error occurred") -> None:
-        super().__init__(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=detail,
         )

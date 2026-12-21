@@ -2,11 +2,11 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from test_policy import FakeDB
+from test_service import context
 
 from app.services.llm.errors import AIError
 from app.services.llm.policy import PolicyStore
-from test_policy import FakeDB
-from test_service import context
 
 
 async def test_configuration_updates_task_flags_and_permissions_without_overwriting_settings(monkeypatch):
@@ -38,7 +38,7 @@ async def test_unknown_task_and_nonboolean_permissions_are_rejected():
     ctx = context()
     db = FakeDB([])
     for patch in [{"tasks": {"send_sql": True}}, {"aggregate_context": "yes"}]:
-        args = dict(enabled=True, tasks={}, sharing="headers_only", aggregate_context=False, product_names=False)
+        args = {"enabled": True, "tasks": {}, "sharing": "headers_only", "aggregate_context": False, "product_names": False}
         with pytest.raises(AIError, match="invalid_input"):
             await PolicyStore(db).configure(ctx, **{**args, **patch})
 

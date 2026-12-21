@@ -176,8 +176,9 @@ class FirebaseVerifier:
         return decoded
 
     def _decode(self, token: str) -> dict[str, Any]:
-        # 1. Try dev token decode first if we are not in production
-        if not self._settings.is_production:
+        # 1. Dev tokens are accepted only in development. Anywhere else an
+        #    HS256 token is as strong as JWT_SECRET's secrecy (audit P2-9).
+        if self._settings.is_development:
             try:
                 decoded = jwt.decode(
                     token,
@@ -260,6 +261,14 @@ class FirebaseVerifier:
             raise TokenVerificationError(
                 "token missing required identity claims (uid/puid/tid/role/ind)"
             )
+        # Firebase records the second factor used at sign-in (for example
+        # "totp"); the platform console requires one (spec 2026-11-27 §4.4).
+        firebase_claims = decoded.get("firebase")
+        second_factor = (
+            firebase_claims.get("sign_in_second_factor")
+            if isinstance(firebase_claims, dict)
+            else None
+        )
         identity = NormalizedIdentity(
             uid=str(uid),
             puid=str(puid),
@@ -268,6 +277,7 @@ class FirebaseVerifier:
             role=str(role),
             ind=str(ind),
             source=source,
+            second_factor=str(second_factor) if second_factor else None,
         )
         # A plural `industries` claim is deliberately NOT surfaced, even when an
         # older token still carries one. It existed so the middleware could
@@ -293,8 +303,8 @@ class FirebaseVerifier:
         Only callable in dev-fallback mode; raises in Firebase mode so it can
         never be used as a backdoor in production.
         """
-        if self._settings.is_production:
-            raise RuntimeError("dev tokens are disabled in production")
+        if not self._settings.is_development:
+            raise RuntimeError("dev tokens exist only in development")
         ttl_minutes = (
             self._settings.jwt_access_token_expire_minutes or _DEV_TOKEN_TTL_MINUTES_DEFAULT
         )
@@ -373,6 +383,52 @@ class FirebaseVerifier:
                 email_verified=False,
             )
             return created.uid
+
+    def create_user_if_absent(
+        self,
+        *,
+        email: str,
+        password: str,
+        display_name: str | None = None,
+    ) -> str | None:
+        """Create a Firebase user for an email nobody has registered yet.
+
+        Returns the new UID, or ``None`` when Firebase already has an account
+        for that email. Never modifies an existing account: public signup must
+        not be able to change a stranger's password (audit 2026-12-15, P1-2).
+        Real mode only -- raises in dev mode.
+        """
+        if not self._settings.firebase_enabled:
+            raise RuntimeError("create_user_if_absent requires Firebase to be configured")
+        self._ensure_admin()
+        from firebase_admin import auth as fb_auth
+
+        try:
+            fb_auth.get_user_by_email(email)
+        except fb_auth.UserNotFoundError:
+            pass
+        else:
+            return None
+        try:
+            created = fb_auth.create_user(
+                email=email,
+                password=password,
+                display_name=display_name,
+                email_verified=False,
+            )
+        except fb_auth.EmailAlreadyExistsError:
+            return None
+        return created.uid
+
+    def delete_user(self, uid: str) -> None:
+        """Delete a Firebase user. Used only to undo a signup that failed
+        after its Firebase account was created. Real mode only."""
+        if not self._settings.firebase_enabled:
+            raise RuntimeError("delete_user requires Firebase to be configured")
+        self._ensure_admin()
+        from firebase_admin import auth as fb_auth
+
+        fb_auth.delete_user(uid)
 
     def get_uid_by_email(self, email: str) -> str | None:
         """Return the Firebase UID for an email, or None if no such user. Real

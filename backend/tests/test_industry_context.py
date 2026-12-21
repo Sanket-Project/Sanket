@@ -36,7 +36,7 @@ def test_agrocenter_sku_attribute_valid() -> None:
 
 
 def test_get_unknown_industry_raises() -> None:
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="toys|Unknown"):
         get_industry_context("toys")
 
 

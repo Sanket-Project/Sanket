@@ -3,7 +3,7 @@
 -- `POST /api/v1/auth/sandbox-session` (the marketing site's "Try the Sandbox"
 -- button) looks up a user by `settings.sandbox_email`, which defaults to
 -- 'sandbox@sanket-dev.com' in the tenant with slug `settings.sandbox_tenant_slug`
--- ('sanket-dev'). That user was never seeded — 004_seed.sql creates only
+-- ('sanket-dev'). That user was never seeded — 010_dev_tenant.sql creates only
 -- 'owner@sanket-dev.com' and 'admin@sanket-dev.com'. The lookup therefore
 -- returned NULL, raised InvalidCredentialsError, and the landing page's primary
 -- CTA responded 401 with "Could not launch sandbox." for every visitor.

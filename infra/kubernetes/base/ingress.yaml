@@ -5,7 +5,7 @@ metadata:
   namespace: sanket
   annotations:
     cert-manager.io/cluster-issuer: letsencrypt-prod
-    nginx.ingress.kubernetes.io/proxy-body-size: "10m"
+    nginx.ingress.kubernetes.io/proxy-body-size: "65m"  # just above the API cap (64 MB)
     nginx.ingress.kubernetes.io/proxy-read-timeout: "120"
     nginx.ingress.kubernetes.io/proxy-send-timeout: "120"
     nginx.ingress.kubernetes.io/ssl-redirect: "true"
@@ -21,6 +21,12 @@ spec:
     - host: app.sanket.example
       http:
         paths:
+          - path: /ws
+            pathType: Exact
+            backend:
+              service:
+                name: backend
+                port: { name: http }
           - path: /api/
             pathType: Prefix
             backend:
@@ -75,13 +81,13 @@ spec:
         - podSelector: { matchLabels: { app: frontend } }
       ports: [{ port: 8000, protocol: TCP }]
   egress:
-    - to: [{ podSelector: { matchLabels: { app: postgres } } }]
+    - to: [{ podSelector: { matchExpressions: [{ key: cnpg.io/poolerName, operator: Exists }] } }]
       ports: [{ port: 5432, protocol: TCP }]
     - to: [{ podSelector: { matchLabels: { app: ml-api } } }]
       ports: [{ port: 8001, protocol: TCP }]
     - to: [{ podSelector: { matchLabels: { app: redis } } }]
       ports: [{ port: 6379, protocol: TCP }]
-    - to: [{ namespaceSelector: {} }]   # External APIs (Firebase, Shopify, Razorpay)
+    - to: [{ ipBlock: { cidr: 0.0.0.0/0, except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16] } }]
       ports:
         - { port: 443, protocol: TCP }
         - { port: 80, protocol: TCP }
@@ -107,16 +113,93 @@ spec:
     # be hit directly from outside the cluster.
     - from:
         - podSelector: { matchLabels: { app: backend } }
+        - podSelector: { matchLabels: { app: forecast-worker } }
       ports: [{ port: 8001, protocol: TCP }]
   egress:
-    - to: [{ podSelector: { matchLabels: { app: postgres } } }]
+    - to: [{ podSelector: { matchExpressions: [{ key: cnpg.io/cluster, operator: Exists }] } }]
       ports: [{ port: 5432, protocol: TCP }]
-    - to: [{ namespaceSelector: {} }]   # huggingface.co downloads
-      ports:
-        - { port: 443, protocol: TCP }
-        - { port: 80, protocol: TCP }
     - to:
         - namespaceSelector: {}
           podSelector: { matchLabels: { k8s-app: kube-dns } }
       ports:
         - { port: 53, protocol: UDP }
+        - { port: 53, protocol: TCP }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-worker-traffic
+  namespace: sanket
+spec:
+  podSelector: { matchExpressions: [{ key: app, operator: In, values: [forecast-worker, release-worker] }] }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector: { matchExpressions: [{ key: cnpg.io/cluster, operator: Exists }] }
+        - podSelector: { matchExpressions: [{ key: cnpg.io/poolerName, operator: Exists }] }
+      ports: [{ port: 5432, protocol: TCP }]
+    - to: [{ podSelector: { matchLabels: { app: redis } } }]
+      ports: [{ port: 6379, protocol: TCP }]
+    - to: [{ podSelector: { matchLabels: { app: ml-api } } }]
+      ports: [{ port: 8001, protocol: TCP }]
+    - to:
+        - namespaceSelector: {}
+          podSelector: { matchLabels: { k8s-app: kube-dns } }
+      ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-forecast-provider
+  namespace: sanket
+spec:
+  podSelector: { matchLabels: { app: forecast-worker } }
+  policyTypes: [Egress]
+  egress:
+    - to: [{ ipBlock: { cidr: 0.0.0.0/0, except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16] } }]
+      ports: [{ port: 443, protocol: TCP }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-cnpg-pooler-traffic
+  namespace: sanket
+spec:
+  podSelector: { matchExpressions: [{ key: cnpg.io/poolerName, operator: Exists }] }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{ podSelector: { matchExpressions: [{ key: app, operator: In, values: [backend, forecast-worker] }] } }]
+      ports: [{ port: 5432, protocol: TCP }]
+  egress:
+    - to: [{ podSelector: { matchExpressions: [{ key: cnpg.io/cluster, operator: Exists }] } }]
+      ports: [{ port: 5432, protocol: TCP }]
+    - to:
+        - namespaceSelector: {}
+          podSelector: { matchLabels: { k8s-app: kube-dns } }
+      ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-cnpg-instance-traffic
+  namespace: sanket
+spec:
+  podSelector: { matchExpressions: [{ key: cnpg.io/cluster, operator: Exists }] }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector: { matchExpressions: [{ key: cnpg.io/cluster, operator: Exists }] }
+        - podSelector: { matchExpressions: [{ key: cnpg.io/poolerName, operator: Exists }] }
+        - podSelector: { matchExpressions: [{ key: app, operator: In, values: [ml-api, release-worker] }] }
+      ports: [{ port: 5432, protocol: TCP }]
+    - from: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: cnpg-system } } }]
+      ports: [{ port: 8000, protocol: TCP }]
+  egress:
+    - to: [{ podSelector: { matchExpressions: [{ key: cnpg.io/cluster, operator: Exists }] } }]
+      ports: [{ port: 5432, protocol: TCP }]
+    - to: [{ ipBlock: { cidr: 0.0.0.0/0 } }]
+      ports: [{ port: 443, protocol: TCP }]
+    - to:
+        - namespaceSelector: {}
+          podSelector: { matchLabels: { k8s-app: kube-dns } }
+      ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]

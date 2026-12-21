@@ -12,7 +12,6 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING
 
-import httpx
 import structlog
 from sqlalchemy import select
 
@@ -40,16 +39,11 @@ class ShopifySalesPoller:
         self.api_version = api_version
         self._task: asyncio.Task | None = None
         self._stop = asyncio.Event()
-        self._http: httpx.AsyncClient | None = None
 
     async def start(self) -> None:
         if self._task is not None:
             return
         self._stop.clear()
-        self._http = httpx.AsyncClient(
-            timeout=30.0,
-            limits=httpx.Limits(max_keepalive_connections=10, max_connections=20),
-        )
         self._task = asyncio.create_task(self._run_loop(), name="shopify-poller")
         log.info("shopify_poller.started", interval_s=self.poll_interval_s)
 
@@ -62,9 +56,6 @@ class ShopifySalesPoller:
             except (asyncio.CancelledError, Exception):
                 pass
             self._task = None
-        if self._http:
-            await self._http.aclose()
-            self._http = None
         log.info("shopify_poller.stopped")
 
     async def _run_loop(self) -> None:
@@ -81,16 +72,21 @@ class ShopifySalesPoller:
 
     async def run_once(self) -> int:
         """Poll every connected Shopify integration once. Returns #connections."""
-        async with self.db.session_no_rls() as session:
-            conns = (
-                await session.scalars(
-                    select(IntegrationConnection).where(
-                        IntegrationConnection.provider == "shopify",
-                        IntegrationConnection.status.in_(("connected", "syncing")),
-                        IntegrationConnection.access_token_encrypted.isnot(None),
-                    )
+        conns: list[IntegrationConnection] = []
+        for tenant_id in await self.db.worker_tenant_ids("shopify"):
+            async with self.db.session(str(tenant_id)) as session:
+                conns.extend(
+                    (
+                        await session.scalars(
+                            select(IntegrationConnection).where(
+                                IntegrationConnection.tenant_id == tenant_id,
+                                IntegrationConnection.provider == "shopify",
+                                IntegrationConnection.status.in_(("connected", "syncing")),
+                                IntegrationConnection.access_token_encrypted.isnot(None),
+                            )
+                        )
+                    ).all()
                 )
-            ).all()
 
         done = 0
         for conn in conns:
@@ -99,7 +95,6 @@ class ShopifySalesPoller:
                     db=self.db,
                     tenant_id=conn.tenant_id,
                     connection=conn,
-                    http_client=self._http,
                     api_version=self.api_version,
                     realtime=self.realtime,
                 )

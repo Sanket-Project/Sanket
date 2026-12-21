@@ -21,7 +21,7 @@ export function ForecastRunStatus({ forecast, refreshing, generating, queued = f
           : refreshing ? "Requesting forecast generation…" : "No saved forecast yet."}
     </p>
     {forecast && stale && <p role="status">Saved forecast is out of date. Wait for a successful refresh before using it with your latest data.</p>}
-    {error && <p role="alert">{forecast ? "Refresh failed; showing the saved forecast. It may not include your latest data. " : "Forecast could not be generated. "}{error}</p>}
+    {error && <p role="alert" data-testid="forecast-error">{forecast ? "Refresh failed; showing the saved forecast. It may not include your latest data. " : "Forecast could not be generated. "}{error}</p>}
     {forecast?.location_status !== "ready" && forecast && <p role="status">
       {forecast.location_reason || (forecast.location_status === "failed" ? "Location split failed; SKU forecasts remain available." : "Preparing location forecasts…")}
     </p>}

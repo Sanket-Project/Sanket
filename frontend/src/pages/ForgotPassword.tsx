@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { Mail, ArrowLeft, CheckCircle2 } from "@/components/ui/icons";
 import { sendPasswordResetEmail } from "firebase/auth";
 import { firebaseAuth, firebaseEnabled } from "@/lib/firebase";
+import { AuthCard } from "@/components/auth/AuthCard";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 
@@ -33,44 +34,19 @@ export const ForgotPasswordPage = () => {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 relative overflow-hidden bg-surface dark:bg-ink-900 transition-colors duration-300">
-      {/* Skip link */}
-      <a
-        href="#forgot-password-form"
-        className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 focus:z-50 focus:px-4 focus:py-2 focus:bg-accent focus:text-white focus:rounded-lg focus:text-sm focus:font-semibold"
-      >
-        Skip to main content
-      </a>
-
-      {/* Decorative orbs */}
-      <div className="absolute top-1/4 left-1/4 w-72 h-72 rounded-full bg-accent/15 blur-3xl pointer-events-none" aria-hidden="true" />
-      <div className="absolute bottom-1/4 right-1/4 w-72 h-72 rounded-full bg-cyan-500/10 blur-3xl pointer-events-none" aria-hidden="true" />
-
-      <main
-        id="forgot-password-form"
-        className="relative w-full max-w-md glass-strong rounded-2xl shadow-2xl overflow-hidden bg-surface/70 dark:bg-[#0d1321]/80 border border-line/50 dark:border-white/10 p-10"
-        role="main"
-      >
-        {/* Brand */}
-        <div className="flex items-center gap-2 mb-8" aria-hidden="true">
-          <div className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-accent shadow-lg shadow-accent-primary/20">
-            <span className="text-lg font-bold text-white font-heading">P</span>
-          </div>
-          <span className="text-xl font-bold tracking-tight text-content dark:text-content font-heading">SANKET</span>
-        </div>
-
+    <AuthCard id="forgot-password-form">
         {sent ? (
           /* Success state */
-          <div className="text-center space-y-4" role="alert" aria-live="polite">
+          <div className="text-center space-y-2" role="status">
             <div className="flex justify-center">
-              <CheckCircle2 size={48} className="text-emerald-500" aria-hidden="true" />
+              <CheckCircle2 size={48} className="text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
             </div>
-            <h1 className="text-2xl font-bold text-content dark:text-content font-heading">
+            <h1 className="text-2xl font-bold text-content font-heading">
               Check your email
             </h1>
-            <p className="text-sm text-content-muted dark:text-content-subtle leading-relaxed">
+            <p className="text-sm text-content-muted leading-relaxed">
               We sent a password reset link to{" "}
-              <strong className="text-content dark:text-content">{email}</strong>.
+              <strong className="text-content">{email}</strong>.
               The link expires in 1 hour.
             </p>
             <p className="text-xs text-content-subtle">
@@ -78,7 +54,7 @@ export const ForgotPasswordPage = () => {
               <button
                 type="button"
                 onClick={() => { setSent(false); setEmail(""); }}
-                className="text-accent dark:text-accent font-medium hover:underline"
+                className="text-accent font-medium hover:underline"
               >
                 try a different address
               </button>
@@ -86,7 +62,7 @@ export const ForgotPasswordPage = () => {
             </p>
             <Link
               to="/login"
-              className="mt-4 inline-flex items-center gap-2 text-sm text-accent dark:text-accent font-semibold hover:underline"
+              className="mt-4 inline-flex items-center gap-2 text-sm text-accent font-semibold hover:underline"
             >
               <ArrowLeft size={14} aria-hidden="true" />
               Back to sign in
@@ -94,12 +70,12 @@ export const ForgotPasswordPage = () => {
           </div>
         ) : (
           /* Request form */
-          <form onSubmit={onSubmit} className="space-y-5" aria-label="Forgot password form" noValidate>
+          <form onSubmit={onSubmit} className="space-y-2.5" aria-label="Forgot password form" noValidate>
             <div className="space-y-1">
-              <h1 className="text-2xl font-bold text-content dark:text-content font-heading">
+              <h1 className="text-2xl font-bold text-content font-heading">
                 Forgot password?
               </h1>
-              <p className="text-xs text-content-muted dark:text-content-subtle">
+              <p className="text-xs text-content-muted">
                 Enter the email associated with your account and we'll send you a reset link.
               </p>
             </div>
@@ -131,7 +107,7 @@ export const ForgotPasswordPage = () => {
             <div className="text-center">
               <Link
                 to="/login"
-                className="inline-flex items-center gap-1.5 text-xs text-content-muted hover:text-accent dark:hover:text-accent font-medium transition-colors"
+                className="inline-flex items-center gap-1.5 text-xs text-content-muted hover:text-accent font-medium transition-colors duration-fast ease-standard"
                 aria-label="Return to sign in page"
               >
                 <ArrowLeft size={12} aria-hidden="true" />
@@ -140,7 +116,6 @@ export const ForgotPasswordPage = () => {
             </div>
           </form>
         )}
-      </main>
-    </div>
+    </AuthCard>
   );
 };

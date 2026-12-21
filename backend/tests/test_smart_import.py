@@ -262,3 +262,45 @@ async def test_rows_with_an_item_code_but_no_style_are_kept(app_role_db):
     plan = (await plan_files(app_role_db, None, ctx, SECRET, [("stock.csv", content)]))["files"][0]
     assert [(e["row"], e["reason"]) for e in plan["exclusions"]] == [(5, "no_item")]
     assert plan["preview"]["source_rows"] == 4
+
+
+CATALOGUE = (
+    b'"Style Code","SKU Code","Item Description","Brand","MRP"\n'
+    b'"SWF-SAR-001","SWF-SAR-001-TRQ-OS","Ishani Chanderi Silk Paisley Motif Saree - Turquoise / One Size",'
+    b'"Swecha Fashions","1999"\n'
+    b'"SWF-SAR-001","SWF-SAR-001-WIN-OS","Ishani Chanderi Silk Paisley Motif Saree - Wine / One Size",'
+    b'"Swecha Fashions","1999"\n'
+)
+
+
+async def test_a_file_with_its_own_sku_codes_keeps_them(app_role_db):
+    """SANKET Dev Tenant, 2026-12-01: a SKU file's real codes were replaced by
+    codes built from the description, so its 1,199 SKUs never met their sales.
+    Only a piece code (Stock No, barcode) is grouped into a variant SKU."""
+    from app.services.integrations.smart_import import confirm_plan, plan_files
+    ctx = await seed(app_role_db)
+    plan = (await plan_files(app_role_db, None, ctx, SECRET, [("skus.csv", CATALOGUE)]))["files"][0]
+    sku_column = next(c["id"] for c in plan["columns"] if c["label"] == "SKU Code")
+    assert plan["decision"]["mapping"]["sku"] == sku_column
+    assert plan["decision"]["transforms"]["group_pieces"] is False
+
+    await confirm_plan(app_role_db, ctx, SECRET, "skus.csv", CATALOGUE, plan["plan_token"], plan["decision"])
+    assert await scalar(app_role_db, ctx, "SELECT count(*) FROM skus WHERE tenant_id=:t") == 2
+    colour = await scalar(app_role_db, ctx, """SELECT attributes->>'color' FROM skus
+        WHERE tenant_id=:t AND sku_code='SWF-SAR-001-TRQ-OS'""")
+    assert colour.upper() == "TURQUOISE"
+
+
+async def test_a_stock_report_groups_its_skus_under_one_product_per_brand_style(app_role_db):
+    # Smart import used to hang every SKU off the "Imported items" catch-all.
+    from app.services.integrations.smart_import import confirm_plan, plan_files
+    ctx = await seed(app_role_db)
+    plan = (await plan_files(app_role_db, None, ctx, SECRET, [("stock.csv", STOCK)]))["files"][0]
+    decision = {**plan["decision"], "size_map": {"0L": "L"}}
+    result = await confirm_plan(app_role_db, ctx, SECRET, "stock.csv", STOCK, plan["plan_token"], decision)
+    assert result["destinations"]["products"]["products_created"] == 2
+    async with app_role_db.session(str(ctx.tenant_id)) as s:
+        rows = dict((await s.execute(text(
+            "SELECT k.sku_code, p.external_id FROM skus k JOIN products p ON p.id = k.product_id WHERE k.tenant_id = :t"
+        ), {"t": ctx.tenant_id})).all())
+    assert rows == {"SUKANYA-49159-WHITE-L": "SUKANYA-49159", "MYVI-0007-0L": "MYVI-0007"}

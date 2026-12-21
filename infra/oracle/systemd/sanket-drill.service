@@ -1,0 +1,12 @@
+[Unit]
+Description=SANKET weekly restore drill
+Requires=docker.service
+After=docker.service
+
+[Service]
+TimeoutStartSec=2h
+Type=oneshot
+User=sanket
+Group=sanket
+WorkingDirectory=/opt/sanket
+ExecStart=/opt/sanket/bin/restore-drill.sh

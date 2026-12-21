@@ -1,0 +1,161 @@
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=DM+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+  .mk { --canvas:#EEF1F6; --text:#15171C; --muted:#545A68; --sub:#7A8090; --line:rgba(21,23,28,.08); --accent:#2F54EB; --accent-soft:#E6EBFD;
+        --pane:rgba(255,255,255,.7); --blur:18px; --wash:.45;
+        position:relative; overflow:hidden; border-radius:14px; height:620px; display:flex; font-family:'DM Sans',system-ui,sans-serif; color:var(--text); background:var(--canvas); font-size:12px; border:1px solid #d1d1d6; }
+  .mk.vivid { --pane:rgba(255,255,255,.42); --blur:28px; --wash:1; --canvas:#DCE3F4; }
+  .mk.vivid .bg { filter:saturate(1.35); }
+  .mk.layers { --wash:.45; }
+  .mk .bg { position:absolute; inset:0; pointer-events:none; opacity:var(--wash);
+    background:
+      radial-gradient(38% 46% at 18% 12%, #6F8BFF 0%, transparent 70%),
+      radial-gradient(34% 40% at 88% 18%, #5ED6C3 0%, transparent 70%),
+      radial-gradient(40% 50% at 70% 92%, #9C8CFF 0%, transparent 72%),
+      radial-gradient(30% 40% at 30% 85%, #7FD0FF 0%, transparent 70%); }
+  .mk .glass { background:var(--pane); backdrop-filter:blur(var(--blur)) saturate(170%); -webkit-backdrop-filter:blur(var(--blur)) saturate(170%);
+    border:1px solid rgba(255,255,255,.65); box-shadow:0 1px 0 rgba(255,255,255,.7) inset, 0 8px 28px -14px rgba(30,40,80,.28); }
+  .mk.layers .card.glass { background:#fff; backdrop-filter:none; border:1px solid #DDE0E6; box-shadow:0 1px 2px rgba(20,24,40,.05); }
+  .mk aside { position:relative; z-index:2; width:188px; margin:10px 0 10px 10px; border-radius:16px; padding:12px 10px; display:flex; flex-direction:column; gap:2px; }
+  .mk .logo { display:flex; align-items:center; gap:8px; font-weight:700; font-size:14px; padding:2px 6px 10px; }
+  .mk .logo i { width:24px; height:24px; border-radius:7px; background:linear-gradient(135deg,#2F54EB,#5ED6C3); display:block; }
+  .mk .grp { font-size:10.5px; font-weight:600; color:var(--sub); padding:12px 8px 4px; letter-spacing:.01em; }
+  .mk aside a { display:flex; align-items:center; gap:9px; padding:7px 8px; border-radius:9px; color:var(--muted); font-weight:500; text-decoration:none; }
+  .mk aside a svg { width:15px; height:15px; flex:none; }
+  .mk aside a.on { background:rgba(47,84,235,.12); color:var(--accent); font-weight:600; }
+  .mk aside a .b { margin-left:auto; background:#E5484D; color:#fff; border-radius:99px; font-size:9.5px; padding:1px 6px; font-weight:700; }
+  .mk aside .sp { flex:1; }
+  .mk .col { position:relative; z-index:1; flex:1; min-width:0; display:flex; flex-direction:column; padding:10px; gap:10px; }
+  .mk header { border-radius:14px; height:44px; display:flex; align-items:center; gap:10px; padding:0 10px 0 14px; }
+  .mk header .crumb { font-weight:600; font-size:13px; }
+  .mk header .crumb span { color:var(--sub); font-weight:500; }
+  .mk .search { margin-left:auto; display:flex; align-items:center; gap:7px; height:28px; width:210px; padding:0 6px 0 9px; border-radius:8px; background:rgba(255,255,255,.55); border:1px solid var(--line); color:var(--sub); }
+  .mk .search svg { width:13px; height:13px; }
+  .mk kbd { margin-left:auto; font:500 10px 'DM Mono',monospace; border:1px solid var(--line); background:#fff; border-radius:5px; padding:1px 5px; color:var(--muted); }
+  .mk .chip { padding:4px 9px; border-radius:99px; background:rgba(255,255,255,.6); border:1px solid var(--line); font-weight:600; color:var(--muted); font-size:11px; }
+  .mk .ib { width:28px; height:28px; border-radius:8px; display:grid; place-items:center; color:var(--muted); }
+  .mk .ib svg { width:15px; height:15px; }
+  .mk .av { width:28px; height:28px; border-radius:99px; background:var(--accent); color:#fff; display:grid; place-items:center; font-weight:700; font-size:10.5px; }
+  .mk main { flex:1; min-height:0; overflow:hidden; display:flex; flex-direction:column; gap:10px; }
+  .mk .card { border-radius:16px; padding:14px 16px; }
+  .mk .hero { display:grid; grid-template-columns:1fr 210px; gap:16px; padding:16px 18px; }
+  .mk .eyebrow { display:flex; align-items:center; gap:6px; font-size:11px; color:var(--muted); font-weight:500; }
+  .mk .eyebrow .dot { width:6px; height:6px; border-radius:99px; background:#2FB37A; }
+  .mk .eyebrow .pill { background:var(--accent-soft); color:var(--accent); padding:2px 7px; border-radius:99px; font-weight:600; }
+  .mk h1 { font-size:21px; line-height:1.25; margin:6px 0 2px; font-weight:600; letter-spacing:-.01em; }
+  .mk h1 b { color:var(--accent); font-weight:700; }
+  .mk .lede { color:var(--muted); font-size:12px; }
+  .mk .up { color:#13824F; font-weight:600; }
+  .mk svg.chart { width:100%; height:150px; margin-top:8px; display:block; }
+  .mk .facts { display:flex; flex-direction:column; gap:8px; }
+  .mk .fact { border-radius:12px; padding:9px 11px; background:rgba(255,255,255,.5); border:1px solid var(--line); }
+  .mk.layers .fact { background:#F6F7F9; }
+  .mk .fact p { color:var(--sub); font-size:10.5px; }
+  .mk .fact strong { display:block; font-size:15px; font-weight:600; margin-top:1px; }
+  .mk .fact small { color:var(--muted); font-size:10.5px; }
+  .mk .ctas { display:flex; gap:8px; margin-top:auto; }
+  .mk .cta { position:relative; overflow:hidden; height:34px; border:0; border-radius:10px; padding:0 14px; font:600 12px 'DM Sans'; color:#fff; cursor:pointer;
+    background:linear-gradient(180deg,#3D61F2,#2747D6); box-shadow:0 6px 16px -6px rgba(47,84,235,.6), inset 0 1px 0 rgba(255,255,255,.25); transition:transform .18s, box-shadow .18s, background .25s; width:100%; }
+  .mk .cta .t { display:block; transition:transform .28s cubic-bezier(.2,.8,.2,1), opacity .2s; }
+  .mk .cta .t2 { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; gap:6px; transform:translateY(110%); opacity:0; transition:transform .28s cubic-bezier(.2,.8,.2,1), opacity .2s; }
+  .mk .cta:hover { transform:translateY(-1px); background:linear-gradient(180deg,#1FA971,#12865A); box-shadow:0 10px 22px -8px rgba(19,134,90,.65), inset 0 1px 0 rgba(255,255,255,.25); }
+  .mk .cta:hover .t { transform:translateY(-110%); opacity:0; }
+  .mk .cta:hover .t2 { transform:none; opacity:1; }
+  .mk .ghost { height:34px; border-radius:10px; padding:0 12px; border:1px solid var(--line); background:rgba(255,255,255,.6); font:600 12px 'DM Sans'; color:var(--text); white-space:nowrap; }
+  .mk .sec { font-size:11px; font-weight:600; color:var(--sub); margin:2px 2px -4px; display:flex; gap:6px; align-items:center; }
+  .mk .sec em { font-style:normal; background:var(--accent); color:#fff; width:16px; height:16px; border-radius:99px; display:grid; place-items:center; font-size:9.5px; }
+  .mk .row { display:grid; grid-template-columns:1.25fr 1fr 1fr; gap:10px; }
+  .mk .row h3 { font-size:12.5px; font-weight:600; }
+  .mk .row .big { font-size:20px; font-weight:700; margin-top:4px; }
+  .mk .row .note { color:var(--muted); font-size:11px; }
+  .mk .split { display:flex; height:8px; border-radius:99px; overflow:hidden; margin:8px 0 5px; }
+  .mk .split i { display:block; height:100%; } .mk .split i:nth-child(1){ background:#15171C; width:46%; } .mk .split i:nth-child(2){ background:#9AA3B5; width:16%; } .mk .split i:nth-child(3){ background:var(--accent); flex:1; }
+  .mk .acc { border-radius:12px; padding:10px 14px; display:flex; align-items:center; gap:8px; font-weight:600; font-size:12px; }
+  .mk .acc .ch { color:var(--sub); }
+  .mk .acc .tag { margin-left:auto; font-weight:500; color:var(--muted); font-size:11px; }
+  .mk .warn { background:#FFF3DB; color:#8A5A00; border-radius:99px; padding:1px 7px; font-size:10.5px; font-weight:600; }
+  .vlabel { display:flex; align-items:baseline; gap:10px; margin:22px 0 8px; }
+  .vlabel h3 { font-size:16px; }
+  .vlabel p { color:var(--text-secondary); font-size:13px; }
+</style>
+
+<h2>How strong should the frosted glass be?</h2>
+<p class="subtitle">Same screen, three glass levels. The figures are made-up examples, not your data. <b>Hover the blue "Plan my next order" button</b> to see the win animation.</p>
+
+<div class="options" style="margin-top:14px">
+  <div class="option" data-choice="subtle" onclick="toggleSelect(this)"><div class="letter">A</div><div class="content"><h3>Subtle frost (my recommendation)</h3><p>Soft cobalt and mint light behind everything. Every panel is frosted, but numbers stay crisp on a mostly-white surface.</p></div></div>
+  <div class="option" data-choice="vivid" onclick="toggleSelect(this)"><div class="letter">B</div><div class="content"><h3>Vivid frost</h3><p>Stronger colour behind, more see-through panels. More "desktop app" wow, a bit less calm for dense tables.</p></div></div>
+  <div class="option" data-choice="layers" onclick="toggleSelect(this)"><div class="letter">C</div><div class="content"><h3>Glass on layers only</h3><p>Nav, top bar and pop-ups are frosted; content cards stay solid white. Most restrained.</p></div></div>
+</div>
+
+<div class="vlabel"><h3>A · Subtle frost</h3><p>Recommended</p></div>
+<div class="mk subtle" data-mock></div>
+<div class="vlabel"><h3>B · Vivid frost</h3></div>
+<div class="mk vivid" data-mock></div>
+<div class="vlabel"><h3>C · Glass on layers only</h3></div>
+<div class="mk layers" data-mock></div>
+
+<template id="mock-tpl">
+  <div class="bg"></div>
+  <aside class="glass">
+    <div class="logo"><i></i>Sanket</div>
+    <div class="grp">Forecasting</div>
+    <a class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>Dashboard</a>
+    <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-7"/></svg>Forecasts</a>
+    <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18M16 10a4 4 0 0 1-8 0"/></svg>Buying sheet</a>
+    <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>Decisions<span class="b">3</span></a>
+    <div class="grp">Stock</div>
+    <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg>Catalog</a>
+    <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 21V8l9-5 9 5v13"/><path d="M7 21v-8h10v8M7 17h10"/></svg>Inventory<span class="b">2</span></a>
+    <div class="grp">Insights</div>
+    <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Analytics</a>
+    <div class="sp"></div>
+    <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4"/></svg>Data &amp; connections</a>
+    <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings</a>
+  </aside>
+  <div class="col">
+    <header class="glass">
+      <div class="crumb"><span>Forecasting /</span> Dashboard</div>
+      <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Search or jump to…<kbd>Ctrl K</kbd></div>
+      <span class="chip">Apparel &amp; Fashion</span>
+      <span class="ib"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg></span>
+      <span class="av">JR</span>
+    </header>
+    <main>
+      <div class="sec"><em>1</em>What we predict</div>
+      <section class="card glass hero">
+        <div style="display:flex;flex-direction:column;min-width:0">
+          <div class="eyebrow"><span class="dot"></span><span class="pill">Hybrid forecast</span> Next 12 weeks · updated today, 09:02</div>
+          <h1>About <b>14,200 units</b> will sell in the next 12 weeks</h1>
+          <p class="lede"><span class="up">▲ 8% more</span> than the last 12 weeks. Busiest week: 22 Dec.</p>
+          <svg class="chart" viewBox="0 0 600 150" preserveAspectRatio="none">
+            <defs><linearGradient id="bandg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#2F54EB" stop-opacity=".22"/><stop offset="1" stop-color="#2F54EB" stop-opacity=".06"/></linearGradient></defs>
+            <g stroke="rgba(21,23,28,.07)"><line x1="0" x2="600" y1="30" y2="30"/><line x1="0" x2="600" y1="70" y2="70"/><line x1="0" x2="600" y1="110" y2="110"/></g>
+            <path d="M300 92 L340 80 L380 70 L420 58 L460 40 L500 30 L540 46 L580 60 L600 66 L600 110 L580 104 L540 92 L500 80 L460 86 L420 98 L380 106 L340 112 L300 104 Z" fill="url(#bandg)"/>
+            <path d="M0 110 L40 104 L80 112 L120 96 L160 100 L200 88 L240 94 L280 90 L300 98" fill="none" stroke="#15171C" stroke-width="2.2"/>
+            <path d="M300 98 L340 96 L380 88 L420 78 L460 63 L500 55 L540 69 L580 82 L600 86" fill="none" stroke="#2F54EB" stroke-width="2.4" stroke-dasharray="6 4"/>
+            <line x1="300" x2="300" y1="12" y2="140" stroke="#2F54EB" stroke-opacity=".5" stroke-dasharray="2 3"/>
+          </svg>
+          <div style="display:flex;gap:14px;font-size:10.5px;color:var(--muted);margin-top:4px"><span>━ Recorded sales</span><span style="color:#2F54EB">┅ Expected</span><span style="color:#2F54EB;opacity:.7">▇ Likely range</span><span style="margin-left:auto">Dotted line = today</span></div>
+        </div>
+        <div class="facts">
+          <div class="fact"><p>Busiest week</p><strong>1,640 units</strong><small>w/c 22 Dec</small></div>
+          <div class="fact"><p>How sure we are</p><strong>142 of 180 SKUs</strong><small>have a confident forecast</small></div>
+          <div class="fact"><p>How it's made</p><strong style="font-size:12.5px">ML model + market trends</strong><small>Chronos baseline, trend-adjusted</small></div>
+          <div class="ctas" style="flex-direction:column">
+            <button class="cta"><span class="t">Plan my next order →</span><span class="t2">✓ You're ahead of demand</span></button>
+          </div>
+        </div>
+      </section>
+      <div class="sec"><em>2</em>What to do about it</div>
+      <div class="row">
+        <section class="card glass"><h3>Buy plan</h3><div class="big">Make 8,837 units</div><div class="split"><i></i><i></i><i></i></div><p class="note">46% covered by stock · 16% on order · rest to make</p></section>
+        <section class="card glass"><h3>Top decision</h3><div class="big" style="font-size:15px">Reorder KUR-104 · 240 units</div><p class="note">6 days of stock left, 14-day lead time</p></section>
+        <section class="card glass"><h3>Stock at risk</h3><div class="big">7 SKUs</div><p class="note">will run out before new stock arrives</p></section>
+      </div>
+      <div class="acc glass card"><span class="ch">▸</span>Can you trust this forecast? <span class="warn">2 warnings</span><span class="tag">Data health · confidence · lead times</span></div>
+    </main>
+  </div>
+</template>
+<script>
+  (function(){ var t=document.getElementById('mock-tpl'); document.querySelectorAll('[data-mock]').forEach(function(el){ el.appendChild(t.content.cloneNode(true)); }); })();
+</script>

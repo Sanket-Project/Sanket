@@ -89,10 +89,24 @@ def _parse_woocommerce_dt(value: str | None) -> datetime:
         return datetime.now(tz=UTC)
 
 
+#: Order statuses that are not demand: unpaid, failed, undone or never placed.
+#: A denylist, because shops add their own paid statuses ("shipped", ...).
+NOT_DEMAND_STATUSES = frozenset(
+    {"pending", "failed", "cancelled", "refunded", "checkout-draft", "draft", "trash"}
+)
+
+
 def order_to_sale_rows(
     order: dict, external_to_sku: dict[str, uuid.UUID], industry: str
 ) -> list[dict]:
-    """Map a WooCommerce order's line items to `historical_sales` rows."""
+    """Map a WooCommerce order's line items to `historical_sales` rows.
+
+    Orders whose status is unpaid, failed, cancelled, fully refunded or a draft
+    give no rows. Partial refunds are not subtracted: the order payload carries
+    no per-line refunded quantity.
+    """
+    if order.get("status") in NOT_DEMAND_STATUSES:
+        return []
     sale_time = _parse_woocommerce_dt(order.get("date_created_gmt") or order.get("date_created"))
     rows: list[dict] = []
     order_id = order.get("id")

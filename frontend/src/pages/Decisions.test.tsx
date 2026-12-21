@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Decision, DecisionListResponse } from "@/api/decisions";
 
@@ -53,9 +53,28 @@ it("labels readiness as points and service levels as unvalidated targets", async
   renderPage();
   expect(await screen.findByText("72/100 readiness")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", {name:/show working/i}));
-  expect(screen.getByText(/target, not a measured guarantee/)).toBeInTheDocument();
+  expect(screen.getByText(/planning-window service level is a model target/i)).toBeInTheDocument();
   expect(screen.getByText(/independent weekly errors/)).toBeInTheDocument();
   expect(screen.queryByText(/lets you hit the same/)).not.toBeInTheDocument();
+});
+
+it("shows the reorder point, purchase buffer and shelf-life limit in the saved working", async () => {
+  const item = decision();
+  item.inputs = {
+    ...item.inputs, reorder_point_units: 34, protection_safety_stock_units: 12,
+    lead_time_std_days: 2.4, shelf_life_days: 21, shelf_life_cap_units: 52,
+    weekly_interval_validation: "held_out_empirical",
+  };
+  api.list.mockResolvedValue(listOf([item]));
+  renderPage();
+
+  fireEvent.click(await screen.findByRole("button", { name: /show working/i }));
+
+  expect(screen.getByText("Reorder point").nextElementSibling).toHaveTextContent("34 units");
+  expect(screen.getByText("Protection-window buffer").nextElementSibling).toHaveTextContent("12 units");
+  expect(screen.getByText("Lead-time standard deviation").nextElementSibling).toHaveTextContent("2.4 days");
+  expect(screen.getByText("Shelf-life cap").nextElementSibling).toHaveTextContent("52 units");
+  expect(screen.getByText(/weekly interval coverage was checked on held-out data/i)).toBeInTheDocument();
 });
 
 it("keeps accepted-order details usable when frozen planning inputs are incomplete", async () => {
@@ -191,4 +210,32 @@ describe("Decisions page (deep audit F3, F6, F8, F14)", () => {
     expect(await screen.findByText(/KURTI-M/)).toBeInTheDocument();
     expect(screen.getByText(/last updated 40 days ago/)).toBeInTheDocument();
   });
+});
+
+it("states missing money as unavailable with its reason, never as zero", async () => {
+  api.list.mockResolvedValue(listOf([decision()], { capital_committed: null }));
+  renderPage();
+  const tile = (await screen.findByText("Capital committed")).closest("div.group") as HTMLElement;
+  expect(within(tile).getByText("—")).toBeInTheDocument();
+  expect(within(tile).getByText(/Needs unit cost/)).toBeInTheDocument();
+  expect(screen.queryByText("₹0")).not.toBeInTheDocument();
+});
+
+it("filters by status with a labelled radio group and retries a failed load by name", async () => {
+  api.list.mockRejectedValueOnce(new Error("down")).mockResolvedValue(listOf([decision()]));
+  renderPage();
+  const alert = await screen.findByRole("alert");
+  fireEvent.click(within(alert).getByRole("button", { name: "Retry decisions" }));
+  expect(await screen.findByText("Raise a purchase order for 60 units")).toBeInTheDocument();
+  const status = screen.getByRole("radiogroup", { name: "Decision status" });
+  fireEvent.click(within(status).getByRole("radio", { name: "Accepted" }));
+  await waitFor(() => expect(api.list).toHaveBeenLastCalledWith(expect.objectContaining({ status: "accepted" })));
+});
+
+it("does not mark cover as short when the lead time is unknown", async () => {
+  api.list.mockResolvedValue(listOf([decision({ inputs: { ...decision().inputs, lead_time_days: undefined as unknown as number, days_of_cover: 0 } })]));
+  renderPage();
+  // 0 days against an unknown lead time: the old `lead_time_days ?? 0` compared 0 <= 0 and painted it as short.
+  const cover = await screen.findByText("0 days");
+  expect(cover).not.toHaveClass("text-rose-600");
 });

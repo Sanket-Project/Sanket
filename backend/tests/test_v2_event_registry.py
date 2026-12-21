@@ -2,27 +2,27 @@
 
 from __future__ import annotations
 
-import uuid
 from datetime import UTC, datetime
 from decimal import Decimal
+
 import pytest
-from sqlalchemy import text
 from test_import_confirmation import seed
 
 from app.services.integrations.v2.catalog import ValidationError
 from app.services.integrations.v2.event_registry import EventRegistryService
-from app.services.integrations.v2.sales_returns import ValidatedSale, ValidatedReturn
+from app.services.integrations.v2.sales_returns import ValidatedReturn, ValidatedSale
 
 
-@pytest.mark.parametrize('net,tax,allocations', [
+@pytest.mark.parametrize(('net', 'tax', 'allocations'), [
     ('10.00', '0.50', [('3.33', '0.17'), ('3.33', '0.17'), ('3.34', '0.16')]),
     ('0.00', '0.00', [('0.00', '0.00')] * 3),
 ])
 async def test_quantity_allocation_and_final_remainder(app_role_db, net, tax, allocations):
     from dataclasses import replace
     from pathlib import Path
+
     from app.services.integrations.v2.contracts import parse_v2_csv
-    from app.services.integrations.v2.sales_returns import validate_sale_row, validate_return_row
+    from app.services.integrations.v2.sales_returns import validate_return_row, validate_sale_row
 
     samples = Path(__file__).resolve().parents[2] / 'docs/audit/2026-10-28-retail-v2/samples'
     sale_row = parse_v2_csv((samples / 'sales_v2_SAMPLE_ONLY.csv').read_bytes())[1][0]

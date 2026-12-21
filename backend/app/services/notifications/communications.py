@@ -60,6 +60,8 @@ async def deliver_email(
     confirm,
     config,
     attachment=None,
+    attachment_name="sanket-roi.pdf",
+    attachment_mime="application/pdf",
     weekly=False,
     eligibility=None,
 ):
@@ -68,12 +70,11 @@ async def deliver_email(
     if not isinstance(key, str) or not 1 <= len(key) <= 160:
         raise ValueError("Invalid delivery identity")
     recipient = address(recipient)
-    digest = hashlib.sha256(
-        json.dumps(
-            [recipient, subject, body, hashlib.sha256(attachment or b"").hexdigest()],
-            ensure_ascii=False,
-        ).encode()
-    ).hexdigest()
+    content = [recipient, subject, body, hashlib.sha256(attachment or b"").hexdigest()]
+    # Keep existing ROI delivery identities stable while binding custom attachments.
+    if attachment and (attachment_name, attachment_mime) != ("sanket-roi.pdf", "application/pdf"):
+        content.extend([attachment_name, attachment_mime])
+    digest = hashlib.sha256(json.dumps(content, ensure_ascii=False).encode()).hexdigest()
     lease = uuid.uuid4()
     params = {"tid": tenant_id, "uid": user_id, "key": key, "digest": digest, "lease": lease}
 
@@ -152,7 +153,15 @@ async def deliver_email(
         asyncio.run_coroutine_threadsafe(begin_dispatch(), loop).result(timeout=15)
 
     state = await asyncio.to_thread(
-        send_email, config, recipient, subject, body, attachment, before_dispatch
+        send_email,
+        config,
+        recipient,
+        subject,
+        body,
+        attachment,
+        before_dispatch,
+        attachment_name=attachment_name,
+        attachment_mime=attachment_mime,
     )
     async with db.session(str(tenant_id)) as session:
         await session.execute(

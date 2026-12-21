@@ -30,10 +30,13 @@ from sqlalchemy.exc import IntegrityError
 from starlette.concurrency import run_in_threadpool
 
 from app.config import Settings, get_settings
+from app.core.database import advisory_xact_lock
 from app.core.exceptions import (
+    AuthenticationError,
     ConflictError,
     InvalidCredentialsError,
     NotFoundError,
+    PermissionDeniedError,
     TenantSuspendedError,
     TokenInvalidError,
 )
@@ -46,6 +49,7 @@ from app.core.login_attempt import (
     record_failure,
     record_success,
 )
+from app.core.member_access import forget_member_access
 from app.core.security import hash_password, verify_password
 from app.middleware.rate_limit import client_ip_from_request
 from app.models.enums import TenantStatus
@@ -64,7 +68,7 @@ from app.schemas.auth import (
 )
 from app.schemas.onboarding import default_onboarding_state, load_onboarding_state
 from app.services import audit
-from app.services.workspace import create_tenant
+from app.services.workspace import create_tenant, is_reserved_slug
 
 log = structlog.get_logger(__name__)
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -106,7 +110,7 @@ async def session(request: Request, settings: SettingsDep) -> SessionInfo:
     try:
         identity = await run_in_threadpool(get_verifier().verify_identity, token)
     except TokenVerificationError as exc:
-        log.info("auth.session.verify_failed", error=str(exc))
+        log.info("auth.session.verify_failed", error=type(exc).__name__)
         raise TokenInvalidError() from exc
 
     uid = str(identity.get("uid") or identity.get("sub") or "")
@@ -114,9 +118,32 @@ async def session(request: Request, settings: SettingsDep) -> SessionInfo:
     puid = identity.get("puid")
     if not uid:
         raise TokenInvalidError()
+    # An email address may only find an existing account once its owner has
+    # proven they control it. Firebase lets anyone create an identity for any
+    # address, so an unverified (or absent) email_verified claim must never
+    # link that identity to someone else's account (audit 2026-12-15, P1-1).
+    email_trusted = not settings.firebase_enabled or identity.get("email_verified") is True
+    lookup_email = email if email_trusted else None
 
     db = request.app.state.db
-    async with db.session_no_rls() as db_session:
+    resolved_tenant = None
+    for kind, key in (
+        ("uid", uid),
+        ("user_id", str(puid) if puid else None),
+        ("email", lookup_email),
+    ):
+        if key:
+            resolved_tenant = await db.lookup_tenant(kind, key)
+            if resolved_tenant is not None:
+                break
+    if (
+        resolved_tenant is None
+        and lookup_email
+        and settings.is_development
+        and settings.public_signup_enabled
+    ):
+        resolved_tenant = await db.lookup_tenant("slug", "sanket-dev")
+    async with db.session(str(resolved_tenant) if resolved_tenant else None) as db_session:
         # Resolve the user: Firebase UID first, then SANKET id (dev token), then
         # email (first-login backfill before the UID is linked).
         user_row: User | None = None
@@ -127,10 +154,15 @@ async def session(request: Request, settings: SettingsDep) -> SessionInfo:
                 user_row = await db_session.get(User, uuid.UUID(str(puid)))
             except (ValueError, TypeError):
                 user_row = None
-        if user_row is None and email:
-            user_row = await db_session.scalar(select(User).where(User.email == email))
+        if user_row is None and lookup_email:
+            user_row = await db_session.scalar(select(User).where(User.email == lookup_email))
 
-        if user_row is None and email and not settings.is_production and settings.public_signup_enabled:
+        if (
+            user_row is None
+            and lookup_email
+            and settings.is_development
+            and settings.public_signup_enabled
+        ):
             tenant_row = await db_session.scalar(select(Tenant).where(Tenant.slug == "sanket-dev"))
             if tenant_row is not None:
                 from app.models.enums import UserRole
@@ -138,9 +170,9 @@ async def session(request: Request, settings: SettingsDep) -> SessionInfo:
                 candidate = User(
                     id=uuid.uuid4(),
                     tenant_id=tenant_row.id,
-                    email=email,
+                    email=lookup_email,
                     firebase_uid=uid,
-                    full_name=identity.get("name") or email.split("@")[0].capitalize(),
+                    full_name=identity.get("name") or lookup_email.split("@")[0].capitalize(),
                     role=UserRole.admin,
                     is_active=True,
                 )
@@ -155,7 +187,7 @@ async def session(request: Request, settings: SettingsDep) -> SessionInfo:
                     user_row = candidate
                     log.info(
                         "auth.session.auto_provision",
-                        email=email,
+                        user_id=str(candidate.id),
                         uid=uid,
                         tenant_slug="sanket-dev",
                     )
@@ -163,7 +195,10 @@ async def session(request: Request, settings: SettingsDep) -> SessionInfo:
                     user_row = await db_session.scalar(
                         select(User).where(User.tenant_id == tenant_row.id, User.email == email)
                     )
-                    log.info("auth.session.auto_provision_raced", email=email, uid=uid)
+                    log.info("auth.session.auto_provision_raced", uid=uid)
+
+        if user_row is None and email and not email_trusted:
+            raise AuthenticationError("Verify your email address, then sign in again.")
 
         if user_row is None:
             # When Firebase is enabled (production) a missing user means this is
@@ -178,7 +213,12 @@ async def session(request: Request, settings: SettingsDep) -> SessionInfo:
             raise InvalidCredentialsError()
 
         if not user_row.is_active:
-            raise InvalidCredentialsError()
+            # The Firebase token already proved who this is, so the real
+            # reason discloses nothing to a stranger.
+            raise PermissionDeniedError(
+                "Your access to this workspace has been removed. "
+                "Ask a workspace owner to restore it."
+            )
 
         tenant_row = await db_session.get(Tenant, user_row.tenant_id)
         if tenant_row is None:
@@ -238,6 +278,8 @@ async def session(request: Request, settings: SettingsDep) -> SessionInfo:
             onboarding=load_onboarding_state(tenant_row.settings),
         )
 
+    # A fresh sign-in sees the member's current role and access, not a cached one.
+    forget_member_access(result.user_id)
     log.info("auth.session.ok", user_id=str(result.user_id), tenant_id=str(result.tenant_id))
     return result
 
@@ -248,9 +290,10 @@ async def dev_login(
 ) -> DevLoginResponse:
     """Local dev-only login. Returns a short-lived dev identity token.
 
-    Disabled whenever Firebase is configured (and therefore always disabled in
-    production, which requires Firebase)."""
-    if settings.is_production:
+    Exists only when APP_ENV=development. Staging and production sign in
+    through Firebase; a dev token there could be forged by anyone who knows
+    JWT_SECRET (audit 2026-12-15, P2-9)."""
+    if not settings.is_development:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
 
     redis_client = getattr(request.app.state, "redis", None)
@@ -270,7 +313,8 @@ async def dev_login(
             )
 
     db = request.app.state.db
-    async with db.session_no_rls() as db_session:
+    resolved_tenant = await db.lookup_tenant("slug", body.tenant_slug)
+    async with db.session(str(resolved_tenant) if resolved_tenant else None) as db_session:
         tenant_row = await db_session.scalar(select(Tenant).where(Tenant.slug == body.tenant_slug))
         if tenant_row is None:
             await record_failure(attempt_key, redis_client)
@@ -333,6 +377,8 @@ async def dev_login(
             onboarding=load_onboarding_state(tenant_row.settings),
         )
 
+    # A fresh sign-in sees the member's current role and access, not a cached one.
+    forget_member_access(response.user_id)
     log.info("auth.dev_login.ok", user_id=str(response.user_id))
     return response
 
@@ -351,7 +397,8 @@ async def sandbox_session(request: Request, settings: SettingsDep) -> SandboxSes
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
 
     db = request.app.state.db
-    async with db.session_no_rls() as db_session:
+    resolved_tenant = await db.lookup_tenant("slug", settings.sandbox_tenant_slug)
+    async with db.session(str(resolved_tenant) if resolved_tenant else None) as db_session:
         tenant_row = await db_session.scalar(
             select(Tenant).where(Tenant.slug == settings.sandbox_tenant_slug)
         )
@@ -372,7 +419,7 @@ async def sandbox_session(request: Request, settings: SettingsDep) -> SandboxSes
             )
         )
         if user_row is None:
-            log.warning("auth.sandbox.user_missing", email=settings.sandbox_email)
+            log.warning("auth.sandbox.user_missing")
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail="Sandbox is temporarily unavailable",
@@ -408,6 +455,14 @@ async def sandbox_session(request: Request, settings: SettingsDep) -> SandboxSes
             custom_token = await run_in_threadpool(verifier.create_custom_token, uid, claims)
             mode = "firebase"
         else:
+            if not settings.is_development:
+                # Dev tokens exist only in development; elsewhere the sandbox
+                # needs Firebase. Say so rather than minting a forgeable token.
+                log.warning("auth.sandbox.firebase_required", app_env=settings.app_env)
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="Sandbox is temporarily unavailable",
+                )
             access_token, expires_in = verifier.mint_dev_token(
                 uid=str(user_row.id),
                 puid=str(user_row.id),
@@ -468,7 +523,7 @@ async def logout(request: Request, settings: SettingsDep) -> None:
         try:
             await run_in_threadpool(get_verifier().revoke_refresh_tokens, firebase_uid)
         except Exception as exc:  # never fail logout on a revoke hiccup
-            log.warning("auth.logout.revoke_failed", error=str(exc))
+            log.warning("auth.logout.revoke_failed", error=type(exc).__name__)
 
     db = request.app.state.db
     async with db.session(str(tenant_id)) as db_session:
@@ -483,6 +538,18 @@ async def logout(request: Request, settings: SettingsDep) -> None:
         )
 
 
+async def _remove_new_firebase_account(firebase_uid: str) -> None:
+    """Best-effort removal of a Firebase account this signup just created.
+
+    Without it a failed signup leaves an account that refuses the retry
+    ("already has an account") while sign-in finds no member: a lockout.
+    """
+    try:
+        await run_in_threadpool(get_verifier().delete_user, firebase_uid)
+    except Exception as cleanup_exc:
+        log.error("auth.signup.firebase_cleanup_failed", error=type(cleanup_exc).__name__)
+
+
 @router.post("/signup", status_code=status.HTTP_201_CREATED)
 async def signup(body: SignUpRequest, request: Request, settings: SettingsDep) -> dict:
     """Create a new tenant and user.
@@ -490,12 +557,14 @@ async def signup(body: SignUpRequest, request: Request, settings: SettingsDep) -
     If Firebase is enabled, also registers the user in Firebase Auth and sets custom claims.
     """
     if not settings.public_signup_enabled:
-        raise HTTPException(status_code=403, detail="Access is by invitation. Contact your SANKET administrator.")
+        raise HTTPException(
+            status_code=403, detail="Access is by invitation. Contact your SANKET administrator."
+        )
     db = request.app.state.db
-    async with db.session_no_rls() as db_session:
+    async with db.session() as db_session:
         # Check if user email already exists
-        existing_user = await db_session.scalar(select(User).where(User.email == body.email))
-        if existing_user is not None:
+        existing_user = await db.email_registered(body.email)
+        if existing_user:
             raise ConflictError(f"Email '{body.email}' is already registered")
 
         # Create a NEW tenant only. Self-service signup must never let a caller
@@ -503,9 +572,9 @@ async def signup(body: SignUpRequest, request: Request, settings: SettingsDep) -
         # access control (unauthorized entry into another customer's workspace).
         # Adding users to an existing tenant goes through an authenticated,
         # owner/admin-driven invite flow, not this public endpoint.
-        existing_tenant = await db_session.scalar(
-            select(Tenant).where(Tenant.slug == body.tenant_slug)
-        )
+        if is_reserved_slug(body.tenant_slug):
+            raise ConflictError(f"Workspace '{body.tenant_slug}' is not available")
+        existing_tenant = await db.lookup_tenant("slug", body.tenant_slug)
         if existing_tenant is not None:
             raise ConflictError(f"Workspace '{body.tenant_slug}' is not available")
 
@@ -539,14 +608,25 @@ async def signup(body: SignUpRequest, request: Request, settings: SettingsDep) -
         # Firebase provisioning if enabled
         firebase_uid = None
         if settings.firebase_enabled:
+            # Create-only: an existing Firebase account for this email belongs
+            # to someone who must sign in, never to whoever calls signup. The
+            # old create-or-reset call let anyone set a stranger's password.
             try:
                 firebase_uid = await run_in_threadpool(
-                    get_verifier().create_or_get_user,
+                    get_verifier().create_user_if_absent,
                     email=body.email,
                     password=body.password,
                     display_name=body.name,
-                    reset_password=True,
                 )
+            except Exception as exc:
+                log.error("auth.signup.firebase_provision_failed", error=type(exc).__name__)
+                raise HTTPException(
+                    status_code=status.HTTP_502_BAD_GATEWAY,
+                    detail="Account provisioning failed. Please try again.",
+                ) from exc
+            if firebase_uid is None:
+                raise ConflictError("This email already has an account. Sign in instead.")
+            try:
                 user_row.firebase_uid = firebase_uid
                 await db_session.flush()
 
@@ -560,21 +640,31 @@ async def signup(body: SignUpRequest, request: Request, settings: SettingsDep) -
                     ind=tenant_row.industry.value,
                 )
             except Exception as exc:
-                log.error("auth.signup.firebase_provision_failed", error=str(exc))
-                # Roll back DB changes if Firebase fails to keep state consistent.
-                # Do not echo the upstream error verbatim (info disclosure).
+                log.error("auth.signup.firebase_provision_failed", error=type(exc).__name__)
+                # The DB rolls back; remove the Firebase account this request
+                # just created so a retry is not refused as "already has an
+                # account". Do not echo the upstream error (info disclosure).
+                await _remove_new_firebase_account(firebase_uid)
                 raise HTTPException(
                     status_code=status.HTTP_502_BAD_GATEWAY,
                     detail="Account provisioning failed. Please try again.",
                 ) from exc
 
-        await db_session.commit()
+        try:
+            await db_session.commit()
+        except Exception as exc:
+            log.error("auth.signup.save_failed", error=type(exc).__name__)
+            if firebase_uid is not None:
+                await _remove_new_firebase_account(firebase_uid)
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Could not finish creating your account. Please try again.",
+            ) from exc
 
     log.info(
         "auth.signup.ok",
-        email=body.email,
-        tenant_slug=body.tenant_slug,
-        firebase_uid=firebase_uid,
+        user_id=str(user_row.id),
+        tenant_id=str(tenant_row.id),
     )
     return {"status": "ok", "user_id": str(user_row.id), "tenant_id": str(tenant_row.id)}
 
@@ -592,7 +682,9 @@ async def google_signup(
     Only available when Firebase is enabled (i.e. never in dev-fallback mode).
     """
     if not settings.public_signup_enabled:
-        raise HTTPException(status_code=403, detail="Access is by invitation. Contact your SANKET administrator.")
+        raise HTTPException(
+            status_code=403, detail="Access is by invitation. Contact your SANKET administrator."
+        )
     if not settings.firebase_enabled:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -603,25 +695,29 @@ async def google_signup(
     try:
         identity = await run_in_threadpool(get_verifier().verify_identity, body.id_token)
     except TokenVerificationError as exc:
-        log.info("auth.google_signup.verify_failed", error=str(exc))
+        log.info("auth.google_signup.verify_failed", error=type(exc).__name__)
         raise TokenInvalidError() from exc
 
     uid = str(identity.get("uid") or identity.get("sub") or "")
     email = identity.get("email")
     if not uid or not email:
         raise TokenInvalidError()
+    # A workspace owner's email must be one they have proven they control, or
+    # anyone could claim a workspace under someone else's address.
+    if identity.get("email_verified") is not True:
+        raise AuthenticationError("Verify your email address, then sign in again.")
 
     db = request.app.state.db
-    async with db.session_no_rls() as db_session:
+    async with db.session() as db_session:
         # Guard: email already registered (e.g. user signed up with password before).
-        existing_user = await db_session.scalar(select(User).where(User.email == email))
-        if existing_user is not None:
+        existing_user = await db.email_registered(email)
+        if existing_user:
             raise ConflictError(f"An account for '{email}' already exists. Please sign in instead.")
 
         # Guard: workspace slug already taken.
-        existing_tenant = await db_session.scalar(
-            select(Tenant).where(Tenant.slug == body.workspace_slug)
-        )
+        if is_reserved_slug(body.workspace_slug):
+            raise ConflictError(f"Workspace '{body.workspace_slug}' is not available")
+        existing_tenant = await db.lookup_tenant("slug", body.workspace_slug)
         if existing_tenant is not None:
             raise ConflictError(f"Workspace '{body.workspace_slug}' is not available")
 
@@ -659,7 +755,7 @@ async def google_signup(
                 ind=tenant_row.industry.value,
             )
         except Exception as exc:
-            log.error("auth.google_signup.claims_failed", error=str(exc))
+            log.error("auth.google_signup.claims_failed", error=type(exc).__name__)
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY,
                 detail="Account provisioning failed — please try again.",
@@ -684,7 +780,6 @@ async def google_signup(
 
     log.info(
         "auth.google_signup.ok",
-        email=email,
         workspace_slug=body.workspace_slug,
         uid=uid,
     )
@@ -724,7 +819,8 @@ async def accept_invite(
     token_hash = hashlib.sha256(body.token.encode("utf-8")).hexdigest()
 
     db = request.app.state.db
-    async with db.session_no_rls() as db_session:
+    resolved_tenant = await db.lookup_tenant("invite", token_hash)
+    async with db.session(str(resolved_tenant) if resolved_tenant else None) as db_session:
         # Locked for the transaction: without it two concurrent redemptions of
         # the same link both see `pending`, and the loser dies on
         # uq_users_tenant_email as an unhandled 500 rather than the 404 the
@@ -756,14 +852,11 @@ async def accept_invite(
         # redeem it with a password of their choosing. `users.firebase_uid` is
         # globally unique, so one identity maps to at most one SANKET user and
         # there was never a legitimate case for adopting an existing account.
-        existing = await db_session.scalar(
-            select(User).where(User.email == invite.email)
-        )
-        if existing is not None:
-            raise ConflictError(
-                f"An account for '{invite.email}' already exists. Sign in instead."
-            )
+        existing = await db.email_registered(invite.email)
+        if existing:
+            raise ConflictError(f"An account for '{invite.email}' already exists. Sign in instead.")
 
+        await advisory_xact_lock(db_session, f"sanket:seats:{invite.tenant_id}")
         seats_used = await db_session.scalar(
             select(func.count())
             .select_from(User)
@@ -797,13 +890,12 @@ async def accept_invite(
             #
             # Outside the try below on purpose: a ConflictError raised inside it
             # would be swallowed by the catch-all and reported as a 502.
-            prior_uid = await run_in_threadpool(
-                get_verifier().get_uid_by_email, invite.email
-            )
+            prior_uid = await run_in_threadpool(get_verifier().get_uid_by_email, invite.email)
             if prior_uid is not None:
                 raise ConflictError(
                     f"An account for '{invite.email}' already exists. Sign in instead."
                 )
+            created_firebase_uid: str | None = None
             try:
                 # reset_password stays False: this endpoint is reachable by
                 # anyone holding a link, for an address they need not control.
@@ -813,6 +905,7 @@ async def accept_invite(
                     password=body.password,
                     display_name=body.name,
                 )
+                created_firebase_uid = firebase_uid
                 user_row.firebase_uid = firebase_uid
                 await db_session.flush()
                 await run_in_threadpool(
@@ -824,7 +917,9 @@ async def accept_invite(
                     ind=tenant_row.industry.value,
                 )
             except Exception as exc:
-                log.error("auth.accept_invite.firebase_failed", error=str(exc))
+                if created_firebase_uid is not None:
+                    await _remove_new_firebase_account(created_firebase_uid)
+                log.error("auth.accept_invite.firebase_failed", error=type(exc).__name__)
                 raise HTTPException(
                     status_code=status.HTTP_502_BAD_GATEWAY,
                     detail="Account provisioning failed. Please try again.",

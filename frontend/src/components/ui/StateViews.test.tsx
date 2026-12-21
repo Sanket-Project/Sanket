@@ -73,3 +73,15 @@ it("QueryBoundary error state retries through refetch", () => {
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   expect(refetch).toHaveBeenCalledOnce();
 });
+
+it("names the retry button when a label is given", () => {
+  const onRetry = vi.fn();
+  render(<ErrorState title="Sales unavailable" onRetry={onRetry} retryLabel="Retry sales" />);
+  fireEvent.click(screen.getByRole("button", { name: "Retry sales" }));
+  expect(onRetry).toHaveBeenCalledOnce();
+});
+
+it("QueryBoundary passes its retry label to the error state", () => {
+  render(<QueryBoundary query={{ data: undefined, isLoading: false, isError: true, refetch: vi.fn() }} retryLabel="Retry live sales">{() => null}</QueryBoundary>);
+  expect(screen.getByRole("button", { name: "Retry live sales" })).toBeInTheDocument();
+});

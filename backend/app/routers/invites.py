@@ -21,6 +21,7 @@ import structlog
 from fastapi import APIRouter, Request
 from sqlalchemy import func, select
 
+from app.core.database import advisory_xact_lock
 from app.core.exceptions import AuthenticationError, ConflictError, NotFoundError
 from app.core.rbac import require_admin_db
 from app.models.enums import UserRole
@@ -55,7 +56,17 @@ async def _seats_used(session, tenant_id: uuid.UUID) -> int:
     return int(active_users or 0) + int(pending_invites or 0)
 
 
-@router.get("", response_model=InviteList)
+async def _seats_used_locked(session, tenant_id: uuid.UUID) -> int:
+    """Seats used, counted under a per-workspace lock held until commit.
+
+    Every write that takes a seat counts through here, so two invites or
+    reactivations at once cannot both take the last seat.
+    """
+    await advisory_xact_lock(session, f"sanket:seats:{tenant_id}")
+    return await _seats_used(session, tenant_id)
+
+
+@router.get("", response_model=InviteList, dependencies=[require_admin_db])
 async def list_invites(request: Request, tenant_id: TenantId) -> InviteList:
     db = request.app.state.db
     async with db.session(str(tenant_id)) as session:
@@ -110,7 +121,7 @@ async def create_invite(
         if existing_invite is not None:
             raise ConflictError(f"{email} already has a pending invite")
 
-        if await _seats_used(session, tenant_id) >= tenant.max_users:
+        if await _seats_used_locked(session, tenant_id) >= tenant.max_users:
             raise ConflictError(
                 f"Workspace seat limit reached ({tenant.max_users}). "
                 "Revoke a pending invite or upgrade your plan."
@@ -131,7 +142,7 @@ async def create_invite(
         await session.flush()
         out = InviteOut.model_validate(invite)
 
-    log.info("invite.created", tenant_id=str(tenant_id), email=email, role=body.role)
+    log.info("invite.created", tenant_id=str(tenant_id), invite_id=str(out.id), role=body.role)
     return InviteCreated(**out.model_dump(), invite_url=f"/accept-invite?token={raw_token}")
 
 

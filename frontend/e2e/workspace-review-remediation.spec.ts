@@ -143,7 +143,7 @@ test.describe("Workspace review remediation (isolated synthetic stack)", () => {
   }
 
   for (const theme of ["light", "dark"] as const) {
-    test(`F10/F11: mobile drawer keyboard behaviour and search contrast (${theme})`, async ({ page }) => {
+    test(`F10/F11: mobile drawer keyboard behaviour (${theme})`, async ({ page }) => {
       await page.addInitScript((t) => localStorage.setItem("sanket.theme", t), theme);
       await page.setViewportSize({ width: 390, height: 844 });
       await signIn(page, A);
@@ -153,8 +153,7 @@ test.describe("Workspace review remediation (isolated synthetic stack)", () => {
       const opener = page.getByRole("button", { name: "Open navigation" });
       await opener.focus();
       await page.keyboard.press("Enter");
-      const search = page.getByRole("searchbox", { name: "Search navigation" });
-      await expect(search).toBeFocused();
+      await expect(page.getByRole("button", { name: "Close navigation" })).toBeFocused();
       await expect(page.locator("#app-main-column")).toHaveAttribute("inert", "");
 
       // Tab through every control: focus must never leave the drawer.
@@ -167,24 +166,12 @@ test.describe("Workspace review remediation (isolated synthetic stack)", () => {
       }
       expect(escaped).toEqual([]);
 
-      await search.focus();
-      await page.keyboard.type("dec");
-      const text = await contrast(page, 'input[aria-label="Search navigation"]');
-      const placeholderInput = await page.evaluate(() => {
-        const el = document.querySelector('input[aria-label="Search navigation"]') as HTMLInputElement;
-        el.value = "";
-        el.dispatchEvent(new Event("input", { bubbles: true }));
-        return true;
-      });
-      const placeholder = await contrast(page, 'input[aria-label="Search navigation"]', "::placeholder");
       await shot(page, `r04-mobile-drawer-${theme}`, false);
 
       await page.keyboard.press("Escape");
       await expect(opener).toBeFocused();
       await expect(drawer).toHaveAttribute("inert", "");
-      results[`f10_f11_${theme}`] = { textContrast: text, placeholderContrast: placeholder, escapedFocus: escaped.length, placeholderInput };
-      expect(text).toBeGreaterThanOrEqual(4.5);
-      expect(placeholder).toBeGreaterThanOrEqual(4.5);
+      results[`f10_f11_${theme}`] = { escapedFocus: escaped.length };
     });
   }
 
@@ -225,7 +212,8 @@ test.describe("Workspace review remediation (isolated synthetic stack)", () => {
 
   test("Dashboard: composition, honest forecast failure and weekly labelling", async ({ page }) => {
     // Registered before sign-in: the dashboard requests history as it mounts.
-    const historyResponse = page.waitForResponse((r) => r.url().includes("/analytics/sales/timeseries"));
+    // The daily sales cards also request a timeseries, so wait for the weekly one the forecast chart uses.
+    const historyResponse = page.waitForResponse((r) => r.url().includes("/analytics/sales/timeseries") && r.url().includes("granularity=week"));
     await signIn(page, A);
     await expect(page.getByRole("link", { name: /low-confidence SKU/ })).toBeVisible();
     await expect(page.getByText(/not measured forecast accuracy/)).toBeVisible();

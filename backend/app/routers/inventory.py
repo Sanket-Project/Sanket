@@ -12,6 +12,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
+from app.config import get_settings
+from app.core.cache import get_response_cache
 from app.core.money import totals_by_currency
 from app.core.rbac import require_admin
 from app.models.enums import IndustryCode
@@ -27,18 +29,52 @@ router = APIRouter(prefix="/inventory", tags=["inventory"])
 
 @router.get("/overview")
 async def stock_overview(
-    request: Request, ctx: ActiveIndustry, tenant_id: TenantId,
-    offset: int = Query(default=0, ge=0), limit: int = Query(default=25, ge=1, le=100),
-    search: str = Query(default="", max_length=200), location: str = Query(default="", max_length=200),
+    request: Request,
+    ctx: ActiveIndustry,
+    tenant_id: TenantId,
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=25, ge=1, le=100),
+    search: str = Query(default="", max_length=200),
+    location: str = Query(default="", max_length=200),
     attention: Literal["all", "needs", "excess", "unknown"] = Query(default="all"),
     sort: Literal["sku", "available_asc", "available_desc", "freshness"] = Query(default="sku"),
 ) -> dict[str, Any]:
     from app.services.inventory_overview import inventory_overview
 
     async with request.app.state.db.session(str(tenant_id)) as session:
-        return await inventory_overview(session, tenant_id=tenant_id, industry=ctx.code,
-                                        offset=offset, limit=limit, search=search, location=location,
-                                        attention=attention, sort=sort)
+        return await inventory_overview(
+            session,
+            tenant_id=tenant_id,
+            industry=ctx.code,
+            offset=offset,
+            limit=limit,
+            search=search,
+            location=location,
+            attention=attention,
+            sort=sort,
+        )
+
+
+@router.get("/warehouses")
+async def stock_by_warehouse(
+    request: Request, ctx: ActiveIndustry, tenant_id: TenantId
+) -> dict[str, Any]:
+    """Totals and attention counts for every warehouse."""
+    from app.services.warehouse_summary import stock_version, warehouse_summary
+
+    async def produce() -> dict[str, Any]:
+        async with request.app.state.db.session(str(tenant_id)) as session:
+            return await warehouse_summary(session, tenant_id=tenant_id, industry=ctx.code)
+
+    async with request.app.state.db.session(str(tenant_id)) as session:
+        version = await stock_version(session, tenant_id=tenant_id, industry=ctx.code)
+    return await get_response_cache(request).get_or_set(
+        tenant_id=tenant_id,
+        name="inventory:warehouses",
+        params={"industry": ctx.code, "version": version},
+        ttl_s=get_settings().api_cache_ttl_s,
+        producer=produce,
+    )
 
 
 # ── Current stock: ingest + read ────────────────────────────────────────────

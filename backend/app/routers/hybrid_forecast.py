@@ -20,11 +20,12 @@ from __future__ import annotations
 
 import asyncio
 import uuid
+from typing import Any
 
 import httpx
 import structlog
 from fastapi import APIRouter, HTTPException, Request
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from app.models.enums import IndustryCode
 from app.models.trend import HybridForecastRun
@@ -118,6 +119,38 @@ async def create_hybrid_run(
         )
 
     return HybridRunAccepted(run_id=run_id, status="pending")
+
+
+@router.get("/hybrid/runs/latest")
+async def latest_hybrid_run(
+    request: Request, ctx: ActiveIndustry, tenant_id: TenantId
+) -> dict[str, Any]:
+    """The newest completed run, without its series, so the page survives a reload."""
+    async with request.app.state.db.session(str(tenant_id)) as session:
+        row = (
+            await session.execute(
+                text("""
+            SELECT id, horizon_weeks, completed_at, result - 'series' AS summary,
+                   jsonb_array_length(COALESCE(result->'series', CAST('[]' AS jsonb))) AS series_count
+            FROM hybrid_forecast_runs
+            WHERE tenant_id=:t AND industry=CAST(:i AS industry_code)
+              AND status='completed' AND result IS NOT NULL
+            ORDER BY completed_at DESC NULLS LAST LIMIT 1
+        """),
+                {"t": tenant_id, "i": ctx.code},
+            )
+        ).first()
+    if row is None:
+        return {"run": None}
+    return {
+        "run": {
+            "run_id": str(row.id),
+            "horizon_weeks": row.horizon_weeks,
+            "completed_at": row.completed_at.isoformat() if row.completed_at else None,
+            "series_count": row.series_count,
+            "result": row.summary,
+        }
+    }
 
 
 @router.get("/hybrid/runs/{run_id}", response_model=HybridRunStatus)

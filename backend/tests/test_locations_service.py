@@ -50,7 +50,8 @@ async def test_sync_registers_sales_and_stock_locations_once(db_session, app_rol
         again = await sync_locations(s, t)
         locs = await load_locations(s, t)
 
-    assert created == 2 and again == 0
+    assert created == 2
+    assert again == 0
     assert sorted(l.code for l in locs) == ["alwal", "central dc"]
     assert all(l.kind == LocationKind.unconfirmed for l in locs)
 

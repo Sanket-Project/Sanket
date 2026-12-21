@@ -48,7 +48,9 @@ def match_transfers(
     excess = {
         s.location: s.position - s.window_p90
         for s in sites
-        if s.fresh and s.allocated == 0 and s.location not in receiver_ids
+        if s.fresh
+        and s.allocated == 0
+        and s.location not in receiver_ids
         and s.position - s.window_p90 > 0
     }
 

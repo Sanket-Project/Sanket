@@ -1,31 +1,20 @@
 # SANKET Operations Playbook
 
+> **Active deployment target:** Oracle Cloud Infrastructure (OCI) VM (`infra/oracle/compose.yml`, guide: [`docs/deploy/oracle-free-tier.md`](deploy/oracle-free-tier.md)). The Kubernetes/GKE references below are retained as future/reference architecture.
+>
+> **Incident response:** See [`docs/INCIDENT_RESPONSE.md`](INCIDENT_RESPONSE.md) for SEV1–SEV4 SLAs, escalation, customer status updates, and 72-hour breach reporting.
+
 ## Deploying a release
 
-1. Merge PR → `main` triggers `backend-ci`, `ml-ci`, `frontend-ci`.
-2. On green, `build-images` builds and pushes `ghcr.io/sanket/{backend,ml-api,frontend}`
-   tagged with branch, SHA, and `latest`.
-3. `deploy.yml` auto-deploys to **staging** (`sanket-staging` namespace).
-4. Verify staging:
-   ```bash
-   curl https://staging.sanket.example/api/v1/../../health
-   curl https://staging.sanket.example/ml/health
-   ```
-5. Promote to **production** manually:
-   ```
-   GitHub Actions → deploy → Run workflow → environment: production
-   ```
+For **Oracle Cloud (active)**: push commits through CI (`backend-ci`, `frontend-ci`, `ml-ci`, `security`), wait for `build-images` to push digest-pinned multi-arch images to GHCR, then trigger **Actions > `deploy-oracle`** with the build run ID and approve the `production` environment.
+
+For **GKE (reference only)**: apply the [GKE canary and rollback runbook](../infra/kubernetes/DEPLOY.md) using the same build run and its immutable digests for staging and production.
 
 ## Running migrations
 
-```bash
-# Inside the backend pod
-kubectl -n sanket exec -it deploy/backend -- alembic upgrade head
-
-# Or locally against a remote DB
-cd backend
-DATABASE_URL=postgresql+asyncpg://... alembic upgrade head
-```
+The release pipeline runs Alembic using the dedicated migration Job and its
+managed `MIGRATION_DATABASE_URL`. For a local rehearsal, supply the disposable
+restore database's migration URL through the local test environment.
 
 Always run migrations *before* deploying app code that depends on the new schema.
 Use the expand-then-contract pattern:
@@ -39,50 +28,33 @@ Use the expand-then-contract pattern:
 ## Onboarding a new tenant
 
 ```sql
-INSERT INTO tenants (slug, display_name, tier, status, industries, active_industry)
-VALUES ('acme-co', 'Acme Co', 'scale', 'active',
-        ARRAY['fashion']::industry_code[], 'fashion');
+INSERT INTO tenants (slug, display_name, tier, status, industry)
+VALUES ('acme-co', 'Acme Co', 'scale', 'active', 'fashion');
 
--- Owner user
-INSERT INTO users (tenant_id, email, password_hash, full_name, role, active_industry)
+-- Owner user (trg_users_inherit_industry stamps active_industry from the workspace)
+INSERT INTO users (tenant_id, email, password_hash, full_name, role)
 VALUES (
   (SELECT id FROM tenants WHERE slug='acme-co'),
   'founder@acme.co',
   '<argon2id hash from passlib>',
   'Jane Founder',
-  'owner',
-  'fashion'
+  'owner'
 );
 ```
 
-Then they can sign in immediately — zero-shot Chronos will serve their first
-forecasts until a tenant-trained artifact lands.
+Native Chronos-2 serves forecasts until a workspace owner promotes an eligible
+tenant artifact.
 
 ## Training a tenant's models
 
-Manually:
-```bash
-kubectl -n sanket exec deploy/ml-api -- \
-  python -m scripts.train_all <tenant_uuid>
-```
+Use **Release admin** under **Settings > Administration** (`/workspace/admin` redirects there). Owners and admins may queue a
+scoped training or evaluation job. Only a workspace owner may promote a
+verified candidate or roll back the active version. Record the immutable
+version and forecast lineage with the release evidence.
 
-Scheduled (CronJob):
-```yaml
-apiVersion: batch/v1
-kind: CronJob
-metadata: { name: nightly-train, namespace: sanket }
-spec:
-  schedule: "0 3 * * *"   # 03:00 UTC
-  jobTemplate:
-    spec:
-      template:
-        spec:
-          containers:
-            - name: train
-              image: ghcr.io/sanket/ml-api:stable
-              command: [python, -m, scripts.train_all]
-          restartPolicy: OnFailure
-```
+For a disposable local rehearsal, configure a local signing key and opt in to
+the Compose `model-release` profile. Use the current migration head and the
+RLS-constrained application role.
 
 ## Scaling
 
@@ -95,22 +67,16 @@ spec:
 
 ## Backup & restore
 
-PostgreSQL — daily PITR via WAL shipping (cluster operator's responsibility).
-Quick logical backup:
-```bash
-kubectl -n sanket exec -it postgres-0 -- \
-  pg_dump -U sanket_app -Fc sanket > sanket-$(date +%F).dump
-```
+Use the CloudNativePG backup and WAL stream for point-in-time recovery.
+Rehearse with an isolated target and an approved restore role. Preserve globals,
+roles and grants along with a logical backup. Verify the restored Alembic head,
+table counts and tenant isolation as `sanket_app`, then run the planning smoke
+checks. Record the target time, elapsed restore time and evidence.
 
-Restore:
-```bash
-kubectl -n sanket exec -i postgres-0 -- \
-  pg_restore -U sanket_app -d sanket --clean --if-exists < sanket-2026-05-25.dump
-```
-
-ML artifacts — the `ml-artifacts` PVC. Snapshot via your CSI's
-VolumeSnapshot resource. They're regenerable from data, so a 7-day
-retention is enough.
+Snapshot the shared `ml-artifacts` volume independently. Preserve the signing
+key securely, verify the restored manifests, and compare each active DB pointer
+with the restored artifact. Use the native Chronos-2 fallback if a version is
+ineligible or unavailable.
 
 ## Secrets rotation
 
@@ -128,11 +94,19 @@ sequence — see `RUNBOOK.md` for the no-downtime variant.
 
 ## Cost controls
 
-- `ml-api` is the heaviest line item. The default Chronos model is
-  `amazon/chronos-t5-large`; set `ML_CHRONOS_REPO=amazon/chronos-t5-small`
-  in resource-constrained environments — accuracy drops modestly but
-  memory falls from ~3 GiB to ~300 MiB.
-- Foundation-model weight cache is shared via the `hf-cache` emptyDir;
-  promote to a PVC to avoid re-downloads on every pod restart.
-- Set `ML_CHRONOS_PRELOAD_ON_STARTUP=false` if cold latency on first
-  request is acceptable; saves ~3 GiB resident per pod.
+- Inference and training run in separate deployments with CPU and memory limits.
+  The release worker accepts one job at a time.
+- The ML image includes the pinned Chronos-2 checkpoint. Optional Timestral
+  builds include their pinned checkpoints when the deployment terms permit use.
+- Watch `/ready`, CPU, pool saturation and release queue backlog through
+  authenticated operational telemetry before changing replicas or limits.
+
+### Workspace permissions
+
+Owners and admins manage connections, issue push tokens, start syncs, view invitations
+and change the industry profile. These actions require a fresh database role check.
+Sending management reports to an external address requires the same check because
+the attachment can disclose workspace data. Analysts can preview reports, import
+files into their workspace and manage shortage rules as part of daily planning.
+Viewers cannot perform these writes. Provider callbacks use their own signature or
+push token, independent of workspace sessions.

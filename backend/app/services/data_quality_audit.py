@@ -1,9 +1,8 @@
 """Dataset-level data quality — the boring feature that decides whether any of
 the interesting ones work.
 
-:mod:`app.services.data_quality` validates one row at write time. This module
-looks at the *whole* tenant dataset and answers the question a new customer
-actually has: **is my data good enough to forecast on, and if not, exactly what
+This module looks at the *whole* tenant dataset and answers the question a new
+customer actually has: **is my data good enough to forecast on, and if not, exactly what
 do I fix first?**
 
 Every check reports what it found, why it matters *for this product* (a missing
@@ -374,7 +373,11 @@ async def _orphan_sales(
     """
     rows = (
         await session.execute(
-            select(HistoricalSale.sku_id, func.count().label("n"), func.sum(HistoricalSale.units_sold).label("units"))
+            select(
+                HistoricalSale.sku_id,
+                func.count().label("n"),
+                func.sum(HistoricalSale.units_sold).label("units"),
+            )
             .outerjoin(Sku, Sku.id == HistoricalSale.sku_id)
             .where(
                 HistoricalSale.tenant_id == tenant_id,
@@ -409,12 +412,16 @@ async def _missing_sku_fields(
     session: AsyncSession, tenant_id: uuid.UUID, industry: IndustryCode
 ) -> list[Finding]:
     rows = (
-        await session.execute(
-            select(Sku).where(
-                Sku.tenant_id == tenant_id, Sku.industry == industry, Sku.is_active.is_(True)
+        (
+            await session.execute(
+                select(Sku).where(
+                    Sku.tenant_id == tenant_id, Sku.industry == industry, Sku.is_active.is_(True)
+                )
             )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     if not rows:
         return []
 
@@ -525,7 +532,9 @@ async def _inventory_coverage(
                     "Connect a WMS/ERP inventory feed, or upload a stock file with on-hand units "
                     "per SKU."
                 ),
-                sample=[{"sku_id": str(r.id), "sku_code": r.sku_code} for r in missing[:SAMPLE_LIMIT]],
+                sample=[
+                    {"sku_id": str(r.id), "sku_code": r.sku_code} for r in missing[:SAMPLE_LIMIT]
+                ],
             )
         )
     if stale:
@@ -614,11 +623,7 @@ async def _series_health(
         if len(values) >= MIN_WEEKS_FOR_OUTLIER_TEST:
             ordered = sorted(values)
             mid = len(ordered) // 2
-            median = (
-                ordered[mid]
-                if len(ordered) % 2
-                else (ordered[mid - 1] + ordered[mid]) / 2
-            )
+            median = ordered[mid] if len(ordered) % 2 else (ordered[mid - 1] + ordered[mid]) / 2
             devs = sorted(abs(v - median) for v in values)
             m = len(devs) // 2
             mad = devs[m] if len(devs) % 2 else (devs[m - 1] + devs[m]) / 2
@@ -697,9 +702,7 @@ async def _series_health(
 # ──────────────────────────────────────────────────────────────────────────────
 
 
-async def audit(
-    session: AsyncSession, *, tenant_id: uuid.UUID, industry: str
-) -> dict[str, Any]:
+async def audit(session: AsyncSession, *, tenant_id: uuid.UUID, industry: str) -> dict[str, Any]:
     """Run every check and score the dataset 0–100."""
     ind = IndustryCode(industry)
     findings: list[Finding] = []
@@ -782,8 +785,14 @@ async def apply_fix(
         )
         affected = await _count(session, where)
         if not dry_run and affected:
-            affected = int(await session.scalar(text("SELECT sanket_repair_invalid_sales(CAST(:industry AS industry_code),:action)"),
-                                                {"industry": industry, "action": action}))
+            affected = int(
+                await session.scalar(
+                    text(
+                        "SELECT sanket_repair_invalid_sales(CAST(:industry AS industry_code),:action)"
+                    ),
+                    {"industry": industry, "action": action},
+                )
+            )
 
     elif action == "drop_negative_sales":
         where = and_(
@@ -793,8 +802,14 @@ async def apply_fix(
         )
         affected = await _count(session, where)
         if not dry_run and affected:
-            affected = int(await session.scalar(text("SELECT sanket_repair_invalid_sales(CAST(:industry AS industry_code),:action)"),
-                                                {"industry": industry, "action": action}))
+            affected = int(
+                await session.scalar(
+                    text(
+                        "SELECT sanket_repair_invalid_sales(CAST(:industry AS industry_code),:action)"
+                    ),
+                    {"industry": industry, "action": action},
+                )
+            )
 
     else:  # dedupe_sales
         detail = await _dedupe_sales(session, tenant_id, ind, dry_run=dry_run)

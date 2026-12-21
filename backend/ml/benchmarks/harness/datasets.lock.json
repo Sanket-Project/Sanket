@@ -1,0 +1,29 @@
+{
+  "m5-weekly": {
+    "first": "2011-01-31",
+    "last": "2016-05-16",
+    "note": "M5 item-store series, Monday weeks, seeded sample n=2000 seed=25102026",
+    "rows": 435545,
+    "series": 2000,
+    "sha256": "887480301bfb36c0063dc16d7e1cc734c8da2f5b046876007f06e348dfb07e88",
+    "weeks": 277
+  },
+  "sample-ethnicwear": {
+    "first": "2026-06-15",
+    "last": "2026-10-26",
+    "note": "tenant export, industry=fashion",
+    "rows": 9600,
+    "series": 480,
+    "sha256": "f6e2619cdc49f05bbdf7698b1b2fae20bf9c0686ef5b21dcc57286f2980cecbd",
+    "weeks": 20
+  },
+  "swecha-demo": {
+    "first": "2024-10-28",
+    "last": "2026-10-26",
+    "note": "tenant export, fashion; real vs generated unconfirmed",
+    "rows": 3780,
+    "series": 36,
+    "sha256": "39a560cc653d55333fdcbdbd975b245bdb86c808cba81872748408bb984a8347",
+    "weeks": 105
+  }
+}

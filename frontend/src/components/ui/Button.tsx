@@ -2,7 +2,7 @@ import clsx from "clsx";
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 
 interface Props extends ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: "primary" | "secondary" | "ghost" | "danger";
+  variant?: "primary" | "secondary" | "ghost" | "danger" | "danger-outline";
   size?: "sm" | "md" | "lg";
   loading?: boolean;
   icon?: ReactNode;
@@ -24,6 +24,9 @@ export const Button = ({
     ghost: "btn-ghost",
     danger:
       "btn bg-rose-600 text-white hover:bg-rose-700 focus-visible:ring-2 focus-visible:ring-rose-400/50",
+    // Same destructive meaning without the weight of a filled button, for a page-level action.
+    "danger-outline":
+      "btn border border-rose-300 bg-surface text-rose-700 hover:bg-rose-50 focus-visible:ring-2 focus-visible:ring-rose-400/50 dark:border-rose-500/40 dark:text-rose-300 dark:hover:bg-rose-500/10",
   }[variant];
   const sizeCls = {
     sm: "px-3 py-1.5 text-xs",

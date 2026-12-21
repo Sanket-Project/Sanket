@@ -108,7 +108,9 @@ async def test_telemetry_atomic_idempotent_and_scoped(app_role_db):
 
 async def test_telemetry_records_actual_registered_task(app_role_db):
     from dataclasses import replace
+
     from test_config import settings
+
     from app.services.llm.policy import Policy
     from app.services.llm.telemetry import Telemetry
     ctx = replace(await seed_workspace(app_role_db), task_name="planning_brief")

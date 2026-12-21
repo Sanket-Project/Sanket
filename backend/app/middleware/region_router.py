@@ -30,7 +30,6 @@ _REGION_FREE_PATHS = (
     "/ws",
     "/api/v1/auth/login",
     "/api/v1/auth/refresh",
-    "/api/v1/billing/razorpay/webhook",
 )
 
 
@@ -59,7 +58,7 @@ class RegionRouterMiddleware(BaseHTTPMiddleware):
         if home is None:
             db = request.app.state.db
             try:
-                async with db.session_no_rls() as session:
+                async with db.session(str(tenant_id)) as session:
                     res = await session.execute(
                         text("SELECT home_region::text FROM tenants WHERE id = :tid"),
                         {"tid": str(tenant_id)},

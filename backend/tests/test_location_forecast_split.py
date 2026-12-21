@@ -1,14 +1,18 @@
 """A completed SKU run splits consistently across its recorded locations."""
 from __future__ import annotations
-import json
+
 import asyncio
+import json
 import uuid
 from collections import defaultdict
 from datetime import UTC, date, datetime, timedelta
+
 import pytest
 from sqlalchemy import text
+
 from app.models.forecast import ForecastRun
 from app.services.location_forecast import ensure_location_split, split_run_by_location
+
 NOW = datetime(2026, 10, 26, 9, 0, tzinfo=UTC)
 WINDOW = [date(2026, 10, 19) - timedelta(weeks=i) for i in range(12)]
 TRAILING_WEEKS = WINDOW
@@ -81,9 +85,10 @@ async def test_split_two_stores_reconciles_to_sku(db_session, app_role_db, make_
             "SELECT l.code, f.forecast_date, f.p50, f.share_basis FROM location_forecast_results f "
             "JOIN locations l ON l.id = f.location_id WHERE f.run_id = :r"), {"r": str(run)})).all()
 
-    assert summary.series == 2 and summary.degraded is False
+    assert summary.series == 2
+    assert summary.degraded is False
     by_week = defaultdict(float)
-    for code, d, p50, _ in rows:
+    for _code, d, p50, _ in rows:
         by_week[d] += float(p50)
     assert all(v == pytest.approx(40.0, abs=1e-3) for v in by_week.values())
     bod = [float(p50) for code, _, p50, _ in rows if code == "boduppal"]
@@ -203,7 +208,8 @@ async def test_empty_location_split_is_completed_once(db_session, app_role_db, m
         )
         metrics = await session.scalar(text("SELECT metrics FROM forecast_runs WHERE id = :r"),
                                        {"r": str(run_id)})
-    assert first is not None and first.series == 0
+    assert first is not None
+    assert first.series == 0
     assert second is None
     assert metrics["location_split_completed_at"]
 
@@ -212,8 +218,9 @@ async def test_location_output_insert_buffers_are_bounded(
     db_session, app_role_db, make_tenant, monkeypatch,
 ):
     """Flush output while producing it, rather than retaining the location expansion."""
-    from app.models.location import LocationForecastResult
     from sqlalchemy.sql.dml import Insert
+
+    from app.models.location import LocationForecastResult
 
     tenant = await make_tenant()
     sku = await _sku(db_session, tenant)

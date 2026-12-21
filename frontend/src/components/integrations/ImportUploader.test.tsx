@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import { ImportUploader } from "./ImportUploader";
@@ -6,7 +6,8 @@ import { useAuthStore } from "@/stores/auth";
 
 const api = vi.hoisted(() => ({ analyze: vi.fn(), upload: vi.fn(), v2Preview: vi.fn(), v2Confirm: vi.fn() }));
 vi.mock("@/api/integrations", () => ({ integrationsApi: api }));
-vi.mock("react-hot-toast", () => ({ default: { success: vi.fn(), error: vi.fn() } }));
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+vi.mock("react-hot-toast", () => ({ default: toast }));
 
 const analysis = {
   analysis_token: "bound-token", fields: ["sku", "quantity", "timestamp", "price"],
@@ -46,9 +47,15 @@ it("confirms V2 without legacy analysis and notifies the parent, including repla
   await screen.findByLabelText("V2 preview");
   await userEvent.click(screen.getByRole("button", { name: "Import" }));
   await waitFor(() => expect(api.v2Confirm).toHaveBeenCalledWith(file, "v2-token"));
+  await screen.findByRole("dialog", { name: "Import complete" });
+  expect(done).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole("button", { name: "Done" }));
   expect(done).toHaveBeenCalledWith(expect.objectContaining({ rows_inserted: 1, sales_rows: 1, rows_unchanged: 0 }));
   await userEvent.click(screen.getByRole("button", { name: "Re-import" }));
+  await screen.findByRole("dialog", { name: "Nothing new to import" });
+  await userEvent.click(screen.getByRole("button", { name: "Done" }));
   await waitFor(() => expect(done).toHaveBeenLastCalledWith(expect.objectContaining({ rows_inserted: 0, rows_unchanged: 1 })));
+  expect(toast.success).not.toHaveBeenCalled();
   expect(api.analyze).not.toHaveBeenCalled();
   expect(api.upload).not.toHaveBeenCalled();
 });
@@ -68,7 +75,8 @@ it.each(["invalid", "viewer", "failure"])("handles V2 %s without notifying compl
     const button = screen.getByRole("button", { name: "Import" });
     if (scenario === "failure") {
       await userEvent.click(button);
-      expect(await screen.findByRole("alert")).toHaveTextContent("Allocation rejected");
+      expect(await screen.findByRole("dialog", { name: "Nothing was imported" })).toHaveTextContent("Allocation rejected");
+      await userEvent.click(screen.getByRole("button", { name: "OK" }));
     } else {
       expect(button).toBeDisabled();
       await userEvent.click(button);
@@ -88,6 +96,7 @@ it("shows confidence and saved reuse but requires an explicit import", async () 
   expect(api.upload).not.toHaveBeenCalled();
   await user.click(screen.getByLabelText(/Remember confirmed format/));
   await user.click(screen.getByRole("button", { name: "Import" }));
+  await user.click(await screen.findByRole("button", { name: "Done" }));
   await waitFor(() => expect(done).toHaveBeenCalled());
   expect(api.upload).toHaveBeenCalledWith(expect.any(File), "sales", expect.any(Object), expect.objectContaining({
     analysisToken: "bound-token", rememberMapping: true,
@@ -181,4 +190,73 @@ it("requires explicit new SKU creation consent and clears it after mapping edits
   })));
   await userEvent.selectOptions(screen.getByLabelText("Sales: price"), "c1");
   expect(consent).not.toBeChecked();
+});
+
+it("moves to a result screen once the server has finished, and hands back on Done", async () => {
+  const done = vi.fn();
+  let finish!: (value: unknown) => void;
+  api.upload.mockReturnValue(new Promise((r) => { finish = r; }));
+  const { container } = render(<ImportUploader kind="sales" mode="integrations" onImported={done} />);
+  await userEvent.upload(container.querySelector('input[type="file"]') as HTMLInputElement, new File(["a"], "sales.csv"));
+  await screen.findByText(/Saved workspace format/);
+  await userEvent.click(screen.getByRole("button", { name: "Import" }));
+  // Processing: no result is shown until the server answers.
+  expect(screen.getByRole("status", { name: "Import in progress" })).toBeInTheDocument();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  finish({ kind: "sales", identity_mode: "transaction", rows_total: 3, rows_inserted: 2, rows_updated: 0, rows_unchanged: 0, rows_skipped: 1, errors: ["Row 4: quantity is not a number"], warnings: [] });
+  const dialog = await screen.findByRole("dialog", { name: "Imported, with some rows left out" });
+  expect(within(dialog).getByText("New sales rows").nextElementSibling).toHaveTextContent(/^2$/);
+  expect(dialog).toHaveTextContent("Row 4: quantity is not a number");
+  await userEvent.click(within(dialog).getByRole("button", { name: "Done" }));
+  expect(done).toHaveBeenCalledWith(expect.objectContaining({ rows_inserted: 2 }));
+  expect(toast.success).not.toHaveBeenCalled();
+});
+
+it("calls a product re-import a refresh of existing SKUs, not a failure", async () => {
+  api.analyze.mockResolvedValue({ headers: ["sku", "name"], sample_rows: [], suggested_mapping: { sku: "sku", name: "name" } });
+  api.upload.mockResolvedValue({ kind: "products", rows_total: 9, rows_imported: 9, skus_created: 0, products_created: 0, rows_skipped: 0, errors: [], warnings: [] });
+  const { container } = render(<ImportUploader kind="products" mode="integrations" />);
+  await userEvent.upload(container.querySelector('input[type="file"]') as HTMLInputElement, new File(["a"], "catalog.csv"));
+  await userEvent.click(await screen.findByRole("button", { name: "Import" }));
+  const dialog = await screen.findByRole("dialog", { name: "Import complete" });
+  expect(within(dialog).getByText("Existing SKUs refreshed").nextElementSibling).toHaveTextContent(/^9$/);
+});
+
+it("says how many rows were left out at review, since the server never receives them", async () => {
+  api.analyze.mockResolvedValue({ ...analysis, fields: ["sku", "name", "price"], tables: [{ ...analysis.tables[0], sheet: "Catalog",
+    mapping: { sku: "c1", name: "c3" }, review_rows: [5] }] });
+  api.upload.mockResolvedValue({ kind: "products", rows_total: 2, rows_imported: 2, skus_created: 2, products_created: 1, rows_skipped: 0, errors: [], warnings: [] });
+  const { container } = render(<ImportUploader kind="products" mode="integrations" />);
+  await userEvent.upload(container.querySelector('input[type="file"]') as HTMLInputElement, new File(["a"], "catalog.csv"));
+  await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Row 5" }), "exclude");
+  await userEvent.click(screen.getByRole("button", { name: "Import" }));
+  const dialog = await screen.findByRole("dialog", { name: "Import complete" });
+  expect(dialog).toHaveTextContent("Every row you kept was saved.");
+  expect(dialog).toHaveTextContent("1 row you left out at review was not imported.");
+});
+
+it("reports a file the server accepted no rows from as nothing imported", async () => {
+  const done = vi.fn();
+  api.analyze.mockResolvedValue({ headers: ["sku", "name"], sample_rows: [], suggested_mapping: { sku: "sku", name: "name" } });
+  api.upload.mockResolvedValue({ kind: "products", rows_total: 2, rows_imported: 0, skus_created: 0, products_created: 0, rows_skipped: 2,
+    errors: ["Row 2: SKU A: size Q is not a recognised size", "Row 3: SKU B: size Z is not a recognised size"], warnings: [] });
+  const { container } = render(<ImportUploader kind="products" mode="integrations" onImported={done} />);
+  await userEvent.upload(container.querySelector('input[type="file"]') as HTMLInputElement, new File(["a"], "catalog.csv"));
+  await userEvent.click(await screen.findByRole("button", { name: "Import" }));
+  const dialog = await screen.findByRole("dialog", { name: "Nothing was imported" });
+  expect(dialog).toHaveTextContent("Row 3: SKU B: size Z is not a recognised size");
+  await userEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+  expect(done).not.toHaveBeenCalled();
+  expect(screen.getByRole("button", { name: "Import" })).toBeInTheDocument();
+});
+
+it("opens source warnings and excluded rows in drawers", async () => {
+  api.analyze.mockResolvedValue({ ...analysis, tables: [{ ...analysis.tables[0], warnings: ["Row 9 has no price"], warning_count: 1, exclusions: [{ row: 4, reason: "Total row" }] }] });
+  const { container } = render(<ImportUploader kind="sales" mode="integrations" />);
+  await userEvent.upload(container.querySelector('input[type="file"]') as HTMLInputElement, new File(["a"], "sales.csv"));
+  await userEvent.click(await screen.findByRole("button", { name: "Review 1 source warning" }));
+  expect(within(await screen.findByRole("dialog", { name: "Sales: source warnings" })).getByText("Row 9 has no price")).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Close" }));
+  await userEvent.click(screen.getByRole("button", { name: "Review 1 excluded row" }));
+  expect(within(await screen.findByRole("dialog", { name: "Sales: excluded rows" })).getByText("Row 4: Total row")).toBeInTheDocument();
 });

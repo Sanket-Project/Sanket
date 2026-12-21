@@ -8,9 +8,13 @@ outcome behind any of it.
 
 from __future__ import annotations
 
+import json
 import uuid
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+
+import pytest
+from sqlalchemy import text
 
 from app.models.enums import (
     DecisionKind,
@@ -22,8 +26,6 @@ from app.models.enums import (
 from app.models.product import Product, Sku
 from app.models.recommendation import Recommendation
 from app.services import roi
-from sqlalchemy import text
-import json
 
 
 async def _rec(s, tenant, *, status=DecisionStatus.open, currency="INR", alert=None,
@@ -75,15 +77,43 @@ async def test_observed_improvement_uses_latest_forecast_not_an_average(db_sessi
         for i in range(8):
             await db_session.execute(text("INSERT INTO forecast_results (tenant_id,run_id,sku_id,forecast_date,p10,p50,p90,model_name) VALUES (:t,:r,:s,:d,:p,:p,:p,:model)"),
                 {"t": tenant, "r": run, "s": sku, "d": first + timedelta(weeks=i), "p": prediction, "model": model})
-    for i in range(-1, 8):
+    for i in range(-2, 8):
         await db_session.execute(text("INSERT INTO historical_sales (tenant_id,sku_id,industry,sale_time,channel,units_sold) VALUES (:t,:s,'fashion',:d,'pos',:u)"),
-            {"t": tenant, "s": sku, "d": datetime.combine(first + timedelta(weeks=i), datetime.min.time(), tzinfo=UTC), "u": 100 if i % 2 == 0 else 200})
+            {"t": tenant, "s": sku, "d": datetime.combine(first + timedelta(weeks=i), datetime.min.time(), tzinfo=UTC), "u": 200 if i < 0 or i % 2 else 100})
     await db_session.commit()
     async with app_role_db.session(str(tenant)) as session:
         result = await roi._forecast_improvement(session, tenant, IndustryCode.fashion, datetime(2026, 8, 1, tzinfo=UTC))
-    assert result.value == 50.0
+    assert result.value == 0.0  # Frozen last-value rule and latest model have equal error.
     assert result.evidence_count == 8
     assert {row["metric"]: row["value"] for row in result.details}["model_wape"] == .3333
+
+
+@pytest.mark.parametrize("baseline_units", [None, 100])
+async def test_roi_does_not_fill_unknown_origin_history_or_use_later_weeks(db_session, app_role_db, make_tenant, baseline_units):
+    tenant = await make_tenant()
+    rec = await _rec(db_session, tenant)
+    sku = rec.sku_id
+    first = date(2026, 8, 31)
+    run = uuid.uuid4()
+    if baseline_units is not None:
+        await db_session.execute(text("INSERT INTO historical_sales (tenant_id,sku_id,industry,sale_time,channel,units_sold) VALUES (:t,:s,'fashion',:d,'pos',:u)"),
+            {"t": tenant, "s": sku, "d": datetime(2026, 8, 17, tzinfo=UTC), "u": baseline_units})
+    await db_session.execute(text("INSERT INTO forecast_runs (id,tenant_id,industry,model_stack,horizon_weeks,granularity,status,completed_at,metrics) VALUES (:r,:t,'fashion',ARRAY['chronos'],8,'weekly','completed',:c,CAST(:m AS jsonb))"),
+        {"r": run, "t": tenant, "c": datetime(2026, 8, 30, tzinfo=UTC),
+         "m": json.dumps({"calendar": "W-MON-UTC", "history_end": str(first), "mode": "zero_shot"})})
+    for i in range(8):
+        week = first + timedelta(weeks=i)
+        await db_session.execute(text("INSERT INTO forecast_results (tenant_id,run_id,sku_id,forecast_date,p10,p50,p90,model_name) VALUES (:t,:r,:s,:d,80,90,100,'chronos')"),
+            {"t": tenant, "r": run, "s": sku, "d": week})
+        await db_session.execute(text("INSERT INTO historical_sales (tenant_id,sku_id,industry,sale_time,channel,units_sold) VALUES (:t,:s,'fashion',:d,'pos',100)"),
+            {"t": tenant, "s": sku, "d": datetime.combine(week, datetime.min.time(), tzinfo=UTC)})
+    await db_session.commit()
+    async with app_role_db.session(str(tenant)) as session:
+        result = await roi._forecast_improvement(session, tenant, IndustryCode.fashion, datetime(2026, 8, 1, tzinfo=UTC))
+    assert result.value is None
+    assert result.evidence_count == (0 if baseline_units is None else 8)
+    if baseline_units is not None:
+        assert "no error" in result.basis.lower()
 
 
 def _lines(result):

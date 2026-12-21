@@ -48,9 +48,7 @@ def get_gcp_access_token() -> str:
     if not refresh_token:
         raise ValueError("No refresh token found in Firebase CLI config.")
 
-    log.info(
-        "firebase_credentials.refreshing_token", email=config_data.get("user", {}).get("email")
-    )
+    log.info("firebase_credentials.refreshing_token")
 
     # Refresh OAuth token
     r = httpx.post(

@@ -47,9 +47,7 @@ class _TrendsCooldown:
         with self._lock:
             self._consecutive += 1
             consecutive = self._consecutive
-            backoff = min(
-                _BASE_COOLDOWN_S * (2 ** (consecutive - 1)), _MAX_COOLDOWN_S
-            )
+            backoff = min(_BASE_COOLDOWN_S * (2 ** (consecutive - 1)), _MAX_COOLDOWN_S)
             # Jitter so parallel connectors don't resume on the same second.
             backoff *= 1.0 + random.uniform(-0.1, 0.1)
             self._blocked_until = time.monotonic() + backoff

@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { PersistedForecast } from "@/api/forecasts";
@@ -24,7 +24,8 @@ const api = vi.hoisted(() => ({
   average: vi.fn(),
 }));
 vi.mock("@/api/periodProjection", () => ({ periodProjectionApi: { get: api.average } }));
-beforeEach(() => { api.average.mockResolvedValue({ status: "unavailable" }); });
+// Folded sections remember being opened (sanket.disclosure.*), so each test starts from a clean browser.
+beforeEach(() => { localStorage.clear(); api.average.mockResolvedValue({ status: "unavailable" }); });
 
 vi.mock("@/api/forecasts", () => ({
   forecastsApi: { generate: api.generate, latest: api.latest, refresh: api.refresh },
@@ -34,9 +35,15 @@ vi.mock("@/api/decisions", () => ({ decisionsApi: { list: api.decisions } }));
 vi.mock("@/api/skus", () => ({ skusApi: { list: api.skus } }));
 vi.mock("@/api/locations", () => ({ locationsApi: { forecast: api.locationForecast } }));
 vi.mock("@/api/export", () => ({ exportApi: { forecastXlsx: vi.fn(), signalsCsv: vi.fn() } }));
+vi.mock("@/api/salesAnalytics", () => ({ salesAnalyticsApi: { timeseries: vi.fn().mockResolvedValue({ granularity: "week", current_bucket: null, series: [] }) } }));
 vi.mock("@/hooks/useWorkspaceIndustry", () => ({ useWorkspaceIndustry: () => "fashion" }));
+vi.mock("@/components/forecast-board/ForecastBoard", () => ({
+  ForecastBoard: ({ onRefreshForecast }: { onRefreshForecast?: () => void }) =>
+    <div>Forecast board<button type="button" onClick={onRefreshForecast}>Refresh from the board</button></div>,
+}));
 
 import { ForecastsPage } from "@/pages/Forecasts";
+import { ForecastsArea } from "@/pages/ForecastsArea";
 
 const response = (n: number, extra: Partial<PersistedForecast> = {}): PersistedForecast => ({
   run_id: "run-1",
@@ -97,6 +104,13 @@ const renderPage = () =>
     </QueryClientProvider>,
   );
 
+const openFold = (title: string) => {
+  const details = screen.getByText(title).closest("details") as HTMLDetailsElement;
+  details.open = true;
+  fireEvent(details, new Event("toggle"));
+  return details;
+};
+
 const axiosError = (status: number, detail: string) =>
   Object.assign(new Error(detail), { isAxiosError: true, response: { status, data: { detail } } });
 
@@ -107,28 +121,9 @@ it("defaults to an available average-sales projection without starting Chronos",
     projection_start: "2026-10-27", projection_end: "2027-01-18", source_periods: [], limitations: [], rows: [] });
   renderPage();
   expect(await screen.findByRole("heading", { name: "Average-sales projection" })).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Chronos model" })).toBeInTheDocument();
+  expect(screen.getByRole("radio", { name: "Chronos model" })).toBeInTheDocument();
   expect(api.latest).not.toHaveBeenCalled();
   expect(api.refresh).not.toHaveBeenCalled();
-});
-
-it("shows a selected SKU's location forecast and degraded warning", async () => {
-  setForecast(response(2));
-  api.skus.mockResolvedValue(skuList(2));
-  api.decisions.mockResolvedValue({ decisions: [] });
-  api.locationForecast.mockResolvedValue({ run_id: "run-1", degraded: true, unassigned_share: 0.1,
-    locations: [{ location_id: "a", code: "alwal", name: "Alwal", p10: [1, 2], p50: [3, 4], p90: [5, 6] },
-      { location_id: "b", code: "boduppal", name: "Boduppal", p10: [2, 3], p50: [4, 5], p90: [6, 7] }], reason: null });
-  const user = userEvent.setup();
-  renderPage();
-  await screen.findByText("Kurti 1");
-  await user.selectOptions(screen.getByRole("combobox", { name: "Location forecast SKU" }), "sku-1");
-  expect(await screen.findByRole("rowheader", { name: "Alwal" })).toBeInTheDocument();
-  expect(screen.getByText("Location split incomplete: 10% of sales have no location")).toBeInTheDocument();
-  expect(screen.getByTitle("P10 1 – P90 5")).toHaveTextContent("3");
-  await user.selectOptions(screen.getByRole("combobox", { name: "Forecast location" }), "boduppal");
-  expect(screen.queryByRole("rowheader", { name: "Alwal" })).not.toBeInTheDocument();
-  expect(screen.getByRole("rowheader", { name: "Boduppal" })).toBeInTheDocument();
 });
 
 describe("Forecasts page (audit F04, F08)", () => {
@@ -139,54 +134,30 @@ describe("Forecasts page (audit F04, F08)", () => {
     api.skus.mockResolvedValue(skuList(8));
   });
 
-  it("shows the model actually used and every SKU, without invented claims", async () => {
+  it("shows the model actually used, without invented claims", async () => {
     setForecast(response(6));
     renderPage();
 
-    expect(await screen.findByText("Kurti 6")).toBeInTheDocument();
-    for (let i = 1; i <= 6; i += 1) expect(screen.getByText(`Kurti ${i}`)).toBeInTheDocument();
+    expect(await screen.findByText("Forecast board")).toBeInTheDocument();
     expect(screen.getAllByText(/Chronos zero-shot/).length).toBeGreaterThan(0);
-    expect(screen.getByText(/no external signals applied/i)).toBeInTheDocument();
+    expect(screen.getByText(/no external signals are applied/i)).toBeInTheDocument();
     // WCAG 1.4.1: the inline link must not be distinguished by colour alone.
-    expect(screen.getByRole("link", { name: "Hybrid forecasts" })).toHaveClass("underline");
+    expect(screen.getByRole("link", { name: "Hybrid tab" })).toHaveClass("underline");
     expect(screen.getByText(/has not been shown to beat simple baselines on every SKU/)).toBeInTheDocument();
     const text = document.body.textContent ?? "";
     expect(text).not.toMatch(/\bTFT\b|DeepAR|Prophet|Live ensemble|12% above|sell-through projected/);
     expect(text).not.toMatch(/Buy now|No purchase needed|Maintain current levels|no urgent action needed|stockout risk is elevated|Place purchase orders/i);
   });
-
-  it("pages through more SKUs than fit on one screen", async () => {
-    setForecast(response(8));
-    const user = userEvent.setup();
-    renderPage();
-
-    expect(await screen.findByText(/Showing 1–6 of 8 SKUs/)).toBeInTheDocument();
-    expect(screen.queryByText("Kurti 7")).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /next page/i }));
-    expect(screen.getByText(/Showing 7–8 of 8 SKUs/)).toBeInTheDocument();
-    expect(screen.getByText("Kurti 8")).toBeInTheDocument();
-  });
-
-  it("filters the forecast table by SKU without changing the saved forecast page", async () => {
-    setForecast(response(8));
-    renderPage();
-
-    await screen.findByText(/Showing 1–6 of 8 SKUs/);
-    fireEvent.change(screen.getByRole("searchbox", { name: "Search forecasts" }), { target: { value: "KURTI-7" } });
-    await waitFor(() => expect(api.latest).toHaveBeenLastCalledWith(expect.objectContaining({ search: "KURTI-7", offset: 0 })));
-  });
-
   it("lists SKUs that were not forecast and why", async () => {
     setForecast(
       response(2, { omitted: [{ sku_id: "sku-7", reason: "no_sales_history", observations: 0 }] }),
     );
     renderPage();
 
-    expect(await screen.findByText(/1 SKU not forecast/i)).toBeInTheDocument();
+    expect(await screen.findByText("SKUs not forecast (1)")).toBeInTheDocument();
     expect(screen.getByText("KURTI-7")).toBeInTheDocument();
     expect(screen.getByText(/never sold/i)).toBeInTheDocument();
   });
-
   it("explains a refusal from the service instead of showing a blank page", async () => {
     api.latest.mockRejectedValue(axiosError(422, "Cannot zero-shot forecast: no SKU has the 8 weekly observations"));
     renderPage();
@@ -203,7 +174,7 @@ describe("Forecasts page (audit F04, F08)", () => {
 
     expect(await screen.findByText(/Forecast service unavailable/)).toBeInTheDocument();
     expect(screen.queryByText(/not a model forecast/i)).not.toBeInTheDocument();
-    expect(screen.queryByText("Kurti 1")).not.toBeInTheDocument();
+    expect(screen.queryByText("Forecast board")).not.toBeInTheDocument();
   });
 });
 
@@ -213,13 +184,31 @@ it("shows persisted age and actual horizon while a different horizon refreshes",
   api.refresh.mockRejectedValue(axiosError(503, "Queue unavailable"));
   renderPage();
   expect(await screen.findByText(/Generated 2 hours ago/)).toBeInTheDocument();
-  expect(screen.getByText(/Saved forecast: 2 weeks/)).toBeInTheDocument();
+  expect(screen.getByText(/^2 weeks · saved /)).toBeInTheDocument();
   const user = userEvent.setup();
-  await user.click(screen.getByText("Forecast settings"));
+  openFold("Forecast settings");
   await user.click(screen.getByRole("button", { name: /Refresh forecast/i }));
   expect(await screen.findByText(/Queue unavailable/)).toBeInTheDocument();
-  expect(screen.getByText("Kurti 1")).toBeInTheDocument();
+  expect(screen.getByText("Forecast board")).toBeInTheDocument();
   expect(api.generate).not.toHaveBeenCalled();
+});
+it("lets the board refresh the forecast from this page", async () => {
+  setForecast(response(2));
+  api.refresh.mockReset();
+  api.refresh.mockResolvedValue({ refresh: { id: "job", status: "pending", industry: "fashion", horizon_weeks: 12 }, stale: true });
+  renderPage();
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "Refresh from the board" }));
+  expect(api.refresh).toHaveBeenCalledTimes(1);
+  expect(api.refresh).toHaveBeenCalledWith({ horizon: 12, force: true, force_zero_shot: false });
+});
+
+it("shows the board instead of the old SKU grid", async () => {
+  setForecast(response(2));
+  renderPage();
+  expect(await screen.findByText("Forecast board")).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "Expected demand by SKU" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "By location" })).not.toBeInTheDocument();
 });
 
 it("shows generation status for an empty workspace only after queue acceptance", async () => {
@@ -229,42 +218,95 @@ it("shows generation status for an empty workspace only after queue acceptance",
   expect(api.generate).not.toHaveBeenCalled();
 });
 
-it("returns to the latest run's first page after a refresh completes during pagination", async () => {
-  const old = response(8);
-  const completed = response(2, { run_id: "new-run" });
-  let done = false;
-  api.latest.mockImplementation(({ offset = 0, run_id }) => {
-    const forecast = done && !run_id ? completed : old;
-    const ids = [...new Set(forecast.rows.map((r) => r.sku_id))].slice(offset, offset + 6);
-    return Promise.resolve({ forecast: { ...forecast, offset, rows: forecast.rows.filter((r) => ids.includes(r.sku_id)) },
-      refresh: { id: "job", status: done ? "completed" : "running", base_run_id: done ? "new-run" : "run-1" }, stale: false });
-  });
-  renderPage();
-  expect(await screen.findByText(/Showing 1–6 of 8 SKUs/)).toBeInTheDocument();
-  const user = userEvent.setup();
-  await user.click(screen.getByRole("button", { name: /next page/i }));
-  expect(await screen.findByText(/Showing 7–8 of 8 SKUs/)).toBeInTheDocument();
-  done = true;
-  expect(await screen.findByText(/Showing 1–2 of 2 SKUs/, {}, { timeout: 5000 })).toBeInTheDocument();
-});
-
-it("keeps pagination usable when the saved run is newer than an old completed refresh", async () => {
-  const forecast = response(8, { run_id: "newer-legacy-run" });
-  api.latest.mockImplementation(({ offset = 0 }) => {
-    const ids = [...new Set(forecast.rows.map((r) => r.sku_id))].slice(offset, offset + 6);
-    return Promise.resolve({ forecast: { ...forecast, offset, rows: forecast.rows.filter((r) => ids.includes(r.sku_id)) },
-      refresh: { id: "old-job", status: "completed", base_run_id: "older-run" }, stale: false });
-  });
-  renderPage();
-  await screen.findByText(/Showing 1–6 of 8 SKUs/);
-  await userEvent.setup().click(screen.getByRole("button", { name: /next page/i }));
-  expect(await screen.findByText(/Showing 7–8 of 8 SKUs/)).toBeInTheDocument();
-});
-
 it("explains when this industry is waiting behind another tenant forecast", async () => {
   api.latest.mockResolvedValue({ forecast: null, stale: true,
     refresh: { id: "electronics-job", industry: "electronics", status: "running" } });
   renderPage();
   expect(await screen.findByText(/Waiting for another forecast to finish/)).toBeInTheDocument();
   expect(screen.queryByText(/Generating your first forecast/)).not.toBeInTheDocument();
+});
+
+it("offers the forecast method as a single choice", async () => {
+  api.average.mockResolvedValue({ status: "available", rows: [], limitations: [], source_periods: [] });
+  renderPage();
+  const group = await screen.findByRole("radiogroup", { name: "Forecast method" });
+  expect(within(group).getByRole("radio", { name: "Average-sales projection" })).toHaveAttribute("aria-checked", "true");
+});
+
+it("shows unrecorded coverage as unavailable, not as a value", async () => {
+  setForecast(response(2, { omitted_count: null as unknown as number }));
+  renderPage();
+  const answer = await screen.findByRole("region", { name: "The answer" });
+  expect(await within(answer).findByText(/2 SKUs forecast, coverage not recorded/)).toBeInTheDocument();
+  expect(screen.queryByText("Unknown")).not.toBeInTheDocument();
+  expect(within(answer).queryByText(/\b0 not\b/)).not.toBeInTheDocument();
+});
+it("explains the model, the history used and the range in a folded section", async () => {
+  setForecast(response(1));
+  renderPage();
+  await screen.findByText("Forecast board");
+  const fold = openFold("How to read the range");
+  expect(fold.open).toBe(true);
+  expect(within(fold).getByText(/History used: complete weeks before 2026-10-26/)).toBeInTheDocument();
+  expect(within(fold).getByText("P50 — Expected")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Run details" })).not.toBeInTheDocument();
+});
+it("chooses the horizon from a single-choice control that marks the recommendation", async () => {
+  setForecast(response(1));
+  renderPage();
+  await screen.findByText("Forecast board");
+  const settings = openFold("Forecast settings");
+  const group = within(settings).getByRole("radiogroup", { name: "Forecast horizon" });
+  expect(within(group).getByRole("radio", { name: "12w · recommended" })).toHaveAttribute("aria-checked", "true");
+});
+it("lists omitted SKUs in a table inside their folded section", async () => {
+  setForecast(response(1, { omitted: [{ sku_id: "sku-7", reason: "no_sales_history", observations: 0 }] }));
+  renderPage();
+  const table = await screen.findByRole("table", { name: "SKUs not forecast" });
+  expect(table.closest("details")).not.toBeNull();
+});
+it("keeps the page heading when forecast methods cannot be loaded", async () => {
+  api.average.mockRejectedValue(new Error("offline"));
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={["/workspace/forecasts"]}><ForecastsArea tab="standard" /></MemoryRouter>
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByRole("button", { name: "Retry methods" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { level: 1, name: "Forecasts" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Open Chronos model" })).toBeInTheDocument();
+});
+
+it("answers first: a headline forecast, then each product, then folded settings", async () => {
+  setForecast(response(2));
+  renderPage();
+  const answer = await screen.findByRole("region", { name: "The answer" });
+  expect(await within(answer).findByRole("heading", { level: 3 })).toHaveTextContent(/^About .* units will sell in the next \d+ weeks?$/);
+  expect(screen.getByRole("region", { name: "Product by product" })).toBeInTheDocument();
+  const settings = screen.getByRole("region", { name: "Settings and fine print" });
+  for (const title of ["Forecast settings", "How to read the range"]) {
+    expect((within(settings).getByText(title).closest("details") as HTMLDetailsElement).open).toBe(false);
+  }
+  expect(within(answer).getByRole("button", { name: "Plan my next order" })).toBeInTheDocument();
+});
+it("says 1 week, not 1 weeks, for a one-week run", async () => {
+  setForecast(response(1, { horizon_weeks: 1 }));
+  renderPage();
+  expect(await screen.findByText(/^1 week · saved /)).toBeInTheDocument();
+  expect(screen.queryByText(/\b1 weeks\b/)).not.toBeInTheDocument();
+});
+it("says when sales data ends weeks before the forecast starts", async () => {
+  // SANKET Dev Tenant, 2026-12-01: sales end 27 Oct; the forecast starts this week.
+  setForecast(response(1, { history_end: "2026-10-26", first_forecast_week: "2026-11-30", bridged_weeks: 5 }));
+  renderPage();
+  const answer = await screen.findByRole("region", { name: "The answer" });
+  expect(await within(answer).findByText(
+    /Your sales data has complete weeks up to Oct 25, 2026\. The forecast starts the week of Nov 30, 2026, so it also covers the 5 weeks in between\. Upload newer sales to make it sharper\./,
+  )).toBeInTheDocument();
+});
+it("says nothing about a gap when sales reach last week", async () => {
+  setForecast(response(1));
+  renderPage();
+  await screen.findByText("Forecast board");
+  expect(screen.queryByText(/weeks in between/)).not.toBeInTheDocument();
 });

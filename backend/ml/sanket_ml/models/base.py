@@ -18,6 +18,20 @@ class ForecastQuantiles:
     p90: np.ndarray
     model_name: str
 
+    def validate(self) -> None:
+        """Reject malformed model output before blending, writing, or serving it."""
+        n = len(self.unique_id)
+        if n == 0 or len(self.ds) != n:
+            raise ValueError("Forecast keys must be nonempty and aligned")
+        keys = [(str(uid), pd.Timestamp(ds)) for uid, ds in zip(self.unique_id, self.ds)]
+        if any(not uid or pd.isna(ds) for uid, ds in keys) or len(set(keys)) != n:
+            raise ValueError("Forecast keys must be valid and unique")
+        arrays = [np.asarray(a, dtype=float) for a in (self.p10, self.p50, self.p90)]
+        if any(a.shape != (n,) or not np.isfinite(a).all() or (a < 0).any() for a in arrays):
+            raise ValueError("Forecast quantiles must be aligned, finite and nonnegative")
+        if (arrays[0] > arrays[1]).any() or (arrays[1] > arrays[2]).any():
+            raise ValueError("Forecast quantiles must satisfy p10 <= p50 <= p90")
+
     def to_frame(self) -> pd.DataFrame:
         return pd.DataFrame(
             {
@@ -71,8 +85,3 @@ class BaseForecaster(abc.ABC):
     def save(self, path: str) -> None:
         import joblib
         joblib.dump(self, path)
-
-    @classmethod
-    def load(cls, path: str) -> BaseForecaster:
-        import joblib
-        return joblib.load(path)

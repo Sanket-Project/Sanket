@@ -1,0 +1,14 @@
+# Rehearsal copy of infra/oracle/Caddyfile: the same site on sanket.localhost,
+# with a certificate from Caddy's local CA.
+
+{$SANKET_DOMAIN} {
+	# Rehearsal only: no public CA can issue for sanket.localhost.
+	tls internal
+
+	# nginx forwards /ml/* to the ML API for single-host development; in
+	# production the ML API stays internal.
+	@internal path /ml /ml/*
+	respond @internal 404
+
+	reverse_proxy frontend:8080
+}

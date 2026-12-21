@@ -20,8 +20,7 @@ interface UseWebSocketResult {
 
 /**
  * Tenant-scoped real-time event stream. Reconnects with exponential
- * backoff. Browsers can't set Authorization on WS — token is passed
- * as a query param.
+ * backoff. Each handshake consumes a fresh one-time ticket.
  */
 export function useWebSocket(): UseWebSocketResult {
   const accessToken = useAuthStore((s) => s.accessToken);
@@ -43,8 +42,31 @@ export function useWebSocket(): UseWebSocketResult {
       (window.location.protocol === "https:" ? "wss://" : "ws://") +
         window.location.host;
 
-    const connect = () => {
-      const url = `${baseUrl}/ws?token=${encodeURIComponent(accessToken)}`;
+    let disposed = false;
+    const retry = () => {
+      if (disposed) return;
+      const attempt = ++reconnectAttemptsRef.current;
+      const delay = Math.min(30_000, 500 * 2 ** Math.min(attempt, 6));
+      reconnectTimerRef.current = window.setTimeout(connect, delay);
+    };
+
+    const connect = async () => {
+      let ticket: string;
+      try {
+        const api = import.meta.env.VITE_API_BASE_URL ?? "/api/v1";
+        const response = await fetch(`${api}/auth/ws-ticket`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${accessToken}` },
+          cache: "no-store",
+        });
+        if (response.status === 401 || response.status === 403) return;
+        if (!response.ok) return retry();
+        ticket = (await response.json()).ticket;
+      } catch {
+        return retry();
+      }
+      if (disposed) return;
+      const url = `${baseUrl}/ws?ticket=${encodeURIComponent(ticket)}`;
       const ws = new WebSocket(url);
       wsRef.current = ws;
 
@@ -70,12 +92,10 @@ export function useWebSocket(): UseWebSocketResult {
       };
 
       ws.onclose = (e) => {
+        if (disposed) return;
         setIsConnected(false);
         wsRef.current = null;
-        if (e.code === 1008) return; // policy violation = bad token, stop trying
-        const attempt = ++reconnectAttemptsRef.current;
-        const delay = Math.min(30_000, 500 * 2 ** Math.min(attempt, 6));
-        reconnectTimerRef.current = window.setTimeout(connect, delay);
+        if (e.code !== 1008) retry();
       };
 
       ws.onerror = () => {
@@ -93,6 +113,7 @@ export function useWebSocket(): UseWebSocketResult {
     }, 25_000);
 
     return () => {
+      disposed = true;
       if (reconnectTimerRef.current) window.clearTimeout(reconnectTimerRef.current);
       window.clearInterval(pingTimer);
       wsRef.current?.close(1000, "client unmount");

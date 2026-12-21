@@ -31,10 +31,11 @@ import structlog
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from sqlalchemy import select, update
 
-from app.connectors import ConnectorAvailability, get_spec, grouped_catalog
 from app.config import get_settings
+from app.connectors import ConnectorAvailability, get_spec, grouped_catalog
 from app.core.crypto import decrypt_secret, encrypt_secret
 from app.core.industry_scope import TenantIndustry, assert_industry
+from app.core.rbac import require_admin_db
 from app.models.enums import IndustryCode
 from app.models.integration import IntegrationConnection
 from app.routers.industry_router import TenantId, UserId
@@ -53,9 +54,9 @@ from app.services.integrations.file_import import import_rows, parse_table
 from app.services.integrations.import_review import analyze_import, confirm_import
 from app.services.integrations.smart_import import MAX_FILES, confirm_plan, plan_files, preview_plan
 from app.services.integrations.v2 import upload as v2_upload
-from app.services.llm.policy import AIContext
 from app.services.integrations.woocommerce_client import WooCommerceClient, WooCommerceError
 from app.services.integrations.woocommerce_sync import run_woocommerce_sync
+from app.services.llm.policy import AIContext
 
 log = structlog.get_logger(__name__)
 router = APIRouter(prefix="/integrations", tags=["integrations"])
@@ -68,8 +69,8 @@ _FILE_PROVIDERS = {"csv_upload", "excel_upload"}
 # an on-demand sync (pull each configured feed query) via /sync.
 _SQL_PROVIDERS = {"postgres", "mysql"}
 _SYNCABLE_PROVIDERS = {"postgres", "mysql", "woocommerce"}
-# Max upload size (10 MiB) — guards memory on the in-process parse.
-_MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+# Max upload size (20 MiB) — guards memory on the in-process parse.
+_MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 
 
 def _hash_token(token: str) -> str:
@@ -140,7 +141,7 @@ async def catalog(request: Request, tenant_id: TenantId) -> CatalogOut:
     return CatalogOut(groups=groups, total=total, live=live, connected=connected)
 
 
-@router.post("/{provider}/connect", response_model=ConnectorOut)
+@router.post("/{provider}/connect", response_model=ConnectorOut, dependencies=[require_admin_db])
 async def connect_provider(
     provider: str,
     body: GenericConnectRequest,
@@ -280,7 +281,7 @@ async def connect_provider(
     return out
 
 
-@router.delete("/{provider}", response_model=ConnectorOut)
+@router.delete("/{provider}", response_model=ConnectorOut, dependencies=[require_admin_db])
 async def disconnect_provider(
     provider: str, request: Request, tenant_id: TenantId, user_id: UserId
 ) -> ConnectorOut:
@@ -315,7 +316,12 @@ async def disconnect_provider(
     return _to_connector_out(spec, conns.get(provider))
 
 
-@router.post("/{provider}/sync", status_code=202, response_model=SyncAccepted)
+@router.post(
+    "/{provider}/sync",
+    status_code=202,
+    response_model=SyncAccepted,
+    dependencies=[require_admin_db],
+)
 async def sync_provider(
     provider: str, request: Request, tenant_id: TenantId, user_id: UserId
 ) -> SyncAccepted:
@@ -474,20 +480,28 @@ async def analyze_file(
     """Parse an uploaded file and return headers, suggested column mapping, and sample rows."""
     if kind not in ("sales", "inventory", "products"):
         raise HTTPException(status_code=400, detail="kind must be sales, inventory, or products")
-    
+
     content = await file.read(_MAX_UPLOAD_BYTES + 1)
     if not content:
         raise HTTPException(status_code=400, detail="Uploaded file is empty")
     if len(content) > _MAX_UPLOAD_BYTES:
-        raise HTTPException(status_code=413, detail="File exceeds the 10 MB limit")
-        
+        raise HTTPException(status_code=413, detail="File exceeds the 20 MB limit")
+
     try:
         overrides = json.loads(header_overrides) if header_overrides else None
         if overrides is not None and not isinstance(overrides, dict):
             raise ValueError("Header selection must be an object")
-        return await analyze_import(request.app.state.db, getattr(request.app.state, "ai", None),
-                                    AIContext(tenant_id, user_id, tenant_industry), get_settings().jwt_secret,
-                                    file.filename or "", content, kind, header_overrides=overrides, suggest_table=suggest_table)
+        return await analyze_import(
+            request.app.state.db,
+            getattr(request.app.state, "ai", None),
+            AIContext(tenant_id, user_id, tenant_industry),
+            get_settings().jwt_secret,
+            file.filename or "",
+            content,
+            kind,
+            header_overrides=overrides,
+            suggest_table=suggest_table,
+        )
     except (ValueError, TypeError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -497,7 +511,9 @@ async def _read_upload(file: UploadFile) -> bytes:
     if not content:
         raise HTTPException(status_code=400, detail=f"{file.filename or 'Uploaded file'} is empty")
     if len(content) > _MAX_UPLOAD_BYTES:
-        raise HTTPException(status_code=413, detail=f"{file.filename or 'File'} exceeds the 10 MB limit")
+        raise HTTPException(
+            status_code=413, detail=f"{file.filename or 'File'} exceeds the 20 MB limit"
+        )
     return content
 
 
@@ -518,11 +534,18 @@ async def plan_import(
 ) -> dict[str, Any]:
     """Smart import, step 1: propose an editable plan for each of up to 10 files. Writes nothing."""
     if not 1 <= len(files) <= MAX_FILES:
-        raise HTTPException(status_code=400, detail=f"Upload between 1 and {MAX_FILES} files at once")
+        raise HTTPException(
+            status_code=400, detail=f"Upload between 1 and {MAX_FILES} files at once"
+        )
     contents = [(f.filename or f"file-{i + 1}", await _read_upload(f)) for i, f in enumerate(files)]
     try:
-        return await plan_files(request.app.state.db, getattr(request.app.state, "ai", None),
-                                AIContext(tenant_id, user_id, tenant_industry), get_settings().jwt_secret, contents)
+        return await plan_files(
+            request.app.state.db,
+            getattr(request.app.state, "ai", None),
+            AIContext(tenant_id, user_id, tenant_industry),
+            get_settings().jwt_secret,
+            contents,
+        )
     except (ValueError, TypeError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -540,9 +563,15 @@ async def preview_import_plan(
     """Smart import: re-run one file's plan with the user's edits. Writes nothing."""
     content = await _read_upload(file)
     try:
-        return await preview_plan(request.app.state.db, AIContext(tenant_id, user_id, tenant_industry),
-                                  get_settings().jwt_secret, file.filename or "", content, plan_token,
-                                  _decision_json(decision))
+        return await preview_plan(
+            request.app.state.db,
+            AIContext(tenant_id, user_id, tenant_industry),
+            get_settings().jwt_secret,
+            file.filename or "",
+            content,
+            plan_token,
+            _decision_json(decision),
+        )
     except (ValueError, TypeError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -560,9 +589,15 @@ async def confirm_import_plan(
     """Smart import, step 2: import one file as confirmed, in a single transaction."""
     content = await _read_upload(file)
     try:
-        return await confirm_plan(request.app.state.db, AIContext(tenant_id, user_id, tenant_industry),
-                                  get_settings().jwt_secret, file.filename or "", content, plan_token,
-                                  _decision_json(decision))
+        return await confirm_plan(
+            request.app.state.db,
+            AIContext(tenant_id, user_id, tenant_industry),
+            get_settings().jwt_secret,
+            file.filename or "",
+            content,
+            plan_token,
+            _decision_json(decision),
+        )
     except (ValueError, TypeError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -605,7 +640,7 @@ async def upload_file(
     if not content:
         raise HTTPException(status_code=400, detail="Uploaded file is empty")
     if len(content) > _MAX_UPLOAD_BYTES:
-        raise HTTPException(status_code=413, detail="File exceeds the 10 MB limit")
+        raise HTTPException(status_code=413, detail="File exceeds the 20 MB limit")
 
     # V2-marked files must never fall through to a permissive V1 mapping.
     try:
@@ -620,7 +655,10 @@ async def upload_file(
             raw_headers = next(csv.reader(io.StringIO(content.decode("utf-8-sig"))))
         except (UnicodeDecodeError, StopIteration, csv.Error):
             raw_headers = []
-        if v2_upload.detect_v2_schema([str(header).strip() for header in raw_headers]) in v2_upload.SUPPORTED_SCHEMAS:
+        if (
+            v2_upload.detect_v2_schema([str(header).strip() for header in raw_headers])
+            in v2_upload.SUPPORTED_SCHEMAS
+        ):
             raise HTTPException(
                 status_code=400,
                 detail="Malformed V2 file; use the V2 preview endpoint to review actionable errors",
@@ -629,13 +667,28 @@ async def upload_file(
     if analysis_token or table_selections:
         try:
             if not analysis_token or not table_selections:
-                raise ValueError("Analyze the file and confirm the selected mapping before importing")
+                raise ValueError(
+                    "Analyze the file and confirm the selected mapping before importing"
+                )
             selections = json.loads(table_selections)
-            stats = await confirm_import(request.app.state.db, AIContext(tenant_id, user_id, tenant_industry),
-                                         get_settings().jwt_secret, file.filename or "", content, kind,
-                                         analysis_token, selections, remember=remember_mapping,
-                                         identity=identity, currency=currency)
-            provider = "excel_upload" if (file.filename or "").lower().endswith((".xlsx", ".xlsm")) else "csv_upload"
+            stats = await confirm_import(
+                request.app.state.db,
+                AIContext(tenant_id, user_id, tenant_industry),
+                get_settings().jwt_secret,
+                file.filename or "",
+                content,
+                kind,
+                analysis_token,
+                selections,
+                remember=remember_mapping,
+                identity=identity,
+                currency=currency,
+            )
+            provider = (
+                "excel_upload"
+                if (file.filename or "").lower().endswith((".xlsx", ".xlsm"))
+                else "csv_upload"
+            )
             return UploadResult(provider=provider, kind=kind, **stats)
         except (ValueError, TypeError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -654,7 +707,9 @@ async def upload_file(
             if not isinstance(parsed_mapping, dict):
                 raise ValueError("column_mapping must be a JSON object")
         except Exception as exc:
-            raise HTTPException(status_code=400, detail=f"Invalid column_mapping JSON: {exc}") from exc
+            raise HTTPException(
+                status_code=400, detail=f"Invalid column_mapping JSON: {exc}"
+            ) from exc
 
     db = request.app.state.db
     try:
@@ -760,7 +815,8 @@ async def ingest_push(request: Request) -> dict:
 
     token_hash = _hash_token(token)
     db = request.app.state.db
-    async with db.session_no_rls() as session:
+    resolved_tenant = await db.lookup_tenant("push", token_hash)
+    async with db.session(str(resolved_tenant) if resolved_tenant else None) as session:
         conn = await session.scalar(
             select(IntegrationConnection).where(
                 IntegrationConnection.provider.in_(("rest_api", "webhooks")),
@@ -798,26 +854,48 @@ async def ingest_push(request: Request) -> dict:
         rows: list[dict[str, Any]] = []
         for ev in events:
             sku = str(ev.get("sku") or ev.get("sku_code") or "").strip()
-            qty = fi._to_int(ev.get("quantity") or ev.get("units") or ev.get("qty"))
-            if not sku or qty is None or qty <= 0:
+            if not sku:
                 skipped += 1
                 continue
+            try:
+                qty = fi._to_int(ev.get("quantity") or ev.get("units") or ev.get("qty"))
+            except ValueError as exc:
+                raise HTTPException(
+                    status_code=400, detail="Event quantity must be a positive whole number"
+                ) from exc
+            if qty is None or qty <= 0:
+                raise HTTPException(
+                    status_code=400, detail="Event quantity must be a positive whole number"
+                )
             # An event without its own timestamp (or order id) cannot be
             # recognised if redelivered — senders should include both.
-            when = fi._to_datetime(ev.get("timestamp") or ev.get("date")) or datetime.now(tz=UTC)
+            when = fi._to_datetime(ev.get("timestamp") or ev.get("date"))
+            if when is None:
+                raise HTTPException(
+                    status_code=400, detail="Each sales event requires an unambiguous timestamp"
+                )
             if not (fi._MIN_SALE_DATE <= when.date() <= fi._max_sale_date()):
                 skipped += 1
                 continue
             rev = fi._to_decimal(ev.get("revenue") or ev.get("amount"))
             order_id = str(ev.get("order_id")).strip() if ev.get("order_id") else None
+            try:
+                sku_id = await fi._get_or_create_sku(
+                    session,
+                    tenant_id,
+                    industry_enum,
+                    sku,
+                    sku_map,
+                    import_product_id,
+                )
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
             rows.append(
                 {
                     "_sku_code": sku,
                     "_order_id": order_id or None,
                     "_line_id": str(ev["line_id"]) if ev.get("line_id") else None,
-                    "sku_id": await fi._get_or_create_sku(
-                        session, tenant_id, industry_enum, sku, sku_map, import_product_id
-                    ),
+                    "sku_id": sku_id,
                     "sale_time": when,
                     "channel": str(ev.get("channel") or conn.provider),
                     "region": (str(ev.get("region")) if ev.get("region") else None),
@@ -879,7 +957,9 @@ async def preview_v2_file(
     content = await _read_upload(file)
     try:
         result = v2_upload.preview(content, tenant_id, user_id, get_settings().jwt_secret)
-        return await v2_upload.validate_tenant_references(request.app.state.db, tenant_id, result, content)
+        return await v2_upload.validate_tenant_references(
+            request.app.state.db, tenant_id, result, content
+        )
     except (ValueError, TypeError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 

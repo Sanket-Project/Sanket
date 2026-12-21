@@ -30,6 +30,10 @@ describe("invalidatePlanningData", () => {
     expect(PLANNING_KEYS).toContainEqual(INTEGRATION_CATALOG_KEY);
   });
 
+  it("refreshes the buy plan with the stock, sales and forecast it is built from", () => {
+    expect(PLANNING_KEYS).toContainEqual(["buying-sheet"]);
+  });
+
   it("never re-runs forecast generation as a side effect of invalidation", () => {
     // ["dashboard-forecast"] is POST /forecasts/generate — an ML inference run.
     expect(PLANNING_KEYS.map((key) => key[0])).not.toContain("dashboard-forecast");

@@ -34,3 +34,12 @@ it("only the selected tab carries aria-controls, pointing at the panel", () => {
   expect(screen.getByRole("tab", { name: "Trending up" })).not.toHaveAttribute("aria-controls");
   expect(active).toHaveAttribute("aria-controls", screen.getByRole("tabpanel").id);
 });
+
+it("selects on arrow keys when activation is automatic", () => {
+  const onChange = vi.fn();
+  render(<Tabs label="Inventory views" tabs={[...tabs]} activation="automatic" onChange={onChange} />);
+  fireEvent.keyDown(screen.getByRole("tab", { name: "Top at risk" }), { key: "ArrowRight" });
+  expect(onChange).toHaveBeenCalledWith("over");
+  expect(screen.getByRole("tab", { name: "Overstocked" })).toHaveFocus();
+  expect(screen.getByText("Over panel")).toBeInTheDocument();
+});

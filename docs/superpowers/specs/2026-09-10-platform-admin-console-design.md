@@ -1,5 +1,11 @@
 # SANKET platform admin console
 
+> **Superseded on 2026-11-27** by
+> [`2026-11-27-platform-admin-console-design.md`](2026-11-27-platform-admin-console-design.md).
+> Migration 0040 removed the RLS bypass this design relies on, the migration
+> head moved to 0043, and the frontend moved to React 19 and Astryx. Kept as
+> history. Do not execute its plan.
+
 **Date:** 2026-09-10
 **Status:** Approved (design), pending implementation
 **Author:** Claude Code, via `superpowers:brainstorming`

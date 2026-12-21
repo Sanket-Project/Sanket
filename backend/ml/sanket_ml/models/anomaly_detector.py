@@ -58,7 +58,7 @@ class SalesAnomalyDetector:
             labels = iso.fit_predict(X)
             scores = iso.decision_function(X)
             # Normalise scores to [0, 1] where 1 = most anomalous
-            norm_scores = 1 - (scores - scores.min()) / (scores.ptp() + 1e-9)
+            norm_scores = 1 - (scores - scores.min()) / (np.ptp(scores) + 1e-9)
 
             rows: list[AnomalyRow] = []
             for i, (idx, val) in enumerate(series.items()):

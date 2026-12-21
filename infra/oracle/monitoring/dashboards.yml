@@ -1,0 +1,6 @@
+apiVersion: 1
+providers:
+  - name: SANKET
+    type: file
+    options:
+      path: /var/lib/sanket-dashboards

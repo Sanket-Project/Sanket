@@ -24,6 +24,8 @@ export const PLANNING_KEYS: readonly QueryKey[] = [
   ["forecasts"],
   ["average-sales"],
   ["forecast-confidence"],
+  ["forecast-board"],
+  ["buying-sheet"],
   ["data-quality"],
   ["onboarding-readiness"],
   ["alerts"],

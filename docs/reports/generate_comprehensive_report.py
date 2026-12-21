@@ -649,7 +649,7 @@ def build_pdf(filename="SANKET_Prisma_Comprehensive_Enterprise_Report.pdf"):
         [
             Paragraph("<b>Backend API</b>", table_cell_bold),
             Paragraph("• Python 3.12+ (managed with <code>uv</code>)<br/>• FastAPI 0.115 + Pydantic v2<br/>• SQLAlchemy 2.0 Async + asyncpg<br/>• Alembic (18 revisions)<br/>• Redis 5.1 + Arq Job Queue", table_cell_style),
-            Paragraph("Stateless REST + WebSocket API; tenant-scoped database sessions; industry scope gate authorization; Razorpay metered billing; webhook dispatch.", table_cell_style)
+            Paragraph("Stateless REST + WebSocket API; tenant-scoped database sessions; industry scope gate authorization; plans, trials and metered usage; webhook dispatch.", table_cell_style)
         ],
         [
             Paragraph("<b>Database Layer</b>", table_cell_bold),
@@ -1080,7 +1080,7 @@ def build_pdf(filename="SANKET_Prisma_Comprehensive_Enterprise_Report.pdf"):
     story.append(Paragraph("• <code>/api/v1/products, /skus, /inventory/*</code>: Catalog metadata, inventory on-hand, multi-location stock levels.", bullet_style))
     story.append(Paragraph("• <code>/api/v1/forecasts, /hybrid_forecast, /accuracy</code>: Forecast generation, real-time signal blending, backtest accuracy scoreboards.", bullet_style))
     story.append(Paragraph("• <code>/api/v1/decisions, /scenarios, /shortage_alerts</code>: Autonomous replenishment orders, what-if simulations, stockout risk detectors.", bullet_style))
-    story.append(Paragraph("• <code>/api/v1/billing/*</code>: Razorpay checkout session creation, subscription verification, metered usage telemetry.", bullet_style))
+    story.append(Paragraph("• <code>/api/v1/billing/*</code>: plans, free-trial start, cancellation, metered usage telemetry.", bullet_style))
 
     story.append(PageBreak())
 
@@ -1092,7 +1092,7 @@ def build_pdf(filename="SANKET_Prisma_Comprehensive_Enterprise_Report.pdf"):
 
     story.append(Paragraph("8.1 Subscription Tiering & Monetization Model", h2_style))
     story.append(Paragraph(
-        "SANKET utilizes a transparent, value-aligned SaaS pricing model integrated with <b>Razorpay</b> for automated subscription lifecycle management and metered overage billing:",
+        "SANKET utilizes a transparent, value-aligned SaaS pricing model: every plan starts with a free trial, paid plans are switched on by the team, and overage is metered:",
         body_style
     ))
 

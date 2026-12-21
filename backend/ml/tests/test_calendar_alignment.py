@@ -37,11 +37,19 @@ def _panel(series: dict[str, list[float]], last_monday: str, **extra) -> TimeSer
     )
 
 
+def _this_week_follows(monkeypatch, panel: TimeSeriesPanel) -> None:
+    """Pin "this week" to the week after the history, so nothing is bridged."""
+    from sanket_ml.inference import zero_shot as zs_module
+    after = (panel.data["ds"].max() + pd.Timedelta(weeks=1)).date()
+    monkeypatch.setattr(zs_module, "current_week_start", lambda: after)
+
+
 def _forecaster(monkeypatch, panel: TimeSeriesPanel) -> ZeroShotForecaster:
     fc = ZeroShotForecaster()
     monkeypatch.setattr(fc.loader, "load", lambda **kw: panel)
+    _this_week_follows(monkeypatch, panel)
 
-    def fake_chronos(context_arrays, horizon, num_samples):
+    def fake_chronos(context_arrays, horizon):
         z = np.ones((len(context_arrays), horizon))
         return z, z * 2, z * 3
 
@@ -71,8 +79,9 @@ def test_future_dates_continue_the_monday_buckets(monkeypatch):
     assert res.first_forecast_week == date(2026, 8, 31)
 
 
-def test_forecast_starts_after_the_panels_last_week_not_a_sparse_skus(monkeypatch):
-    """A SKU whose sales stopped earlier is forecast from the same calendar."""
+def test_sku_that_stopped_selling_is_forecast_from_the_same_week_as_the_rest(monkeypatch):
+    """Weeks the feed covers but the SKU did not sell in are zero sales, so it
+    is forecast on the panel's calendar rather than withheld."""
     panel = _panel({"A": [10.0] * 12}, last_monday="2026-08-24", last_week=pd.Timestamp("2026-08-24"))
     early = _panel({"B": [5.0] * 10}, last_monday="2026-08-03").data
     panel = TimeSeriesPanel(

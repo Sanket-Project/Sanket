@@ -15,6 +15,7 @@ from app.models.enums import IndustryCode
 from app.models.integration import IntegrationConnection
 from app.services.integrations.woocommerce_client import (
     WooCommerceClient,
+    WooCommerceError,
     normalize_base_url,
 )
 from app.services.integrations.woocommerce_sync import (
@@ -142,7 +143,8 @@ def test_order_to_sale_rows_resolves_products_and_computes_revenue() -> None:
 # ── Client Unit Tests ─────────────────────────────────────────────────────────
 def test_normalize_base_url_variants() -> None:
     assert normalize_base_url("example.com") == "https://example.com"
-    assert normalize_base_url("http://example.com/") == "http://example.com"
+    with pytest.raises(WooCommerceError, match="HTTPS"):
+        normalize_base_url("http://example.com/")
     assert normalize_base_url("  https://my-store.local/shop/  ") == "https://my-store.local/shop"
 
 

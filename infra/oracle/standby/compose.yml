@@ -1,0 +1,45 @@
+# The streaming standby on the matching Ampere A1 VM. setup-replica.sh
+# fills its volume with pg_basebackup -R; promote.sh makes it a primary.
+# Nothing is published: it connects out to the main VM, nothing connects in.
+name: sanket-standby
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
+services:
+  postgres:
+    # The same image as the main VM's database (infra/oracle/compose.yml).
+    platform: linux/arm64
+    image: pgvector/pgvector:pg16@sha256:e6d8e5e37ceb25639628e11ca011b90ff6f2b7beb9c2698b2575f3b0038a4c30
+    restart: unless-stopped
+    mem_limit: 640m
+    shm_size: 128m
+    # max_connections stays at the default (100): a hot standby refuses to
+    # start below the primary's (60).
+    command:
+      - postgres
+      - -c
+      - shared_buffers=128MB
+      - -c
+      - effective_cache_size=256MB
+      - -c
+      - work_mem=4MB
+      - -c
+      - maintenance_work_mem=64MB
+      - -c
+      - hot_standby=on
+    volumes:
+      - ./root.crt:/run/root.crt:ro
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+    logging: *logging
+
+volumes:
+  pgdata:

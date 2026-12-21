@@ -4,7 +4,6 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 
-import pytest
 from sqlalchemy import text
 
 from app.services.inventory_overview import inventory_overview
@@ -64,7 +63,8 @@ async def test_overview_searches_product_and_filters_store_before_pagination(
     assert len(page["levels"]) == 1
     assert page["levels"][0]["location"] == "Hyderabad"
     assert page["skus"][0]["product_name"] == "Linen shirt"
-    assert absent["total_skus"] == 0 and absent["coverage"]["skus"] == []
+    assert absent["total_skus"] == 0
+    assert absent["coverage"]["skus"] == []
 
 
 async def test_coverage_sku_filter_does_not_fetch_other_stock(
@@ -146,3 +146,17 @@ async def test_overview_excludes_stock_linked_to_another_industry_sku_or_product
     async with app_role_db.session(str(tenant)) as session:
         page = await inventory_overview(session, tenant_id=tenant, industry="fashion")
     assert page["total_skus"] == 0
+
+
+async def test_location_filter_finds_every_spelling_and_reports_the_noun(db_session, app_role_db, make_tenant):
+    tenant = await make_tenant()
+    ids = await seed_stock(db_session, tenant, 1)
+    await db_session.execute(text(
+        "INSERT INTO inventory_levels (tenant_id,sku_id,industry,location,on_hand_units,reserved_units,inbound_units) "
+        "VALUES (:t,:s,'fashion',' hyderabad ',1,0,0)"
+    ), {"t": tenant, "s": ids[0]})
+    await db_session.commit()
+    async with app_role_db.session(str(tenant)) as session:
+        page = await inventory_overview(session, tenant_id=tenant, industry="fashion", location="Hyderabad")
+    assert sorted(level["location"] for level in page["levels"]) == [" hyderabad ", "Hyderabad"]
+    assert page["location_noun"] == "warehouse"

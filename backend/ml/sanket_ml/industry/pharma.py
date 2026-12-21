@@ -7,9 +7,10 @@ from datetime import date
 import numpy as np
 import pandas as pd
 import structlog
-from sqlalchemy import create_engine, text
+from sqlalchemy import text
 
 from sanket_ml.config import get_ml_settings
+from sanket_ml.database import ml_engine
 from sanket_ml.optimization.replenishment import (
     safety_stock_recommendation,
 )
@@ -34,7 +35,7 @@ class PharmaOrchestrator:
     def __init__(self) -> None:
         self.pipeline = TrainingPipeline()
         self.settings = get_ml_settings()
-        self._engine = create_engine(self.settings.database_url, pool_pre_ping=True)
+        self._engine = ml_engine(self.settings)
 
     def run(
         self,

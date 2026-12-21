@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import uuid
 from collections.abc import Awaitable, Callable
 
 import structlog
@@ -56,7 +57,8 @@ class IdempotencyMiddleware(BaseHTTPMiddleware):
     @staticmethod
     def _cache_key(request: Request, idem_key: str) -> str:
         tenant = getattr(request.state, "tenant_id", None)
-        raw = f"{tenant}:{request.method}:{request.url.path}:{idem_key}"
+        user = getattr(request.state, "user_id", None)
+        raw = f"{tenant}:{user}:{request.method}:{request.url.path}:{idem_key}"
         digest = hashlib.sha256(raw.encode()).hexdigest()
         return f"sanket:idem:{digest}"
 
@@ -67,6 +69,8 @@ class IdempotencyMiddleware(BaseHTTPMiddleware):
         if not self._enabled or request.method not in _MUTATING or not idem_key:
             return await call_next(request)
 
+        if getattr(request.state, "tenant_id", None) is None:
+            return await call_next(request)
         redis = self._redis(request)
         if redis is None:
             # No shared store — cannot guarantee idempotency across replicas.
@@ -77,9 +81,10 @@ class IdempotencyMiddleware(BaseHTTPMiddleware):
         # Claim the key: SET NX with a short "in-progress" sentinel. If it already
         # exists we either have a finished result to replay or an in-flight twin.
         try:
-            claimed = await redis.set(cache_key, "__in_progress__", nx=True, ex=self._ttl_s)
+            owner = "__in_progress__" + uuid.uuid4().hex
+            claimed = await redis.set(cache_key, owner, nx=True, ex=120)
         except Exception as exc:
-            log.warning("idempotency.redis_error", error=str(exc))
+            log.warning("idempotency.redis_error", error=type(exc).__name__)
             return await call_next(request)
 
         if not claimed:
@@ -87,7 +92,7 @@ class IdempotencyMiddleware(BaseHTTPMiddleware):
                 stored = await redis.get(cache_key)
             except Exception:
                 stored = None
-            if stored in (None, "__in_progress__"):
+            if stored is None or stored.startswith("__in_progress__"):
                 return JSONResponse(
                     status_code=409,
                     content={
@@ -97,10 +102,23 @@ class IdempotencyMiddleware(BaseHTTPMiddleware):
             return self._replay(stored)
 
         # We own the key — execute exactly once, then cache the result.
-        response = await call_next(request)
-        body = await self._read_body(response)
+        try:
+            response = await call_next(request)
+            body = await self._read_body(response)
+        except BaseException:
+            try:
+                await redis.eval(
+                    "if redis.call('get',KEYS[1]) == ARGV[1] then "
+                    "return redis.call('del',KEYS[1]) end",
+                    1,
+                    cache_key,
+                    owner,
+                )
+            except Exception as cleanup_exc:
+                log.warning("idempotency.cleanup_error", error=type(cleanup_exc).__name__)
+            raise
 
-        if len(body) <= _MAX_CACHED_BODY and response.status_code < 500:
+        if body is not None and response.status_code < 500:
             payload = json.dumps(
                 {
                     "status": response.status_code,
@@ -111,23 +129,51 @@ class IdempotencyMiddleware(BaseHTTPMiddleware):
                 }
             )
             try:
-                await redis.set(cache_key, payload, ex=self._ttl_s)
+                await redis.eval(
+                    "if redis.call('get',KEYS[1]) == ARGV[1] then "
+                    "return redis.call('set',KEYS[1],ARGV[2],'EX',ARGV[3]) end",
+                    1,
+                    cache_key,
+                    owner,
+                    payload,
+                    self._ttl_s,
+                )
             except Exception as exc:
-                log.warning("idempotency.store_error", error=str(exc))
+                log.warning("idempotency.store_error", error=type(exc).__name__)
         else:
             # Don't cache 5xx or oversized bodies — let the client legitimately
             # retry. Drop the in-progress sentinel so the retry isn't a false 409.
             try:
-                await redis.delete(cache_key)
+                await redis.eval(
+                    "if redis.call('get',KEYS[1]) == ARGV[1] then "
+                    "return redis.call('del',KEYS[1]) end",
+                    1,
+                    cache_key,
+                    owner,
+                )
             except Exception:
                 pass
 
-        return self._rebuild(response, body)
+        return response if body is None else self._rebuild(response, body)
 
     @staticmethod
-    async def _read_body(response: Response) -> bytes:
-        chunks = [section async for section in response.body_iterator]  # type: ignore[attr-defined]
-        return b"".join(c if isinstance(c, bytes) else c.encode("utf-8") for c in chunks)
+    async def _read_body(response: Response) -> bytes | None:
+        stream = response.body_iterator  # type: ignore[attr-defined]
+        buffered = bytearray()
+        async for section in stream:
+            data = section.encode() if isinstance(section, str) else section
+            if len(buffered) + len(data) > _MAX_CACHED_BODY:
+
+                async def remaining(first):
+                    yield bytes(buffered)
+                    yield first
+                    async for chunk in stream:
+                        yield chunk
+
+                response.body_iterator = remaining(data)  # type: ignore[attr-defined]
+                return None
+            buffered.extend(data)
+        return bytes(buffered)
 
     @staticmethod
     def _rebuild(response: Response, body: bytes) -> Response:

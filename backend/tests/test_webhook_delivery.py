@@ -20,6 +20,18 @@ pytestmark = pytest.mark.asyncio
 
 
 @pytest.fixture(autouse=True)
+def public_destination(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests exercise delivery, retries and signing, not DNS: answer every
+    destination check with one public address instead of a real lookup.
+    Destination refusal has its own tests (test_webhook_destination.py)."""
+
+    async def _public(host: str, port: int) -> str:
+        return "93.184.216.34"
+
+    monkeypatch.setattr(webhooks, "resolve_connector_host", _public)
+
+
+@pytest.fixture(autouse=True)
 async def cleanup_webhooks(db_session: AsyncSession) -> None:
     await db_session.execute(text("DELETE FROM webhook_deliveries"))
     await db_session.execute(text("DELETE FROM webhook_endpoints"))

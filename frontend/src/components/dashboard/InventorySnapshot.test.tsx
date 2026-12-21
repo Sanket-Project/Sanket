@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter } from "react-router";
 import { expect, it } from "vitest";
 import { InventorySnapshot } from "./InventorySnapshot";
 import type { SkuCoverage } from "@/api/inventory";
@@ -17,6 +17,14 @@ it("shows only source-backed risks and keeps missing confidence unknown", () => 
   expect(screen.getByText("Not scored")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Overstock" }));
   expect(screen.getByRole("link", { name: "SKU-excess" })).toBeInTheDocument();
+});
+
+it("says each SKU's cover in words under its code, in three columns that fit the narrow column", () => {
+  const unknown = { ...sku("low"), sku_id: "unknown", sku_code: "SKU-unknown", sku_wide: { ...sku("low").sku_wide, cover_days: null } };
+  render(<MemoryRouter><InventorySnapshot skus={[sku("critical"), unknown]} /></MemoryRouter>);
+  expect(screen.getAllByRole("columnheader").map(header => header.textContent)).toEqual(["SKU", "Stock risk", "Confidence"]);
+  expect(screen.getByRole("row", { name: /SKU-critical/ })).toHaveTextContent("14 days of cover");
+  expect(screen.getByRole("row", { name: /SKU-unknown/ })).toHaveTextContent("Cover unknown");
 });
 
 it("keeps an unavailable source distinct from a verified empty risk list", () => {

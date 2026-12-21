@@ -116,7 +116,7 @@ def load_tenant_config(settings: dict | None) -> WhatsAppConfig:
             )
         except InvalidRecipientError:
             # A bad number saved earlier should not break the whole config read.
-            log.warning("whatsapp.recipient.invalid", raw=r)
+            log.warning("whatsapp.recipient.invalid")
     try:
         return WhatsAppConfig(
             enabled=bool(raw.get("enabled", base.enabled)),
@@ -127,8 +127,8 @@ def load_tenant_config(settings: dict | None) -> WhatsAppConfig:
             max_items=int(raw.get("max_items", base.max_items)),
             include_alerts=bool(raw.get("include_alerts", base.include_alerts)),
         )
-    except (TypeError, ValueError):
-        log.warning("whatsapp.config.invalid", raw=raw)
+    except (TypeError, ValueError) as exc:
+        log.warning("whatsapp.config.invalid", error=type(exc).__name__)
         return base
 
 
@@ -192,7 +192,7 @@ class ConsoleProvider:
 
     async def send(self, message: WhatsAppMessage) -> WhatsAppResult:
         body = message.truncated_body()
-        log.info("whatsapp.console.render", to=message.to, chars=len(body), body=body)
+        log.info("whatsapp.console.render", chars=len(body))
         return WhatsAppResult(
             to=message.to,
             success=False,
@@ -237,8 +237,7 @@ class MetaCloudProvider:
                             {
                                 "type": "body",
                                 "parameters": [
-                                    {"type": "text", "text": p}
-                                    for p in message.template_params
+                                    {"type": "text", "text": p} for p in message.template_params
                                 ],
                             }
                         ]
@@ -267,9 +266,7 @@ class MetaCloudProvider:
                 )
             else:
                 async with httpx.AsyncClient(timeout=self._timeout) as client:
-                    r = await client.post(
-                        self._url, json=self._payload(message), headers=headers
-                    )
+                    r = await client.post(self._url, json=self._payload(message), headers=headers)
             r.raise_for_status()
             data = r.json()
             mid = (data.get("messages") or [{}])[0].get("id")
@@ -281,21 +278,22 @@ class MetaCloudProvider:
                 body=body,
             )
         except httpx.HTTPStatusError as exc:
-            # Never log the token; the response body can carry the recipient
-            # number, so keep it short.
-            detail = exc.response.text[:200]
             log.warning("whatsapp.meta.http_error", status=exc.response.status_code)
             return WhatsAppResult(
                 to=message.to,
                 success=False,
                 provider=self.name,
-                error=f"{exc.response.status_code}: {detail}",
+                error=f"HTTP {exc.response.status_code}",
                 body=body,
             )
         except httpx.HTTPError as exc:
-            log.warning("whatsapp.meta.unreachable", error=str(exc))
+            log.warning("whatsapp.meta.unreachable", error=type(exc).__name__)
             return WhatsAppResult(
-                to=message.to, success=False, provider=self.name, error=str(exc), body=body
+                to=message.to,
+                success=False,
+                provider=self.name,
+                error=type(exc).__name__,
+                body=body,
             )
 
 
@@ -316,7 +314,9 @@ class TwilioProvider:
     ) -> None:
         self._sid = account_sid
         self._token = auth_token
-        self._from = from_number if from_number.startswith("whatsapp:") else f"whatsapp:{from_number}"
+        self._from = (
+            from_number if from_number.startswith("whatsapp:") else f"whatsapp:{from_number}"
+        )
         self._url = f"{api_base.rstrip('/')}/2010-04-01/Accounts/{account_sid}/Messages.json"
         self._timeout = timeout_s
         self._client = client
@@ -327,9 +327,7 @@ class TwilioProvider:
         auth = (self._sid, self._token)
         try:
             if self._client is not None:
-                r = await self._client.post(
-                    self._url, data=data, auth=auth, timeout=self._timeout
-                )
+                r = await self._client.post(self._url, data=data, auth=auth, timeout=self._timeout)
             else:
                 async with httpx.AsyncClient(timeout=self._timeout) as client:
                     r = await client.post(self._url, data=data, auth=auth)
@@ -347,13 +345,17 @@ class TwilioProvider:
                 to=message.to,
                 success=False,
                 provider=self.name,
-                error=f"{exc.response.status_code}: {exc.response.text[:200]}",
+                error=f"HTTP {exc.response.status_code}",
                 body=body,
             )
         except httpx.HTTPError as exc:
-            log.warning("whatsapp.twilio.unreachable", error=str(exc))
+            log.warning("whatsapp.twilio.unreachable", error=type(exc).__name__)
             return WhatsAppResult(
-                to=message.to, success=False, provider=self.name, error=str(exc), body=body
+                to=message.to,
+                success=False,
+                provider=self.name,
+                error=type(exc).__name__,
+                body=body,
             )
 
 
@@ -401,8 +403,6 @@ async def send_all(
     results: list[WhatsAppResult] = []
     for r in recipients:
         results.append(
-            await provider.send(
-                WhatsAppMessage(to=r.phone, body=body, template_name=template_name)
-            )
+            await provider.send(WhatsAppMessage(to=r.phone, body=body, template_name=template_name))
         )
     return results

@@ -131,7 +131,16 @@ async def pg_source_dsn(pg_source_container) -> str:
             )
         )
     await engine.dispose()
-    return dsn
+    # Only this disposable source fixture bypasses external-network policy.
+    # Production connector tests independently prove private destinations fail.
+    original_open = sql_source._open
+    async def local_source(provider, source_dsn):
+        if source_dsn == dsn:
+            return create_async_engine(sql_source.normalize_dsn(provider, source_dsn))
+        return await original_open(provider, source_dsn)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(sql_source, "_open", local_source)
+        yield dsn
 
 
 async def test_fetch_rows_against_real_postgres(pg_source_dsn):
@@ -171,7 +180,14 @@ async def mysql_source_dsn(mysql_source_container) -> str:
             )
         )
     await engine.dispose()
-    return dsn
+    original_open = sql_source._open
+    async def local_source(provider, source_dsn):
+        if source_dsn == dsn:
+            return create_async_engine(sql_source.normalize_dsn(provider, source_dsn))
+        return await original_open(provider, source_dsn)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(sql_source, "_open", local_source)
+        yield dsn
 
 
 async def test_fetch_rows_against_real_mysql(mysql_source_dsn):
@@ -244,11 +260,12 @@ async def test_run_sql_sync_imports_sales_from_postgres(db, tenant_id, pg_source
         queries={
             "sales_query": "SELECT sku, qty, sale_date, price FROM raw_orders",
             "inventory_query": None,
-            "products_query": None,
+            "products_query": "SELECT DISTINCT sku, sku AS name FROM raw_orders",
         },
     )
     assert stats["sales"]["rows_imported"] == 2
-    assert stats["sales"]["skus_created"] == 2
+    assert stats["sales"]["skus_created"] == 0
+    assert stats["products"]["skus_created"] == 2
     assert "synced_at" in stats
     assert "inventory" not in stats
 
@@ -266,7 +283,7 @@ async def test_run_sql_sync_imports_inventory_from_mysql(db, tenant_id, mysql_so
         queries={
             "sales_query": None,
             "inventory_query": "SELECT sku, available_stock, warehouse_id FROM raw_stock",
-            "products_query": None,
+            "products_query": "SELECT DISTINCT sku, sku AS name FROM raw_stock",
         },
     )
     assert stats["inventory"]["inventory_rows"] == 2
@@ -345,6 +362,7 @@ async def test_connect_and_sync_postgres_end_to_end(client, db_session, test_ten
             "credentials": {
                 "dsn": pg_source_dsn,
                 "sales_query": "SELECT sku, qty, sale_date, price FROM raw_orders",
+                "products_query": "SELECT DISTINCT sku, sku AS name FROM raw_orders",
             },
         },
     )

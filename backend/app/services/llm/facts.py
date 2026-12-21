@@ -1,4 +1,5 @@
 """The model selects evidence; the server owns every displayed factual value."""
+
 from __future__ import annotations
 
 import re
@@ -10,10 +11,41 @@ from app.services.llm.contracts import StrictModel
 from app.services.llm.errors import AIError
 
 Language = Literal["en", "hi", "te", "ta"]
-_SOURCES = frozenset({"inventory", "products", "skus", "forecasts", "decisions", "data-quality",
-                      "integrations", "onboarding", "roi", "scenarios", "alerts", "trends", "dashboard"})
-_STATUSES = frozenset({"live", "beta", "planned", "requested", "connected", "missing", "stale",
-                      "available", "insufficient", "accepted", "open", "expired", "modeled", "unmeasurable"})
+_SOURCES = frozenset(
+    {
+        "inventory",
+        "products",
+        "skus",
+        "forecasts",
+        "decisions",
+        "data-quality",
+        "integrations",
+        "onboarding",
+        "roi",
+        "scenarios",
+        "alerts",
+        "trends",
+        "dashboard",
+    }
+)
+_STATUSES = frozenset(
+    {
+        "live",
+        "beta",
+        "planned",
+        "requested",
+        "connected",
+        "missing",
+        "stale",
+        "available",
+        "insufficient",
+        "accepted",
+        "open",
+        "expired",
+        "modeled",
+        "unmeasurable",
+    }
+)
 
 
 class Fact(StrictModel):
@@ -29,7 +61,10 @@ class Fact(StrictModel):
     @field_validator("source")
     @classmethod
     def safe_source(cls, value):
-        if not re.fullmatch(r"/[a-z-]+(?:/[a-zA-Z0-9_-]+)*", value) or value.split("/")[1] not in _SOURCES:
+        if (
+            not re.fullmatch(r"/[a-z-]+(?:/[a-zA-Z0-9_-]+)*", value)
+            or value.split("/")[1] not in _SOURCES
+        ):
             raise ValueError("Unrecognized source route")
         return value
 
@@ -49,7 +84,9 @@ class NarrativeInput(StrictModel):
 
     @model_validator(mode="after")
     def coherent_snapshot(self):
-        if len({f.id for f in self.facts}) != len(self.facts) or any(f.snapshot != self.snapshot for f in self.facts):
+        if len({f.id for f in self.facts}) != len(self.facts) or any(
+            f.snapshot != self.snapshot for f in self.facts
+        ):
             raise ValueError("Duplicate facts or mismatched source snapshot")
         return self
 
@@ -75,24 +112,54 @@ def validate_narrative(content: str, task: NarrativeInput) -> NarrativeOutput:
             if fact is None or identifier in seen:
                 raise AIError("invalid_output")
             seen.add(identifier)
-            valid = ((block.proposition == "fact" and fact.value is not None and fact.kind in {"metric", "status"})
-                     or (block.proposition == "missing" and fact.value is None)
-                     or (block.proposition in {"data_gap", "hypothesis", "advice"} and fact.kind == block.proposition))
+            valid = (
+                (
+                    block.proposition == "fact"
+                    and fact.value is not None
+                    and fact.kind in {"metric", "status"}
+                )
+                or (block.proposition == "missing" and fact.value is None)
+                or (
+                    block.proposition in {"data_gap", "hypothesis", "advice"}
+                    and fact.kind == block.proposition
+                )
+            )
             if not valid:
                 raise AIError("invalid_output")
     return result
 
 
 _WORDS = {
-    "en": {"missing": "Data unavailable", "hypothesis": "Possible explanation", "data_gap": "Data gap", "advice": "Consider"},
-    "hi": {"missing": "डेटा उपलब्ध नहीं है", "hypothesis": "संभावित कारण", "data_gap": "डेटा में कमी", "advice": "विचार करें"},
-    "te": {"missing": "డేటా అందుబాటులో లేదు", "hypothesis": "సాధ్యమైన కారణం", "data_gap": "డేటా లోపం", "advice": "పరిగణించండి"},
-    "ta": {"missing": "தரவு கிடைக்கவில்லை", "hypothesis": "சாத்தியமான காரணம்", "data_gap": "தரவு இடைவெளி", "advice": "பரிசீலிக்கவும்"},
+    "en": {
+        "missing": "Data unavailable",
+        "hypothesis": "Possible explanation",
+        "data_gap": "Data gap",
+        "advice": "Consider",
+    },
+    "hi": {
+        "missing": "डेटा उपलब्ध नहीं है",
+        "hypothesis": "संभावित कारण",
+        "data_gap": "डेटा में कमी",
+        "advice": "विचार करें",
+    },
+    "te": {
+        "missing": "డేటా అందుబాటులో లేదు",
+        "hypothesis": "సాధ్యమైన కారణం",
+        "data_gap": "డేటా లోపం",
+        "advice": "పరిగణించండి",
+    },
+    "ta": {
+        "missing": "தரவு கிடைக்கவில்லை",
+        "hypothesis": "சாத்தியமான காரணம்",
+        "data_gap": "தரவு இடைவெளி",
+        "advice": "பரிசீலிக்கவும்",
+    },
 }
 
 
 def render_narrative(task: NarrativeInput, output: NarrativeOutput) -> list[dict]:
     from app.services.notifications.localization import translate
+
     validate_narrative(output.model_dump_json(), task)
     facts = {f.id: f for f in task.facts}
     result = []
@@ -102,14 +169,25 @@ def render_narrative(task: NarrativeInput, output: NarrativeOutput) -> list[dict
         for fact in selected:
             label = translate(fact.label, task.language)
             if block.proposition == "fact":
-                value = translate(fact.value, task.language) if fact.kind == "status" else fact.value
+                # validate_narrative has already rejected null fact values.
+                assert fact.value is not None
+                value = (
+                    translate(fact.value, task.language) if fact.kind == "status" else fact.value
+                )
                 unit = translate(fact.unit, task.language)
                 period = translate(fact.period, task.language) if fact.period else None
-                pieces.append(f"{label}: {value}{' ' + unit if unit else ''}{' (' + period + ')' if period else ''}.")
+                pieces.append(
+                    f"{label}: {value}{' ' + unit if unit else ''}{' (' + period + ')' if period else ''}."
+                )
             else:
                 pieces.append(f"{_WORDS[task.language][block.proposition]}: {label}.")
-        result.append({"text": " ".join(pieces), "kind": block.proposition,
-                       "sources": [{"fact_id": f.id, "href": f.source} for f in selected]})
+        result.append(
+            {
+                "text": " ".join(pieces),
+                "kind": block.proposition,
+                "sources": [{"fact_id": f.id, "href": f.source} for f in selected],
+            }
+        )
     return result
 
 

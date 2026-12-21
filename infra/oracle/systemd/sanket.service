@@ -1,0 +1,20 @@
+[Unit]
+Description=SANKET production stack (docker compose)
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+User=sanket
+Group=sanket
+WorkingDirectory=/opt/sanket
+# Plain compose from WorkingDirectory reads compose.yml and, once the standby
+# exists, compose.override.yml.
+ExecStart=/usr/bin/docker compose up -d
+ExecStop=/usr/bin/docker compose stop
+TimeoutStartSec=20min
+
+[Install]
+WantedBy=multi-user.target

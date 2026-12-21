@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+from collections import OrderedDict
 from contextlib import asynccontextmanager
 
 import structlog
@@ -79,7 +80,8 @@ class InferenceThrottle:
         self._tenant_burst = tenant_burst
         self._inflight = 0
         self._guard = asyncio.Lock()
-        self._buckets: dict[str, _TokenBucket] = {}
+        self._buckets: OrderedDict[str, _TokenBucket] = OrderedDict()
+        self._max_buckets = 10_000
         # Monotonic counters for Prometheus scraping (see api.py /metrics).
         self.accepted_total = 0
         self.rejected_total: dict[str, int] = {
@@ -102,6 +104,10 @@ class InferenceThrottle:
         if bucket is None:
             bucket = _TokenBucket(self._tenant_rate_per_min, self._tenant_burst)
             self._buckets[tenant_id] = bucket
+            if len(self._buckets) > self._max_buckets:
+                self._buckets.popitem(last=False)
+        else:
+            self._buckets.move_to_end(tenant_id)
         return bucket.take()
 
     @asynccontextmanager

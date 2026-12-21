@@ -26,6 +26,7 @@ from sqlalchemy import select, text, update
 from app.config import get_settings
 from app.core.crypto import decrypt_secret, encrypt_secret
 from app.core.industry_scope import TenantIndustry, assert_industry
+from app.core.rbac import require_admin_db
 from app.models.integration import IntegrationConnection
 from app.routers.industry_router import TenantId, UserId
 from app.schemas.integrations import (
@@ -90,7 +91,7 @@ async def shopify_status(request: Request, tenant_id: TenantId) -> IntegrationSt
     return _to_status(await _load(request.app.state.db, tenant_id))
 
 
-@router.post("/shopify/connect", response_model=IntegrationStatus)
+@router.post("/shopify/connect", response_model=IntegrationStatus, dependencies=[require_admin_db])
 async def shopify_connect(
     body: ShopifyConnectRequest,
     request: Request,
@@ -99,7 +100,6 @@ async def shopify_connect(
     industry: TenantIndustry,
 ) -> IntegrationStatus:
     db = request.app.state.db
-    http = getattr(request.app.state, "http", None)
     settings = get_settings()
 
     # Synced products, SKUs and sales land in the workspace's own industry.
@@ -112,7 +112,6 @@ async def shopify_connect(
             body.shop_domain,
             body.access_token,
             api_version=settings.shopify_api_version,
-            http_client=http,
         ) as client:
             shop = await client.get_shop()
     except ShopifyError as exc:
@@ -179,7 +178,6 @@ async def shopify_connect(
                 normalized_domain,
                 body.access_token,
                 api_version=settings.shopify_api_version,
-                http_client=http,
             ) as client:
                 for topic in WEBHOOK_TOPICS:
                     await client.create_webhook(topic, address)
@@ -190,12 +188,13 @@ async def shopify_connect(
     return _to_status(await _load(db, tenant_id))
 
 
-@router.post("/shopify/sync", status_code=202, response_model=SyncAccepted)
+@router.post(
+    "/shopify/sync", status_code=202, response_model=SyncAccepted, dependencies=[require_admin_db]
+)
 async def shopify_sync(
     body: SyncScope, request: Request, tenant_id: TenantId, user_id: UserId
 ) -> SyncAccepted:
     db = request.app.state.db
-    http = getattr(request.app.state, "http", None)
     settings = get_settings()
 
     conn = await _load(db, tenant_id)
@@ -229,11 +228,11 @@ async def shopify_sync(
             new_value=scope,
         )
 
-    asyncio.create_task(_run_sync_task(db, http, tenant_id, scope, settings.shopify_api_version))
+    asyncio.create_task(_run_sync_task(db, tenant_id, scope, settings.shopify_api_version))
     return SyncAccepted(status="syncing", detail="Backfill started")
 
 
-@router.delete("/shopify", response_model=IntegrationStatus)
+@router.delete("/shopify", response_model=IntegrationStatus, dependencies=[require_admin_db])
 async def shopify_disconnect(
     request: Request, tenant_id: TenantId, user_id: UserId
 ) -> IntegrationStatus:
@@ -377,7 +376,8 @@ async def shopify_webhook(request: Request) -> dict:
         raise HTTPException(status_code=400, detail="Missing shop domain")
 
     db = request.app.state.db
-    async with db.session_no_rls() as session:
+    resolved_tenant = await db.lookup_tenant("shopify", shop)
+    async with db.session(str(resolved_tenant) if resolved_tenant else None) as session:
         conn = await session.scalar(
             select(IntegrationConnection).where(
                 IntegrationConnection.provider == PROVIDER,
@@ -429,7 +429,7 @@ async def shopify_webhook(request: Request) -> dict:
     return {"ok": True}
 
 
-async def _run_sync_task(db, http, tenant_id: uuid.UUID, scope: dict, api_version: str) -> None:
+async def _run_sync_task(db, tenant_id: uuid.UUID, scope: dict, api_version: str) -> None:
     """Background backfill. Reloads the connection, runs the sync, records result."""
     conn = await _load(db, tenant_id)
     if conn is None:
@@ -440,7 +440,6 @@ async def _run_sync_task(db, http, tenant_id: uuid.UUID, scope: dict, api_versio
             tenant_id=tenant_id,
             connection=conn,
             scope=scope,
-            http_client=http,
             api_version=api_version,
         )
         async with db.session(str(tenant_id)) as session:

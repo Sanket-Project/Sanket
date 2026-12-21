@@ -4,10 +4,9 @@
  * Covers the money path: login as owner → navigate to billing → view available
  * plans → initiate (but not complete) a subscription.
  *
- * The test does NOT make real Razorpay API calls — it verifies that the UI
- * presents plans and that the "Subscribe" / "Start" CTA is reachable by an
- * owner. The actual Razorpay redirect is intercepted so no external calls are
- * made during CI.
+ * There is no payment provider: a plan starts as a free trial, and paid plans
+ * are switched on by the team. The start request is intercepted so the test
+ * workspace keeps its state.
  */
 import { test, expect, Route } from "@playwright/test";
 
@@ -60,47 +59,29 @@ test.describe("Billing Flow", () => {
     await expect(subStatus.first()).toBeVisible({ timeout: 6_000 });
   });
 
-  test("should allow owner to initiate subscription — intercepts Razorpay redirect", async ({
-    page,
-  }) => {
-    // Intercept any call to the backend subscription endpoint so no real
-    // Razorpay subscription is created.
+  test("should let an owner start a free trial with no payment step", async ({ page }) => {
     await page.route("**/api/v1/billing/subscription", async (route: Route) => {
+      if (route.request().method() !== "POST") return route.fallback();
       await route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify({
-          id: "test-sub-id",
-          plan_id: "starter",
-          status: "created",
-          short_url: "https://razorpay.com/test",
-        }),
+        body: JSON.stringify({ id: "test-sub-id", plan_id: "growth_monthly", status: "trialing" }),
       });
     });
 
     await page.goto("/workspace/billing");
     await page.waitForURL("**/billing**", { timeout: 8_000 });
 
-    // Find a subscribe / start trial button and click it
-    const subscribeBtn = page
-      .locator("button")
-      .filter({ hasText: /subscribe|start trial|upgrade|get started/i })
-      .first();
-
-    if ((await subscribeBtn.count()) > 0) {
-      await subscribeBtn.click();
-      // The UI should show a loading state or a success/redirect message
-      // (depending on whether the mocked response triggers a redirect)
-      const feedbackLocator = page.locator(
-        "[data-testid='subscription-success'], " +
-          "[role='alert']:has-text('subscription'), " +
-          "text=/subscription|checkout|redirecting/i"
-      );
-      // Give the UI a moment to process the mocked response
-      await expect(feedbackLocator.first()).toBeVisible({ timeout: 8_000 });
-    } else {
-      test.skip(); // Subscribe button not present — plan already active
+    const startTrial = page.getByRole("button", { name: "Start free trial" }).first();
+    if ((await startTrial.count()) === 0) {
+      test.skip(); // The workspace already has a subscription.
+      return;
     }
+    await startTrial.click();
+    await page.getByLabel(/billing email/i).fill("owner@example.com");
+    await page.getByRole("dialog").getByRole("button", { name: "Start free trial" }).click();
+    await expect(page.getByText(/free trial is active/i)).toBeVisible({ timeout: 8_000 });
+    await expect(page.getByText(/payment|checkout/i)).toHaveCount(0);
   });
 
   test("should deny billing access to viewer role", async ({ page }) => {

@@ -44,8 +44,8 @@ try {
           * { box-sizing: border-box; }
           html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; }
           body {
-            background: #fbf7ef;
-            color: #16292b;
+            background: #fdf7f0;
+            color: #1a1714;
             font-family: "IBM Plex Sans", sans-serif;
           }
           .cover {
@@ -61,7 +61,7 @@ try {
             display: flex;
             align-items: center;
             gap: 13px;
-            color: #03363d;
+            color: #1a1714;
             font-family: "IBM Plex Mono", monospace;
             font-size: 17px;
             font-weight: 600;
@@ -83,7 +83,7 @@ try {
           }
           .descriptor {
             margin: 0;
-            color: #03363d;
+            color: #1a1714;
             font-family: "IBM Plex Mono", monospace;
             font-size: 13px;
             font-weight: 500;
@@ -110,12 +110,12 @@ try {
             font-size: 11px;
             letter-spacing: 0.04em;
           }
-          .live { display: flex; align-items: center; gap: 8px; color: #03363d; }
-          .live::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #03363d; }
+          .live { display: flex; align-items: center; gap: 8px; color: #1a1714; }
+          .live::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #1a1714; }
           .console-body { padding: 22px; }
           .eyebrow {
             margin: 0 0 12px;
-            color: #03363d;
+            color: #1a1714;
             font-family: "IBM Plex Mono", monospace;
             font-size: 10px;
             font-weight: 600;
@@ -127,8 +127,8 @@ try {
             margin: 18px 0 20px;
             padding: 17px 18px;
             border-radius: 14px;
-            background: #03363d;
-            color: #fbf7ef;
+            background: #1a1714;
+            color: #fdf7f0;
           }
           .answer strong { display: block; margin-bottom: 6px; font-size: 21px; font-weight: 600; }
           .answer span { font-size: 13px; line-height: 1.5; opacity: 0.78; }
@@ -143,11 +143,11 @@ try {
             border-radius: 14px;
             font-size: 12px;
           }
-          .signal::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #03363d; }
+          .signal::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #1a1714; }
           .signal b { font-family: "IBM Plex Mono", monospace; font-size: 11px; font-weight: 600; }
           .foot {
             margin-top: 20px;
-            color: rgba(22, 41, 43, 0.62);
+            color: rgba(26, 23, 20, 0.62);
             font-family: "IBM Plex Mono", monospace;
             font-size: 10px;
             letter-spacing: 0.09em;
@@ -198,7 +198,7 @@ try {
       <head>
         <style>
           * { box-sizing: border-box; }
-          html, body { margin: 0; width: 180px; height: 180px; overflow: hidden; background: #03363d; }
+          html, body { margin: 0; width: 180px; height: 180px; overflow: hidden; background: #1a1714; }
           img { display: block; width: 180px; height: 180px; }
         </style>
       </head>

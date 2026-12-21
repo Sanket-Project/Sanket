@@ -73,7 +73,7 @@ shared by user_id, not IP), even though each IP has not hit its own 600/min limi
 from __future__ import annotations
 
 import time
-from collections import defaultdict
+from collections import OrderedDict
 from collections.abc import Awaitable, Callable
 
 import structlog
@@ -93,6 +93,20 @@ _HEAVY_PREFIXES: tuple[str, ...] = (
     "/api/v1/export",
     "/api/v1/hybrid-forecast",
     "/api/v1/integrations",  # covers /upload sub-paths
+)
+
+# Public writes that create accounts or issue tokens. They run before any
+# authentication, so they get their own small per-IP bucket on top of the
+# general one (audit 2026-12-15, P2-11). /auth/session is not here: it needs
+# an already-verified token and runs on every sign-in.
+_AUTH_WRITE_PATHS: frozenset[str] = frozenset(
+    {
+        "/api/v1/auth/signup",
+        "/api/v1/auth/google-signup",
+        "/api/v1/auth/accept-invite",
+        "/api/v1/auth/sandbox-session",
+        "/api/v1/auth/dev-login",
+    }
 )
 
 # ---------------------------------------------------------------------------
@@ -132,7 +146,7 @@ async def _redis_check(
         ttl = int(await script(keys=[key], args=[window_s, limit]))
         return ttl > 0, ttl
     except Exception as exc:
-        log.warning("rate_limit.redis.error", error=str(exc))
+        log.warning("rate_limit.redis.error", error=type(exc).__name__)
         return _REDIS_ERROR
 
 
@@ -144,17 +158,21 @@ async def _redis_check(
 class _InProcessBucket:
     """Thread-safe-enough token bucket for single-process dev use."""
 
-    def __init__(self, per_minute: int, burst: int | None) -> None:
+    def __init__(self, per_minute: int, burst: int | None, *, max_keys: int = 20000) -> None:
         self._capacity = burst or per_minute
         self._refill_rate = per_minute / 60.0  # tokens / second
-        self._buckets: dict[str, tuple[float, float]] = defaultdict(
-            lambda: (self._capacity, time.monotonic())
-        )
+        self._max_keys = max_keys
+        self._buckets: OrderedDict[str, tuple[float, float]] = OrderedDict()
 
     def is_limited(self, key: str) -> tuple[bool, int]:
-        tokens, last = self._buckets[key]
         now = time.monotonic()
+        while self._buckets and next(iter(self._buckets.values()))[1] < now - 600:
+            self._buckets.popitem(last=False)
+        tokens, last = self._buckets.pop(key, (self._capacity, now))
+        if len(self._buckets) >= self._max_keys:
+            self._buckets.popitem(last=False)
         tokens = min(self._capacity, tokens + (now - last) * self._refill_rate)
+        self._buckets[key] = (tokens, now)
         if tokens < 1.0:
             retry_after = int((1.0 - tokens) / self._refill_rate) + 1
             return True, retry_after
@@ -219,6 +237,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         heavy_fail_closed: bool = True,
         burst: int | None = None,
         trusted_proxy_count: int = 1,
+        auth_write_per_minute: int = 10,
     ) -> None:
         super().__init__(app)
         self._ip_only = ip_only
@@ -229,10 +248,19 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         self._trusted_proxy_count = trusted_proxy_count
         # In-process fallback only used for the IP bucket (ip_only=True instance)
         self._fallback = _InProcessBucket(per_minute, burst) if ip_only else None
+        self._auth_write_per_minute = auth_write_per_minute
+        # Used without Redis, and when Redis errors: account creation should
+        # stay limited per process rather than fail open.
+        self._auth_write_fallback = (
+            _InProcessBucket(auth_write_per_minute, None) if ip_only else None
+        )
         self._redis_client = None  # resolved on first request via app.state
         self._rl_script = None  # registered AsyncScript, built once Redis is known
 
-    def _is_heavy(self, path: str) -> bool:
+    def _is_heavy(self, path: str, method: str = "GET") -> bool:
+        # Platform console writes are rare and powerful: always the heavy bucket.
+        if path.startswith("/api/v1/admin/") and method in ("POST", "PUT", "PATCH", "DELETE"):
+            return True
         return any(path.startswith(prefix) for prefix in _HEAVY_PREFIXES)
 
     def _ensure_script(self) -> None:
@@ -245,16 +273,24 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
     ) -> Response:
         # Skip non-API and health/metrics paths
         path = request.url.path
-        if not path.startswith("/api/") or path.endswith(("/health", "/metrics")):
+        if not path.startswith("/api/") or path == "/api/v1/health":
             return await call_next(request)
 
         # Lazy-resolve Redis from app.state (set in lifespan if redis_url is configured)
-        if self._redis_client is None:
-            self._redis_client = getattr(
-                getattr(request, "app", None),
-                "state",
-                type("_s", (), {"redis": None})(),
-            ).redis  # may still be None
+        client = getattr(request.app.state, "redis", None)
+        if self._redis_client is not client:
+            self._redis_client = client
+            self._rl_script = None
+        if (
+            client is None
+            and not self._ip_only
+            and self._heavy_fail_closed
+            and getattr(request.app.state, "redis_required", False)
+            and self._is_heavy(path, request.method)
+        ):
+            return JSONResponse(
+                status_code=503, content={"detail": "Rate limiter temporarily unavailable."}
+            )
         self._ensure_script()
 
         if self._ip_only:
@@ -272,10 +308,14 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
     ) -> Response:
         client_ip = client_ip_from_request(request, self._trusted_proxy_count)
 
+        if request.method == "POST" and path in _AUTH_WRITE_PATHS:
+            limited, retry_after = await self._auth_write_limited(client_ip)
+            if limited:
+                log.warning("rate_limit.auth_write.exceeded", ip=client_ip, path=path)
+                return _rate_limited(retry_after)
+
         if self._redis_client is not None and self._rl_script is not None:
-            result = await _redis_check(
-                self._rl_script, f"rl:ip:{client_ip}", self._per_minute
-            )
+            result = await _redis_check(self._rl_script, f"rl:ip:{client_ip}", self._per_minute)
             if result is _REDIS_ERROR:
                 # Fail-open: a Redis blip must not stop all API traffic
                 log.warning("rate_limit.ip.redis_error_fail_open", ip=client_ip)
@@ -290,6 +330,18 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
                 return _rate_limited(retry_after)
 
         return await call_next(request)
+
+    async def _auth_write_limited(self, client_ip: str) -> tuple[bool, int]:
+        if self._redis_client is not None and self._rl_script is not None:
+            result = await _redis_check(
+                self._rl_script, f"rl:auth_write:{client_ip}", self._auth_write_per_minute
+            )
+            if result is not _REDIS_ERROR:
+                return result  # type: ignore[return-value]
+            log.warning("rate_limit.auth_write.redis_error_in_process", ip=client_ip)
+        if self._auth_write_fallback is None:  # only the ip_only instance has one
+            return False, 0
+        return self._auth_write_fallback.is_limited(client_ip)
 
     # ── Buckets 2 & 3: per-user + heavy (ip_only=False instance) ─────────────
     # Runs AFTER TenantContextMiddleware, so request.state.user_id is populated.
@@ -319,7 +371,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
                 return _rate_limited(retry_after)
 
         # ── Bucket 3: heavy-endpoint (fail-closed on Redis error) ─────────────
-        if self._is_heavy(path):
+        if self._is_heavy(path, request.method):
             if self._redis_client is not None and self._rl_script is not None:
                 result = await _redis_check(
                     self._rl_script, f"rl:heavy:{user_id}", self._heavy_per_minute
@@ -346,9 +398,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
                     )
                 elif result[0]:  # type: ignore[index]
                     _, retry_after = result  # type: ignore[misc]
-                    log.warning(
-                        "rate_limit.heavy.exceeded", user_id=str(user_id), path=path
-                    )
+                    log.warning("rate_limit.heavy.exceeded", user_id=str(user_id), path=path)
                     return _rate_limited(retry_after)
             else:
                 # No Redis in dev/single-node — skip heavy bucket; log once so it's visible

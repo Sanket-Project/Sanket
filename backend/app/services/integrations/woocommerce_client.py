@@ -14,6 +14,8 @@ from typing import Any
 import httpx
 import structlog
 
+from app.services.integrations.network_safety import UnsafeDestinationError, resolve_connector_host
+
 log = structlog.get_logger(__name__)
 
 _MAX_RETRIES = 5
@@ -35,6 +37,21 @@ def normalize_base_url(url: str) -> str:
         raise WooCommerceError("Base URL is required")
     if not url.startswith(("http://", "https://")):
         url = f"https://{url}"
+    try:
+        parsed = httpx.URL(url)
+    except httpx.InvalidURL as exc:
+        raise WooCommerceError("Invalid store URL") from exc
+    if parsed.scheme != "https":
+        raise WooCommerceError("WooCommerce requires HTTPS to protect store credentials")
+    if (
+        parsed.scheme not in ("http", "https")
+        or not parsed.host
+        or parsed.username
+        or parsed.password
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise WooCommerceError("Store URL must contain only a host and optional store path")
     return url.rstrip("/")
 
 
@@ -55,7 +72,7 @@ class WooCommerceClient:
 
     async def __aenter__(self) -> WooCommerceClient:
         if self._client is None:
-            self._client = httpx.AsyncClient(timeout=30.0)
+            self._client = httpx.AsyncClient(timeout=30.0, trust_env=False, follow_redirects=False)
         return self
 
     async def __aexit__(self, *exc: Any) -> None:
@@ -78,12 +95,35 @@ class WooCommerceClient:
 
         for attempt in range(_MAX_RETRIES):
             try:
-                resp = await self._client.get(full_url, auth=self._auth, params=params)
+                original = httpx.URL(full_url)
+                try:
+                    address = await resolve_connector_host(
+                        original.host,
+                        original.port or (443 if original.scheme == "https" else 80),
+                    )
+                except UnsafeDestinationError as exc:
+                    raise WooCommerceError(str(exc)) from exc
+                resp = await self._client.get(
+                    original.copy_with(host=address),
+                    auth=self._auth,
+                    params=params,
+                    headers={"Host": original.netloc.decode("ascii")},
+                    extensions={"sni_hostname": original.host},
+                    follow_redirects=False,
+                )
             except httpx.RequestError as exc:
                 if attempt == _MAX_RETRIES - 1:
-                    raise WooCommerceError(f"HTTP request failed: {exc}") from exc
+                    raise WooCommerceError(
+                        "Could not connect to the configured WooCommerce store"
+                    ) from exc
                 await asyncio.sleep(1.0 * (attempt + 1))
                 continue
+
+            if 300 <= resp.status_code < 400:
+                raise WooCommerceError(
+                    "Store redirect refused; configure the final store URL",
+                    status_code=resp.status_code,
+                )
 
             if resp.status_code == 429:
                 # Retry-After header might be present, default to 2 seconds
@@ -106,7 +146,7 @@ class WooCommerceClient:
             if resp.status_code >= 500:
                 if attempt == _MAX_RETRIES - 1:
                     raise WooCommerceError(
-                        f"WooCommerce server error {resp.status_code}: {resp.text[:200]}",
+                        f"WooCommerce server error {resp.status_code}",
                         status_code=resp.status_code,
                     )
                 await asyncio.sleep(1.5 * (attempt + 1))
@@ -114,7 +154,7 @@ class WooCommerceClient:
 
             if resp.status_code >= 400:
                 raise WooCommerceError(
-                    f"WooCommerce API error {resp.status_code}: {resp.text[:200]}",
+                    f"WooCommerce API error {resp.status_code}",
                     status_code=resp.status_code,
                 )
 

@@ -30,14 +30,20 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import structlog
-from sqlalchemy import func, or_, select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.calendar import week_bucket
 from app.models.enums import DecisionStatus, IndustryCode
+from app.models.forecast import ForecastRun
 from app.models.recommendation import Recommendation
-from app.models.sales import HistoricalSale
-from app.services.forecast_accuracy import MAX_RESULTS, compute_accuracy
+from app.services.forecast_accuracy import (
+    MAX_RESULTS,
+    _baseline_history,
+    _parse_run,
+    _Point,
+    baseline_comparison,
+    compute_accuracy,
+)
 
 log = structlog.get_logger(__name__)
 
@@ -102,10 +108,11 @@ def _money_line(
         plural = "order has" if unvalued == 1 else "orders have"
         basis = f"{basis} {unvalued} {plural} no recorded unit cost or price, so no total is shown."
         rounded = {}
+    value: float | None
     if unvalued:
-        value: float | None = None
+        value = None
     elif not rounded:
-        value: float | None = 0.0
+        value = 0.0
     elif len(rounded) == 1:
         value = next(iter(rounded.values()))
     else:
@@ -332,10 +339,13 @@ async def _forecast_improvement(
     # Use exactly the date-matched production points shown on the accuracy
     # page. Averaging historical runs would invent a forecast nobody used.
     accuracy = await compute_accuracy(
-        session, tenant_id=tenant_id, industry=industry.value, limit=MAX_RESULTS,
+        session,
+        tenant_id=tenant_id,
+        industry=industry.value,
+        limit=MAX_RESULTS,
     )
     fc_rows = [
-        (uuid.UUID(row["sku_id"]), date.fromisoformat(week["week"]), week["p50"], week["actual"])
+        (row, week)
         for row in accuracy["rows"]
         for week in row["weeks"]
         if date.fromisoformat(week["week"]) >= since.date()
@@ -345,46 +355,58 @@ async def _forecast_improvement(
         empty.basis += " No out-of-sample forecast weeks have matured yet."
         return empty
 
-    sku_ids = {row[0] for row in fc_rows}
-    week = week_bucket(HistoricalSale.sale_time).label("week")
-    actual_rows = (
+    # Reconstruct the same production points for the selected ROI window.
+    # A last-value forecast is frozen at its origin; using last week's actual
+    # for later horizon weeks would leak sales the forecaster had not seen.
+    run_ids = {uuid.UUID(week["run_id"]) for _, week in fc_rows}
+    run_rows = (
         await session.execute(
-            select(HistoricalSale.sku_id, week, func.sum(HistoricalSale.units_sold).label("units"))
-            .where(
-                HistoricalSale.tenant_id == tenant_id,
-                HistoricalSale.industry == industry,
-                HistoricalSale.sku_id.in_(sku_ids),
-                HistoricalSale.sale_time >= since - timedelta(weeks=2),
+            select(
+                ForecastRun.id,
+                ForecastRun.completed_at,
+                ForecastRun.metrics,
+            ).where(
+                ForecastRun.tenant_id == tenant_id,
+                ForecastRun.id.in_(run_ids),
+                ForecastRun.completed_at.isnot(None),
             )
-            .group_by(HistoricalSale.sku_id, week)
         )
-    ).fetchall()
-
-    actuals: dict[tuple[uuid.UUID, Any], float] = {}
-    for r in actual_rows:
-        actuals[(r.sku_id, r.week.date())] = float(r.units or 0)
-
-    abs_err_model = 0.0
-    abs_err_naive = 0.0
-    total_actual = 0.0
-    matched = 0
-
-    for sku_id, wk, prediction, actual in fc_rows:
-        # The scored week proves the feed reaches this period, so a preceding
-        # week with no sale is a real zero, as in the accuracy service.
-        prev = actuals.get((sku_id, wk - timedelta(weeks=1)), 0.0)
-        matched += 1
-        abs_err_model += abs(float(prediction) - actual)
-        abs_err_naive += abs(prev - actual)
-        total_actual += actual
-
-    if matched < 8 or total_actual <= 0 or abs_err_naive <= 0:
+    ).all()
+    runs = {row.id: _parse_run(row.id, row.completed_at, row.metrics) for row in run_rows}
+    pairs = [
+        (
+            _Point(
+                run=runs[uuid.UUID(week["run_id"])],
+                sku_id=uuid.UUID(row["sku_id"]),
+                model_name=row["model_name"],
+                week=date.fromisoformat(week["week"]),
+                p10=week["p10"],
+                p50=week["p50"],
+                p90=week["p90"],
+            ),
+            float(week["actual"]),
+        )
+        for row, week in fc_rows
+        if uuid.UUID(week["run_id"]) in runs
+    ]
+    history = await _baseline_history(session, tenant_id, industry, [point for point, _ in pairs])
+    comparison = baseline_comparison(pairs, history)["last_value"]
+    matched = comparison["n_obs"]
+    empty.evidence_count = matched
+    if matched < 8:
         empty.basis += f" Only {matched} comparable week(s) so far — need at least 8."
         return empty
+    if comparison["wape_skill"] is None:
+        empty.basis += (
+            " The naive baseline has no error, so relative improvement is undefined."
+            if comparison["wape"] == 0
+            else " Observed sales total is zero, so relative improvement is undefined."
+        )
+        return empty
 
-    wape_model = abs_err_model / total_actual
-    wape_naive = abs_err_naive / total_actual
-    improvement = (wape_naive - wape_model) / wape_naive * 100.0
+    wape_model = comparison["forecast_wape"] / 100
+    wape_naive = comparison["wape"] / 100
+    improvement = comparison["wape_skill"] * 100
 
     return RoiLine(
         key="forecast_improvement",
@@ -393,13 +415,15 @@ async def _forecast_improvement(
         unit="percent",
         basis=(
             f"Model WAPE {wape_model:.1%} vs naive last-week-repeats WAPE {wape_naive:.1%} "
-            f"across {matched} out-of-sample SKU-weeks."
+            f"across {matched} out-of-sample SKU-weeks using history before each forecast origin. "
+            "Late imports and corrections can change this comparison; historical availability is not verified."
         ),
         evidence_count=matched,
         details=[
             {"metric": "model_wape", "value": round(wape_model, 4)},
             {"metric": "naive_wape", "value": round(wape_naive, 4)},
             {"metric": "sku_weeks", "value": matched},
+            {"metric": "baseline_as_of_verified", "value": comparison["as_of_verified"]},
         ],
     )
 

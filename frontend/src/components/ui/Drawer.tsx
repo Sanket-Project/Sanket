@@ -16,7 +16,7 @@ export const Drawer = ({ open, onClose, title, description, children, footer, wi
     <div className="fixed inset-0 z-50 flex justify-end bg-black/30 animate-fade-in" onClick={onClose}>
       <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={description ? descId : undefined} tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className={clsx("drawer-panel flex h-full w-full flex-col border-l border-line bg-surface shadow-lg sm:w-auto", width === "lg" ? "sm:max-w-3xl sm:min-w-[40rem]" : "sm:max-w-xl sm:min-w-[28rem]")}>
+        className={clsx("drawer-panel flex h-full w-full flex-col surface-glass-strong sm:w-auto", width === "lg" ? "sm:max-w-3xl sm:min-w-[40rem]" : "sm:max-w-xl sm:min-w-[28rem]")}>
         <header className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
           <div className="min-w-0">
             <h2 id={titleId} className="t-section">{title}</h2>

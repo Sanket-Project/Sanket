@@ -55,3 +55,9 @@ it("warns when unassigned sales make the location split incomplete", async () =>
   renderCard();
   expect(await screen.findByText("Location split incomplete: 20% of sales have no location")).toBeInTheDocument();
 });
+
+it("offers a retry when locations fail to load", async () => {
+  api.list.mockRejectedValue(new Error("down"));
+  renderCard();
+  expect(await screen.findByRole("button", { name: "Retry locations" })).toBeInTheDocument();
+});

@@ -84,7 +84,8 @@ async def test_hybrid_snapshot_records_its_calendar_and_cutoff(app_role_db, make
                                  {"t": str(tenant)})
     assert metrics["calendar"] == "W-MON-UTC"
     assert metrics["history_end"] == "2026-08-31"
-    assert metrics["mode"] == "hybrid"
+    assert metrics["mode"] == "scenario"
+    assert metrics["validation_status"] == "unvalidated_scenario"
 
 
 async def test_forecast_export_names_the_week_convention(client, db_session, signed_in_workspace):

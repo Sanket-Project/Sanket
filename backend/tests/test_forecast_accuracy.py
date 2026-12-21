@@ -190,7 +190,7 @@ async def test_weeks_that_have_not_finished_are_not_scored(db_session, app_role_
     assert result["excluded"]["period_not_complete"] == 1
 
 
-@pytest.mark.parametrize(("feed_extends", "expected"), [(True, "scored_as_zero"), (False, "awaiting")])
+@pytest.mark.parametrize(("feed_extends", "expected"), [(True, "missing_observation"), (False, "awaiting_actuals")])
 async def test_a_week_with_no_sales_rows(db_session, app_role_db, make_tenant, feed_extends, expected):
     tenant, sku = await _seed(db_session, make_tenant)
     run = await _run(db_session, tenant, completed=datetime(2026, 8, 30, tzinfo=UTC), history_end=W1)
@@ -202,12 +202,8 @@ async def test_a_week_with_no_sales_rows(db_session, app_role_db, make_tenant, f
 
     result = await _accuracy(app_role_db, tenant)
 
-    if expected == "scored_as_zero":
-        assert result["rows"][0]["weeks"][0]["actual"] == 0
-        assert result["rows"][0]["wape"] is None  # no demand: WAPE undefined, not 0 or infinite
-    else:
-        assert result["rows"] == []
-        assert result["excluded"]["awaiting_actuals"] == 1
+    assert result["rows"] == []
+    assert result["excluded"][expected] == 1
 
 
 async def test_backtests_are_reported_separately(db_session, app_role_db, make_tenant):
@@ -247,3 +243,73 @@ async def test_endpoint_returns_the_date_matched_result(client, db_session, sign
     assert r.status_code == 200, r.text
     assert r.json()["calendar"] == "W-MON-UTC"
     assert r.json()["rows"] == []
+
+
+async def test_baselines_are_tenant_scoped_and_use_history_before_origin(db_session, app_role_db, make_tenant):
+    tenant, sku = await _seed(db_session, make_tenant)
+    run = await _run(db_session, tenant, completed=datetime(2026, 8, 31, tzinfo=UTC), history_end=W1)
+    await _fc(db_session, tenant, run, sku, W1, 12)
+    await _sale(db_session, tenant, sku, datetime(2026, 8, 25, tzinfo=UTC), 10)
+    await _sale(db_session, tenant, sku, datetime(2025, 9, 2, tzinfo=UTC), 15)
+    await _sale(db_session, tenant, sku, datetime(2026, 9, 1, tzinfo=UTC), 15)
+    # A later observation must not enter a last-value baseline for an earlier origin.
+    await _sale(db_session, tenant, sku, datetime(2026, 9, 8, tzinfo=UTC), 10000)
+    await db_session.commit()
+    result = await _accuracy(app_role_db, tenant)
+    baselines = result["summary"]["baselines"]
+    assert baselines["last_value"] == {"availability": "event_time_only", "as_of_verified": False, "n_obs": 1, "excluded_missing_history": 0,
+        "wape":33.33,"forecast_wape":20.0,"wape_skill":0.4}
+    assert baselines["seasonal_naive"]["wape"] == 0
+    assert baselines["seasonal_naive"]["wape_skill"] is None
+
+
+async def test_readiness_endpoint_scores_future_portfolio_before_detail_limit(client, db_session, signed_in_workspace, monkeypatch):
+    from app.config import get_settings
+    from app.core.calendar import current_week_start
+    tenant, headers = await signed_in_workspace()
+    week = current_week_start()
+    run = await _run(db_session,tenant,completed=datetime.now(UTC),history_end=week)
+    skus = [uuid.uuid4() for _ in range(3)]
+    for index, sku in enumerate(skus):
+        await db_session.execute(text("INSERT INTO products (id, tenant_id, industry, name, category) VALUES (:s,:t,'fashion','P','apparel')"), {"s":str(sku),"t":str(tenant)})
+        await db_session.execute(text("INSERT INTO skus (id,tenant_id,product_id,industry,sku_code) VALUES (:s,:t,:s,'fashion',:code)"), {"s":str(sku),"t":str(tenant),"code":f"readiness-{index}"})
+        await _fc(db_session,tenant,run,sku,week if index < 2 else week-timedelta(weeks=1),10)
+    await db_session.commit()
+    monkeypatch.setattr(get_settings(),"forecast_max_skus",1)
+    response = await client.get("/api/v1/forecasts/confidence?limit=1",headers=headers)
+    assert response.status_code == 200,response.text
+    body = response.json()
+    assert body["scored"] == 2
+    assert len(body["skus"]) == 1
+    assert body["score_kind"] == "data_readiness"
+
+
+@pytest.mark.parametrize("mode", ["hybrid", "scenario"])
+async def test_unvalidated_trend_scenarios_are_not_planning_or_production_accuracy(db_session, app_role_db, make_tenant, mode):
+    from app.models.enums import IndustryCode
+    from app.services.decision_builder import latest_completed_run
+    tenant, sku = await _seed(db_session, make_tenant)
+    baseline = await _run(db_session, tenant, completed=datetime(2026, 8, 29, tzinfo=UTC), history_end=W1)
+    scenario = await _run(db_session, tenant, completed=datetime(2026, 8, 30, tzinfo=UTC), history_end=W1, mode=mode)
+    await _fc(db_session, tenant, scenario, sku, W1, 500)
+    await _sale(db_session, tenant, sku, datetime(2026, 9, 1, tzinfo=UTC), 15)
+    await db_session.commit()
+    async with app_role_db.session(str(tenant)) as session:
+        latest = await latest_completed_run(session, tenant, IndustryCode.fashion)
+        assert latest.id == baseline
+    result = await _accuracy(app_role_db, tenant)
+    assert result["summary"]["points"] == 0
+    assert result["excluded"]["unvalidated_scenario"] == 1
+
+
+async def test_explicit_scenario_read_cannot_bypass_serving_policy(db_session, app_role_db, make_tenant):
+    from fastapi import HTTPException
+
+    from app.services.persisted_forecasts import read_latest
+    tenant, sku = await _seed(db_session, make_tenant)
+    scenario = await _run(db_session, tenant, completed=datetime(2026,8,30,tzinfo=UTC), history_end=W1,mode="scenario")
+    await _fc(db_session,tenant,scenario,sku,W1,500)
+    await db_session.commit()
+    with pytest.raises(HTTPException) as failure:
+        await read_latest(app_role_db,tenant,"fashion",run_id=scenario)
+    assert failure.value.status_code == 404
