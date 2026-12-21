@@ -30,11 +30,13 @@ def test_off_without_dsn(init_calls):
 def test_on_with_dsn_and_no_personal_data(init_calls, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("GIT_SHA", "abc1234")
     settings = MLSettings(
+        _env_file=None,
         sentry_dsn=DSN,
         environment="production",
         metrics_token="test-only",
         require_auth=True,
         database_url="postgresql://db/service",
+        database_async_url="postgresql+asyncpg://db/service",
         service_token="unit-fixture-service-token-with-entropy-only",
     )
     assert error_tracking.init_error_tracking(settings) is True
