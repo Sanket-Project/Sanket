@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 from sqlalchemy import select
 
 from app.config import get_settings
+from app.core.rbac import require_admin_db
 from app.models.enums import IndustryCode
 from app.models.product import Sku
 from app.models.recommendation import Recommendation
@@ -190,7 +191,7 @@ async def roi_preview(
     }
 
 
-@router.post("/roi/email")
+@router.post("/roi/email", dependencies=[require_admin_db])
 async def roi_email(
     body: ReviewedEmail, request: Request, tenant_id: TenantId, user_id: UserId, ctx: ActiveIndustry
 ):
@@ -269,7 +270,7 @@ async def supplier_preview(
     }
 
 
-@router.post("/supplier/{decision_id}/email")
+@router.post("/supplier/{decision_id}/email", dependencies=[require_admin_db])
 async def supplier_email(
     decision_id: UUID,
     body: ReviewedEmail,

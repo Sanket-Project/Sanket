@@ -35,6 +35,7 @@ from app.config import get_settings
 from app.connectors import ConnectorAvailability, get_spec, grouped_catalog
 from app.core.crypto import decrypt_secret, encrypt_secret
 from app.core.industry_scope import TenantIndustry, assert_industry
+from app.core.rbac import require_admin_db
 from app.models.enums import IndustryCode
 from app.models.integration import IntegrationConnection
 from app.routers.industry_router import TenantId, UserId
@@ -140,7 +141,7 @@ async def catalog(request: Request, tenant_id: TenantId) -> CatalogOut:
     return CatalogOut(groups=groups, total=total, live=live, connected=connected)
 
 
-@router.post("/{provider}/connect", response_model=ConnectorOut)
+@router.post("/{provider}/connect", response_model=ConnectorOut, dependencies=[require_admin_db])
 async def connect_provider(
     provider: str,
     body: GenericConnectRequest,
@@ -280,7 +281,7 @@ async def connect_provider(
     return out
 
 
-@router.delete("/{provider}", response_model=ConnectorOut)
+@router.delete("/{provider}", response_model=ConnectorOut, dependencies=[require_admin_db])
 async def disconnect_provider(
     provider: str, request: Request, tenant_id: TenantId, user_id: UserId
 ) -> ConnectorOut:
@@ -315,7 +316,7 @@ async def disconnect_provider(
     return _to_connector_out(spec, conns.get(provider))
 
 
-@router.post("/{provider}/sync", status_code=202, response_model=SyncAccepted)
+@router.post("/{provider}/sync", status_code=202, response_model=SyncAccepted, dependencies=[require_admin_db])
 async def sync_provider(
     provider: str, request: Request, tenant_id: TenantId, user_id: UserId
 ) -> SyncAccepted:

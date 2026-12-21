@@ -66,7 +66,7 @@ async def _seats_used_locked(session, tenant_id: uuid.UUID) -> int:
     return await _seats_used(session, tenant_id)
 
 
-@router.get("", response_model=InviteList)
+@router.get("", response_model=InviteList, dependencies=[require_admin_db])
 async def list_invites(request: Request, tenant_id: TenantId) -> InviteList:
     db = request.app.state.db
     async with db.session(str(tenant_id)) as session:

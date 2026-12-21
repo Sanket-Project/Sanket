@@ -99,3 +99,13 @@ sequence — see `RUNBOOK.md` for the no-downtime variant.
   builds include their pinned checkpoints when the deployment terms permit use.
 - Watch `/ready`, CPU, pool saturation and release queue backlog through
   authenticated operational telemetry before changing replicas or limits.
+
+### Workspace permissions
+
+Owners and admins manage connections, issue push tokens, start syncs, view invitations
+and change the industry profile. These actions require a fresh database role check.
+Sending management reports to an external address requires the same check because
+the attachment can disclose workspace data. Analysts can preview reports, import
+files into their workspace and manage shortage rules as part of daily planning.
+Viewers cannot perform these writes. Provider callbacks use their own signature or
+push token, independent of workspace sessions.

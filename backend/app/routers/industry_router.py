@@ -16,7 +16,7 @@ from app.core.exceptions import (
     IndustryNotEnabledError,
 )
 from app.core.firebase_auth import get_verifier
-from app.core.rbac import require_admin
+from app.core.rbac import require_admin, require_admin_db
 from app.models.enums import IndustryCode
 from app.models.industry import IndustryProfile
 from app.models.tenant import Tenant, User
@@ -152,7 +152,7 @@ async def get_industry_profile(
     return _to_effective_out(config)
 
 
-@router.put("/industry/profile", response_model=EffectiveIndustryConfigOut)
+@router.put("/industry/profile", response_model=EffectiveIndustryConfigOut, dependencies=[require_admin_db])
 async def update_industry_profile(
     body: IndustryProfileUpdate,
     request: Request,

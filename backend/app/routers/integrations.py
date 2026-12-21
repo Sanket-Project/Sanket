@@ -26,6 +26,7 @@ from sqlalchemy import select, text, update
 from app.config import get_settings
 from app.core.crypto import decrypt_secret, encrypt_secret
 from app.core.industry_scope import TenantIndustry, assert_industry
+from app.core.rbac import require_admin_db
 from app.models.integration import IntegrationConnection
 from app.routers.industry_router import TenantId, UserId
 from app.schemas.integrations import (
@@ -90,7 +91,7 @@ async def shopify_status(request: Request, tenant_id: TenantId) -> IntegrationSt
     return _to_status(await _load(request.app.state.db, tenant_id))
 
 
-@router.post("/shopify/connect", response_model=IntegrationStatus)
+@router.post("/shopify/connect", response_model=IntegrationStatus, dependencies=[require_admin_db])
 async def shopify_connect(
     body: ShopifyConnectRequest,
     request: Request,
@@ -187,7 +188,7 @@ async def shopify_connect(
     return _to_status(await _load(db, tenant_id))
 
 
-@router.post("/shopify/sync", status_code=202, response_model=SyncAccepted)
+@router.post("/shopify/sync", status_code=202, response_model=SyncAccepted, dependencies=[require_admin_db])
 async def shopify_sync(
     body: SyncScope, request: Request, tenant_id: TenantId, user_id: UserId
 ) -> SyncAccepted:
@@ -229,7 +230,7 @@ async def shopify_sync(
     return SyncAccepted(status="syncing", detail="Backfill started")
 
 
-@router.delete("/shopify", response_model=IntegrationStatus)
+@router.delete("/shopify", response_model=IntegrationStatus, dependencies=[require_admin_db])
 async def shopify_disconnect(
     request: Request, tenant_id: TenantId, user_id: UserId
 ) -> IntegrationStatus:
