@@ -5,7 +5,13 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, date, datetime, timedelta
 
-from app.services.admin.overview import JobCounts, job_counts, mrr_cents, signups_by_day
+from app.services.admin.overview import (
+    JobCounts,
+    customer_job_counts,
+    job_counts,
+    mrr_cents,
+    signups_by_day,
+)
 from tests.platform_fixtures import (  # noqa: F401
     make_operator,
     operator_headers,
@@ -70,6 +76,18 @@ def test_signups_have_thirty_utc_days_with_true_zeros():
 def test_job_counts_flag_truncation():
     assert job_counts([_job("failed")] * 500, NOW).truncated is True
     assert job_counts([_job("failed")] * 499, NOW).truncated is False
+
+
+def test_customer_job_counts_keep_the_cap_of_the_whole_read():
+    # The read stopped at its 500-row cap; one of those rows is a sandbox's. The
+    # customers' counts are still a lower bound, so the flag must survive the filter.
+    customer = uuid.uuid4()
+    rows = [{**_job("failed"), "tenant_id": customer} for _ in range(499)]
+    rows.append({**_job("failed"), "tenant_id": uuid.uuid4()})
+    counts = customer_job_counts(rows, {customer}, NOW)
+    assert counts.failed_24h == 499
+    assert counts.truncated is True
+    assert customer_job_counts(rows[:-1], {customer}, NOW).truncated is False
 
 
 def test_job_counts_by_status_kind_and_day():

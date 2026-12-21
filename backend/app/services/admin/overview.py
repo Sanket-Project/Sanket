@@ -11,7 +11,7 @@ import asyncio
 import ipaddress
 import json
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Container, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Final
@@ -53,8 +53,14 @@ def signups_by_day(created: Sequence[datetime], now: datetime) -> list[tuple[dat
     return [(day, counts.get(day, 0)) for day in days]
 
 
-def job_counts(rows: Sequence[Mapping[str, Any]], now: datetime) -> JobCounts:
-    """Counts over the jobs read; ``truncated`` when the read hit its row limit."""
+def job_counts(
+    rows: Sequence[Mapping[str, Any]], now: datetime, *, truncated: bool | None = None
+) -> JobCounts:
+    """Counts over the jobs read; ``truncated`` when the read hit its row limit.
+
+    Pass ``truncated`` when ``rows`` is a filtered part of the read: the cap belongs
+    to the whole read, not to what is left after filtering.
+    """
     since = now - directory_service.JOBS_WINDOW
     today = _utc_day_start(now)
     return JobCounts(
@@ -65,6 +71,17 @@ def job_counts(rows: Sequence[Mapping[str, Any]], now: datetime) -> JobCounts:
             1 for r in rows if r.get("kind") == "forecast" and r["created_at"] >= today
         ),
         hybrid_today=sum(1 for r in rows if r.get("kind") == "hybrid" and r["created_at"] >= today),
+        truncated=len(rows) >= directory_service.JOBS_LIMIT if truncated is None else truncated,
+    )
+
+
+def customer_job_counts(
+    rows: Sequence[Mapping[str, Any]], customer_tenants: Container[Any], now: datetime
+) -> JobCounts:
+    """Counts over customers' jobs, still flagged when the unfiltered read hit its cap."""
+    return job_counts(
+        [r for r in rows if r["tenant_id"] in customer_tenants],
+        now,
         truncated=len(rows) >= directory_service.JOBS_LIMIT,
     )
 
@@ -256,8 +273,7 @@ async def load_overview(
         directory_service.activity_bucket(row.last_login_at, now) for row in customers
     )
     models = Counter(row.model_status for row in customers)
-    customer_jobs = [j for j in jobs_result.rows if j["tenant_id"] in customer_tenants]
-    counts = job_counts(customer_jobs, now)
+    counts = customer_job_counts(jobs_result.rows, customer_tenants, now)
     broken = integration_errors(tenants_result.rows, integrations_result.rows)
 
     return directory, OverviewOut(
