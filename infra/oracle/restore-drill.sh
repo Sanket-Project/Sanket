@@ -62,8 +62,8 @@ start_container() {
     return 1
   fi
   # Trust auth is safe here: with no network, only docker exec reaches it.
-  docker run -d --rm --name "$CONTAINER" --network none --memory 2g --shm-size 256m \
-    -e POSTGRES_HOST_AUTH_METHOD=trust "$image" >/dev/null
+  docker run -d --rm --name "$CONTAINER" --network none --memory 768m --shm-size 256m \
+    -e POSTGRES_HOST_AUTH_METHOD=trust "$image" -c shared_buffers=128MB >/dev/null
   # Over TCP: the image's first-boot server listens on the socket only, and
   # restarts before the real one is up.
   deadline=$((SECONDS + DRILL_READY_TIMEOUT_S))
@@ -91,10 +91,16 @@ check() { # manifest-text
   fi
   live=$recorded
   if [ -z "$(env_get DRILL_POSTGRES_IMAGE)" ]; then
-    live=$(compose exec -T postgres psql -U postgres -d sanket -Atq -c "SELECT version_num FROM alembic_version")
+    live=$(compose exec -T postgres psql -U postgres -d sanket -v ON_ERROR_STOP=1 -Atq -c "SELECT version_num FROM alembic_version")
   fi
   if [ "$live" != "$recorded" ]; then
-    PROBLEMS+=("the backup is at revision $recorded but live is at $live: the newest backup predates the last release")
+    local taken
+    taken=$(date -d "$(sed -n 's/^taken_at=//p' <<<"$manifest")" +%s)
+    if (( $(date +%s) - taken > 93600 )); then
+      PROBLEMS+=("the backup at $recorded is over 26 hours old and live is at $live")
+    else
+      echo "Warning: live $live has advanced since backup $recorded" >&2
+    fi
   fi
 
   for table in "${DRILL_TABLES[@]}"; do
@@ -144,11 +150,10 @@ main() {
   start_container
 
   STEP="restoring the roles"
-  # The superuser already exists, so its CREATE ROLE fails; the rest applies.
-  decrypt "$WORK/$stem.roles.age" | docker exec -i "$CONTAINER" psql -U postgres -d postgres -q >/dev/null
+  decrypt "$WORK/$stem.roles.age" | restore_roles | docker exec -i "$CONTAINER" psql -U postgres -d postgres -q -v ON_ERROR_STOP=1 >/dev/null
 
   STEP="restoring the database"
-  decrypt "$WORK/$stem.dump.age" | docker exec -i "$CONTAINER" pg_restore -U postgres -d postgres --create
+  decrypt "$WORK/$stem.dump.age" | docker exec -i "$CONTAINER" pg_restore -U postgres -d postgres --create --exit-on-error
 
   STEP="checking the restored database"
   check "$manifest"

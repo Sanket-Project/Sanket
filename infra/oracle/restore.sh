@@ -9,7 +9,7 @@
 # On a fresh VM run deploy.sh once first: it creates the database and records
 # the release's images in .env. Then this script fetches the backup, shows
 # what it holds and asks you to type the database name. Only then: the app
-# stops, the current database is saved to backups/pre-restore-<time>.dump,
+# stops, the current database is saved to backups/pre-restore-<time>.dump.age,
 # the roles and then the database are re-created from the backup, migrations
 # bring it up to this release, role passwords come from .env, and the app
 # starts behind the usual health check. A failed restore leaves the app
@@ -20,11 +20,11 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=lib.sh
 . "$HERE/lib.sh"
 
-# The snapshot of the old database is unencrypted: readable by this user only.
+# The snapshot of the old database is encrypted with the public recipient.
 umask 077
 
 DB=sanket
-APP_SERVICES=(backend worker ml-api frontend)
+APP_SERVICES=(backend worker ml-api frontend release-worker)
 HEALTH_TIMEOUT_S=${HEALTH_TIMEOUT_S:-900}
 BACKUPS="$SANKET_HOME/backups"
 WORK=""
@@ -130,11 +130,11 @@ wait_for_postgres() {
 
 save_current() {
   local exists
-  exists=$(compose exec -T postgres psql -U postgres -d postgres -Atq -c "SELECT 1 FROM pg_database WHERE datname = '$DB'")
+  exists=$(compose exec -T postgres psql -U postgres -d postgres -v ON_ERROR_STOP=1 -Atq -c "SELECT 1 FROM pg_database WHERE datname = '$DB'")
   [ "$exists" = 1 ] || return 0
-  SNAPSHOT="$BACKUPS/pre-restore-$(date +%Y%m%d-%H%M%S).dump"
+  SNAPSHOT="$BACKUPS/pre-restore-$(date +%Y%m%d-%H%M%S).dump.age"
   log "saving the current database to $SNAPSHOT"
-  compose exec -T postgres pg_dump -U postgres -d "$DB" -Fc >"$SNAPSHOT" ||
+  compose exec -T postgres pg_dump -U postgres -d "$DB" -Fc --create | age -R "$RECIPIENTS" >"$SNAPSHOT" ||
     fail "could not save the current database first, so nothing was restored. The app is stopped: docker compose up -d brings it back."
 }
 
@@ -146,13 +146,11 @@ restore() {
   save_current
 
   log "restoring the roles"
-  # Roles that already exist (postgres, the init script's sanket_app) report
-  # an error on CREATE and take the backed-up settings from the ALTER after it.
-  decrypt "$SET.roles.age" | compose exec -T postgres psql -U postgres -d postgres -q >/dev/null
+  decrypt "$SET.roles.age" | restore_roles | compose exec -T postgres psql -U postgres -d postgres -q -v ON_ERROR_STOP=1 >/dev/null
 
   log "re-creating '$DB' from the backup"
   compose exec -T postgres dropdb -U postgres --force --if-exists "$DB"
-  if ! decrypt "$SET.dump.age" | compose exec -T postgres pg_restore -U postgres -d postgres --create; then
+  if ! decrypt "$SET.dump.age" | compose exec -T postgres pg_restore -U postgres -d postgres --create --exit-on-error; then
     fail "the restore reported errors (above). The app is still stopped. The database as it was before is $SNAPSHOT; docs/RUNBOOK.md (Oracle: full restore) says how to put it back."
   fi
 

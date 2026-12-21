@@ -11,6 +11,14 @@ set -u
 name=$(basename "$0")
 line="$name $*"
 printf '%s\n' "$line" >>"${SHIM_LOG:?SHIM_LOG is not set}"
+if [[ "$line" == *pg_export_snapshot* ]]; then
+  printf '00000001-00000001-1\n'
+  while IFS='|' read -r pattern code times output; do
+    if [[ "$pattern" == 'count(*)' ]]; then printf '%b' "$output"; fi
+  done <"$SHIM_RULES"
+  cat >/dev/null
+  exit 0
+fi
 if [ ! -t 0 ] && [ -z "${SHIM_NO_STDIN:-}" ]; then
   input=$(cat)
   if [ -n "$input" ]; then

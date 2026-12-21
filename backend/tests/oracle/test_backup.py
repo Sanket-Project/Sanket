@@ -188,7 +188,7 @@ def test_archives_ml_artifacts_weekly(home, backup_vm):
     tar = [c for c in backup_vm.calls() if c.startswith("docker run") and " tar " in c]
     assert len(tar) == 1, tar
     assert "--network none" in tar[0]
-    assert "sanket_ml_artifacts:/data:ro" in tar[0]
+    assert "sanket_ml_artifacts:/data/artifacts:ro" in tar[0]
     sent = [d for s, d in copies(backup_vm) if "/artifacts/" in d]
     assert len(sent) == 1, sent
     assert re.search(r"/artifacts/ml-\d{8}\.tar\.age$", sent[0]), sent
@@ -206,7 +206,7 @@ def test_archives_ml_artifacts_weekly(home, backup_vm):
 STEM = "sanket-20261220-0200"
 MANIFEST = "\\n".join(
     [
-        "taken_at=2026-12-20T02:00:05+05:30",
+        "taken_at=2001-12-20T02:00:05+05:30",
         "revision=0049_drop_razorpay",
         "tenants=5",
         "users=23",
@@ -318,3 +318,21 @@ def test_off_box_drill_needs_no_live_db(home, drill_vm):
     result = run(DRILL, home, restored(drill_vm))
     assert result.returncode == 0, result.stderr
     assert not any("docker compose" in c for c in drill_vm.calls())
+
+
+def test_failed_listing_cannot_overwrite_monthly(home, backup_vm):
+    assert run(BACKUP, home, backup_vm, SHIM_FAIL="lsf").returncode != 0
+    assert not any("/monthly/" in dest for _, dest in copies(backup_vm))
+
+
+def test_consistent_snapshot_and_mlflow(home, backup_vm):
+    assert run(BACKUP, home, backup_vm).returncode == 0
+    assert any("--snapshot=00000001-00000001-1" in c for c in backup_vm.calls())
+    assert any("sanket_mlflow_runs:" in c for c in backup_vm.calls())
+
+
+def test_drill_is_bounded(home, drill_vm):
+    assert run(DRILL, home, restored(drill_vm)).returncode == 0
+    cmd, _ = container_lifecycle(drill_vm)
+    assert "--memory 768m" in cmd and "shared_buffers=128MB" in cmd
+    assert all("ON_ERROR_STOP=1" in c for c in drill_vm.calls() if " psql " in c)

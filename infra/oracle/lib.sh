@@ -13,6 +13,7 @@ ROLE_PASSWORDS=(
   sanket_app:SANKET_APP_DB_PASSWORD
   sanket_scheduler:SANKET_SCHEDULER_DB_PASSWORD
   sanket_platform_read:SANKET_PLATFORM_DB_PASSWORD
+  sanket_replicator:SANKET_REPLICATION_PASSWORD
 )
 
 # What a backup records and the restore drill compares (row counts).
@@ -37,6 +38,7 @@ sql_quote() { printf "'%s'" "${1//\'/\'\'}"; }
 missing_role_password() {
   local pair
   for pair in "${ROLE_PASSWORDS[@]}"; do
+    if [[ "$pair" == sanket_replicator:* && -z "$(env_get STANDBY_PRIVATE_IP)" ]]; then continue; fi
     if [ -z "$(env_get "${pair#*:}")" ]; then
       echo "${pair#*:}"
       return 1
@@ -50,6 +52,12 @@ set_role_passwords() {
   local pair sql=""
   missing_role_password >/dev/null || return 1
   for pair in "${ROLE_PASSWORDS[@]}"; do
+    if [[ "$pair" == sanket_replicator:* ]]; then
+      if [ -n "$(env_get SANKET_REPLICATION_PASSWORD)" ]; then
+        sql+="SELECT 'ALTER ROLE sanket_replicator PASSWORD ' || quote_literal($(sql_quote "$(env_get SANKET_REPLICATION_PASSWORD)")) WHERE EXISTS (SELECT FROM pg_roles WHERE rolname='sanket_replicator') \gexec"$'\n'
+      fi
+      continue
+    fi
     sql+="ALTER ROLE ${pair%%:*} WITH PASSWORD $(sql_quote "$(env_get "${pair#*:}")");"$'\n'
   done
   printf '%s' "$sql" | compose exec -T postgres psql -U postgres -d sanket -v ON_ERROR_STOP=1 -q >/dev/null
@@ -149,4 +157,11 @@ snapshot_sql() {
   local sql="SELECT (SELECT version_num FROM alembic_version)" table
   for table in "${DRILL_TABLES[@]}"; do sql+=", (SELECT count(*) FROM $table)"; done
   printf '%s;\n' "$sql"
+}
+
+# The destination has a bootstrap superuser and may have app roles already.
+# Replay attributes and grants, guarding only redundant CREATE statements.
+restore_roles() {
+  sed -E -e '/^CREATE ROLE postgres;$/d' \
+    -e "s/^CREATE ROLE ([a-zA-Z_][a-zA-Z_0-9]*);$/SELECT 'CREATE ROLE \\1' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname='\\1') \\\\gexec/"
 }

@@ -112,7 +112,7 @@ def test_restores_in_order(vm):
         ("sanket_platform_read", "SANKET_PLATFORM_DB_PASSWORD"),
     ):
         assert f"ALTER ROLE {role} WITH PASSWORD '{PASSWORDS[key]}'" in fakes.stdin()
-    assert [p.name for p in (home / "backups").glob("pre-restore-*.dump")], (
+    assert [p.name for p in (home / "backups").glob("pre-restore-*.dump.age")], (
         "no snapshot of the old database"
     )
 
@@ -178,3 +178,11 @@ def test_needs_a_release_first(vm):
     assert result.returncode != 0
     assert "deploy.sh" in result.stderr
     assert not changed_anything(fakes)
+
+
+def test_restore_fails_fast_and_stops_training(vm):
+    home, fakes = vm
+    assert restore(home, fakes, answers="1\nsanket\n").returncode == 0
+    assert any(" stop " in c and "release-worker" in c for c in fakes.calls())
+    assert all("ON_ERROR_STOP=1" in c for c in fakes.calls() if " psql " in c)
+    assert list((home / "backups").glob("pre-restore-*.dump.age"))

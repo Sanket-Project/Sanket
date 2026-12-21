@@ -28,7 +28,7 @@ HEALTH_TIMEOUT_S=${HEALTH_TIMEOUT_S:-900}
 IMAGE_KEYS=(BACKEND_IMAGE ML_IMAGE FRONTEND_IMAGE)
 # Seed scripts for local development only: the dev workspace has a password
 # published in the repository. Production starts with no workspace at all.
-DEV_ONLY_SQL=(011_dev_subscription.sql 013_sandbox_user.sql)
+DEV_ONLY_SQL=(010_dev_tenant.sql 011_dev_subscription.sql 013_sandbox_user.sql)
 
 fail() {
   local code=$1
@@ -75,12 +75,7 @@ build_initdb() {
   for file in "$src"/*.sql; do
     name=$(basename "$file")
     case " ${DEV_ONLY_SQL[*]} " in *" $name "*) continue ;; esac
-    if [ "$name" = 004_seed.sql ]; then
-      # Keep the industry definitions; drop the dev workspace block to the end.
-      sed '/^-- DEV TENANT/,$d' "$file" >"$dst/$name"
-    else
-      cp "$file" "$dst/$name"
-    fi
+    cp "$file" "$dst/$name"
   done
   if grep -lE 'INSERT INTO (tenants|users)\b' "$dst"/*.sql >&2; then
     fail 1 "the production init scripts above would create a workspace or user; refusing."
@@ -98,9 +93,9 @@ snapshot() {
     return 0
   fi
   local file
-  file="$SANKET_HOME/backups/pre-deploy-$(date +%Y%m%d-%H%M%S).dump"
+  file="$SANKET_HOME/backups/pre-deploy-$(date +%Y%m%d-%H%M%S).dump.age"
   mkdir -p "$SANKET_HOME/backups"
-  if ! compose exec -T postgres pg_dump -U postgres -d sanket -Fc >"$file"; then
+  if ! compose exec -T postgres pg_dump -U postgres -d sanket -Fc --create | age -R "$SANKET_HOME/secrets/backup.agekey.pub" >"$file"; then
     rm -f "$file"
     fail 2 "pre-deploy snapshot failed; nothing changed."
   fi

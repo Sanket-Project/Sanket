@@ -71,13 +71,25 @@ take_backup() {
   local out="$BACKUPS/$STEM" row
 
   STEP="counting rows"
-  row=$(compose exec -T postgres psql -U postgres -d sanket -Atq -v ON_ERROR_STOP=1 -c "$(snapshot_sql)")
+  # Hold the exporting transaction open until pg_dump finishes importing it.
+  local snapshot pid writer reader
+  coproc COUNTS { compose exec -T postgres psql -X -U postgres -d sanket -Atq -v ON_ERROR_STOP=1 \
+    -c "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY; SELECT pg_export_snapshot(); $(snapshot_sql)" -f -; }
+  pid=$COUNTS_PID
+  writer=${COUNTS[1]}
+  reader=${COUNTS[0]}
+  read -r snapshot <&"$reader"
+  [[ "$snapshot" =~ ^[0-9A-Fa-f-]+$ ]] || return 1
+  read -r row <&"$reader"
   manifest "$row" | encrypt >"$out.manifest.age.partial"
   keep "$out.manifest.age"
   SUMMARY=$(manifest "$row" | grep -v '^taken_at=' | tr '\n' ' ')
 
   STEP="database dump"
-  compose exec -T postgres pg_dump -U postgres -d sanket -Fc --create | encrypt >"$out.dump.age.partial"
+  compose exec -T postgres pg_dump -U postgres -d sanket -Fc --create --snapshot="$snapshot" | encrypt >"$out.dump.age.partial"
+  printf 'COMMIT;\n' >&"$writer"
+  exec {writer}>&-
+  wait "$pid"
   keep "$out.dump.age"
 
   STEP="roles dump"
@@ -94,7 +106,9 @@ upload() {
   done
 
   STEP="monthly copy"
-  if ! rclone lsf --files-only "$REMOTE/monthly/" 2>/dev/null | grep -x "sanket-$month.dump.age" >/dev/null; then
+  local listing
+  listing=$(rclone lsf --files-only "$REMOTE/monthly/")
+  if ! grep -Fxq "sanket-$month.dump.age" <<<"$listing"; then
     for kind in "${KINDS[@]}"; do
       rclone copyto "$BACKUPS/$STEM.$kind.age" "$REMOTE/monthly/sanket-$month.$kind.age"
     done
@@ -105,12 +119,15 @@ archive_ml_artifacts() {
   # Weekly: whenever the remote has none from the last 7 days, so a missed
   # night catches up on the next one.
   STEP="ML artifacts"
-  if [ -n "$(rclone lsf --files-only --max-age 7d "$REMOTE/artifacts/" 2>/dev/null || true)" ]; then
+  local listing
+  listing=$(rclone lsf --files-only --max-age 7d "$REMOTE/artifacts/")
+  if [ -n "$listing" ]; then
     return 0
   fi
   local name="ml-${STEM:7:8}.tar.age" image
   image=$(postgres_image)
-  docker run --rm --network none -v "$ML_ARTIFACTS_VOLUME:/data:ro" "$image" tar -C /data -cf - . |
+  docker run --rm --network none -v "$ML_ARTIFACTS_VOLUME:/data/artifacts:ro" \
+    -v "sanket_mlflow_runs:/data/mlruns:ro" "$image" tar -C /data -cf - artifacts mlruns |
     encrypt >"$BACKUPS/$name.partial"
   keep "$BACKUPS/$name"
   rclone copyto "$BACKUPS/$name" "$REMOTE/artifacts/$name"
@@ -130,7 +147,7 @@ main() {
   STEP="reading settings"
   backup_settings encrypt
   mkdir -p "$BACKUPS" "$SANKET_HOME/state"
-  # deploy.sh and restore.sh leave unencrypted snapshots here.
+  # Keep the local encrypted sets private.
   chmod 700 "$BACKUPS"
   if command -v flock >/dev/null 2>&1; then
     exec 9>"$SANKET_HOME/state/backup.lock"

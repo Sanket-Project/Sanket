@@ -52,7 +52,7 @@ def vm(tmp_path, fakes):
     (home / "state" / "current").write_text(
         "".join(f"{k}={v}\n" for k, v in OLD.items()), encoding="utf-8"
     )
-    fakes.commands("docker", "curl")
+    fakes.commands("docker", "curl", "age")
     # postgres is running, so there is something to snapshot.
     fakes.rule("ps --status running -q postgres", out="pgcontainer\\n")
     return home, fakes
@@ -88,7 +88,7 @@ def test_happy_path_order(vm):
         for p in ("backend:8000/livez", "backend:8000/health", "ml-api:8001/ready")
     ]
     assert index_of(calls, "docker pull") < snap < migrate < roles < up < min(probes)
-    assert list((home / "backups").glob("pre-deploy-*.dump"))
+    assert list((home / "backups").glob("pre-deploy-*.dump.age"))
     assert parse_env(home / "state" / "current") == NEW
     assert parse_env(home / "state" / "previous") == OLD
     # The boot unit reads .env, so the release is recorded there too.
@@ -268,3 +268,11 @@ def test_manual_rollback_checks_receipt_and_skips_migration(vm):
     assert result.returncode == 0, result.stderr
     assert parse_env(home / "state" / "current") == NEW
     assert not any("alembic" in c for c in fakes.calls())
+
+
+def test_encrypted_snapshot_and_seed_split(vm):
+    home, fakes = vm
+    assert deploy(home, fakes).returncode == 0
+    assert list((home / "backups").glob("pre-deploy-*.dump.age"))
+    assert (SQL / "010_dev_tenant.sql").exists()
+    assert "DEV TENANT" not in (SQL / "004_seed.sql").read_text()

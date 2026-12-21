@@ -317,3 +317,15 @@ After database startup run `sudo -u sanket -H /opt/sanket/bin/enable-monitoring.
 Rehearse on a separate A1 VM and isolated network with its own DNS, Firebase project, database, bucket and keys. Copy the workflow to a staging-only deployment target, changing the production environment name and reviewer API path together. Configure the same protections and use the same receipts. Use an additional Compose file with `-f compose.staging.yml` for staging resource limits, keeping authentication enabled. Never attach production volumes. Budget for PAYG capacity and set spending alerts. A single Always Free host is a single point of failure. Restarts interrupt requests. Plan hours to rebuild and restore with up to 24 hours of nightly data loss, or minutes of loss with a healthy monitored standby. Measure both in drills.
 
 To roll back, verify schema compatibility and supply the **previous** successful build run ID to `gh workflow run deploy-oracle.yml -f build_run_id="$PREVIOUS_RUN_ID" -f rollback=true`. Approval confirms the current schema will stay in place. The VM compares all three digests under lock and skips migrations and script replacement. If receipts expired or the schema is incompatible, ship a forward fix. For private repositories verify environment protection and administration read access for the reviewer check, plus ARM runner availability or a self-hosted ARM runner before switching visibility.
+
+### Restore model volumes
+
+Use an isolated recovery host to inspect the weekly encrypted archive after restoring the database. Keep the signing key separate. Select a trusted release and verify its inventory and signatures before serving. Restore only into new empty staging volumes, then switch the stopped stack's volume mappings after validation. Retain the originals for rollback.
+
+```bash
+set -euo pipefail
+docker volume create recovered_artifacts
+docker volume create recovered_mlruns
+age -d -i "$BACKUP_IDENTITY_FILE" "$ARCHIVE" | docker run --rm -i --network none --read-only -v recovered_artifacts:/data/artifacts -v recovered_mlruns:/data/mlruns "$PG_IMAGE" sh -ec 'test -z "$(ls -A /data/artifacts)" && test -z "$(ls -A /data/mlruns)" || exit 1
+tar -C /data -xf - artifacts mlruns'
+```
