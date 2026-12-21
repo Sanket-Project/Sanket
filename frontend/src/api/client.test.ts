@@ -31,6 +31,40 @@ describe("apiClient response errors", () => {
   });
 });
 
+describe("apiClient platform console errors", () => {
+  const withStatus = (status: number, data: unknown): AxiosAdapter => (config) =>
+    Promise.reject(
+      new AxiosError(`HTTP ${status}`, "ERR_BAD_RESPONSE", config, undefined, {
+        status, statusText: "", headers: {}, config, data,
+      }),
+    );
+  beforeEach(() => {
+    toastError.mockClear();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.UTC(2026, 5, 1) + Math.floor(Math.random() * 1e9));
+  });
+
+  it("leaves a console 503 to the console's own unavailable state", async () => {
+    const url = "/admin/overview";
+    const unavailable = { detail: "unavailable", reason: "PLATFORM_DATABASE_URL is not configured" };
+    await expect(apiClient.get(url, { adapter: withStatus(503, unavailable) })).rejects.toBeTruthy();
+    expect(toastError).not.toHaveBeenCalled();
+  });
+
+  it("leaves a console 403 to the console's own prompts", async () => {
+    const url = "/admin/tenants/t-1/skus";
+    const refused = { detail: "A support session is required", code: "support_session_required" };
+    await expect(apiClient.get(url, { adapter: withStatus(403, refused) })).rejects.toBeTruthy();
+    expect(toastError).not.toHaveBeenCalled();
+  });
+
+  it("still toasts a 403 from the customer app", async () => {
+    const url = "/skus";
+    await expect(apiClient.get(url, { adapter: withStatus(403, { detail: "no" }) })).rejects.toBeTruthy();
+    expect(toastError).toHaveBeenCalledWith("You do not have permission for that action");
+  });
+});
+
 describe("apiClient removed member", () => {
   it("signs out and says access was removed, without trying to refresh", async () => {
     const { useAuthStore } = await import("@/stores/auth");

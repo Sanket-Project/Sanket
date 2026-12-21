@@ -39,6 +39,7 @@ export function AdminShell() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const logout = useAuthStore((state) => state.logout);
+  const mfaPending = principal.mfa_required && !principal.mfa_satisfied;
 
   async function signOut() {
     await logout();
@@ -54,9 +55,10 @@ export function AdminShell() {
             <Badge label={ENVIRONMENT_LABEL[principal.environment] ?? principal.environment}
                    variant={principal.environment === "production" ? "error" : "neutral"} />
           </HStack>
-          <GlobalSearch />
+          {/* Until MFA is done every console read is refused; the Security page is all there is. */}
+          {mfaPending ? null : <GlobalSearch />}
           <HStack gap={2} vAlign="center" wrap="wrap">
-            <NotificationsBell />
+            {mfaPending ? null : <NotificationsBell />}
             <Text weight="medium">{principal.full_name}</Text>
             <Text color="secondary">{ROLE_LABEL[principal.role]}</Text>
             <Button label="Sign out" size="sm" onClick={() => void signOut()} />

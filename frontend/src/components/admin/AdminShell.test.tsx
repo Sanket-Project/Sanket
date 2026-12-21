@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { expect, it, vi } from "vitest";
+import { adminApi } from "@/api/admin";
 
 vi.mock("@/stores/auth", () => ({ useAuthStore: (select: (s: object) => unknown) => select({ logout: vi.fn() }) }));
 vi.mock("@/api/admin", async (original) => {
@@ -23,12 +24,12 @@ const operator = { user_id: "u", email: "ops@sanket.test", full_name: "Ops Perso
   permissions: ["platform:read", "support:open"], mfa_required: false, mfa_satisfied: true,
   environment: "staging", git_sha: null };
 
-function renderShell() {
+function renderShell(principal: typeof operator = operator) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
     <MemoryRouter initialEntries={["/admin"]}>
-      <AdminPrincipalContext.Provider value={operator}>
+      <AdminPrincipalContext.Provider value={principal}>
         <Routes>
           <Route path="/admin" element={<AdminShell />}><Route index element={<p>Overview page</p>} /></Route>
         </Routes>
@@ -71,4 +72,14 @@ it("puts search and notifications in the top bar", async () => {
   renderShell();
   expect(screen.getByRole("searchbox", { name: "Search customers and people" })).toBeInTheDocument();
   expect(await screen.findByRole("button", { name: "Notifications (0)" })).toBeInTheDocument();
+});
+
+it("holds back search and notifications until the operator has finished MFA", () => {
+  // Every console read answers 403 mfa_required until then; polling it would only nag.
+  vi.mocked(adminApi.notifications).mockClear();
+  renderShell({ ...operator, mfa_required: true, mfa_satisfied: false });
+  expect(screen.queryByRole("searchbox", { name: "Search customers and people" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /^Notifications/ })).not.toBeInTheDocument();
+  expect(adminApi.notifications).not.toHaveBeenCalled();
+  expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
 });

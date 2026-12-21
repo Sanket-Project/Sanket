@@ -70,6 +70,10 @@ apiClient.interceptors.response.use(
     }
     const status = error.response.status;
     const isAuthEndpoint = (original.url ?? "").startsWith("/auth/");
+    // The platform console shows its own refusals (support session, MFA, role) and its own
+    // "unavailable" reason in place; a global toast on top would repeat them, every minute
+    // for the notifications poll.
+    const isConsole = /^\/admin(\/|$)/.test(original.url ?? "");
 
     // The member was deactivated or removed: a fresh token will not help, and
     // "Session expired" would send them round in circles. Say what happened
@@ -121,7 +125,9 @@ apiClient.interceptors.response.use(
       }
     }
 
-    if (status >= 500) {
+    if (isConsole && (status === 403 || status === 503)) {
+      // shown by the console page that asked
+    } else if (status >= 500) {
       dedupeToast("server_error", getServerErrorMessage(error));
     } else if (status === 400) {
       // Bad request (e.g. file-import validation failures) has no other
