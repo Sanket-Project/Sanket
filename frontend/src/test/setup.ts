@@ -31,8 +31,8 @@ if (typeof HTMLDialogElement !== "undefined") {
 }
 
 // Nor does jsdom's selector engine know :modal, which Astryx's Dialog matches on. An open
-// <dialog> stands in for a modal one here.
-{
+// <dialog> stands in for a modal one here. Node-environment test files have no Element at all.
+if (typeof Element !== "undefined") {
   const nativeMatches = Element.prototype.matches;
   Element.prototype.matches = function matches(this: Element, selector: string) {
     return nativeMatches.call(this, selector.includes(":modal") ? selector.replaceAll(":modal", "[open]") : selector);
