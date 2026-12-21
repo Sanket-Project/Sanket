@@ -284,3 +284,12 @@ That totals 29 connections during normal service and 35 including training.
 PostgreSQL allows 60, reserves three for superusers and leaves 22 for other
 clients at peak, including monitoring, maintenance, backups and replication.
 Recalculate before increasing process counts or inference concurrency.
+
+### Training capacity
+
+Leave the model-release profile off on the 12 GB host. The full inference
+service and training together exceed its memory budget. The release command
+checks host MemTotal at startup and refuses undersized hosts. Use a separate
+training host or provision at least 16 GiB and recheck headroom before enabling
+that profile. The watchdog alerts on PostgreSQL failures without restarting
+it. It waits 15 minutes between restart attempts for each other service.

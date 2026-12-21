@@ -45,6 +45,13 @@ def _resolve_device(settings: MLSettings) -> str:
     return "cpu"
 
 
+def chronos_loaded(settings: MLSettings) -> bool:
+    """Inspect the published cache without blocking a probe on model loading."""
+    key = (settings.chronos_repo, settings.chronos_revision, _resolve_device(settings),
+           str(settings.hf_cache_dir))
+    return _CHRONOS_CACHE_KEY == key and _CHRONOS_PIPELINE is not None
+
+
 def get_chronos_pipeline(settings: MLSettings | None = None):
     """Return a process-wide Chronos pipeline, loading it lazily on first call.
 

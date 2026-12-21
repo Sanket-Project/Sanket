@@ -93,6 +93,7 @@ services:
     logging: *logging
 
   backend:
+    stop_grace_period: 30s
     image: ${BACKEND_IMAGE}
     restart: unless-stopped
     mem_limit: 1536m
@@ -116,6 +117,7 @@ services:
     logging: *logging
 
   worker:
+    stop_grace_period: 90s
     image: ${BACKEND_IMAGE}
     restart: unless-stopped
     mem_limit: 1024m
@@ -140,6 +142,7 @@ services:
     logging: *logging
 
   ml-api:
+    stop_grace_period: 60s
     image: ${ML_IMAGE}
     restart: unless-stopped
     mem_limit: 5120m
@@ -153,6 +156,8 @@ services:
       ML_CHRONOS_REPO: amazon/chronos-2
       ML_ZERO_SHOT_CROSS_LEARNING: "true"
       ML_DEVICE: cpu
+      OMP_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
       ML_ARTIFACT_ROOT: /app/artifacts
       ML_ARTIFACT_SIGNING_KEY: ${ML_ARTIFACT_SIGNING_KEY}
       ML_MODEL_REGISTRY_URI: "file:/app/mlruns"
@@ -187,9 +192,15 @@ services:
   release-worker:
     image: ${ML_IMAGE}
     profiles: [model-release]
-    restart: unless-stopped
+    restart: "on-failure:3"
     mem_limit: 3072m
-    command: ["python", "-m", "arq", "sanket_ml.inference.release_worker.WorkerSettings"]
+    command:
+      - sh
+      - -ec
+      - |
+        awk '/^MemTotal:/ { ok = ($$2 >= 15728640) } END { exit !ok }' /proc/meminfo ||
+          { echo "Model release requires a larger host (16 GiB or more)" >&2; exit 1; }
+        exec python -m arq sanket_ml.inference.release_worker.WorkerSettings
     environment:
       ML_DATABASE_URL: ${ML_DATABASE_URL}
       ML_DB_POOL_SIZE: "2"
@@ -198,6 +209,8 @@ services:
       ML_ARTIFACT_ROOT: /app/artifacts
       ML_ARTIFACT_SIGNING_KEY: ${ML_ARTIFACT_SIGNING_KEY}
       ML_DEVICE: cpu
+      OMP_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
     volumes:
       - ml_artifacts:/app/artifacts
     depends_on:
@@ -214,6 +227,7 @@ services:
     logging: *logging
 
   postgres:
+    stop_grace_period: 120s
     image: pgvector/pgvector:pg16
     restart: unless-stopped
     mem_limit: 2048m

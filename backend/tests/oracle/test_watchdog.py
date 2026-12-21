@@ -152,3 +152,15 @@ def test_unreadable_disk_usage_is_a_problem_not_a_pass(vm):
     result = watchdog(home, fakes)
     assert result.returncode != 0
     assert pings(fakes)[-1].endswith(f"{HC}/fail")
+
+
+def test_postgres_alert_only_and_cooldown(vm):
+    home, fakes = vm
+    disk(fakes, 40)
+    fakes.rule("ps --filter health=unhealthy", out="sanket-postgres-1\\nsanket-backend-1\\n")
+    for _ in range(2):
+        assert watchdog(home, fakes).returncode == 1
+    restarts = [c for c in fakes.calls() if c.startswith("docker restart")]
+    assert restarts == ["docker restart sanket-backend-1"]
+    assert "postgres" in alert(fakes)
+    assert "cooldown" in alert(fakes)

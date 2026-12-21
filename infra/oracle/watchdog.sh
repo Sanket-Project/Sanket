@@ -27,9 +27,24 @@ PROBLEMS=()
 STATUS=()
 
 restart_unhealthy() {
-  local name
+  local name marker last now
+  mkdir -p "$SANKET_HOME/state"
+  now=$(date +%s)
   while read -r name; do
     [ -n "$name" ] || continue
+    case "$name" in
+      *-postgres-*|*_postgres_*)
+        PROBLEMS+=("$name unhealthy: inspect PostgreSQL and disk before restarting")
+        continue ;;
+    esac
+    marker="$SANKET_HOME/state/restart-$name"
+    last=0
+    if [ -f "$marker" ]; then read -r last <"$marker" || last=0; fi
+    if [[ "$last" =~ ^[0-9]+$ ]] && (( now - last < 900 )); then
+      PROBLEMS+=("$name unhealthy during 15-minute restart cooldown")
+      continue
+    fi
+    echo "$now" >"$marker"
     if docker restart "$name" </dev/null >/dev/null; then
       PROBLEMS+=("restarted $name: Docker marked it unhealthy")
     else

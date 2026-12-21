@@ -47,7 +47,9 @@ def test_only_caddy_publishes_ports(services):
 
 def test_every_service_is_bounded(services):
     for name, svc in services.items():
-        assert svc["restart"] == "unless-stopped", name
+        # Refusing an undersized training host must not create an endless restart loop.
+        expected = "on-failure:3" if name == "release-worker" else "unless-stopped"
+        assert svc["restart"] == expected, name
         assert svc.get("mem_limit"), f"{name} has no memory limit"
         if name in MEMORY:
             assert svc["mem_limit"] == MEMORY[name], name
@@ -150,3 +152,16 @@ def test_rehearsal_override_stays_local():
     assert "\ttls internal\n" in caddyfile
     assert "reverse_proxy frontend:8080" in caddyfile
     assert "respond @internal 404" in caddyfile
+
+
+def test_oracle_resource_limits(services):
+    for name, interval in [
+        ("postgres", "120s"),
+        ("worker", "90s"),
+        ("backend", "30s"),
+        ("ml-api", "60s"),
+    ]:
+        assert services[name]["stop_grace_period"] == interval
+    for key in ("OMP_NUM_THREADS", "MKL_NUM_THREADS"):
+        assert services["ml-api"]["environment"][key] == "1"
+    assert "MemTotal" in str(services["release-worker"]["command"])

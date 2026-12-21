@@ -37,6 +37,7 @@ from sanket_ml.inference.tenant_forecast import tenant_hybrid_forecast
 from sanket_ml.inference.throttle import ThrottleRejectionError, build_throttle
 from sanket_ml.inference.zero_shot import (
     ZeroShotForecaster,
+    chronos_loaded,
     get_chronos_pipeline,
 )
 from sanket_ml.training.release_evidence import release_evidence
@@ -259,12 +260,17 @@ def create_app() -> FastAPI:
         )
 
     # ── health ────────────────────────────────────────────────────────────
+    def model_ready() -> bool:
+        if not getattr(app.state, "chronos_ready", False):
+            app.state.chronos_ready = chronos_loaded(settings)
+        return app.state.chronos_ready
+
     @app.get("/health")
     async def health() -> dict:
         return {
             "status": "ok",
             "service": "sanket-ml-inference",
-            "chronos_preloaded": getattr(app.state, "chronos_ready", False),
+            "chronos_preloaded": model_ready(),
             "chronos_repo": settings.chronos_repo,
             "device": settings.device,
             "throttle": throttle.stats(),
@@ -272,7 +278,7 @@ def create_app() -> FastAPI:
 
     @app.get("/ready")
     async def ready() -> JSONResponse:
-        ready_now = not settings.chronos_preload_on_startup or getattr(app.state, "chronos_ready", False)
+        ready_now = not settings.chronos_preload_on_startup or model_ready()
         return JSONResponse(status_code=200 if ready_now else 503,
                             content={"status": "ready" if ready_now else "chronos_unavailable"})
 

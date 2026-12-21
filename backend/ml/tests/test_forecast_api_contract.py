@@ -397,3 +397,22 @@ def test_the_saved_run_names_which_skus_are_estimates(client, monkeypatch):
                         lambda self, **kw: replace(original(self, **kw), estimated=estimated))
     assert client.post("/forecast", json=_body(scenario_baseline=True, estimate_missing=True)).status_code == 200
     assert _FakeService.persisted[-1]["run_metadata"]["estimated"] == estimated
+
+
+def test_ready_recovers_when_lazy_load_succeeds(monkeypatch):
+    from sanket_ml.inference import zero_shot
+
+    settings = MLSettings(require_auth=False, chronos_preload_on_startup=True, device="cpu")
+    monkeypatch.setattr(api_module, "get_ml_settings", lambda: settings)
+    def unavailable(*args):
+        raise RuntimeError("Unavailable")
+    monkeypatch.setattr(api_module, "get_chronos_pipeline", unavailable)
+    monkeypatch.setattr(zero_shot, "_CHRONOS_PIPELINE", None)
+    monkeypatch.setattr(zero_shot, "_CHRONOS_CACHE_KEY", None)
+    with TestClient(api_module.create_app()) as probe:
+        assert probe.get("/ready").status_code == 503
+        key = (settings.chronos_repo, settings.chronos_revision, "cpu", str(settings.hf_cache_dir))
+        monkeypatch.setattr(zero_shot, "_CHRONOS_CACHE_KEY", key)
+        monkeypatch.setattr(zero_shot, "_CHRONOS_PIPELINE", object())
+        assert probe.get("/ready").status_code == 200
+        assert probe.get("/health").json()["chronos_preloaded"] is True
