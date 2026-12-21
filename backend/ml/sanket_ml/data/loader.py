@@ -6,9 +6,10 @@ from datetime import UTC, date, datetime, timedelta
 
 import pandas as pd
 import structlog
-from sqlalchemy import create_engine, text
+from sqlalchemy import text
 
 from sanket_ml.config import MLSettings, get_ml_settings
+from sanket_ml.database import ml_engine
 from sanket_ml.data.calendar import anchored_freq, period_start
 
 log = structlog.get_logger(__name__)
@@ -143,11 +144,7 @@ class HistoricalSalesLoader:
 
     def __init__(self, settings: MLSettings | None = None) -> None:
         self._settings = settings or get_ml_settings()
-        self._engine = create_engine(
-            self._settings.database_url,
-            pool_pre_ping=True,
-            pool_size=10,
-        )
+        self._engine = ml_engine(self._settings)
 
     def load(
         self,
@@ -368,7 +365,7 @@ def _reindex_panel(df: pd.DataFrame, freq: str, end: pd.Timestamp | None = None)
 class ExternalSignalLoader:
     def __init__(self, settings: MLSettings | None = None) -> None:
         self._settings = settings or get_ml_settings()
-        self._engine = create_engine(self._settings.database_url, pool_pre_ping=True)
+        self._engine = ml_engine(self._settings)
 
     def load(
         self,

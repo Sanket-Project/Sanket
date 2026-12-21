@@ -10,9 +10,10 @@ from pathlib import Path
 import joblib
 import pandas as pd
 import structlog
-from sqlalchemy import create_engine, text
+from sqlalchemy import text
 
 from sanket_ml.config import MLSettings, get_ml_settings
+from sanket_ml.database import ml_engine
 from sanket_ml.data.calendar import current_week_start
 from sanket_ml.data.loader import HistoricalSalesLoader
 from sanket_ml.inference.guard import tenant_inference_slot
@@ -38,7 +39,7 @@ class InferenceService:
     def __init__(self, settings: MLSettings | None = None) -> None:
         self.settings = settings or get_ml_settings()
         self.loader = HistoricalSalesLoader(self.settings)
-        self._engine = create_engine(self.settings.database_url, pool_pre_ping=True)
+        self._engine = ml_engine(self.settings)
 
     def tenant_slot(self, tenant_id: uuid.UUID):
         return tenant_inference_slot(self._engine, tenant_id)

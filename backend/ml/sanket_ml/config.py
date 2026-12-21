@@ -43,6 +43,8 @@ class MLSettings(BaseSettings):
     environment: Literal["development", "staging", "production"] = "development"  # ML_ENVIRONMENT
 
     # Database (sync URL for pandas/SQLAlchemy)
+    db_pool_size: int = Field(default=3, ge=1, le=50)
+    db_max_overflow: int = Field(default=2, ge=0, le=50)
     database_url: str = Field(
         default="postgresql://sanket_app:changeme@localhost:5432/sanket"
     )

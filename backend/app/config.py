@@ -87,6 +87,8 @@ class Settings(BaseSettings):
     platform_admin_require_mfa: bool | None = None
     platform_support_session_max_minutes: int = Field(default=120, ge=1, le=120)
     platform_api_metrics_retention_days: int = Field(default=14, ge=1, le=90)
+    enable_platform_pool: bool = True
+    enable_scheduler_pool: bool = True
     db_pool_size: int = Field(default=20, ge=1, le=100)
     db_max_overflow: int = Field(default=10, ge=0, le=50)
     # Longest any one statement may run in a request session before PostgreSQL

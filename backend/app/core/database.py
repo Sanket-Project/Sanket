@@ -162,7 +162,7 @@ class Database:
                 hide_parameters=True,
                 connect_args=connect_args,
             )
-            if settings.scheduler_database_url
+            if settings.enable_scheduler_pool and settings.scheduler_database_url
             else None
         )
         # Cross-tenant platform reads (spec 2026-11-27 §5.4). Connects as
@@ -176,7 +176,7 @@ class Database:
                 hide_parameters=True,
                 connect_args=connect_args,
             )
-            if settings.platform_database_url
+            if settings.enable_platform_pool and settings.platform_database_url
             else None
         )
 

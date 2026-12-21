@@ -28,8 +28,8 @@ x-backend-env: &backend-env
   SCHEDULER_DATABASE_URL: ${SCHEDULER_DATABASE_URL}
   PLATFORM_DATABASE_URL: ${PLATFORM_DATABASE_URL}
   # Two processes share max_connections=60 with the worker and the ML API.
-  DB_POOL_SIZE: "6"
-  DB_MAX_OVERFLOW: "4"
+  DB_POOL_SIZE: "4"
+  DB_MAX_OVERFLOW: "2"
   REDIS_URL: ${REDIS_URL}
   JWT_SECRET: ${JWT_SECRET}
   ML_API_URL: http://ml-api:8001
@@ -122,6 +122,8 @@ services:
     command: ["python", "-m", "arq", "app.workers.forecast_worker.WorkerSettings"]
     environment:
       <<: *backend-env
+      ENABLE_PLATFORM_POOL: "false"
+      ENABLE_SCHEDULER_POOL: "false"
     volumes:
       - ./secrets/firebase.json:/run/secrets/firebase.json:ro
     depends_on:
@@ -144,6 +146,8 @@ services:
     environment:
       ML_DATABASE_URL: ${ML_DATABASE_URL}
       ML_SERVICE_TOKEN: ${ML_SERVICE_TOKEN}
+      ML_DB_POOL_SIZE: "3"
+      ML_DB_MAX_OVERFLOW: "2"
       ML_REQUIRE_AUTH: "true"
       ML_CHRONOS_PRELOAD_ON_STARTUP: "true"
       ML_CHRONOS_REPO: amazon/chronos-2
@@ -188,6 +192,8 @@ services:
     command: ["python", "-m", "arq", "sanket_ml.inference.release_worker.WorkerSettings"]
     environment:
       ML_DATABASE_URL: ${ML_DATABASE_URL}
+      ML_DB_POOL_SIZE: "2"
+      ML_DB_MAX_OVERFLOW: "1"
       ML_RELEASE_REDIS_URL: ${REDIS_URL}
       ML_ARTIFACT_ROOT: /app/artifacts
       ML_ARTIFACT_SIGNING_KEY: ${ML_ARTIFACT_SIGNING_KEY}

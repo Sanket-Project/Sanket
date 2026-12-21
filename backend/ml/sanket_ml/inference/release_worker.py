@@ -11,10 +11,11 @@ from uuid import UUID
 
 import structlog
 from arq.connections import RedisSettings
-from sqlalchemy import create_engine, text
+from sqlalchemy import text
 from sqlalchemy.engine import Engine
 
 from sanket_ml.config import get_ml_settings
+from sanket_ml.database import ml_engine
 from sanket_ml.data.loader import HistoricalSalesLoader
 from sanket_ml.inference.service import InferenceService
 from sanket_ml.inference.tenant_artifact import INDUSTRIES, publish_tenant_hybrid
@@ -104,7 +105,7 @@ async def _startup(ctx: dict) -> None:
         await asyncio.to_thread(InferenceService(settings).assert_tenant_isolation)
     except Exception:
         raise RuntimeError("Release worker database role could not be verified") from None
-    ctx["engine"] = create_engine(settings.database_url, pool_pre_ping=True)
+    ctx["engine"] = ml_engine(settings)
 
 
 async def _shutdown(ctx: dict) -> None:

@@ -265,3 +265,18 @@ For reference, so you can follow along:
 Copies of `/opt/sanket/.env` and `/opt/sanket/secrets/` belong in your
 password manager too. They are what rebuilding a lost VM needs
 (`docs/RUNBOOK.md`, "Full restore onto a fresh VM").
+
+### Database capacity
+
+The two API processes each use up to six app connections, one scheduler and
+two platform connections. The forecast worker uses six app connections only.
+One ML process shares five connections across all inference and data paths.
+Two concurrent forecasts can each hold a session lock and read on another
+connection. Connect ML directly to PostgreSQL because transaction pooling
+cannot preserve session locks. The optional release worker and its single
+training subprocess each have a separate three-connection cap.
+
+That totals 29 connections during normal service and 35 including training.
+PostgreSQL allows 60, reserves three for superusers and leaves 22 for other
+clients at peak, including monitoring, maintenance, backups and replication.
+Recalculate before increasing process counts or inference concurrency.
