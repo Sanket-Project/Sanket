@@ -152,6 +152,12 @@ async def db_session(setup_schema) -> AsyncIterator[AsyncSession]:
     await db.close()
 
 
+@pytest.fixture
+def activate_subscription():
+    """Expose the helper without importing one of two tests.conftest modules."""
+    return grant_active_subscription
+
+
 async def grant_active_subscription(db: AsyncSession, tenant_id: uuid.UUID) -> None:
     """Give a tenant a live subscription so entitlement does not 402 its requests.
 
