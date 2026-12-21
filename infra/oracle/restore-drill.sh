@@ -54,7 +54,13 @@ in_drill() { docker exec "$CONTAINER" psql -U postgres -Atq -v ON_ERROR_STOP=1 "
 start_container() {
   STEP="starting a throwaway database"
   local image deadline
-  image=$(postgres_image)
+  image=$(env_get DRILL_POSTGRES_IMAGE)
+  if [ -z "$image" ]; then
+    image=$(postgres_image)
+  elif ! [[ "$image" =~ ^pgvector/pgvector:pg16@sha256:[0-9a-f]{64}$ ]]; then
+    echo "Pin DRILL_POSTGRES_IMAGE to the production pg16 digest" >&2
+    return 1
+  fi
   # Trust auth is safe here: with no network, only docker exec reaches it.
   docker run -d --rm --name "$CONTAINER" --network none --memory 2g --shm-size 256m \
     -e POSTGRES_HOST_AUTH_METHOD=trust "$image" >/dev/null
@@ -83,7 +89,10 @@ check() { # manifest-text
   if [ "${fields[0]:-}" != "$recorded" ]; then
     PROBLEMS+=("restored revision ${fields[0]:-none} is not the backup's $recorded")
   fi
-  live=$(compose exec -T postgres psql -U postgres -d sanket -Atq -c "SELECT version_num FROM alembic_version")
+  live=$recorded
+  if [ -z "$(env_get DRILL_POSTGRES_IMAGE)" ]; then
+    live=$(compose exec -T postgres psql -U postgres -d sanket -Atq -c "SELECT version_num FROM alembic_version")
+  fi
   if [ "$live" != "$recorded" ]; then
     PROBLEMS+=("the backup is at revision $recorded but live is at $live: the newest backup predates the last release")
   fi

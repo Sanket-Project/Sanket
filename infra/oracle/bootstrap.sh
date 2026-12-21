@@ -153,7 +153,7 @@ install_units() {
   cp "$HERE/systemd/"* "$ROOT/etc/systemd/system/"
   systemctl daemon-reload
   systemctl enable sanket.service
-  systemctl enable --now sanket-backup.timer sanket-drill.timer sanket-watchdog.timer sanket-partitions.timer
+  systemctl enable --now sanket-backup.timer sanket-watchdog.timer sanket-partitions.timer
 }
 
 ensure_env() {

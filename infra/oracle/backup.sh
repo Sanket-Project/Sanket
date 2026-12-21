@@ -122,16 +122,13 @@ prune() {
   STEP="pruning old backups"
   # Local: nightly sets and deploy/restore snapshots older than 7 days.
   find "$BACKUPS" -maxdepth 1 -type f -mmin +$((LOCAL_DAYS * 24 * 60)) -delete
-  # Remote: only after tonight's upload succeeded, so the newest always stays.
-  rclone delete --min-age 30d "$REMOTE/daily/"
-  rclone delete --min-age 365d "$REMOTE/monthly/"
-  rclone delete --min-age 30d "$REMOTE/artifacts/"
+  # Only Object Storage lifecycle rules expire remote objects.
 }
 
 main() {
   trap finish EXIT
   STEP="reading settings"
-  backup_settings
+  backup_settings encrypt
   mkdir -p "$BACKUPS" "$SANKET_HOME/state"
   # deploy.sh and restore.sh leave unencrypted snapshots here.
   chmod 700 "$BACKUPS"

@@ -136,14 +136,10 @@ def test_generated_secrets_pass_settings_validation(made):
 
 
 def test_writes_side_files_for_the_backup_and_monitoring(made):
-    # The backup key is an age identity: age reads passphrases only from a
-    # terminal, and the nightly timer has none.
     out, env, _ = made
-    identity = out.parent / "secrets" / "backup.agekey"
-    assert Path(env["BACKUP_IDENTITY_FILE"]).name == "backup.agekey"
-    assert FAKE_IDENTITY in identity.read_text(encoding="utf-8")
-    recipient = out.parent / "secrets" / "backup.agekey.pub"
-    assert recipient.read_text(encoding="utf-8").strip() == FAKE_RECIPIENT
+    assert not (out.parent / "secrets" / "backup.agekey").exists()
+    assert not env["BACKUP_IDENTITY_FILE"]
+    assert Path(env["BACKUP_RECIPIENT_FILE"]).name == "backup.agekey.pub"
     assert (out.parent / "secrets" / "metrics_token").read_text(encoding="utf-8").strip() == env[
         "METRICS_TOKEN"
     ]

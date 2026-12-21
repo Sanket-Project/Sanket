@@ -184,11 +184,11 @@ def test_enables_the_timers(vm):
     for unit in (
         "sanket.service",
         "sanket-backup.timer",
-        "sanket-drill.timer",
         "sanket-watchdog.timer",
         "sanket-partitions.timer",
     ):
         assert unit in enable, unit
+    assert "sanket-drill.timer" not in enable
     assert (root / "etc/systemd/system/sanket-backup.timer").exists()
 
 

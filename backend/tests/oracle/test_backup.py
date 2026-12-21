@@ -152,7 +152,8 @@ def test_keeps_the_local_folder_private(home, backup_vm):
     assert any(m[1] == "700" and Path(m[2]) == home / "backups" for m in modes), modes
 
 
-def test_prunes_local_and_remote(home, backup_vm):
+def test_prunes_local_only_with_public_key(home, backup_vm):
+    (home / "secrets" / "backup.agekey").unlink()
     backups = home / "backups"
     old = [backups / "sanket-20261201-0200.dump.age", backups / "pre-deploy-20261201-000000.dump"]
     recent = backups / "sanket-20261210-0200.dump.age"
@@ -166,8 +167,7 @@ def test_prunes_local_and_remote(home, backup_vm):
     assert not any(p.exists() for p in old)
     assert recent.exists()
     calls = backup_vm.calls()
-    assert f"rclone delete --min-age 30d {REMOTE}/daily/" in [c.strip() for c in calls]
-    assert f"rclone delete --min-age 365d {REMOTE}/monthly/" in [c.strip() for c in calls]
+    assert not any(c.startswith("rclone delete") for c in calls)
 
 
 def test_first_backup_of_the_month_goes_to_monthly(home, backup_vm):
@@ -310,3 +310,11 @@ def test_drill_fails_without_any_backup(home, vm):
     assert result.returncode != 0
     assert "no backup" in result.stderr
     assert vm.calls()[-1].endswith(f"{HC_DRILL}/fail")
+
+
+def test_off_box_drill_needs_no_live_db(home, drill_vm):
+    with (home / ".env").open("a") as env:
+        env.write("\nDRILL_POSTGRES_IMAGE=pgvector/pgvector:pg16@sha256:" + "a"*64 + "\n")
+    result = run(DRILL, home, restored(drill_vm))
+    assert result.returncode == 0, result.stderr
+    assert not any("docker compose" in c for c in drill_vm.calls())

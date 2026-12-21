@@ -92,37 +92,51 @@ SSH (22) is already open. Nothing else should be.
 Follow the certificate installation and replication steps (`docs/RUNBOOK.md`, "Standby: setting it
 up").
 
-## 3. A bucket for backups
+## 3. Offsite backups and recovery keys
 
-1. Console menu > **Storage** > **Buckets** > **Create Bucket**.
-   Name: `sanket-backups`, Standard tier, encryption with Oracle-managed keys.
-   Keep it private (the default).
-2. Note the **namespace** shown on the bucket's page, and your region's
-   identifier (for example `ap-mumbai-1`).
-3. Create an S3-compatible key: your profile icon (top right) > **My
-   profile** > **Customer secret keys** > **Generate secret key**. Name it
-   `sanket-backups`. Copy the **secret** immediately: Oracle shows it once.
-   Then copy the **access key** from the list.
+Generate the key on a separate, hardened recovery host. Escrow a second copy offline, protect both and prove recovery before retiring existing credentials. Never upload the private key to the application VM. With a legacy VM, escrow and verify its existing key first, switch to a new recipient, test restoration of both generations, then retire the old on-host identity and customer secret key. Disable the old on-host schedule with `sudo systemctl disable --now sanket-drill.timer`.
 
-Give Claude the namespace, region, access key and secret. Claude writes them
-into `/opt/sanket/secrets/rclone.conf` on the VM (never into the repo):
+```bash
+umask 077
+age-keygen -o backup.agekey
+age-keygen -y backup.agekey > backup.agekey.pub
+ssh "$VM" 'sudo -u sanket tee /opt/sanket/secrets/backup.agekey.pub >/dev/null' < backup.agekey.pub
+```
+
+Use a dedicated private bucket in a dedicated compartment. [OCI versioning](https://docs.oracle.com/en-us/iaas/Content/Object/Tasks/usingversioning.htm) and active retention rules are mutually exclusive. Choose retention on the primary and use a second versioned bucket for independent copies from the recovery account. Run these as the storage owner for **new buckets only**. Lifecycle put replaces the policy. Review cost, legal holds and restore objectives first.
+
+```bash
+oci os bucket create -c "$COMPARTMENT_OCID" --name sanket-backups --public-access-type NoPublicAccess
+oci os retention-rule create -bn sanket-backups --display-name recovery-window --time-amount 30 --time-unit DAYS
+oci os bucket create -c "$COMPARTMENT_OCID" --name sanket-versions --versioning Enabled --public-access-type NoPublicAccess
+oci os object-lifecycle-policy put -bn sanket-backups --items '[
+ {"name":"daily","action":"DELETE","target":"objects","isEnabled":true,"timeAmount":31,"timeUnit":"DAYS","objectNameFilter":{"inclusionPrefixes":["daily/","artifacts/"]}},
+ {"name":"monthly","action":"DELETE","target":"objects","isEnabled":true,"timeAmount":366,"timeUnit":"DAYS","objectNameFilter":{"inclusionPrefixes":["monthly/"]}}]'
+```
+
+Create dynamic group SanketBackupVM with rule `instance.id = '<primary-instance-ocid>'`. Substitute compartment and region in these [IAM policies](https://docs.oracle.com/en-us/iaas/Content/Identity/Reference/objectstoragepolicyreference.htm) before setting [lifecycle](https://docs.oracle.com/en-us/iaas/Content/Object/Tasks/usinglifecyclepolicies.htm).
+
+```text
+Allow dynamic-group SanketBackupVM to manage objects in compartment BackupVault where all {target.bucket.name='sanket-backups', any {request.permission='OBJECT_CREATE', request.permission='OBJECT_INSPECT'}}
+Allow service objectstorage-ap-mumbai-1 to manage object-family in compartment BackupVault where any {request.permission='BUCKET_INSPECT', request.permission='BUCKET_READ', request.permission='OBJECT_INSPECT', request.permission='OBJECT_DELETE'}
+Allow group RecoveryOperators to read objects in compartment BackupVault where target.bucket.name='sanket-backups'
+Allow group RecoveryOperators to manage objects in compartment BackupVault where all {target.bucket.name='sanket-versions', any {request.permission='OBJECT_CREATE', request.permission='OBJECT_INSPECT'}}
+```
+
+Install [rclone with the native Oracle backend](https://rclone.org/oracleobjectstorage/). Check `rclone help backend oracleobjectstorage`. Use mode 0600 for /opt/sanket/secrets/rclone.conf and set RCLONE_REMOTE=oci:sanket-backups. The upload principal can inspect names and create new objects only. Keep each encrypted file below 5 GiB. Multipart commits need read and overwrite permissions and must fail under this policy. Monitor size and provision an isolated transfer service before reaching the limit.
 
 ```ini
 [oci]
-type = s3
-provider = Other
-access_key_id = <access key>
-secret_access_key = <secret>
-region = <region>
-endpoint = https://<namespace>.compat.objectstorage.<region>.oraclecloud.com
+type = oracleobjectstorage
+provider = instance_principal_auth
+namespace = <namespace>
+compartment = <compartment-ocid>
+region = ap-mumbai-1
+no_check_bucket = true
+upload_cutoff = 5Gi
 ```
 
-and sets `RCLONE_REMOTE=oci:sanket-backups` in `/opt/sanket/.env`.
-
-**Save the backup key.** Backups are encrypted with a key generated on the
-VM (`/opt/sanket/secrets/backup.agekey`). If the VM is lost and that key is
-lost with it, every backup is unreadable. After setup, Claude shows you its
-contents once. Store them in your password manager as "SANKET backup key".
+On the isolated recovery host install Docker, age and rclone, the same scripts in /opt/sanket/bin and the drill units. Use a separate read-only principal for drills. Set RCLONE_REMOTE, HC_DRILL_URL, BACKUP_IDENTITY_FILE=/opt/sanket/secrets/backup.agekey and DRILL_POSTGRES_IMAGE to the exact pinned pg16 image in compose.yml in the private recovery environment. Create /opt/sanket/backups mode 0700 owned by sanket. Run `sudo -u sanket /opt/sanket/bin/restore-drill.sh` then `sudo systemctl enable --now sanket-drill.timer`. Schedule `rclone copy oci:sanket-backups oci:sanket-versions --immutable` separately with the recovery operator principal and govern expiry of versioned copies independently.
 
 ## 4. Firebase (sign-in)
 

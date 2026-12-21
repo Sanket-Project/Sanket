@@ -73,10 +73,9 @@ FIREBASE_APP_ID=
 # Optional AI assistant key (workspace AI stays off without it).
 DEEPSEEK_API_KEY=
 
-# Backups (owner: Object Storage bucket + Customer Secret Key in secrets/rclone.conf).
-# Backups are encrypted to this age key; its .pub file is the public half. Keep
-# a copy of the key in your password manager: without it no backup can be read.
-BACKUP_IDENTITY_FILE=$identity_file
+# Upload with an instance principal. Only the recovery host sets BACKUP_IDENTITY_FILE.
+BACKUP_RECIPIENT_FILE=$identity_file
+BACKUP_IDENTITY_FILE=
 RCLONE_REMOTE=
 
 # Alerts (owner: Healthchecks.io ping URLs; Sentry DSN is optional).
@@ -111,17 +110,8 @@ main() {
   mkdir -p "$secrets"
   chmod 700 "$secrets"
 
-  # The backup key outlives any one .env: every backup ever taken is encrypted
-  # to it. Keep an existing one. An age identity, not a passphrase: age reads
-  # passphrases only from a terminal, and the nightly timer has none.
-  local key="$secrets/backup.agekey"
-  if [ ! -s "$key" ]; then
-    age-keygen >"$key.tmp" 2>/dev/null
-    chmod 600 "$key.tmp"
-    mv "$key.tmp" "$key"
-  fi
-  age-keygen -y "$key" >"$key.pub"
-  chmod 644 "$key.pub"
+  # Only the public recipient belongs here. The recovery host owns the key.
+  local key="$secrets/backup.agekey.pub"
 
   tmp=$(mktemp "$dir/.env.XXXXXX")
   write_env "$tmp" "$domain" "$key"

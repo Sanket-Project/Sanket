@@ -129,14 +129,17 @@ backup_settings() {
   REMOTE=$(env_get RCLONE_REMOTE)
   REMOTE=${REMOTE%/}
   IDENTITY=$(env_get BACKUP_IDENTITY_FILE)
-  RECIPIENTS="$IDENTITY.pub"
+  RECIPIENTS=$(env_get BACKUP_RECIPIENT_FILE)
+  RECIPIENTS=${RECIPIENTS:-$SANKET_HOME/secrets/backup.agekey.pub}
   export RCLONE_CONFIG=${RCLONE_CONFIG:-$SANKET_HOME/secrets/rclone.conf}
   if [ -z "$REMOTE" ]; then
     echo "RCLONE_REMOTE is empty in $ENV_FILE (for example oci:sanket-backups)." >&2
     return 1
   fi
-  if [ -z "$IDENTITY" ] || [ ! -s "$IDENTITY" ] || [ ! -s "$RECIPIENTS" ]; then
-    echo "the backup key (BACKUP_IDENTITY_FILE and its .pub) is missing; make-env.sh writes it." >&2
+  if [ "${1:-decrypt}" = encrypt ]; then
+    [ -s "$RECIPIENTS" ] || { echo "Install backup.agekey.pub before backup" >&2; return 1; }
+  elif [ ! -s "$IDENTITY" ]; then
+    echo "BACKUP_IDENTITY_FILE is required on the recovery host" >&2
     return 1
   fi
 }
