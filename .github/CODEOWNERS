@@ -1,0 +1,18 @@
+# Default repository owner. Sensitive areas are listed explicitly so reviewers
+# know when security, CI/CD, database isolation, or waiver files change.
+* @Sanket-Project
+
+# CI/CD workflows, security configs, and waiver lists
+/.github/ @Sanket-Project
+/.gitleaksignore @Sanket-Project
+/.trivyignore @Sanket-Project
+/pip-audit-ignore.txt @Sanket-Project
+
+# Database migrations, RLS policies, and production infrastructure
+/backend/alembic/ @Sanket-Project
+/backend/sql/ @Sanket-Project
+/infra/ @Sanket-Project
+
+# Operating rules
+/AGENTS.md @Sanket-Project
+/CLAUDE.md @Sanket-Project

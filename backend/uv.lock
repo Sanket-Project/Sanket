@@ -2757,7 +2757,7 @@ requires-dist = [
     { name = "pytest-cov", marker = "extra == 'dev'", specifier = ">=5.0.0" },
     { name = "python-multipart", specifier = ">=0.0.12" },
     { name = "pytrends", marker = "extra == 'signals'", specifier = ">=4.9.2" },
-    { name = "redis", specifier = ">=5.1.0" },
+    { name = "redis", specifier = ">=5.1.0,<6" },
     { name = "reportlab", extras = ["shaping"], specifier = ">=4.4.0" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.6.0" },
     { name = "scikit-learn", specifier = "==1.9.1" },

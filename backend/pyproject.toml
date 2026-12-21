@@ -54,7 +54,8 @@ dependencies = [
     "firebase-admin>=6.5.0",
 
     # Real-time + webhook delivery
-    "redis>=5.1.0",
+    # arq 0.28 requires redis < 6; cap here so Dependabot does not propose redis 8+.
+    "redis>=5.1.0,<6",
     "websockets>=13.1",
 
     # Async job queue (durable background forecast runs)
