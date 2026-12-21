@@ -21,6 +21,12 @@ spec:
     - host: app.sanket.example
       http:
         paths:
+          - path: /ws
+            pathType: Exact
+            backend:
+              service:
+                name: backend
+                port: { name: http }
           - path: /api/
             pathType: Prefix
             backend:

@@ -35,9 +35,8 @@ spec:
   instances: 3
   imageName: ghcr.io/sanket/postgres-ha:16-pgvector
 
-  # Synchronous replication to at least one replica so a committed write survives
-  # the loss of the primary (zero-data-loss failover). `dataDurability` keeps the
-  # cluster available (degrades to async) if too few replicas are healthy.
+  # Require a synchronous replica. Test write availability during a replica
+  # outage with the installed operator before using this reference cluster.
   minSyncReplicas: 1
   maxSyncReplicas: 1
 

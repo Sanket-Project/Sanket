@@ -1,3 +1,11 @@
+> **Reference deployment only.** Production targets Oracle Compose. See
+> [Oracle deployment](../../docs/deploy/oracle-free-tier.md). This Kubernetes
+> and AWS backup configuration requires a separate environment, tested recovery
+> and a PostgreSQL 16 image containing pgvector and Barman. Replace the reference
+> cron image with the same verified digest used by the cluster. Render app
+> images through the release workflow. Provision a separate platform read
+> credential in sanket-platform-db-url before deployment.
+
 # Sanket GKE releases
 
 GitHub Actions builds linux/amd64 backend, frontend and ML images, scans them locally with Trivy, and publishes digest receipts only after the scan passes. Both forecast workers reuse the application images. The deploy workflow accepts a successful build from this repository and applies the recorded digests. Staging follows successful default-branch push builds. Production is a manual dispatch with reviewed GitHub environment protection and live-change authorization.

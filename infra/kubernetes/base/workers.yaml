@@ -19,13 +19,19 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: worker
-          image: ghcr.io/sanket-project/backend:latest
+          image: ghcr.io/sanket-project/backend:release-digest-required
           args: ["python", "-m", "arq", "app.workers.forecast_worker.WorkerSettings"]
           env:
             - { name: APP_ENV, value: production }
             - { name: LOG_FORMAT, value: json }
             - { name: DB_PGBOUNCER_MODE, value: "true" }
             - { name: ML_API_URL, value: http://ml-api:8001 }
+            - { name: DB_POOL_SIZE, value: "5" }
+            - { name: DB_MAX_OVERFLOW, value: "3" }
+            - name: PLATFORM_DATABASE_URL
+              valueFrom: { secretKeyRef: { name: sanket-platform-db-url, key: PLATFORM_DATABASE_URL } }
+            - name: SENTRY_DSN
+              valueFrom: { secretKeyRef: { name: sanket-secrets, key: SENTRY_DSN, optional: true } }
             - name: DATABASE_URL
               valueFrom: { secretKeyRef: { name: sanket-db-url, key: DATABASE_URL } }
             - name: REDIS_URL
@@ -34,6 +40,10 @@ spec:
               valueFrom: { secretKeyRef: { name: sanket-secrets, key: JWT_SECRET } }
             - name: ML_SERVICE_TOKEN
               valueFrom: { secretKeyRef: { name: sanket-secrets, key: ML_SERVICE_TOKEN } }
+            - name: OPS_HEALTH_TOKEN
+              valueFrom: { secretKeyRef: { name: sanket-secrets, key: OPS_HEALTH_TOKEN } }
+            - { name: ENABLE_PLATFORM_POOL, value: "false" }
+            - { name: ENABLE_SCHEDULER_POOL, value: "false" }
             - name: METRICS_TOKEN
               valueFrom: { secretKeyRef: { name: sanket-metrics, key: METRICS_TOKEN } }
             - name: INTEGRATION_ENCRYPTION_KEY
@@ -81,11 +91,14 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: worker
-          image: ghcr.io/sanket-project/ml-api:latest
+          image: ghcr.io/sanket-project/ml-api:release-digest-required
           args: ["python", "-m", "arq", "sanket_ml.inference.release_worker.WorkerSettings"]
           env:
             - name: ML_DATABASE_URL
               valueFrom: { secretKeyRef: { name: sanket-db-url, key: ML_DATABASE_URL } }
+            - name: ML_SENTRY_DSN
+              valueFrom: { secretKeyRef: { name: sanket-secrets, key: SENTRY_DSN, optional: true } }
+            - { name: ML_ENVIRONMENT, value: production }
             - name: ML_RELEASE_REDIS_URL
               valueFrom: { secretKeyRef: { name: sanket-redis, key: REDIS_URL } }
             - name: ML_ARTIFACT_SIGNING_KEY
