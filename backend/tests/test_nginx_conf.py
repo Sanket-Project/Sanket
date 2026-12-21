@@ -74,3 +74,7 @@ def test_hashed_assets_are_immutable_and_the_runtime_config_is_not() -> None:
     assert re.search(r'\\\.\(\?:js\|css[^"]*"public, immutable"', cache_map), cache_map
     server = _blocks(conf, "server")[0]
     assert re.search(r"add_header\s+Cache-Control\s+\$\w+\s*;", server)
+
+
+def test_google_popup_keeps_opener():
+    assert re.search(r'Cross-Origin-Opener-Policy\s+"same-origin-allow-popups" always;', _conf())
