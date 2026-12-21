@@ -592,7 +592,7 @@ export const LandingPage = () => {
         <div className="relative h-full rounded-2xl md:rounded-2xl overflow-hidden flex flex-col justify-end">
           {reducedMotion ? (
             <img
-              src={`${import.meta.env.BASE_URL}assets/predictive_model.png`}
+              src={`${import.meta.env.BASE_URL}assets/predictive_model.webp`}
               alt=""
               className="absolute inset-0 w-full h-full object-cover"
             />
@@ -602,7 +602,7 @@ export const LandingPage = () => {
                 <video
                   src="https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260405_170732_8a9ccda6-5cff-4628-b164-059c500a2b41.mp4"
                   autoPlay loop muted playsInline
-                  poster={`${import.meta.env.BASE_URL}assets/predictive_model.png`}
+                  poster={`${import.meta.env.BASE_URL}assets/predictive_model.webp`}
                   preload="metadata"
                   className="absolute inset-0 w-full h-full object-cover"
                 />

@@ -18,7 +18,20 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
-    console.error("[ErrorBoundary]", error, info.componentStack);
+    if (import.meta.env.DEV) console.error("[ErrorBoundary]", error, info.componentStack);
+    if (import.meta.env.PROD && import.meta.env.VITE_SENTRY_DSN) {
+      void import("@sentry/react").then((sentry) => {
+        if (!sentry.getClient()) sentry.init({
+          dsn: import.meta.env.VITE_SENTRY_DSN,
+          defaultIntegrations: false,
+          dataCollection: { userInfo: false, cookies: false, httpHeaders: false, httpBodies: [], urlQueryParams: false, stackFrameVariables: false },
+          beforeSend: ({ type, event_id, timestamp }) => ({
+            type, event_id, timestamp, level: "error", message: "React render failed",
+          }),
+        });
+        sentry.captureMessage("React render failed", "error");
+      }).catch(() => undefined);
+    }
   }
 
   render() {
@@ -52,11 +65,11 @@ export class ErrorBoundary extends Component<Props, State> {
             ⚠️
           </div>
           <div>
-            <p style={{ fontWeight: 700, fontSize: 15, color: "#1e293b", marginBottom: 6 }}>
+            <p style={{ fontWeight: 700, fontSize: 15, color: "var(--text)", marginBottom: 6 }}>
               Something went wrong
             </p>
-            <p style={{ fontSize: 13, color: "#64748b", maxWidth: 380 }}>
-              {this.state.error?.message ?? "An unexpected error occurred in this section."}
+            <p style={{ fontSize: 13, color: "var(--text-muted)", maxWidth: 380 }}>
+              {(import.meta.env.DEV ? this.state.error?.message : null) ?? "An unexpected error occurred in this section."}
             </p>
           </div>
           <button
@@ -64,9 +77,9 @@ export class ErrorBoundary extends Component<Props, State> {
             style={{
               padding: "8px 20px",
               borderRadius: 8,
-              border: "1px solid #e2e8f0",
-              background: "white",
-              color: "#475569",
+              border: "1px solid var(--border)",
+              background: "var(--surface)",
+              color: "var(--text)",
               cursor: "pointer",
               fontSize: 13,
               fontWeight: 500,

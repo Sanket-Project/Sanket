@@ -11,6 +11,10 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
+      "/ws": {
+        target: process.env.VITE_PROXY_TARGET || "http://127.0.0.1:8000",
+        ws: true,
+      },
       "/api": {
         target: process.env.VITE_PROXY_TARGET || "http://127.0.0.1:8000",
         changeOrigin: true,
@@ -23,6 +27,11 @@ export default defineConfig({
     outDir: "dist",
     rollupOptions: {
       output: {
+        manualChunks(id) {
+          if (/node_modules[\\/](?:@firebase|firebase)[\\/]/.test(id)) return "firebase";
+          if (/node_modules[\\/](?:react|react-dom|scheduler|react-router)[\\/]/.test(id)) return "react";
+          if (/node_modules[\\/]@tanstack[\\/]/.test(id)) return "queries";
+        },
         chunkFileNames: "assets/[name]-[hash].js",
         entryFileNames: "assets/[name]-[hash].js",
         assetFileNames: "assets/[name]-[hash].[ext]",

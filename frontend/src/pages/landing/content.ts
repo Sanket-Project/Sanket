@@ -29,7 +29,7 @@ export const INDUSTRY_DETAIL: Record<
 > = {
   fashion: {
     label: "Apparel & Fashion",
-    image: "fashion.png",
+    image: "fashion.webp",
     imageAlt: "Apparel arranged for inventory and demand planning",
     horizonWeeks: 26,
     auditLevel: "standard",
@@ -40,7 +40,7 @@ export const INDUSTRY_DETAIL: Record<
   },
   electronics: {
     label: "Consumer Electronics",
-    image: "electronics.png",
+    image: "electronics.webp",
     imageAlt: "Consumer electronics displayed for channel inventory planning",
     horizonWeeks: 12,
     auditLevel: "standard",
@@ -51,7 +51,7 @@ export const INDUSTRY_DETAIL: Record<
   },
   pharma: {
     label: "Pharmaceuticals",
-    image: "pharma.png",
+    image: "pharma.webp",
     imageAlt: "Pharmaceutical products prepared for traceable supply planning",
     horizonWeeks: 52,
     auditLevel: "gxp",
@@ -62,7 +62,7 @@ export const INDUSTRY_DETAIL: Record<
   },
   agrocenter: {
     label: "Agrocenter & Farm Inputs",
-    image: "agro.png",
+    image: "agro.webp",
     imageAlt: "Agricultural supplies prepared for seasonal regional planning",
     horizonWeeks: 26,
     auditLevel: "standard",
@@ -73,7 +73,7 @@ export const INDUSTRY_DETAIL: Record<
   },
   hardware: {
     label: "Hardware & Industrial Supply",
-    image: "hardware.png",
+    image: "hardware.webp",
     imageAlt: "Hardware products arranged for branch inventory planning",
     horizonWeeks: 16,
     auditLevel: "standard",

@@ -75,7 +75,7 @@ The WinButton (the page's one primary CTA) slides its label up into a win messag
 
 ## Reference and artwork
 
-The source image is `C:/Users/admin/Downloads/ChatGPT Image Oct 29, 2026, 02_26_03 PM.png`. Its records, products and numbers are visual examples, not production data. Original generated planning artwork remains in `public/images/planning-hero.png` and `.webp`, but the dashboard no longer renders it. It was decorative, not a representation of a customer's actual stock. Catalog imagery must come from existing product image sources.
+The source image is `C:/Users/admin/Downloads/ChatGPT Image Oct 29, 2026, 02_26_03 PM.png`. Its records, products and numbers are visual examples, not production data. Original generated planning artwork remains in `public/images/planning-hero.webp`, but the dashboard no longer renders it. It was decorative, not a representation of a customer's actual stock. Catalog imagery must come from existing product image sources.
 
 Design-review fixtures live only in `e2e/` and are visibly labeled. The production application never imports or mounts them.
 

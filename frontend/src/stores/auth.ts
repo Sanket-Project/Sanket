@@ -165,7 +165,7 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
   replaceToken: (token) => {
     set({ accessToken: token });
     try {
-      localStorage.setItem(DEV_TOKEN_KEY, token);
+      if (!firebaseEnabled) localStorage.setItem(DEV_TOKEN_KEY, token);
     } catch {
       /* storage may be unavailable; the in-memory token still works */
     }

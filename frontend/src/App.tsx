@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
 import { Toaster } from "react-hot-toast";
@@ -122,6 +122,23 @@ const PageFallback = () => (
     <SkeletonCard />
   </div>
 );
+
+function OfflineBanner() {
+  const [online, setOnline] = useState(navigator.onLine);
+  useEffect(() => {
+    const sync = () => setOnline(navigator.onLine);
+    window.addEventListener("online", sync);
+    window.addEventListener("offline", sync);
+    return () => {
+      window.removeEventListener("online", sync);
+      window.removeEventListener("offline", sync);
+    };
+  }, []);
+  if (online) return null;
+  return <div role="status" className="fixed inset-x-0 top-0 z-[100] bg-amber-100 p-2 text-center text-sm text-amber-950">
+    You’re offline. Reconnect to see the latest data.
+  </div>;
+}
 
 export default function App() {
   // Kick off the one-time auth bootstrap (Firebase listener / dev-session
@@ -283,13 +300,14 @@ export default function App() {
         )}
       </IdentityQueryProvider>
 
+      <OfflineBanner />
       <Toaster
         position="top-right"
         toastOptions={{
           style: {
-            background: "#11141C",
-            color: "#fff",
-            border: "1px solid rgba(255,255,255,0.08)",
+            background: "var(--surface)",
+            color: "var(--text)",
+            border: "1px solid var(--border)",
             fontSize: 13,
           },
         }}

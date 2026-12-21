@@ -82,6 +82,7 @@ jobs:
             org.opencontainers.image.revision=${{ github.sha }}
           build-args: |
             GIT_SHA=${{ github.sha }}
+            VITE_SENTRY_DSN=${{ matrix.image.name == 'frontend' && vars.VITE_SENTRY_DSN || '' }}
             ${{ matrix.image.name == 'ml-api' && format('INSTALL_TIMESTRAL={0}', vars.BUILD_TIMESTRAL == 'true' && 'true' || 'false') || '' }}
           cache-from: type=gha,scope=${{ matrix.image.name }}-${{ matrix.arch.suffix }}
           cache-to: type=gha,scope=${{ matrix.image.name }}-${{ matrix.arch.suffix }},mode=max
