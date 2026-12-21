@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import hmac
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -36,14 +37,24 @@ async def _init_redis(redis_url: str | None):
     """Return an async Redis client if REDIS_URL is configured, else None."""
     if not redis_url:
         return None
+    client = None
     try:
         import redis.asyncio as aioredis  # type: ignore[import-untyped]
 
-        client = aioredis.from_url(redis_url, decode_responses=True)
+        client = aioredis.from_url(
+            redis_url,
+            decode_responses=True,
+            socket_connect_timeout=2,
+            socket_timeout=2,
+            health_check_interval=30,
+            retry_on_timeout=True,
+        )
         await client.ping()
         log.info("startup.redis.connected")
         return client
     except Exception as exc:
+        if client is not None:
+            await client.aclose()
         log.warning("startup.redis.unavailable", error_type=type(exc).__name__)
         return None
 
@@ -95,6 +106,7 @@ async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
     # Redis — shared client for rate limiting and WebSocket pub/sub
     redis_client = await _init_redis(settings.redis_url)
     fastapi_app.state.redis = redis_client
+    fastapi_app.state.redis_required = bool(settings.is_production and settings.redis_url)
     if redis_client is None:
         log.warning(
             "startup.rate_limit.mode",
@@ -165,7 +177,6 @@ async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
     # retries. `run_as_leader` makes a single replica the leader; standbys take
     # over within the lease TTL if it dies. With no Redis the lock is a no-op and
     # the loops run in-process exactly as before (correct for single-node dev).
-    import asyncio
 
     from app.core.distributed_lock import run_as_leader
 
@@ -238,6 +249,7 @@ async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
     async def supervise_singletons() -> None:
         while settings.redis_url and fastapi_app.state.redis is None:
             await asyncio.sleep(5)
+            fastapi_app.state.redis = await _init_redis(settings.redis_url)
         await run_as_leader(
             fastapi_app.state.redis,
             "background-singletons",
@@ -684,9 +696,7 @@ def create_app() -> FastAPI:
         db_ok = await request.app.state.db.healthcheck()
         ml_ok = False
         try:
-            response = await request.app.state.http.get(
-                f"{settings.ml_api_url}/ready", timeout=2.0
-            )
+            response = await request.app.state.http.get(f"{settings.ml_api_url}/ready", timeout=2.0)
             if response.status_code == 200:
                 ml_ok = True
         except Exception:

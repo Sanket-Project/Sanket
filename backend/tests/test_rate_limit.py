@@ -263,3 +263,20 @@ async def test_auth_write_bucket_stays_limited_when_redis_errors():
         statuses = [(await ac.post("/api/v1/auth/signup")).status_code for _ in range(3)]
 
     assert statuses == [200, 200, 429]
+
+
+async def test_required_redis_missing_at_boot():
+    app = _make_app_user_rl(None)
+    app.state.redis_required = True
+    async with await _client(app) as ac:
+        assert (await ac.get("/api/v1/forecasts")).status_code == 503
+        app.state.redis = FakeRedisRL()
+        assert (await ac.get("/api/v1/forecasts")).status_code == 200
+
+
+def test_memory_bucket_cap():
+    from app.middleware.rate_limit import _InProcessBucket
+    limiter = _InProcessBucket(1, 1, max_keys=2)
+    for key in "abbaac":
+        limiter.is_limited(key)
+    assert set(limiter._buckets) == {"a","c"}

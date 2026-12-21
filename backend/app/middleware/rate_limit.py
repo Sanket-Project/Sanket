@@ -73,7 +73,7 @@ shared by user_id, not IP), even though each IP has not hit its own 600/min limi
 from __future__ import annotations
 
 import time
-from collections import defaultdict
+from collections import OrderedDict
 from collections.abc import Awaitable, Callable
 
 import structlog
@@ -158,17 +158,21 @@ async def _redis_check(
 class _InProcessBucket:
     """Thread-safe-enough token bucket for single-process dev use."""
 
-    def __init__(self, per_minute: int, burst: int | None) -> None:
+    def __init__(self, per_minute: int, burst: int | None, *, max_keys: int = 20000) -> None:
         self._capacity = burst or per_minute
         self._refill_rate = per_minute / 60.0  # tokens / second
-        self._buckets: dict[str, tuple[float, float]] = defaultdict(
-            lambda: (self._capacity, time.monotonic())
-        )
+        self._max_keys = max_keys
+        self._buckets: OrderedDict[str, tuple[float, float]] = OrderedDict()
 
     def is_limited(self, key: str) -> tuple[bool, int]:
-        tokens, last = self._buckets[key]
         now = time.monotonic()
+        while self._buckets and next(iter(self._buckets.values()))[1] < now - 600:
+            self._buckets.popitem(last=False)
+        tokens, last = self._buckets.pop(key, (self._capacity, now))
+        if len(self._buckets) >= self._max_keys:
+            self._buckets.popitem(last=False)
         tokens = min(self._capacity, tokens + (now - last) * self._refill_rate)
+        self._buckets[key] = (tokens, now)
         if tokens < 1.0:
             retry_after = int((1.0 - tokens) / self._refill_rate) + 1
             return True, retry_after
@@ -273,12 +277,20 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
 
         # Lazy-resolve Redis from app.state (set in lifespan if redis_url is configured)
-        if self._redis_client is None:
-            self._redis_client = getattr(
-                getattr(request, "app", None),
-                "state",
-                type("_s", (), {"redis": None})(),
-            ).redis  # may still be None
+        client = getattr(request.app.state, "redis", None)
+        if self._redis_client is not client:
+            self._redis_client = client
+            self._rl_script = None
+        if (
+            client is None
+            and not self._ip_only
+            and self._heavy_fail_closed
+            and getattr(request.app.state, "redis_required", False)
+            and self._is_heavy(path, request.method)
+        ):
+            return JSONResponse(
+                status_code=503, content={"detail": "Rate limiter temporarily unavailable."}
+            )
         self._ensure_script()
 
         if self._ip_only:
