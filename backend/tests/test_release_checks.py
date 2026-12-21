@@ -44,3 +44,19 @@ def test_ml_ci_matches_cpu_wheel():
     recipe = (ml / "Dockerfile").read_text()
     assert "torch-2.12.1" in workflow
     assert recipe.split("amd64) cpu_arch=x86_64; cpu_hash=")[1].split()[0] in workflow
+
+
+def test_all_actions_and_permissions_are_explicit():
+    import re
+
+    for path in CI.glob("*.yml"):
+        workflow = yaml.safe_load(path.read_text())
+        assert workflow["permissions"]["contents"] == "read", path
+        assert "packages" not in workflow["permissions"]
+        assert "security-events" not in workflow["permissions"]
+        for job in workflow["jobs"].values():
+            for step in job.get("steps", []):
+                if "uses" in step:
+                    assert re.fullmatch(r"[^@]+@[0-9a-f]{40}", step["uses"]), path
+    updates = yaml.safe_load((ROOT / ".github/dependabot.yml").read_text())["updates"]
+    assert {"github-actions", "npm", "uv", "pip"} <= {u["package-ecosystem"] for u in updates}
