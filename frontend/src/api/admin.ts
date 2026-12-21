@@ -474,7 +474,10 @@ export interface AuditParams {
   page_size?: number;
 }
 
-export type CustomerTab = "users" | "data" | "integrations" | "signals" | "audit" | "quality" | "skus" | "imports";
+export type CustomerTab =
+  | "users" | "data" | "integrations" | "signals" | "audit"
+  // Gated: each needs the caller's own support session.
+  | "quality" | "skus" | "imports" | "integration_error" | "audit_entry";
 
 // ---- Errors ----------------------------------------------------------------
 
