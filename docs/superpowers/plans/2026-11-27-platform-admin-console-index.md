@@ -13,7 +13,7 @@ using `superpowers:writing-plans`.
 | Milestone | Plan file | Status |
 |---|---|---|
 | M0 baseline and M1 foundation | `2026-11-27-platform-admin-console-m0-m1.md` | Written 2026-11-28 |
-| M2 read views, health, audit, support sessions, instrumentation | `…-m2.md` | Written when M1 is green |
+| M2 read views, health, audit, support sessions, instrumentation | `2026-11-27-platform-admin-console-m2.md` | Done 21 Dec 2026, report `docs/audit/2026-11-27-platform-admin-console/m2.md`; live walk waits on the dev DB migration |
 | M3 lifecycle, suspension, industry, users and invites | `…-m3.md` | After M2 |
 | M4 subscriptions, revenue, usage | `…-m4.md` | After M3 |
 | M5 onboarding, import on behalf, first forecast, error codes in writers, Jobs | `…-m5.md` | After M4 |
