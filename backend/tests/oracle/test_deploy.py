@@ -258,3 +258,13 @@ def test_candidate_is_not_persisted_before_verification():
     assert 'mktemp "$STATE/' in source
     assert '>"$STATE/current"' not in source
     assert '>"$STATE/previous"' not in source
+
+
+def test_manual_rollback_checks_receipt_and_skips_migration(vm):
+    home, fakes = vm
+    (home / "state" / "previous").write_text("".join(f"{k}={v}\n" for k, v in NEW.items()))
+    assert deploy(home, fakes, "--rollback", *OLD.values()).returncode != 0
+    result = deploy(home, fakes, "--rollback", *NEW.values())
+    assert result.returncode == 0, result.stderr
+    assert parse_env(home / "state" / "current") == NEW
+    assert not any("alembic" in c for c in fakes.calls())

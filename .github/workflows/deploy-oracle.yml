@@ -6,6 +6,10 @@ name: deploy-oracle
 on:
   workflow_dispatch:
     inputs:
+      rollback:
+        description: Confirm previous images support the CURRENT schema. Rollback never downgrades the database. Supply the previous build run ID.
+        type: boolean
+        default: false
       build_run_id:
         description: Number of a successful build-images run on the default branch (from the run's URL)
         required: true
@@ -127,11 +131,22 @@ jobs:
       # copies it into /opt/sanket (bin/, postgres/, sql/, systemd units) the
       # same way the first bootstrap did, and leaves .env and secrets alone.
       - name: Ship this commit's scripts and SQL
+        if: ${{ !inputs.rollback }}
         run: |
           rsync -aR --delete infra/oracle/ infra/grafana/ backend/sql/ oracle:sanket-release/
           ssh oracle sudo bash sanket-release/infra/oracle/bootstrap.sh --update
 
+      - name: Roll back verified previous images without changing schema
+        if: inputs.rollback
+        env:
+          BACKEND: ${{ steps.refs.outputs.backend }}
+          ML: ${{ steps.refs.outputs.ml }}
+          FRONTEND: ${{ steps.refs.outputs.frontend }}
+          DEPLOY_SHA: ${{ steps.release.outputs.commit }}
+        run: ssh oracle sudo -u sanket -H /opt/sanket/bin/deploy.sh --rollback "$BACKEND" "$ML" "$FRONTEND" "$DEPLOY_SHA"
+
       - name: Deploy (snapshot, migrate, start, health-gate, roll back on failure)
+        if: ${{ !inputs.rollback }}
         env:
           DEPLOY_SHA: ${{ steps.release.outputs.commit }}
           BACKEND: ${{ steps.refs.outputs.backend }}

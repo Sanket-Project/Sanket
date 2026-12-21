@@ -160,6 +160,8 @@ prune_images() { # keep: the refs of the current and previous releases
 }
 
 main() {
+  local rollback=false
+  if [ "${1:-}" = --rollback ]; then rollback=true; shift; fi
   if [ $# -eq 4 ]; then DEPLOY_SHA=$4; set -- "$1" "$2" "$3"; fi
   if [ -n "${DEPLOY_SHA:-}" ] && ! [[ "$DEPLOY_SHA" =~ ^[0-9a-f]{40}$ ]]; then
     fail 1 "Invalid deployment commit"
@@ -181,7 +183,16 @@ main() {
   mapfile -t previous < <(refs_from "$STATE/current")
   [ -n "${previous[0]}" ] || mapfile -t previous < <(refs_from "$ENV_FILE")
 
-  build_initdb
+  if "$rollback"; then
+    local saved=()
+    mapfile -t saved < <(refs_from "$STATE/previous")
+    [[ "${saved[0]}" == "$1" && "${saved[1]}" == "$2" && "${saved[2]}" == "$3" ]] ||
+      fail 1 "Rollback refused: previous images differ from the verified build receipt"
+    set -- "${saved[@]}"
+    log "Image rollback only. The database schema stays at its current revision."
+  else
+    build_initdb
+  fi
   log "pulling the release"
   pull "$@"
   # Use the exact candidate image and Compose bind mount before any DB changes.
@@ -189,9 +200,11 @@ main() {
     sh -ec 'test -r /run/secrets/firebase.json && test -f /run/secrets/firebase.json && test -s /run/secrets/firebase.json' ||
     fail 2 "firebase.json is missing or unreadable by UID 1000. Check file ownership and mode."
   snapshot
-  log "migrations"
-  migrate "$1"
-  passwords
+  if ! "$rollback"; then
+    log "migrations"
+    migrate "$1"
+    passwords
+  fi
   log "starting the release"
   trap 'exit 3' HUP INT TERM
   trap 'if [ -n "${previous[0]}" ]; then start "${previous[@]}"; fi' EXIT
