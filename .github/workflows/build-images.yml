@@ -11,9 +11,25 @@ permissions:
   security-events: write
 
 jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Require passing commit checks before building release images
+        if: github.event_name != 'pull_request' && (github.ref_name == github.event.repository.default_branch || startsWith(github.ref, 'refs/tags/v'))
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/release_checks.py "$GITHUB_SHA" --wait
+
   # One image per architecture, scanned, then pushed by digest. The manifest
   # job below joins each image's two digests into one multi-arch reference.
   build:
+    needs: checks
     if: github.event_name == 'pull_request' || github.ref_name == github.event.repository.default_branch || startsWith(github.ref, 'refs/tags/v')
     name: build ${{ matrix.image.name }} (${{ matrix.arch.suffix }})
     runs-on: ${{ matrix.arch.runner }}

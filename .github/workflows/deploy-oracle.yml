@@ -56,6 +56,12 @@ jobs:
           ref: ${{ steps.release.outputs.commit }}
           persist-credentials: false
 
+      - name: Require passing checks for this release commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOY_SHA: ${{ steps.release.outputs.commit }}
+        run: python3 .github/release_checks.py "$DEPLOY_SHA"
+
       - uses: actions/download-artifact@v4
         with:
           pattern: release-image-*
