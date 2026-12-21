@@ -30,7 +30,7 @@ dependencies = [
     "lightgbm==4.6.0",
 
     # anomaly detection (STL); pinned to match the backend
-    "statsmodels==0.14.6",
+    "statsmodels==0.15.0",
 
     # supply optimization
     "ortools>=9.11",
