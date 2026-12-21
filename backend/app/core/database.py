@@ -123,6 +123,7 @@ async def advisory_xact_lock(session: AsyncSession, key: str) -> None:
 
 class Database:
     def __init__(self, settings: Settings) -> None:
+        self._migration_heads: frozenset[str] | None = None
         self._settings = settings
         connect_args: dict = {}
         if settings.db_pgbouncer_mode:
@@ -489,8 +490,10 @@ class Database:
         try:
             # backend/app/core/database.py -> backend/alembic.ini
             ini_path = Path(__file__).resolve().parents[2] / "alembic.ini"
-            script = ScriptDirectory.from_config(Config(str(ini_path)))
-            heads = set(script.get_heads())
+            if self._migration_heads is None:
+                script = ScriptDirectory.from_config(Config(str(ini_path)))
+                self._migration_heads = frozenset(script.get_heads())
+            heads = self._migration_heads
 
             async with self._engine.connect() as conn:
                 result = await conn.execute(text("SELECT version_num FROM alembic_version"))

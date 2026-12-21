@@ -8,6 +8,7 @@ Results are cached per process for 60 seconds.
 from __future__ import annotations
 
 import time
+from collections import OrderedDict
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Final
@@ -76,7 +77,7 @@ class PlatformResult:
     observed_at: datetime
 
 
-_cache: dict[tuple[str, tuple[tuple[str, str], ...]], tuple[float, PlatformResult]] = {}
+_cache: OrderedDict[tuple[str, tuple[tuple[str, str], ...]], tuple[float, PlatformResult]] = OrderedDict()
 
 
 def clear_cache() -> None:
@@ -117,11 +118,13 @@ async def call(
     now = time.monotonic()
     hit = _cache.get(key)
     if hit is not None and now - hit[0] < min(max_age_s, CACHE_TTL_S):
+        _cache.move_to_end(key)
         return hit[1]
     result = PlatformResult(
         rows=await execute_read_only(engine, function.sql, params), observed_at=datetime.now(UTC)
     )
-    if len(_cache) >= _CACHE_MAX:
-        _cache.clear()
-    _cache[key] = (now, result)
+    _cache[key] = (time.monotonic(), result)
+    _cache.move_to_end(key)
+    if len(_cache) > _CACHE_MAX:
+        _cache.popitem(last=False)
     return result

@@ -241,7 +241,7 @@ class _Checks:
         problems = self._read_problems()
         if problems:
             return "not_configured", f"Needs the platform read role: {'; '.join(problems)}", None
-        now = datetime.now(UTC)
+        now = datetime.now(UTC).replace(second=0, microsecond=0)
         result = await platform_read.call(
             self.request, self.principal, "api_metrics", from_at=now - FLEET_WINDOW, to_at=now
         )
@@ -343,7 +343,7 @@ def summarize_api_metrics(rows: Sequence[dict], step_minutes: int) -> tuple[list
 
 async def api_metrics(request: Request, principal: PlatformPrincipal, window: str) -> dict:
     """Fleet traffic over ``window``; raises PlatformReadUnavailable when the read role is off."""
-    now = datetime.now(UTC)
+    now = datetime.now(UTC).replace(second=0, microsecond=0)
     result = await platform_read.call(
         request, principal, "api_metrics", from_at=now - WINDOW[window], to_at=now
     )

@@ -347,15 +347,22 @@ async def load_directory(
 ) -> tuple[Directory, datetime]:
     """Read the six functions and compose the directory; returns it with the oldest observation."""
     since = jobs_since(now)
+    # The platform role has two connections. Do not queue six checkouts per request.
+    slots = asyncio.Semaphore(2)
+
+    async def read(name: str, **params: object) -> platform_read.PlatformResult:
+        async with slots:
+            return await platform_read.call(
+                request, principal, name, max_age_s=max_age_s, **params
+            )
+
     tenants, stats, subscriptions, jobs, integrations, models = await asyncio.gather(
-        platform_read.call(request, principal, "tenants", max_age_s=max_age_s),
-        platform_read.call(request, principal, "tenant_stats", max_age_s=max_age_s),
-        platform_read.call(request, principal, "subscriptions", max_age_s=max_age_s),
-        platform_read.call(
-            request, principal, "jobs", max_age_s=max_age_s, since=since, limit=JOBS_LIMIT
-        ),
-        platform_read.call(request, principal, "integrations", max_age_s=max_age_s),
-        platform_read.call(request, principal, "models", max_age_s=max_age_s),
+        read("tenants"),
+        read("tenant_stats"),
+        read("subscriptions"),
+        read("jobs", since=since, limit=JOBS_LIMIT),
+        read("integrations"),
+        read("models"),
     )
     results = (tenants, stats, subscriptions, jobs, integrations, models)
     directory = build_directory(
