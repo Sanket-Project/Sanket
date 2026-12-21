@@ -45,6 +45,7 @@ class UsageMeteringMiddleware(BaseHTTPMiddleware):
     ) -> None:
         super().__init__(app)
         self._buffer: dict[tuple[uuid.UUID, str], int] = defaultdict(int)
+        self._tasks: set[asyncio.Task[None]] = set()
         self._lock = asyncio.Lock()
         self._flush_every = flush_every
         self._flush_interval_s = flush_interval_s
@@ -68,7 +69,10 @@ class UsageMeteringMiddleware(BaseHTTPMiddleware):
             elapsed = time.monotonic() - self._last_flush_t
 
         if total >= self._flush_every or elapsed >= self._flush_interval_s:
-            asyncio.create_task(self._flush(request.app))
+            if not self._tasks:
+                task = asyncio.create_task(self._flush(request.app))
+                self._tasks.add(task)
+                task.add_done_callback(self._tasks.discard)
         return response
 
     async def _flush(self, app) -> None:
@@ -84,8 +88,8 @@ class UsageMeteringMiddleware(BaseHTTPMiddleware):
             return
         from app.services.usage import record  # avoid circular import
 
-        try:
-            for (tid, module), count in snapshot.items():
+        for (tid, module), count in snapshot.items():
+            try:
                 async with db.session(str(tid)) as session:
                     await record(
                         session,
@@ -94,5 +98,9 @@ class UsageMeteringMiddleware(BaseHTTPMiddleware):
                         quantity=count,
                         metadata={"batched": True, "module": module},
                     )
-        except Exception as exc:
-            log.error("usage.flush.failed", error=str(exc))
+            except Exception as exc:
+                log.error("usage.flush.failed", error=type(exc).__name__)
+
+    async def drain(self, app) -> None:
+        await asyncio.gather(*self._tasks, return_exceptions=True)
+        await self._flush(app)

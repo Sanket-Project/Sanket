@@ -595,6 +595,9 @@ async def _persist_accuracy_snapshot(
             # (observed in testing: "Key is not present in table
             # forecast_runs" even though the run row was added first).
             await session.flush()
+            from sqlalchemy.dialects.postgresql import insert
+
+            batch: list[dict[str, Any]] = []
             for s in out.series:
                 try:
                     sku_uuid = uuid.UUID(s.sku_id)
@@ -602,19 +605,24 @@ async def _persist_accuracy_snapshot(
                     continue
                 for ds, p10, p50, p90 in zip(s.ds, s.p10, s.p50, s.p90, strict=False):
                     forecast_date = datetime.fromisoformat(ds).date() if isinstance(ds, str) else ds
-                    session.add(
-                        ForecastResult(
-                            id=uuid.uuid4(),
-                            tenant_id=tenant_id,
-                            run_id=run_row_id,
-                            sku_id=sku_uuid,
-                            forecast_date=forecast_date,
-                            p10=D(str(round(p10, 4))),
-                            p50=D(str(round(p50, 4))),
-                            p90=D(str(round(p90, 4))),
-                            model_name="hybrid-trend-fused",
-                        )
+                    batch.append(
+                        {
+                            "id": uuid.uuid4(),
+                            "tenant_id": tenant_id,
+                            "run_id": run_row_id,
+                            "sku_id": sku_uuid,
+                            "forecast_date": forecast_date,
+                            "p10": D(str(round(p10, 4))),
+                            "p50": D(str(round(p50, 4))),
+                            "p90": D(str(round(p90, 4))),
+                            "model_name": "hybrid-trend-fused",
+                        }
                     )
+                    if len(batch) >= 1000:
+                        await session.execute(insert(ForecastResult), batch)
+                        batch = []
+            if batch:
+                await session.execute(insert(ForecastResult), batch)
             await session.flush()
             try:
                 async with session.begin_nested():
@@ -629,7 +637,6 @@ async def _persist_accuracy_snapshot(
                     )
             except Exception as exc:  # pragma: no cover - never lose the SKU snapshot
                 log.warning("hybrid.run.location_split_failed", error=str(exc))
-            await session.commit()
         log.info(
             "hybrid.run.accuracy_snapshot_saved",
             tenant=str(tenant_id),

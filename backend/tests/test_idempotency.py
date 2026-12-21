@@ -18,6 +18,8 @@ class FakeRedis:
         self.store: dict[str, str] = {}
 
     async def set(self, key, value, nx=False, ex=None, px=None):
+        if nx:
+            self.lease_seconds = ex
         if nx and key in self.store:
             return None
         self.store[key] = value
@@ -25,6 +27,13 @@ class FakeRedis:
 
     async def get(self, key):
         return self.store.get(key)
+
+    async def eval(self, script, count, key, owner, *args):
+        if self.store.get(key) == owner:
+            if args:
+                self.store[key] = args[0]
+            else:
+                self.store.pop(key)
 
     async def delete(self, key):
         self.store.pop(key, None)
@@ -34,6 +43,13 @@ class FakeRedis:
 def _make_app(redis) -> FastAPI:
     app = FastAPI()
     app.add_middleware(IdempotencyMiddleware, ttl_s=3600, enabled=True)
+
+    @app.middleware("http")
+    async def identity(request, call_next):
+        request.state.tenant_id = request.headers.get("tenant", "workspace") or None
+        request.state.user_id = request.headers.get("user", "user")
+        return await call_next(request)
+
     app.state.redis = redis
     app.state.counter = {"n": 0}
 
@@ -99,3 +115,33 @@ async def test_passthrough_when_no_redis():
         await ac.post("/charge", headers={"Idempotency-Key": "abc"})
         await ac.post("/charge", headers={"Idempotency-Key": "abc"})
     assert app.state.counter["n"] == 2
+
+
+async def test_identity_and_lease():
+    redis = FakeRedis()
+    app = _make_app(redis)
+    async with await _client(app) as ac:
+        for user, tenant in [("1", ""), ("1", ""), ("1", "a"), ("2", "a")]:
+            await ac.post(
+                "/charge", headers={"Idempotency-Key": "abc", "user": user, "tenant": tenant}
+            )
+    assert app.state.counter["n"] == 4
+    assert 60 <= redis.lease_seconds <= 120
+
+
+async def test_oversized_body_remains_streaming():
+    from starlette.responses import StreamingResponse
+
+    from app.middleware.idempotency import _MAX_CACHED_BODY
+
+    consumed = []
+
+    async def chunks():
+        yield b"x" * (_MAX_CACHED_BODY + 1)
+        consumed.append(True)
+        yield b"tail"
+
+    response = StreamingResponse(chunks())
+    assert await IdempotencyMiddleware._read_body(response) is None
+    assert not consumed
+    assert b"".join([c async for c in response.body_iterator]).endswith(b"tail")

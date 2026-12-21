@@ -156,6 +156,12 @@ class ApiMinuteMetricsMiddleware(BaseHTTPMiddleware):
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
 
+    async def drain(self, app) -> None:
+        await asyncio.gather(*self._tasks, return_exceptions=True)
+        await self.flush_closed(
+            app.state.db, self._clock() + self._flush_delay + timedelta(minutes=1)
+        )
+
     async def flush_closed(self, db, now: datetime) -> int:
         """Write every closed minute; never raises, and drops minutes it could not write."""
         keys = self._closed(now)

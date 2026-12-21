@@ -311,6 +311,11 @@ async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
     try:
         yield
     finally:
+        middleware = fastapi_app.middleware_stack
+        while middleware is not None:
+            if isinstance(middleware, (ApiMinuteMetricsMiddleware, UsageMeteringMiddleware)):
+                await middleware.drain(fastapi_app)
+            middleware = getattr(middleware, "app", None)
         await ai_service.aclose()
         if leader_task is not None:
             leader_task.cancel()

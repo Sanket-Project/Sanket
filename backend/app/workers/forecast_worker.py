@@ -121,6 +121,7 @@ async def startup(ctx: dict) -> None:
 
 
 async def shutdown(ctx: dict) -> None:
+    await ctx["realtime"].shutdown()
     await ctx["ai"].aclose()
     await ctx["http"].aclose()
     await ctx["db"].close()

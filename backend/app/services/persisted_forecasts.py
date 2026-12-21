@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import secrets
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+import httpx
 import structlog
 from fastapi import HTTPException
 from sqlalchemy import select, text
@@ -19,6 +21,19 @@ from app.models.forecast import ForecastRun
 from app.services.decision_builder import latest_completed_run
 
 log = structlog.get_logger(__name__)
+
+
+async def post_forecast(client, url: str, **kwargs):
+    """Retry only explicit overload or connection failure, using the same refresh ID."""
+    for attempt in range(3):
+        try:
+            response = await client.post(url, **kwargs)
+            if response.status_code != 503 or attempt == 2:
+                return response
+        except (httpx.ConnectError, httpx.ConnectTimeout):
+            if attempt == 2:
+                raise
+        await asyncio.sleep(0.25 * (2**attempt) + secrets.randbelow(200) / 1000)
 
 
 async def refresh_status(session, tenant_id, industry) -> dict | None:
@@ -428,14 +443,17 @@ async def execute_baseline_refresh(ctx: dict, refresh_id: str, tenant_id: str) -
     async def heartbeat():
         while True:
             await asyncio.sleep(20)
-            async with db.session(tenant_id) as session:
-                await session.execute(
-                    text(
-                        "UPDATE forecast_refreshes SET updated_at=clock_timestamp() "
-                        "WHERE id=:r AND tenant_id=:t AND status='running'"
-                    ),
-                    {"r": rid, "t": tid},
-                )
+            try:
+                async with db.session(tenant_id) as session:
+                    await session.execute(
+                        text(
+                            "UPDATE forecast_refreshes SET updated_at=clock_timestamp() "
+                            "WHERE id=:r AND tenant_id=:t AND status='running'"
+                        ),
+                        {"r": rid, "t": tid},
+                    )
+            except Exception as exc:
+                log.warning("forecast.heartbeat.failed", error=type(exc).__name__)
 
     pulse = asyncio.create_task(heartbeat())
     run_id = job["base_run_id"] if job["operation"] == "split" else None
@@ -454,7 +472,8 @@ async def execute_baseline_refresh(ctx: dict, refresh_id: str, tenant_id: str) -
                     {"t": tid, "i": job["industry"], "refresh": refresh_id},
                 )
         if run_id is None:
-            response = await ctx["http"].post(
+            response = await post_forecast(
+                ctx["http"],
                 f"{settings.ml_api_url.rstrip('/')}/forecast",
                 json={
                     "tenant_id": tenant_id,
