@@ -134,12 +134,19 @@ async def _open(provider: str, dsn: str):
         raise SqlSourceError(f"Could not connect: {exc}") from exc
     # Numeric host prevents a driver from doing a second, attacker-controlled
     # DNS lookup. TLS still checks the customer's original DNS name.
+    options: dict = {"ssl": ConnectorTLSContext(host)}
+    if provider == "postgres":
+        options["server_settings"] = {
+            "statement_timeout": str(_QUERY_TIMEOUT_S * 1000),
+            "idle_in_transaction_session_timeout": "60000",
+        }
     return create_async_engine(
         url.set(host=address),
         pool_pre_ping=True,
         pool_size=1,
         max_overflow=0,
-        connect_args={"ssl": ConnectorTLSContext(host)},
+        pool_recycle=1800,
+        connect_args=options,
     )
 
 

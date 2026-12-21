@@ -86,6 +86,8 @@ def clear_cache() -> None:
 async def execute_read_only(engine, sql: str, params: dict[str, Any]) -> list[dict[str, Any]]:
     async with engine.begin() as conn:
         await conn.execute(text("SET TRANSACTION READ ONLY"))
+        # Transaction pooling cannot rely on startup parameters.
+        await conn.execute(text("SET LOCAL statement_timeout = '15s'"))
         return [dict(row) for row in (await conn.execute(text(sql), params)).mappings()]
 
 

@@ -13,6 +13,8 @@ from sqlalchemy.exc import DBAPIError
 from app.config import get_settings
 from app.core.database import Database
 
+pytestmark = pytest.mark.usefixtures("setup_schema")
+
 
 def _database(timeout_ms: int) -> Database:
     return Database(get_settings().model_copy(update={"db_statement_timeout_ms": timeout_ms}))
@@ -50,10 +52,11 @@ async def test_timeout_is_local_to_the_transaction():
     db = _database(100)
     try:
         async with db.session() as session:
+            await session.execute(text("SET LOCAL statement_timeout = 250"))
             setting = await session.scalar(text("SHOW statement_timeout"))
-        assert setting == "100ms"
+        assert setting == "250ms"
         async with db._engine.connect() as raw:
-            assert await raw.scalar(text("SHOW statement_timeout")) != "100ms"
+            assert await raw.scalar(text("SHOW statement_timeout")) == "100ms"
     finally:
         await db.close()
 

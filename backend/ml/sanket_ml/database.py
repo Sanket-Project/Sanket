@@ -17,4 +17,13 @@ def ml_engine(settings: MLSettings) -> Engine:
 @lru_cache(maxsize=4)
 def _pool(pid: int, url: str, size: int, overflow: int) -> Engine:
     # Key on pid as well so a fork cannot reuse a parent connection.
-    return create_engine(url, pool_size=size, max_overflow=overflow, pool_pre_ping=True)
+    return create_engine(
+        url,
+        pool_size=size,
+        max_overflow=overflow,
+        pool_pre_ping=True,
+        pool_recycle=1800,
+        connect_args={
+            "options": "-c statement_timeout=120000 -c idle_in_transaction_session_timeout=300000"
+        },
+    )

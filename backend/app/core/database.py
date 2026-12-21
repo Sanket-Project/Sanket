@@ -134,12 +134,28 @@ class Database:
                 "statement_cache_size": 0,
                 "prepared_statement_cache_size": 0,
             }
+        else:
+            # PgBouncer transaction pools may reject custom startup parameters.
+            # Keep transaction-local limits in session() for that mode.
+            connect_args["server_settings"] = {
+                "statement_timeout": str(settings.db_statement_timeout_ms),
+                "idle_in_transaction_session_timeout": str(
+                    settings.db_idle_in_transaction_timeout_ms
+                ),
+            }
+        platform_args = connect_args.copy()
+        if "server_settings" in connect_args:
+            platform_args["server_settings"] = {
+                **connect_args["server_settings"],
+                "statement_timeout": str(min(settings.db_statement_timeout_ms or 15000, 15000)),
+            }
         self._engine: AsyncEngine = create_async_engine(
             settings.database_url,
             pool_size=settings.db_pool_size,
             max_overflow=settings.db_max_overflow,
             pool_timeout=settings.db_pool_timeout,
             pool_pre_ping=True,
+            pool_recycle=1800,
             echo=settings.db_echo,
             # SQL errors in logs and tracebacks name the statement, never the
             # bound values (customer data, tokens) — audit 2026-12-15, P2-5.
@@ -157,6 +173,7 @@ class Database:
             create_async_engine(
                 settings.scheduler_database_url,
                 pool_pre_ping=True,
+                pool_recycle=1800,
                 pool_size=1,
                 max_overflow=0,
                 hide_parameters=True,
@@ -171,10 +188,11 @@ class Database:
             create_async_engine(
                 settings.platform_database_url,
                 pool_pre_ping=True,
+                pool_recycle=1800,
                 pool_size=2,
                 max_overflow=0,
                 hide_parameters=True,
-                connect_args=connect_args,
+                connect_args=platform_args,
             )
             if settings.enable_platform_pool and settings.platform_database_url
             else None

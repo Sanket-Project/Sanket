@@ -235,7 +235,16 @@ def _link_firebase(
 
 async def _run(args: argparse.Namespace, url: str) -> None:
     slug = get_settings().platform_operator_tenant_slug
-    engine = create_async_engine(url)
+    engine = create_async_engine(
+        url,
+        pool_recycle=1800,
+        connect_args={
+            "server_settings": {
+                "statement_timeout": "15000",
+                "idle_in_transaction_session_timeout": "300000",
+            }
+        },
+    )
     try:
         async with engine.begin() as conn:
             if args.command == "create-operator-workspace":
