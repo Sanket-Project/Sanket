@@ -17,6 +17,7 @@ spec:
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
+        fsGroup: 1000
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: api
@@ -24,6 +25,7 @@ spec:
           imagePullPolicy: IfNotPresent
           ports: [{ name: http, containerPort: 8000 }]
           env:
+            - { name: PROMETHEUS_MULTIPROC_DIR, value: /tmp/sanket-prom }
             - { name: WORKERS, value: "2" }
             - { name: DB_PGBOUNCER_MODE, value: "true" }
             - { name: APP_ENV, value: production }
@@ -88,11 +90,14 @@ spec:
             readOnlyRootFilesystem: true
             capabilities: { drop: [ALL] }
           volumeMounts:
+            - { name: metrics, mountPath: /tmp/sanket-prom }
             - { name: tmp, mountPath: /tmp }
             # Firebase service-account JSON (read-only). optional:true so the
             # pod still starts when only Workload Identity / project-id is used.
             - { name: firebase-credentials, mountPath: /var/run/secrets/firebase, readOnly: true }
       volumes:
+        - name: metrics
+          emptyDir: { medium: Memory, sizeLimit: 32Mi }
         - name: tmp
           emptyDir: {}
         - name: firebase-credentials

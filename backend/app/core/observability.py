@@ -9,6 +9,7 @@ We expose:
 
 from __future__ import annotations
 
+import os
 import time
 from collections.abc import Awaitable, Callable
 
@@ -21,6 +22,7 @@ from prometheus_client import (
     Gauge,
     Histogram,
     generate_latest,
+    multiprocess,
 )
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import PlainTextResponse
@@ -32,6 +34,25 @@ log = structlog.get_logger(__name__)
 # Dedicated registry so we can run multiple workers without clashing on the
 # default global registry's metrics during test runs.
 REGISTRY = CollectorRegistry(auto_describe=True)
+
+
+def render_metrics() -> bytes:
+    if not os.environ.get("PROMETHEUS_MULTIPROC_DIR"):
+        return generate_latest(REGISTRY)
+    registry = CollectorRegistry()
+    multiprocess.MultiProcessCollector(registry)
+    return generate_latest(registry)
+
+
+def worker_exit() -> None:
+    if os.environ.get("PROMETHEUS_MULTIPROC_DIR"):
+        # Windows cannot unlink a live mmap. Clear this worker's live
+        # value before exit there. Linux pods can remove the file directly.
+        if os.name == "nt":
+            http_in_flight.set(0)
+        else:
+            multiprocess.mark_process_dead(os.getpid())
+
 
 http_requests_total = Counter(
     "sanket_http_requests_total",
@@ -49,6 +70,7 @@ http_request_duration_seconds = Histogram(
 http_in_flight = Gauge(
     "sanket_http_in_flight_requests",
     "Requests currently being processed.",
+    multiprocess_mode="livesum",
     registry=REGISTRY,
 )
 
@@ -154,7 +176,7 @@ def configure_observability(app: FastAPI, settings: Settings) -> None:
                 note="Set METRICS_TOKEN to protect this endpoint",
             )
             return Response(status_code=403, content="Forbidden: METRICS_TOKEN not configured")
-        return PlainTextResponse(generate_latest(REGISTRY), media_type=CONTENT_TYPE_LATEST)
+        return PlainTextResponse(render_metrics(), media_type=CONTENT_TYPE_LATEST)
 
     # OpenTelemetry — only enabled when the OTLP endpoint is set so dev
     # environments without a collector don't pay the cost.

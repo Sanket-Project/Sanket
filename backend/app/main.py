@@ -17,7 +17,7 @@ from app.core.error_tracking import init_error_tracking
 from app.core.exceptions import SanketBaseError
 from app.core.industry_scope import require_industry
 from app.core.logging import configure_logging
-from app.core.observability import configure_observability
+from app.core.observability import configure_observability, worker_exit
 from app.middleware.api_minute_metrics import ApiMinuteMetricsMiddleware, maybe_prune
 from app.middleware.body_limit import BodyLimitMiddleware
 from app.middleware.idempotency import IdempotencyMiddleware
@@ -313,6 +313,7 @@ async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
         if fastapi_app.state.redis is not None:
             await fastapi_app.state.redis.aclose()
         await db.close()
+        worker_exit()
         log.info("shutdown.complete")
 
 

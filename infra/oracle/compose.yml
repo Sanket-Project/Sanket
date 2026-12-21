@@ -100,6 +100,9 @@ services:
     environment:
       <<: *backend-env
       WORKERS: "2"
+      PROMETHEUS_MULTIPROC_DIR: /tmp/sanket-prom
+    tmpfs:
+      - /tmp/sanket-prom:uid=1000,gid=1000,mode=0700,size=32m
     volumes:
       - ./secrets/firebase.json:/run/secrets/firebase.json:ro
     depends_on:
