@@ -47,9 +47,7 @@ def test_every_header_value_is_one_line() -> None:
 
 
 def test_the_csp_names_every_directive_it_needs() -> None:
-    (csp,) = [
-        v for v in re.findall(r'add_header\s+Content-Security-Policy\s+"([^"]*)"', _conf())
-    ]
+    (csp,) = re.findall(r'add_header\s+Content-Security-Policy\s+"([^"]*)"', _conf())
     for directive in (
         "default-src 'self'",
         "object-src 'none'",
@@ -61,8 +59,12 @@ def test_the_csp_names_every_directive_it_needs() -> None:
 
 
 def test_no_location_drops_the_server_security_headers() -> None:
-    offenders = [b.strip().splitlines()[0] for b in _blocks(_conf(), "location") if "add_header" in b]
-    assert offenders == [], f"add_header inside these locations drops the server headers: {offenders}"
+    offenders = [
+        b.strip().splitlines()[0] for b in _blocks(_conf(), "location") if "add_header" in b
+    ]
+    assert offenders == [], (
+        f"add_header inside these locations drops the server headers: {offenders}"
+    )
 
 
 def test_hashed_assets_are_immutable_and_the_runtime_config_is_not() -> None:
