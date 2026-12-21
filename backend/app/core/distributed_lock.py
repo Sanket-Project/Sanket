@@ -91,34 +91,37 @@ class RedisLeaderLock:
         if self._redis is None:
             self._held = True
             return True
+        self._deadline = asyncio.get_running_loop().time() + self._ttl_ms / 1000
         try:
-            won = await self._redis.set(self._key, self._identity, nx=True, px=self._ttl_ms)
+            async with asyncio.timeout_at(self._deadline):
+                won = await self._redis.set(self._key, self._identity, nx=True, px=self._ttl_ms)
         except Exception as exc:
-            # Fail safe: if Redis is unreachable we'd rather run the loop than
-            # silently stop all background work. Duplicate work is recoverable;
-            # a stalled pipeline is not.
-            log.warning("leader_lock.acquire.error", lock=self._name, error=str(exc))
-            self._held = True
-            return True
-        self._held = bool(won)
+            log.warning("leader_lock.acquire.error", lock=self._name, error=type(exc).__name__)
+            won = False
+        self._held = bool(won) and asyncio.get_running_loop().time() < self._deadline
         return self._held
 
     async def _renew_loop(self) -> None:
-        while self._held:
-            await asyncio.sleep(self._renew_interval_s)
-            if self._redis is None:
-                continue
-            try:
-                ok = await self._redis.eval(
-                    _RENEW_LUA, 1, self._key, self._identity, str(self._ttl_ms)
-                )
-                if not ok:
-                    # Lost the lease (expired + taken by another replica).
-                    log.warning("leader_lock.lost", lock=self._name)
-                    self._held = False
-                    return
-            except Exception as exc:
-                log.warning("leader_lock.renew.error", lock=self._name, error=str(exc))
+        loop = asyncio.get_running_loop()
+        try:
+            while self._held:
+                async with asyncio.timeout_at(self._deadline):
+                    await asyncio.sleep(self._renew_interval_s)
+                    started = loop.time()
+                    if started >= self._deadline:
+                        break
+                    ok = await self._redis.eval(
+                        _RENEW_LUA, 1, self._key, self._identity, str(self._ttl_ms)
+                    )
+                    if not ok or loop.time() >= self._deadline:
+                        break
+                    self._deadline = started + self._ttl_ms / 1000
+        except Exception as exc:
+            log.warning("leader_lock.renew.error", lock=self._name, error=type(exc).__name__)
+        except asyncio.CancelledError:
+            raise
+        self._held = False
+        log.warning("leader_lock.lost", lock=self._name)
 
     def start_renewing(self) -> None:
         """Begin the background renew loop (call after a successful acquire)."""
@@ -164,13 +167,16 @@ async def run_as_leader(
             continue
         log.info("leader_lock.acquired", lock=name, identity=lock._identity)
         lock.start_renewing()
+        work = asyncio.create_task(coro_factory())
         try:
-            await coro_factory()
-        except asyncio.CancelledError:
-            await lock.release()
-            raise
+            if lock._renew_task is not None:
+                await asyncio.wait({work, lock._renew_task}, return_when=asyncio.FIRST_COMPLETED)
+            if lock._renew_task is None or work.done():
+                await work
         except Exception as exc:
-            log.error("leader_lock.guarded_task.error", lock=name, error=str(exc))
+            log.error("leader_lock.guarded_task.error", lock=name, error=type(exc).__name__)
         finally:
+            work.cancel()
+            await asyncio.gather(work, return_exceptions=True)
             await lock.release()
         await asyncio.sleep(retry_interval_s)

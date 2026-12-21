@@ -173,12 +173,12 @@ async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
         """Runs only while this replica holds the leader lease."""
         from app.services import webhooks as wh
 
-        if settings.signal_pipeline_enabled:
-            await signal_pipeline.start()
-        if settings.shopify_poll_enabled:
-            await shopify_poller.start()
-        log.info("leader.singletons.started")
         try:
+            if settings.signal_pipeline_enabled:
+                await signal_pipeline.start()
+            if settings.shopify_poll_enabled:
+                await shopify_poller.start()
+            log.info("leader.singletons.started")
             # The webhook-retry tick doubles as the leader heartbeat: while we
             # hold the lease we keep ticking; losing the lease ends the loop and
             # `run_as_leader` releases + re-contends.
@@ -235,15 +235,18 @@ async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
             await shopify_poller.stop()
             log.info("leader.singletons.stopped")
 
-    leader_task: asyncio.Task | None = asyncio.create_task(
-        run_as_leader(
-            redis_client,
+    async def supervise_singletons() -> None:
+        while settings.redis_url and fastapi_app.state.redis is None:
+            await asyncio.sleep(5)
+        await run_as_leader(
+            fastapi_app.state.redis,
             "background-singletons",
             _run_singletons,
             ttl_s=settings.worker_leader_lock_ttl_s,
             renew_interval_s=settings.worker_leader_renew_interval_s,
         )
-    )
+
+    leader_task = asyncio.create_task(supervise_singletons())
     fastapi_app.state.leader_task = leader_task
 
     healthy = await db.healthcheck()

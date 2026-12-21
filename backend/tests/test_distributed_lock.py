@@ -94,3 +94,71 @@ async def test_run_as_leader_runs_guarded_work_then_can_be_cancelled():
         await task
     # Lease released on cancellation so a standby can take over.
     assert redis.store.get("sanket:leader:job") is None
+
+
+async def test_redis_error_does_not_elect_a_leader():
+    from unittest.mock import AsyncMock
+
+    redis = AsyncMock()
+    redis.set.side_effect = ConnectionError
+    assert not await RedisLeaderLock(redis, "test").acquire()
+
+
+@pytest.mark.parametrize("outage", [False, True])
+async def test_lost_lease_cancels_guarded_work(outage):
+    redis = FakeRedis()
+    stopped = asyncio.Event()
+
+    async def work():
+        try:
+            redis.store.clear()
+            if outage:
+                from unittest.mock import AsyncMock
+
+                redis.eval = AsyncMock(side_effect=ConnectionError)
+            await asyncio.sleep(20)
+        finally:
+            stopped.set()
+
+    task = asyncio.create_task(run_as_leader(redis, "loop", work, ttl_s=1, renew_interval_s=0.02))
+    try:
+        await asyncio.wait_for(stopped.wait(), 1.5)
+    finally:
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+
+async def test_two_digest_workers_send_once(monkeypatch, make_tenant):
+    from datetime import date
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from app.config import get_settings
+    from app.core.database import Database
+    from app.workers import whatsapp_digest as worker
+
+    tenant = await make_tenant()
+    db = Database(get_settings())
+
+    async def send(*args, **kwargs):
+        await asyncio.sleep(0.2)
+        return [SimpleNamespace(success=True)]
+
+    monkeypatch.setattr(
+        worker.digest_svc,
+        "build_digest",
+        AsyncMock(return_value=SimpleNamespace(is_empty=False, items=[])),
+    )
+    monkeypatch.setattr(worker.digest_svc, "render_text", lambda d: "test")
+    monkeypatch.setattr(worker.wa, "get_provider", lambda *a: SimpleNamespace(name="test"))
+    monkeypatch.setattr(worker.wa, "send_all", AsyncMock(side_effect=send))
+    args = (db, None, tenant, SimpleNamespace(recipients=["test"]), date.today(), None)
+    try:
+        results = await asyncio.gather(
+            worker._send_for_tenant(*args), worker._send_for_tenant(*args)
+        )
+        assert sum(results) == 1
+        worker.wa.send_all.assert_awaited_once()
+    finally:
+        await db.close()
