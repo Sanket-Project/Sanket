@@ -17,15 +17,25 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: astral-sh/setup-uv@v6
         with:
+          version: "0.10.11"
           python-version: ${{ env.PYTHON_VERSION }}
-          cache: pip
-      - name: Install (CPU torch + ML deps)
+          enable-cache: true
+          cache-dependency-glob: backend/ml/uv.lock
+      - name: Install locked environment with the production CPU wheel
         run: |
-          pip install --extra-index-url https://download.pytorch.org/whl/cpu "torch==2.6.*"
-          pip install ".[dev]"
+          uv lock --check
+          # Skip the CUDA dependency tree bundled with PyPI Torch.
+          skip=(--no-install-package torch)
+          while read -r pkg; do skip+=(--no-install-package "$pkg"); done < <(
+            python -c 'import tomllib; print(*[p["name"] for p in tomllib.load(open("uv.lock","rb"))["package"] if p["name"].startswith(("cuda-", "nvidia-", "triton"))], sep=chr(10))'
+          )
+          uv sync --frozen --extra dev "${skip[@]}"
+          echo 'torch @ https://download-r2.pytorch.org/whl/cpu/torch-2.12.1%2Bcpu-cp312-cp312-manylinux_2_28_x86_64.whl --hash=sha256:ae4bb28409f5370852bd71af221066236c38d647f780d9b0a7240c330a9c12df' > "$RUNNER_TEMP/cpu.txt"
+          uv pip install --require-hashes --no-deps -r "$RUNNER_TEMP/cpu.txt"
+          uv run --no-sync python -c 'import torch; assert torch.__version__.split("+")[0]=="2.12.1" and torch.version.cuda is None'
       - name: Ruff
-        run: ruff check sanket_ml
+        run: uv run --no-sync ruff check sanket_ml
       - name: Pytest
-        run: pytest -q --maxfail=1
+        run: uv run --no-sync pytest -q --maxfail=1

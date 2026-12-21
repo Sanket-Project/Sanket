@@ -29,3 +29,18 @@ def test_gate_requires_current_success(conclusion):
     assert gate["successful"]([passed, latest], "a" * 40) == (conclusion == "success")
     assert not gate["successful"]([], "a" * 40)
     assert not gate["successful"]([passed], "b" * 40)
+
+
+def test_ml_ci_matches_cpu_wheel():
+    import tomllib
+
+    ml = ROOT / "backend/ml"
+    packages = tomllib.loads((ml / "uv.lock").read_text())["package"]
+    assert [p["version"] for p in packages if p["name"] == "torch"] == ["2.12.1"]
+    workflow = (CI / "ml-ci.yml").read_text()
+    assert "uv sync --frozen" in workflow
+    assert "uv run --no-sync pytest" in workflow
+    assert "torch==2.6" not in workflow
+    recipe = (ml / "Dockerfile").read_text()
+    assert "torch-2.12.1" in workflow
+    assert recipe.split("amd64) cpu_arch=x86_64; cpu_hash=")[1].split()[0] in workflow
