@@ -31,7 +31,7 @@ from sqlalchemy.ext.asyncio import (
 )
 from sqlalchemy.orm import DeclarativeBase
 
-from app.config import Settings, get_settings
+from app.config import Settings
 
 log = structlog.get_logger(__name__)
 
@@ -536,13 +536,12 @@ class Database:
 # ─────────────────────────────────────────────────────────────────────────
 
 
-async def seed_database_if_empty() -> None:
-    """Seed a dev tenant and reconcile its required local accounts.
+async def seed_database_if_empty(db: Database) -> None:
+    """Create local login accounts only on a development database."""
+    settings = db._settings
+    if not settings.is_development:
+        return
 
-    Idempotent: creates the tenant on a fresh database, then independently
-    ensures the public sandbox viewer exists.  The reconciliation step matters
-    for long-lived databases created before the sandbox account was introduced.
-    """
     import uuid
 
     from sqlalchemy import select
@@ -551,72 +550,49 @@ async def seed_database_if_empty() -> None:
     from app.models.enums import IndustryCode, TenantStatus, TenantTier, UserRole
     from app.models.tenant import Tenant, User
 
-    settings = get_settings()
-    db = Database(settings)
+    seed_id = await db.lookup_tenant("slug", "sanket-dev") or uuid.uuid4()
+    async with db.session(str(seed_id)) as session:
+        existing = await session.scalar(select(Tenant).where(Tenant.slug == "sanket-dev"))
+        if existing is not None:
+            tenant_id = existing.id
+            log.info("database.seed.tenant_exists", slug="sanket-dev")
+        else:
+            log.info("database.seed.start")
+            tenant_id = seed_id
+            tenant = Tenant(
+                id=tenant_id,
+                slug="sanket-dev",
+                display_name="SANKET Dev Tenant",
+                tier=TenantTier.growth,
+                status=TenantStatus.active,
+                industry=IndustryCode.fashion,
+                max_skus=999999,
+                max_users=50,
+                data_retention_days=1825,
+            )
+            session.add(tenant)
 
-    try:
-        seed_id = await db.lookup_tenant("slug", "sanket-dev") or uuid.uuid4()
-        async with db.session(str(seed_id)) as session:
-            existing = await session.scalar(select(Tenant).where(Tenant.slug == "sanket-dev"))
-            if existing is not None:
-                tenant_id = existing.id
-                log.info("database.seed.tenant_exists", slug="sanket-dev")
-            else:
-                log.info("database.seed.start")
-                tenant_id = seed_id
-                tenant = Tenant(
-                    id=tenant_id,
-                    slug="sanket-dev",
-                    display_name="SANKET Dev Tenant",
-                    tier=TenantTier.growth,
-                    status=TenantStatus.active,
-                    industry=IndustryCode.fashion,
-                    max_skus=999999,
-                    max_users=50,
-                    data_retention_days=1825,
+            pwd = hash_password("Dev@Sanket2024!", settings)
+            session.add(
+                User(
+                    id=uuid.uuid4(),
+                    tenant_id=tenant_id,
+                    email="owner@sanket-dev.com",
+                    password_hash=pwd,
+                    full_name="Platform Owner",
+                    role=UserRole.owner,
+                    is_active=True,
                 )
-                session.add(tenant)
-
-                pwd = hash_password("Dev@Sanket2024!", settings)
-                session.add(
-                    User(
-                        id=uuid.uuid4(),
-                        tenant_id=tenant_id,
-                        email="owner@sanket-dev.com",
-                        password_hash=pwd,
-                        full_name="Platform Owner",
-                        role=UserRole.owner,
-                        is_active=True,
-                    )
+            )
+            session.add(
+                User(
+                    id=uuid.uuid4(),
+                    tenant_id=tenant_id,
+                    email="admin@sanket-dev.com",
+                    password_hash=pwd,
+                    full_name="Platform Admin",
+                    role=UserRole.admin,
+                    is_active=True,
                 )
-                session.add(
-                    User(
-                        id=uuid.uuid4(),
-                        tenant_id=tenant_id,
-                        email="admin@sanket-dev.com",
-                        password_hash=pwd,
-                        full_name="Platform Admin",
-                        role=UserRole.admin,
-                        is_active=True,
-                    )
-                )
-                log.info("database.seed.completed", tenant_id=str(tenant_id))
-
-        # The public sandbox account is NOT seeded here any more. It used to be
-        # created inside this development tenant, which is what put anonymous
-        # visitors in it; migration 0020 owns the dedicated `sandbox` workspace
-        # and its viewer account instead. Re-adding a block here that keys off
-        # `settings.sandbox_email` would recreate the demo user in the dev
-        # tenant and quietly undo that.
-        #
-        # The security invariant it enforced — publicly mintable means
-        # viewer-only and passwordless — is asserted by
-        # `tests/test_industry_migration.py::test_sandbox_user_is_a_viewer`.
-
-        # NOTE: demo product/SKU/inventory catalog seeding has been intentionally
-        # removed. A fresh database now starts with an empty catalog so the app is
-        # exercised against real data only (load via CSV upload or a connector).
-        # Only the dev tenant + login users + industry profiles are seeded above,
-        # which are required for local authentication.
-    finally:
-        await db.close()
+            )
+            log.info("database.seed.completed", tenant_id=str(tenant_id))

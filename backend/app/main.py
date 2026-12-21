@@ -261,9 +261,10 @@ async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
                 # Self-healing backstop so a long-lived replica never runs out of
                 # range partitions between CronJob ticks (best-effort, never fatal).
                 await db.maintain_partitions()
-                from app.core.database import seed_database_if_empty
+                if settings.is_development:
+                    from app.core.database import seed_database_if_empty
 
-                await seed_database_if_empty()
+                    await seed_database_if_empty(db)
                 log.info("startup.db_initialization.complete")
             except Exception as exc:
                 log.error("startup.db_initialization.failed", error=str(exc))

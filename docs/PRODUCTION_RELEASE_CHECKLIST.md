@@ -111,3 +111,10 @@ privileged, they will (correctly) refuse to start — go back to step 1.
 - Backend logs show `database.rls_check.ok` (not `rls_check.unenforced`).
 - A cross-tenant probe returns no foreign rows.
 - Backups: confirm the nightly CronJob produced an object in the S3 bucket.
+
+### Check for development accounts before release
+
+Using the database operator's read-only maintenance session with visibility across tenants, run
+`SELECT id, status FROM tenants WHERE slug = 'sanket-dev';`.
+Expect zero rows. Halt release on any match, investigate access and revoke exposed
+credentials under incident response. Preserve the tenant and audit history for review.
