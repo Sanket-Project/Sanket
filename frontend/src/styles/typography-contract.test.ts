@@ -23,12 +23,13 @@ describe("application typography contract", () => {
     expect(workspace).toContain("line-height: 1.4");
   });
   it("loads the three approved families once from the document head", () => {
-    const fontStylesheets = html.match(/href="https:\/\/fonts\.googleapis\.com\/css2\?[^"]+"/g) ?? [];
-
-    expect(fontStylesheets).toHaveLength(1);
-    expect(fontStylesheets[0]).toContain("family=DM+Mono");
-    expect(fontStylesheets[0]).toContain("family=DM+Sans");
-    expect(fontStylesheets[0]).toContain("family=DM+Serif+Display");
+    const head = html.split("</head>")[0];
+    expect(head.match(/href="\/fonts\/dm\.css"/g)).toHaveLength(1);
+    const fonts = readFileSync("public/fonts/dm.css", "utf8");
+    expect(fonts).not.toMatch(/https?:\/\//);
+    for (const family of ["DM Mono", "DM Sans", "DM Serif Display"]) {
+      expect(fonts).toContain("font-family: '" + family + "'");
+    }
   });
 
   it("uses DM Sans for UI, DM Serif Display for headings, and DM Mono for data", () => {

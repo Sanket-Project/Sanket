@@ -36,6 +36,7 @@ describe("landing typography", () => {
 
   it("loads fonts from the document head, not an inline @import", () => {
     expect(page).not.toMatch(/@import url\('https:\/\/fonts\.googleapis\.com/);
-    expect(html).toMatch(/fonts\.googleapis\.com/);
+    expect(html).not.toMatch(/fonts\.(googleapis|gstatic)\.com/);
+    expect(html.split("</head>")[0]).toContain('href="/fonts/dm.css"');
   });
 });
