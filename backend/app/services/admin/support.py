@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import get_settings
 from app.core.platform_authz import PlatformAccessError, PlatformPrincipal
 from app.schemas.admin import OpenSupportSessionIn, SupportSessionEndedOut, SupportSessionOut
-from app.services.admin.audit import record_tenant_mutation
+from app.services.admin.audit import record_best_effort, record_tenant_mutation
 from app.services.admin.tenant_scope import bind_tenant, tenant_session
 
 _OPEN = text(
@@ -75,6 +75,16 @@ async def open_session(
 ) -> SupportSessionOut:
     cap = get_settings().platform_support_session_max_minutes
     if body.duration_minutes > cap:
+        await record_best_effort(
+            request.app.state.db,
+            actor_user_id=principal.user_id,
+            tenant_id=tenant_id,
+            action="platform.support_session.open",
+            target_type="support_session",
+            outcome="denied",
+            detail={"reason": "duration_exceeded", "duration_minutes": body.duration_minutes},
+            request=request,
+        )
         raise HTTPException(status_code=422, detail=f"Support sessions last at most {cap} minutes")
     async with tenant_session(request, tenant_id) as (session, ref):
         try:

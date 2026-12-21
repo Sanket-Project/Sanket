@@ -103,7 +103,7 @@ class TenantContextMiddleware(BaseHTTPMiddleware):
                 # Dev-token path is pure-CPU JWT decode — no need to offload.
                 identity = get_verifier().verify(token)
         except TokenVerificationError as exc:
-            log.info("auth.token.rejected", error=str(exc))
+            log.info("auth.token.rejected", error=type(exc).__name__)
             return self._unauthorized("Token is invalid or has expired", request_id)
 
         try:

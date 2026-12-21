@@ -18,6 +18,7 @@ from sqlalchemy import text
 from app.config import get_settings
 from app.services.admin import audit as platform_audit
 from app.services.admin.audit import PlatformActor
+from app.services.admin.tenant_scope import bind_tenant
 
 PERMISSIONS: Final[dict[str, frozenset[str]]] = {
     "platform:read": frozenset({"support", "admin", "super_admin"}),
@@ -170,6 +171,20 @@ async def require_support_session(
             .mappings()
             .first()
         )
+        customer = await bind_tenant(session, tenant_id)
+        await platform_audit.record_platform_event(
+            session,
+            actor_user_id=principal.user_id,
+            action="platform.support.read",
+            target_type="support_session",
+            target_id=str(row["session_id"]) if row else None,
+            tenant_id=tenant_id,
+            outcome="success" if row and customer else "denied",
+            detail={"route": getattr(request.scope.get("route"), "path", "unknown")},
+            request=request,
+        )
+    if customer is None:
+        raise HTTPException(status_code=404, detail="Not Found")
     if row is None:
         raise PlatformAccessError("A support session is required", "support_session_required")
     return SupportGrant(session_id=row["session_id"], expires_at=row["expires_at"])

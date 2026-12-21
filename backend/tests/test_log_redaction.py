@@ -221,3 +221,8 @@ def test_socket_sign_in_tokens_never_reach_the_server_log(capsys):
     assert "WebSocket /ws?token=[redacted]" in out
     assert "member-token" not in out
     assert "other" not in out
+
+
+def test_contact_fields_are_redacted():
+    for key in ["phone", "email", "whatsapp", "full_name", "actor_email"]:
+        assert redact_secrets(None,"info",{key:"private"})[key]=="[redacted]"

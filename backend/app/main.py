@@ -223,7 +223,7 @@ async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
                     try:
                         await wh.retry_all_tenants(db)
                     except Exception as exc:
-                        log.error("webhook.retry_loop.error", error=str(exc))
+                        log.error("webhook.retry_loop.error", error=type(exc).__name__)
 
                 # The morning WhatsApp digest rides the same leader loop but on
                 # its own (much slower) cadence — the retry tick runs every 30s
@@ -239,7 +239,7 @@ async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
                                 db, settings, getattr(fastapi_app.state, "http", None)
                             )
                         except Exception as exc:
-                            log.error("whatsapp.digest_loop.error", error=str(exc))
+                            log.error("whatsapp.digest_loop.error", error=type(exc).__name__)
 
                 if settings.buying_sheet_send_worker_enabled:
                     now = asyncio.get_running_loop().time()
@@ -250,7 +250,7 @@ async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
 
                             await buying_sheet_send.tick(db, settings)
                         except Exception as exc:
-                            log.error("buying_sheet.send_loop.error", error=str(exc))
+                            log.error("buying_sheet.send_loop.error", error=type(exc).__name__)
 
                 await asyncio.sleep(settings.webhook_retry_interval_s)
         finally:
@@ -297,7 +297,7 @@ async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
                     await seed_database_if_empty(db)
                 log.info("startup.db_initialization.complete")
             except Exception as exc:
-                log.error("startup.db_initialization.failed", error=str(exc))
+                log.error("startup.db_initialization.failed", error=type(exc).__name__)
 
         asyncio.create_task(run_db_initialization())
 
@@ -497,7 +497,11 @@ def create_app() -> FastAPI:
 
     @app.exception_handler(Exception)
     async def generic_error_handler(request: Request, exc: Exception) -> JSONResponse:
-        log.exception("unhandled.exception", path=request.url.path, error=str(exc))
+        log.error(
+            "unhandled.exception",
+            route=getattr(request.scope.get("route"), "path", "__unmatched__"),
+            error=type(exc).__name__,
+        )
         return JSONResponse(
             status_code=500,
             content={"detail": "An unexpected error occurred"},

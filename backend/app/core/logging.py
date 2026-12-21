@@ -36,7 +36,17 @@ _QUERY_PARAM = re.compile(r"([?&])([A-Za-z0-9_.-]+)=([^&#\s\"']*)")
 
 def _is_secret_key(key: str) -> bool:
     name = key.lower().replace("-", "_")
-    return bool(_SECRET_WORDS.intersection(name.split("_"))) or name.endswith(_SECRET_SUFFIXES)
+    return bool(_SECRET_WORDS.intersection(name.split("_"))) or name.endswith(
+        (
+            *_SECRET_SUFFIXES,
+            "email",
+            "phone",
+            "whatsapp",
+            "full_name",
+            "phone_number",
+            "firebase_uid",
+        )
+    )
 
 
 def _redact_query_param(match: re.Match[str]) -> str:

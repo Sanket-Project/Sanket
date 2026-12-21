@@ -6,6 +6,7 @@ from structlog.testing import capture_logs
 from app.config import Settings
 
 STRONG = {
+    "ops_health_token": "unit-ops-health-only",
     "app_env": "production",
     # Pinned so an exported METRICS_ENABLED=false cannot hide the token check.
     "metrics_enabled": True,

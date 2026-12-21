@@ -121,3 +121,23 @@ async def test_nested_ids_from_another_tenant_are_404(
     assert (
         await platform_client.get(f"{base}/audit/not-a-number", headers=headers)
     ).status_code == 422
+
+
+async def test_gated_decisions_audited(
+    platform_client, platform_operator_headers, seed_customer, db_session
+):
+    from sqlalchemy import text
+
+    actor, headers = await platform_operator_headers()
+    customer = await seed_customer(skus=1)
+    url = _gated(customer)[1]
+    assert (await platform_client.get(url, headers=headers)).status_code == 403
+    await _open(platform_client, headers, customer.tenant_id)
+    assert (await platform_client.get(url, headers=headers)).status_code == 200
+    events = await db_session.scalars(
+        text(
+            "SELECT outcome FROM platform_audit_events WHERE action='platform.support.read' AND actor_user_id=:u AND tenant_id=:t ORDER BY id"
+        ),
+        {"u": actor, "t": customer.tenant_id},
+    )
+    assert list(events) == ["denied", "success"]

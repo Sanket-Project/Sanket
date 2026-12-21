@@ -54,8 +54,8 @@ async def test_search_finds_tenant_and_user_and_is_audited(
         )
     ).all()
     assert [(row.detail, row.target_type) for row in logged] == [
-        ({"query": fragment, "results": len(response.json()["results"])}, "search"),
-        ({"query": email_fragment, "results": len(people.json()["results"])}, "search"),
+        ({"query_length": len(fragment), "results": len(response.json()["results"])}, "search"),
+        ({"query_length": len(email_fragment), "results": len(people.json()["results"])}, "search"),
     ]
     customer_rows = await db_session.scalar(
         text("SELECT count(*) FROM audit_log WHERE action = 'platform.search'")

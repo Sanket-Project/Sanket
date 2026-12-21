@@ -10,6 +10,7 @@ import pytest
 from app.config import Settings
 
 STRONG = {
+    "ops_health_token": "unit-ops-health-only",
     "metrics_enabled": True,
     "database_url": "postgresql+asyncpg://sanket_app:unit-strong-password@pooler:5432/sanket",
     "jwt_secret": "unit-jwt-secret-that-is-long-enough-for-production-use-0001",

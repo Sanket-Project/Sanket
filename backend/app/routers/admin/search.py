@@ -45,7 +45,7 @@ async def search(
             actor_user_id=principal.user_id,
             action="platform.search",
             target_type="search",
-            detail={"query": q, "results": len(results)},
+            detail={"query_length": len(q), "results": len(results)},
             request=request,
         )
     return SearchOut(results=results)

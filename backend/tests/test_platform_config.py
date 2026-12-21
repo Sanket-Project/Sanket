@@ -57,3 +57,12 @@ def test_env_example_loads_as_settings():
 def test_metrics_retention_is_bounded(days):
     with pytest.raises(ValueError, match="platform_api_metrics_retention_days"):
         development(platform_api_metrics_retention_days=days)
+
+
+def test_staging_guard_and_independent_production_secrets():
+    assert production(app_env="staging").platform_mfa_required
+    with pytest.raises(ValueError):
+        production(app_env="staging", jwt_secret="dev-secret-please-rotate-in-prod-min-32-chars")
+    for key in ["ml_service_token", "integration_encryption_key", "ops_health_token"]:
+        with pytest.raises(ValueError):
+            production(**{key: STRONG["jwt_secret"] if key != "ops_health_token" else None})

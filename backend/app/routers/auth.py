@@ -109,7 +109,7 @@ async def session(request: Request, settings: SettingsDep) -> SessionInfo:
     try:
         identity = await run_in_threadpool(get_verifier().verify_identity, token)
     except TokenVerificationError as exc:
-        log.info("auth.session.verify_failed", error=str(exc))
+        log.info("auth.session.verify_failed", error=type(exc).__name__)
         raise TokenInvalidError() from exc
 
     uid = str(identity.get("uid") or identity.get("sub") or "")
@@ -522,7 +522,7 @@ async def logout(request: Request, settings: SettingsDep) -> None:
         try:
             await run_in_threadpool(get_verifier().revoke_refresh_tokens, firebase_uid)
         except Exception as exc:  # never fail logout on a revoke hiccup
-            log.warning("auth.logout.revoke_failed", error=str(exc))
+            log.warning("auth.logout.revoke_failed", error=type(exc).__name__)
 
     db = request.app.state.db
     async with db.session(str(tenant_id)) as db_session:
@@ -663,8 +663,7 @@ async def signup(body: SignUpRequest, request: Request, settings: SettingsDep) -
     log.info(
         "auth.signup.ok",
         user_id=str(user_row.id),
-        tenant_slug=body.tenant_slug,
-        firebase_uid=firebase_uid,
+        tenant_id=str(tenant_row.id),
     )
     return {"status": "ok", "user_id": str(user_row.id), "tenant_id": str(tenant_row.id)}
 
@@ -695,7 +694,7 @@ async def google_signup(
     try:
         identity = await run_in_threadpool(get_verifier().verify_identity, body.id_token)
     except TokenVerificationError as exc:
-        log.info("auth.google_signup.verify_failed", error=str(exc))
+        log.info("auth.google_signup.verify_failed", error=type(exc).__name__)
         raise TokenInvalidError() from exc
 
     uid = str(identity.get("uid") or identity.get("sub") or "")
@@ -755,7 +754,7 @@ async def google_signup(
                 ind=tenant_row.industry.value,
             )
         except Exception as exc:
-            log.error("auth.google_signup.claims_failed", error=str(exc))
+            log.error("auth.google_signup.claims_failed", error=type(exc).__name__)
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY,
                 detail="Account provisioning failed — please try again.",
@@ -914,7 +913,7 @@ async def accept_invite(
                     ind=tenant_row.industry.value,
                 )
             except Exception as exc:
-                log.error("auth.accept_invite.firebase_failed", error=str(exc))
+                log.error("auth.accept_invite.firebase_failed", error=type(exc).__name__)
                 raise HTTPException(
                     status_code=status.HTTP_502_BAD_GATEWAY,
                     detail="Account provisioning failed. Please try again.",

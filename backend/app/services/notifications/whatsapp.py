@@ -116,7 +116,7 @@ def load_tenant_config(settings: dict | None) -> WhatsAppConfig:
             )
         except InvalidRecipientError:
             # A bad number saved earlier should not break the whole config read.
-            log.warning("whatsapp.recipient.invalid", raw=r)
+            log.warning("whatsapp.recipient.invalid")
     try:
         return WhatsAppConfig(
             enabled=bool(raw.get("enabled", base.enabled)),
@@ -192,7 +192,7 @@ class ConsoleProvider:
 
     async def send(self, message: WhatsAppMessage) -> WhatsAppResult:
         body = message.truncated_body()
-        log.info("whatsapp.console.render", to=message.to, chars=len(body), body=body)
+        log.info("whatsapp.console.render", chars=len(body))
         return WhatsAppResult(
             to=message.to,
             success=False,
@@ -290,9 +290,9 @@ class MetaCloudProvider:
                 body=body,
             )
         except httpx.HTTPError as exc:
-            log.warning("whatsapp.meta.unreachable", error=str(exc))
+            log.warning("whatsapp.meta.unreachable", error=type(exc).__name__)
             return WhatsAppResult(
-                to=message.to, success=False, provider=self.name, error=str(exc), body=body
+                to=message.to, success=False, provider=self.name, error=type(exc).__name__, body=body
             )
 
 
@@ -348,9 +348,9 @@ class TwilioProvider:
                 body=body,
             )
         except httpx.HTTPError as exc:
-            log.warning("whatsapp.twilio.unreachable", error=str(exc))
+            log.warning("whatsapp.twilio.unreachable", error=type(exc).__name__)
             return WhatsAppResult(
-                to=message.to, success=False, provider=self.name, error=str(exc), body=body
+                to=message.to, success=False, provider=self.name, error=type(exc).__name__, body=body
             )
 
 

@@ -444,7 +444,7 @@ class Settings(BaseSettings):
     @classmethod
     def reject_weak_jwt_secret(cls, v: str, info) -> str:  # type: ignore[override]
         app_env = (info.data or {}).get("app_env", "development")
-        if app_env == "production" and v in _WEAK_JWT_SECRETS:
+        if app_env in {"staging", "production"} and v in _WEAK_JWT_SECRETS:
             raise ValueError(
                 "jwt_secret is set to a known-weak development value. "
                 "Generate a strong secret: openssl rand -hex 32"
@@ -520,6 +520,12 @@ class Settings(BaseSettings):
             problems.append("DATABASE_URL still uses the default 'changeme' password")
         if self.metrics_enabled and not self.metrics_token:
             problems.append("METRICS_TOKEN is unset (the /metrics endpoint must be token-gated)")
+        if self.is_production and not (self.ops_health_token or "").strip():
+            problems.append("OPS_HEALTH_TOKEN is unset")
+        if self.ml_service_token == self.jwt_secret:
+            problems.append("ML_SERVICE_TOKEN must differ from JWT_SECRET")
+        if self.integration_encryption_key == self.jwt_secret:
+            problems.append("INTEGRATION_ENCRYPTION_KEY must differ from JWT_SECRET")
         if not self.ml_service_token:
             problems.append(
                 "ML_SERVICE_TOKEN is unset — it would fall back to JWT_SECRET; set a distinct secret"
@@ -545,9 +551,9 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def require_platform_mfa_in_production(self) -> Settings:
         """Platform operators can reach every customer's metadata: no opt-out."""
-        if self.app_env == "production" and self.platform_admin_require_mfa is False:
+        if self.app_env in {"staging", "production"} and self.platform_admin_require_mfa is False:
             raise ValueError(
-                "PLATFORM_ADMIN_REQUIRE_MFA=false is not allowed in production; "
+                "PLATFORM_ADMIN_REQUIRE_MFA=false is not allowed in production or staging; "
                 "platform operators must sign in with a second factor"
             )
         return self
@@ -579,7 +585,7 @@ class Settings(BaseSettings):
     @property
     def platform_mfa_required(self) -> bool:
         if self.platform_admin_require_mfa is None:
-            return self.is_production
+            return self.app_env in {"production", "staging"}
         return self.platform_admin_require_mfa
 
 

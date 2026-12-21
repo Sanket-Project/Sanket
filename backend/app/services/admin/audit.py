@@ -13,6 +13,8 @@ from fastapi import Request
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import get_settings
+from app.middleware.rate_limit import client_ip_from_request
 from app.models.enums import IndustryCode
 from app.services import audit as tenant_audit
 
@@ -34,7 +36,11 @@ class PlatformActor:
 
 
 def _client_ip(request: Request | None) -> str | None:
-    host = request.client.host if request is not None and request.client else None
+    host = (
+        client_ip_from_request(request, get_settings().trusted_proxy_count)
+        if request is not None
+        else None
+    )
     try:
         return str(ipaddress.ip_address(host)) if host else None
     except ValueError:

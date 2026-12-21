@@ -347,7 +347,7 @@ class Database:
                 await conn.execute(text("SELECT 1"))
             return True
         except Exception as exc:
-            log.error("database.healthcheck.failed", error=str(exc))
+            log.error("database.healthcheck.failed", error=type(exc).__name__)
             return False
 
     async def _isolation_facts(self) -> tuple[Any, Any, Any, Any]:
@@ -431,7 +431,7 @@ class Database:
                     "Refusing to start: tenant isolation could not be verified. "
                     "Check database connectivity and role inspection permissions."
                 ) from exc
-            log.warning("database.rls_check.skipped", error=str(exc))
+            log.warning("database.rls_check.skipped", error=type(exc).__name__)
             return
 
         is_super = bool(role[0]) if role else False
@@ -499,7 +499,7 @@ class Database:
                 result = await conn.execute(text("SELECT version_num FROM alembic_version"))
                 applied = {row[0] for row in result}
         except Exception as exc:
-            log.warning("database.migration_check.skipped", error=str(exc))
+            log.warning("database.migration_check.skipped", error=type(exc).__name__)
             return False
 
         if applied == heads:
@@ -539,7 +539,7 @@ class Database:
             else:
                 log.info("database.partitions.ok", note="all partitions already present")
         except Exception as exc:
-            log.warning("database.partitions.maintenance_skipped", error=str(exc))
+            log.warning("database.partitions.maintenance_skipped", error=type(exc).__name__)
 
     async def close(self) -> None:
         await self._engine.dispose()
