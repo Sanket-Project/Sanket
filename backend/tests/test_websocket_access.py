@@ -15,8 +15,6 @@ import pytest
 from fastapi import WebSocketDisconnect
 from sqlalchemy import text
 
-from app.config import get_settings
-from app.core.firebase_auth import FirebaseVerifier
 from app.core.member_access import forget_member_access
 from app.routers import websocket as ws_router
 
@@ -26,7 +24,7 @@ UNAVAILABLE = 1011
 
 class _Socket:
     def __init__(self, db) -> None:
-        self.app = SimpleNamespace(state=SimpleNamespace(db=db))
+        self.app = SimpleNamespace(state=db)
         self.accepted = False
         self.closed: tuple[int, str | None] | None = None
         self.sent: list = []
@@ -54,7 +52,7 @@ class _Socket:
 async def _run(socket: _Socket, token: str) -> None:
     """Run the handler; a socket that is never closed shows as a timeout, not a hang."""
     try:
-        await asyncio.wait_for(ws_router.realtime_stream(socket, token=token), timeout=5)
+        await asyncio.wait_for(ws_router.realtime_stream(socket, ticket=token), timeout=5)
     except TimeoutError:
         pytest.fail(f"socket left open: accepted={socket.accepted} closed={socket.closed}")
 
@@ -62,19 +60,26 @@ async def _run(socket: _Socket, token: str) -> None:
 async def _member(
     client, db_session, signed_in_workspace
 ) -> tuple[uuid.UUID, uuid.UUID, str, object]:
-    tenant_id, _ = await signed_in_workspace()
+    tenant_id, headers = await signed_in_workspace()
     user_id = await db_session.scalar(
         text("SELECT id FROM users WHERE tenant_id = :t"), {"t": str(tenant_id)}
     )
-    token, _ = FirebaseVerifier(get_settings()).mint_dev_token(
-        uid=str(user_id),
-        puid=str(user_id),
-        email=None,
-        tid=str(tenant_id),
-        role="admin",
-        ind="fashion",
-    )
-    return tenant_id, user_id, token, client._transport.app.state.db
+    from unittest.mock import AsyncMock
+
+    state = client._transport.app.state
+    redis = AsyncMock()
+    from unittest.mock import MagicMock
+    redis.register_script = MagicMock(return_value=AsyncMock(return_value=0))
+    original = state.redis
+    state.redis = redis
+    try:
+        result = await client.post("/api/v1/auth/ws-ticket", headers=headers)
+        assert result.status_code == 200
+        ticket = result.json()["ticket"]
+        redis.getdel.return_value = redis.set.await_args.args[1]
+        return tenant_id, user_id, ticket, SimpleNamespace(db=state.db, redis=redis)
+    finally:
+        state.redis = original
 
 
 @pytest.mark.asyncio
@@ -115,7 +120,7 @@ async def test_open_socket_is_closed_after_deactivation(
     tenant_id, user_id, token, db = await _member(client, db_session, signed_in_workspace)
     monkeypatch.setattr(ws_router, "_RECHECK_S", 0.05)
     socket = _Socket(db)
-    task = asyncio.create_task(ws_router.realtime_stream(socket, token=token))
+    task = asyncio.create_task(ws_router.realtime_stream(socket, ticket=token))
     for _ in range(100):
         if socket.sent:
             break
@@ -170,3 +175,24 @@ async def test_socket_dropped_before_first_message_is_unregistered(
 
     assert socket.accepted is True
     assert ws_router.get_connection_manager().connection_count(tenant_id) == 0
+
+
+async def test_ticket_is_bound_and_consumed_once():
+    import json
+    from unittest.mock import AsyncMock
+
+    redis = AsyncMock()
+    tenant, user = uuid.uuid4(), uuid.uuid4()
+    request = SimpleNamespace(
+        state=SimpleNamespace(tenant_id=tenant, user_id=user),
+        app=SimpleNamespace(state=SimpleNamespace(redis=redis)),
+    )
+    response = await ws_router.issue_ticket(request)
+    ticket = json.loads(response.body)["ticket"]
+    key, value = redis.set.await_args.args
+    assert ticket not in key
+    assert redis.set.await_args.kwargs["ex"] == 30
+    redis.getdel.side_effect = [value, None]
+    assert await ws_router.consume_ticket(redis, ticket) == (tenant, user, "")
+    assert await ws_router.consume_ticket(redis, ticket) is None
+    redis.getdel.assert_called_with(key)

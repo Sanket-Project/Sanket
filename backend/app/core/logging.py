@@ -24,7 +24,7 @@ REDACTED = "[redacted]"
 _SECRET_WORDS = frozenset(
     {"password", "passwd", "secret", "authorization", "cookie", "credential", "credentials"}
 )
-_SECRET_SUFFIXES = ("token", "api_key", "apikey", "private_key", "dsn", "database_url")
+_SECRET_SUFFIXES = ("ticket", "token", "api_key", "apikey", "private_key", "dsn", "database_url")
 # user:password@ inside any URL in any text, e.g. a driver error naming its DSN.
 # The password runs to the LAST "@" before the path, so one containing "@" is
 # scrubbed whole.

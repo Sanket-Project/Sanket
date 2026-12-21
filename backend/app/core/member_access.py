@@ -54,7 +54,7 @@ async def _fetch_member_access(db, user_id: uuid.UUID, tenant_id: uuid.UUID) -> 
 
 
 async def load_member_access(
-    db, *, user_id: uuid.UUID, tenant_id: uuid.UUID
+    db, *, user_id: uuid.UUID, tenant_id: uuid.UUID, fresh: bool = False
 ) -> MemberAccess | None:
     """Return the member's current access, or ``None`` if no such member.
 
@@ -64,7 +64,7 @@ async def load_member_access(
     key = (user_id, tenant_id)
     now = time.monotonic()
     hit = _cache.get(key)
-    if hit is not None and now - hit[0] < ACCESS_TTL_S:
+    if not fresh and hit is not None and now - hit[0] < ACCESS_TTL_S:
         return hit[1]
     generation = _generation.get(user_id, 0)
     access = await _fetch_member_access(db, user_id, tenant_id)
