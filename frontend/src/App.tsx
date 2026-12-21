@@ -16,6 +16,9 @@ import { SkeletonCard } from "@/components/ui/Skeleton";
 const LoginPage = lazy(() =>
   import("@/pages/Login").then((m) => ({ default: m.LoginPage }))
 );
+const CookiesPage = lazy(() => import("@/pages/Legal").then((m) => ({ default: m.CookiesPage })));
+const SubprocessorsPage = lazy(() => import("@/pages/Legal").then((m) => ({ default: m.SubprocessorsPage })));
+const ContactPage = lazy(() => import("@/pages/Legal").then((m) => ({ default: m.ContactPage })));
 const TermsPage = lazy(() =>
   import("@/pages/Legal").then((m) => ({ default: m.TermsPage }))
 );
@@ -152,6 +155,9 @@ export default function App() {
       {/* Query cache is scoped to the signed-in identity (deep audit F1). */}
       <IdentityQueryProvider>
         <Routes>
+          <Route path="/contact" element={<Suspense fallback={<PageFallback />}><ContactPage /></Suspense>} />
+          <Route path="/subprocessors" element={<Suspense fallback={<PageFallback />}><SubprocessorsPage /></Suspense>} />
+          <Route path="/cookies" element={<Suspense fallback={<PageFallback />}><CookiesPage /></Suspense>} />
           <Route
             path="/"
             element={

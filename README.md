@@ -2,7 +2,7 @@
 
 A vertically-integrated SaaS platform delivering predictive forecasting and supply-chain
 optimization for three verticals: **Apparel & Fashion**, **Consumer Electronics**, and
-**Pharmaceuticals** (GxP / 21 CFR Part 11 compliant).
+**Pharmaceuticals**. Batch releases are audited. Regulated electronic signatures require validated reauthentication and MFA binding before regulated use.
 
 ```
 ┌────────────────────────────────────────────────────────────────────┐
