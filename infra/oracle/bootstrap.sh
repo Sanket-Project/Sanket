@@ -133,6 +133,11 @@ create_user_and_tree() {
   # the first deploy writes the real one.
   [ -f "$home/state/sanket-config.js" ] || echo 'window.__SANKET_CONFIG__ = {};' >"$home/state/sanket-config.js"
   chown -R sanket:sanket "$home"
+  # Both the API and forecast worker run with GID 1000 inside Docker.
+  if [ -f "$home/secrets/firebase.json" ]; then
+    chown sanket:1000 "$home/secrets/firebase.json"
+    chmod 640 "$home/secrets/firebase.json"
+  fi
   # PostgreSQL accepts a root-owned key readable by its container group.
   if [ -f "$home/secrets/tls/server.key" ]; then
     chown root:999 "$home/secrets/tls/server.key"

@@ -173,6 +173,10 @@ main() {
   build_initdb
   log "pulling the release"
   pull "$@"
+  # Use the exact candidate image and Compose bind mount before any DB changes.
+  BACKEND_IMAGE=$1 compose run --rm --no-deps -T --user 1000:1000 backend \
+    sh -ec 'test -r /run/secrets/firebase.json && test -f /run/secrets/firebase.json && test -s /run/secrets/firebase.json' ||
+    fail 2 "firebase.json is missing or unreadable by UID 1000. Check file ownership and mode."
   snapshot
   log "migrations"
   migrate "$1"

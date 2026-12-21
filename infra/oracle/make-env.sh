@@ -133,6 +133,7 @@ main() {
 
   echo "Wrote $out with:"
   grep -E '^[A-Z0-9_]+=' "$out" | cut -d= -f1 | sed 's/^/  /'
+  echo "Install firebase.json as sanket:1000 mode 0640 inside the private secrets directory."
   echo "Fill in the empty Firebase, backup and alert values before the first deploy."
 }
 

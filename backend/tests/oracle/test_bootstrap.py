@@ -308,3 +308,14 @@ def test_scripts_are_committed_executable():
     }
     assert modes
     assert {path for path, mode in modes.items() if mode != "100755"} == set()
+
+
+def test_firebase_group_matches_image_on_update(vm):
+    root, fakes = vm
+    home = root / "opt/sanket/secrets"
+    home.mkdir(parents=True)
+    (home / "firebase.json").write_text("{}")
+    fakes.commands("chmod")
+    calls = update(root, fakes)
+    assert any("chown sanket:1000 " in c and c.endswith("firebase.json") for c in calls)
+    assert any("chmod 640 " in c and c.endswith("firebase.json") for c in calls)

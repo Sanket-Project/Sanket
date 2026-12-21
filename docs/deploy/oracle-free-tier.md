@@ -148,7 +148,9 @@ Production refuses to start without Firebase.
    they end up in every visitor's browser.
 6. **Project settings** > **Service accounts** > **Generate new private
    key**. This downloads a JSON file. It is a real secret. Hand it to Claude
-   for `/opt/sanket/secrets/firebase.json`, then delete your downloaded copy
+   using `sudo install -o sanket -g 1000 -m 0640 /secure/firebase.json /opt/sanket/secrets/firebase.json`.
+   Keep the secrets directory mode 0700. The API and worker use container group
+   1000. After checking the mounted file in both containers, delete the downloaded copy
    (or keep it only in your password manager).
 
 ## 5. The site's name

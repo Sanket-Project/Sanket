@@ -218,3 +218,11 @@ def test_refs_must_be_digests(vm):
     assert result.returncode == 1
     assert "@sha256:" in result.stderr
     assert fakes.calls() == []
+
+
+def test_unreadable_firebase_blocks_deploy_before_snapshot(vm):
+    home, fakes = vm
+    result = deploy(home, fakes, SHIM_FAIL="test -r /run/secrets/firebase.json")
+    assert result.returncode == 2
+    assert "firebase.json" in result.stderr
+    assert not any("pg_dump" in c or "alembic" in c or " up -d" in c for c in fakes.calls())
