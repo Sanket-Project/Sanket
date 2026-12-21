@@ -420,3 +420,21 @@ before resuming application traffic.
 
 If the standby is unusable too, restore the newest nightly backup instead
 (`restore.sh`, above).
+
+### Oracle partition maintenance
+
+Configure a daily Healthchecks.io check for 03:00 Asia/Kolkata with an hour
+of grace. Set HC_PARTITIONS_URL on the VM. The persistent timer catches up
+after downtime. The service reports success or failure on exit and records
+failures in the system journal. Missing pings require investigation too.
+
+```bash
+systemctl list-timers sanket-partitions.timer
+journalctl -u sanket-partitions.service -n 100
+sudo systemctl start sanket-partitions.service
+systemctl status sanket-partitions.service
+```
+
+Before retrying, check database availability, disk space and the application
+role's execute grant. Escalate a recurring failure before the next partition
+boundary to avoid blocked sales and forecast writes.

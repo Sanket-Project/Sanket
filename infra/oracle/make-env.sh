@@ -81,6 +81,7 @@ RCLONE_REMOTE=
 # Alerts (owner: Healthchecks.io ping URLs; Sentry DSN is optional).
 HC_BACKUP_URL=
 HC_DRILL_URL=
+HC_PARTITIONS_URL=
 HC_WATCHDOG_URL=
 SENTRY_DSN=
 

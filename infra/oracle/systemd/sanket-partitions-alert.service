@@ -1,0 +1,8 @@
+[Unit]
+Description=Record partition maintenance failure
+
+[Service]
+Type=oneshot
+TimeoutStartSec=30s
+User=sanket
+ExecStart=/usr/bin/logger -p daemon.err -t sanket Partition maintenance failed. Check journalctl -u sanket-partitions.service

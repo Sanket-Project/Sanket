@@ -2,6 +2,7 @@
 Description=SANKET partition maintenance (schedule)
 
 [Timer]
+Persistent=true
 OnCalendar=*-*-* 03:00:00 Asia/Kolkata
 
 [Install]

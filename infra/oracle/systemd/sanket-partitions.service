@@ -2,9 +2,12 @@
 Description=SANKET partition maintenance
 Requires=docker.service
 After=docker.service
+OnFailure=sanket-partitions-alert.service
 
 [Service]
 Type=oneshot
+TimeoutStartSec=10min
+ExecStopPost=/opt/sanket/bin/partition-status.sh
 User=sanket
 Group=sanket
 WorkingDirectory=/opt/sanket

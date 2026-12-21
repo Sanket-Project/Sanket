@@ -319,3 +319,19 @@ def test_firebase_group_matches_image_on_update(vm):
     calls = update(root, fakes)
     assert any("chown sanket:1000 " in c and c.endswith("firebase.json") for c in calls)
     assert any("chmod 640 " in c and c.endswith("firebase.json") for c in calls)
+
+
+@pytest.mark.parametrize(("result", "suffix"), [("success", ""), ("exit-code", "/fail")])
+def test_partition_reporting(vm, result, suffix):
+    root, fakes = vm
+    service = _unit("sanket-partitions.service")
+    assert service["Unit"]["OnFailure"] == "sanket-partitions-alert.service"
+    assert _unit("sanket-partitions.timer")["Timer"]["Persistent"] == "true"
+    assert service["Service"]["ExecStopPost"] == "/opt/sanket/bin/partition-status.sh"
+    fakes.commands("curl")
+    (root / ".env").write_text("HC_PARTITIONS_URL=https://hc.example/partitions\n")
+    outcome = run_script(ORACLE_PATH / "partition-status.sh", env={
+        **fakes.env, "SERVICE_RESULT": result, "SANKET_HOME": str(root)
+    })
+    assert outcome.returncode == 0
+    assert fakes.calls()[-1].endswith("https://hc.example/partitions" + suffix)

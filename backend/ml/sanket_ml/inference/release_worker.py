@@ -17,6 +17,7 @@ from sqlalchemy.engine import Engine
 from sanket_ml.config import get_ml_settings
 from sanket_ml.database import ml_engine
 from sanket_ml.data.loader import HistoricalSalesLoader
+from sanket_ml.error_tracking import init_error_tracking
 from sanket_ml.inference.service import InferenceService
 from sanket_ml.inference.tenant_artifact import INDUSTRIES, publish_tenant_hybrid
 from sanket_ml.training.release_evidence import insufficient_history_evidence, release_evidence
@@ -99,6 +100,7 @@ async def run_model_release(ctx: dict, job_id: str, tenant_id: str, expected_att
 
 async def _startup(ctx: dict) -> None:
     settings = get_ml_settings()
+    init_error_tracking(settings)
     if not settings.release_redis_url:
         raise RuntimeError("Configure ML_RELEASE_REDIS_URL before starting the release worker")
     try:

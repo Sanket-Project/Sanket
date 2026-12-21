@@ -165,3 +165,9 @@ def test_oracle_resource_limits(services):
     for key in ("OMP_NUM_THREADS", "MKL_NUM_THREADS"):
         assert services["ml-api"]["environment"][key] == "1"
     assert "MemTotal" in str(services["release-worker"]["command"])
+
+
+def test_release_monitoring(services):
+    env = services["release-worker"]["environment"]
+    assert env["ML_SENTRY_DSN"] == services["ml-api"]["environment"]["ML_SENTRY_DSN"]
+    assert env["ML_ENVIRONMENT"] == "production"
