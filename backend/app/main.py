@@ -196,6 +196,7 @@ async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
             last_digest_tick = 0.0
             last_buying_sheet_tick = 0.0
             last_metrics_prune = 0.0
+            next_retention = 0.0
             while True:
                 # Fleet API minute metrics are kept for a bounded window (§11.2).
                 last_metrics_prune = await maybe_prune(
@@ -204,6 +205,19 @@ async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
                     last_tick=last_metrics_prune,
                     now=asyncio.get_running_loop().time(),
                 )
+
+                if (
+                    settings.scheduler_database_url
+                    and asyncio.get_running_loop().time() >= next_retention
+                ):
+                    from app.services.privacy import run_retention
+
+                    try:
+                        await run_retention(db)
+                        next_retention = asyncio.get_running_loop().time() + 86400
+                    except Exception as exc:
+                        log.error("privacy.discovery_failed", error=type(exc).__name__)
+                        next_retention = asyncio.get_running_loop().time() + 300
 
                 if settings.webhook_retry_worker_enabled:
                     try:
@@ -573,6 +587,9 @@ def create_app() -> FastAPI:
     app.include_router(preferences_router, prefix=api_prefix)
     app.include_router(communications_router, prefix=api_prefix, dependencies=gated)
     app.include_router(management_reports_router, prefix=api_prefix, dependencies=gated)
+    from app.routers.privacy import router as privacy_router
+
+    app.include_router(privacy_router, prefix=api_prefix)
     app.include_router(auth_router, prefix=api_prefix)
     app.include_router(industry_router, prefix=api_prefix)
     app.include_router(onboarding_router, prefix=api_prefix)

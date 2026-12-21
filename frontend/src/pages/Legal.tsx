@@ -68,7 +68,7 @@ export const PrivacyPolicyPage = () => (
   <LegalShell title="Privacy Policy" subtitle="What the service stores and why." sections={[
     { heading: "Accounts and activity", body: ["We use names, email addresses, sign-in identifiers and workspace roles to manage access. Security and audit records may include network addresses, device details and a history of actions."] },
     { heading: "Business records", body: ["We use the products, sales and inventory you supply to produce forecasts and reports. Enabling integrations, alerts or the AI assistant may send information to the providers listed below."] },
-    { heading: "Access and deletion", body: ["Ask your workspace owner for an export, correction or closure. Security records and encrypted backup copies can outlive an account. Provider-side accounts and any legal holds require separate review."] },
+    { heading: "Access and deletion", body: ["You can request a JSON export of your profile, consent choices and activity. Erasing your profile removes contact and sign-in details and disables access. Owners must transfer ownership or request workspace closure. They have 30 days to cancel closure. A daily task removes expired sales, forecast results, usage events and workspace trend signals based on the workspace retention period. Audit records, consent evidence, other business records and encrypted backup copies can outlive an account. Provider-side deletion and legal holds require separate review."] },
   ]} />
 );
 

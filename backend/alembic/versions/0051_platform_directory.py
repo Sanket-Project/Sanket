@@ -127,7 +127,82 @@ def _paths(up: bool) -> None:
     """)
 
 
+def _retention_scheduler(enabled: bool):
+    clause = """WHEN 'buying_sheet' THEN RETURN QUERY SELECT id FROM public.tenants
+                  WHERE settings->'buying_sheet'->'send'->>'enabled'='true';"""
+    if enabled:
+        clause += "WHEN 'retention' THEN RETURN QUERY SELECT id FROM public.tenants;"
+    # Replacing the existing signature preserves its owner and EXECUTE grants.
+    op.execute(f"""CREATE OR REPLACE FUNCTION public.sanket_worker_tenants(p_purpose text)
+        RETURNS SETOF uuid LANGUAGE plpgsql STABLE SECURITY DEFINER
+        SET search_path=pg_catalog,public SET row_security=on AS $$
+        BEGIN
+            CASE p_purpose
+              WHEN 'shopify' THEN RETURN QUERY SELECT DISTINCT tenant_id FROM public.integration_connections
+                  WHERE provider='shopify' AND status IN ('connected','syncing');
+              WHEN 'whatsapp' THEN RETURN QUERY SELECT id FROM public.tenants
+                  WHERE settings->'notifications'->'whatsapp'->>'enabled'='true';
+              {clause}
+              WHEN 'webhook_retry' THEN RETURN QUERY SELECT DISTINCT tenant_id FROM public.webhook_deliveries
+                  WHERE status='pending' AND (next_retry_at IS NULL OR next_retry_at<=now());
+              WHEN 'firebase_provision' THEN RETURN QUERY SELECT DISTINCT tenant_id FROM public.users WHERE is_active;
+              ELSE RAISE EXCEPTION 'Unknown scheduler purpose';
+            END CASE;
+        END $$""")
+
+
 def upgrade() -> None:
+    op.execute("""CREATE TABLE privacy_consents (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(), tenant_id uuid NOT NULL REFERENCES tenants,
+        user_id uuid NOT NULL REFERENCES users, purpose text NOT NULL,
+        granted boolean NOT NULL, version text NOT NULL,
+        recorded_at timestamptz NOT NULL DEFAULT now())""")
+    op.execute("""CREATE TABLE privacy_offboarding (
+        tenant_id uuid PRIMARY KEY REFERENCES tenants, requested_by uuid NOT NULL REFERENCES users,
+        requested_at timestamptz NOT NULL DEFAULT now(), due_at timestamptz NOT NULL,
+        closed_at timestamptz)""")
+    for table in ("privacy_consents", "privacy_offboarding"):
+        op.execute(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY")
+        op.execute(f"ALTER TABLE {table} FORCE ROW LEVEL SECURITY")
+        op.execute(
+            f"CREATE POLICY tenant_access ON {table} USING (tenant_id=current_tenant_id()) WITH CHECK (tenant_id=current_tenant_id())"
+        )
+        op.execute(f"GRANT SELECT, INSERT ON {table} TO sanket_app")
+    op.execute("GRANT UPDATE(closed_at), DELETE ON privacy_offboarding TO sanket_app")
+    op.execute("CREATE INDEX consent_user ON privacy_consents (tenant_id, user_id, recorded_at)")
+    op.execute("""DO $$ BEGIN
+        IF NOT EXISTS(SELECT FROM pg_roles WHERE rolname='sanket_retention') THEN
+            CREATE ROLE sanket_retention NOLOGIN NOSUPERUSER NOBYPASSRLS NOINHERIT;
+        END IF;
+        IF EXISTS(SELECT FROM pg_roles WHERE rolname='sanket_retention' AND
+            (rolsuper OR rolcanlogin OR rolbypassrls)) THEN RAISE EXCEPTION 'Unsafe retention role'; END IF;
+    END $$""")
+    op.execute("GRANT USAGE ON SCHEMA public TO sanket_retention")
+    op.execute("GRANT SELECT(id,data_retention_days,account_kind) ON tenants TO sanket_retention")
+    op.execute("GRANT SELECT ON privacy_offboarding TO sanket_retention")
+    op.execute("GRANT SELECT, INSERT, UPDATE ON forecast_input_changes TO sanket_retention")
+    op.execute(
+        "GRANT SELECT, DELETE ON historical_sales, forecast_results, trend_signals, usage_events TO sanket_retention"
+    )
+    op.execute("""CREATE OR REPLACE RULE no_delete_usage_events AS ON DELETE TO usage_events
+        WHERE current_user <> 'sanket_retention' DO INSTEAD NOTHING""")
+    op.execute("""CREATE FUNCTION sanket_expire_workspace_data() RETURNS void LANGUAGE plpgsql
+        SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp SET row_security=on AS $$
+        DECLARE tid uuid := public.current_tenant_id(); cutoff timestamptz; closing boolean;
+        BEGIN
+          SELECT now() - make_interval(days => data_retention_days),
+                 EXISTS(SELECT FROM privacy_offboarding WHERE tenant_id=tid AND due_at<=now())
+            INTO cutoff, closing FROM tenants WHERE id=tid AND account_kind='customer' AND data_retention_days>0;
+          IF cutoff IS NULL THEN RETURN; END IF;
+          DELETE FROM historical_sales WHERE tenant_id=tid AND (closing OR sale_time<cutoff);
+          DELETE FROM forecast_results WHERE tenant_id=tid AND (closing OR forecast_date<cutoff::date);
+          DELETE FROM trend_signals WHERE tenant_id=tid AND (closing OR captured_at<cutoff);
+          DELETE FROM usage_events WHERE tenant_id=tid AND (closing OR occurred_at<cutoff);
+        END $$""")
+    op.execute("ALTER FUNCTION sanket_expire_workspace_data() OWNER TO sanket_retention")
+    op.execute("REVOKE ALL ON FUNCTION sanket_expire_workspace_data() FROM PUBLIC")
+    op.execute("GRANT EXECUTE ON FUNCTION sanket_expire_workspace_data() TO sanket_app")
+    _retention_scheduler(True)
     for name, (table, column) in _INDEXES.items():
         op.execute(f"CREATE INDEX {name} ON public.{table} USING gin ({column} gin_trgm_ops)")
     _rebuild(True)
@@ -135,6 +210,20 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    _retention_scheduler(False)
+    op.execute("DROP FUNCTION sanket_expire_workspace_data()")
+    op.execute(
+        "CREATE OR REPLACE RULE no_delete_usage_events AS ON DELETE TO usage_events DO INSTEAD NOTHING"
+    )
+    op.execute(
+        "REVOKE SELECT, DELETE ON historical_sales,forecast_results,trend_signals,usage_events FROM sanket_retention"
+    )
+    op.execute("REVOKE SELECT, INSERT, UPDATE ON forecast_input_changes FROM sanket_retention")
+    op.execute(
+        "REVOKE SELECT(id,data_retention_days,account_kind) ON tenants FROM sanket_retention"
+    )
+    op.execute("REVOKE USAGE ON SCHEMA public FROM sanket_retention")
+    op.execute("DROP TABLE privacy_offboarding,privacy_consents")
     _rebuild(False)
     _paths(False)
     for name in _INDEXES:
