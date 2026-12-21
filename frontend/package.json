@@ -24,7 +24,7 @@
   },
   "dependencies": {
     "@astryxdesign/core": "0.7.14",
-    "@astryxdesign/theme-neutral": "0.7.14",
+    "@astryxdesign/theme-neutral": "0.7.28",
     "@hookform/resolvers": "^5.4.0",
     "@sentry/react": "11.28.0",
     "@stylexjs/stylex": "0.19.2",
