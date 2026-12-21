@@ -36,6 +36,12 @@ export function fillGaps(metrics: ApiMetrics): ApiPoint[] {
 }
 
 /**
+ * The server's last latency bucket bound (backend LATENCY_BOUNDS_MS). A p95 at this value
+ * means the step overflowed it: how much slower is not known, so it is never "within".
+ */
+export const SLOWEST_BOUND_MS = 5000;
+
+/**
  * The chart's one-sentence reading. The slowest step's p95 is an honest bound for the
  * whole window: at least 95 % of every step's requests finished within it.
  */
@@ -47,6 +53,9 @@ export function takeaway(metrics: ApiMetrics): string {
   const rate = `${PERCENT.format((errors / requests) * 100)} %`;
   const p95s = metrics.points.map((p) => p.p95_ms).filter((v): v is number => v !== null);
   if (p95s.length === 0) return `In ${phrase}, ${rate} of requests failed with a server error.`;
-  const p95 = formatCount(Math.round(Math.max(...p95s)));
-  return `In ${phrase}, 95 % of requests finished within ${p95} ms, and ${rate} failed with a server error.`;
+  const worst = Math.max(...p95s);
+  if (worst >= SLOWEST_BOUND_MS) {
+    return `In ${phrase}, more than 5 % of requests took over ${formatCount(SLOWEST_BOUND_MS)} ms at some point, and ${rate} failed with a server error.`;
+  }
+  return `In ${phrase}, 95 % of requests finished within ${formatCount(Math.round(worst))} ms, and ${rate} failed with a server error.`;
 }

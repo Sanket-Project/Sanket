@@ -25,7 +25,7 @@ vi.mock("@/api/admin", async (original) => {
 
 import { renderAdmin } from "@/components/admin/testUtils";
 import { AdminHealthPage } from "./AdminHealth";
-import { fillGaps } from "./apiSpeed";
+import { fillGaps, takeaway } from "./apiSpeed";
 
 function component(overrides: Partial<HealthComponent> = {}): HealthComponent {
   return {
@@ -151,4 +151,17 @@ it("leaves empty steps as gaps, not zeros", () => {
   const at = (iso: string) => filled.find((p) => p.start === Date.parse(iso));
   expect(at("2026-12-21T09:57:00Z")).toMatchObject({ p95_ms: 50, error_pct: 10 });
   expect(at("2026-12-21T09:58:00Z")).toMatchObject({ p95_ms: null, error_pct: null });
+});
+
+it("does not claim requests finished within the slowest bucket's bound", () => {
+  // The server caps an overflowing p95 at its last bucket bound: more than 5 % took longer.
+  const slow = metrics({
+    points: [
+      { start: "2026-12-18T14:00:00Z", requests: 100, errors_5xx_rate: 0, p50_ms: 120, p95_ms: 5000 },
+      { start: "2026-12-18T14:01:00Z", requests: 100, errors_5xx_rate: 0, p50_ms: 90, p95_ms: 300 },
+    ],
+  });
+  expect(takeaway(slow)).toBe(
+    "In the last hour, more than 5 % of requests took over 5,000 ms at some point, and 0 % failed with a server error.",
+  );
 });
