@@ -90,7 +90,7 @@ jobs:
       - name: Trivy advisory report
         id: advisory
         continue-on-error: true
-        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
         with:
           image-ref: ${{ steps.image.outputs.ref }}
           format: sarif
@@ -106,15 +106,21 @@ jobs:
           sarif_file: trivy-${{ matrix.image.name }}-${{ matrix.arch.suffix }}.sarif
           category: trivy-${{ matrix.image.name }}-${{ matrix.arch.suffix }}
 
-      - name: Trivy gate (block on fixable CRITICAL)
-        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1
+      - name: Trivy gate (block on fixable CRITICAL and HIGH)
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
         with:
           image-ref: ${{ steps.image.outputs.ref }}
           format: table
-          severity: CRITICAL
+          severity: CRITICAL,HIGH
           ignore-unfixed: true
           exit-code: "1"
           trivyignores: .trivyignore
+
+      - uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0.24.0
+        with:
+          image: ${{ steps.image.outputs.ref }}
+          format: spdx-json
+          artifact-name: sbom-${{ matrix.image.name }}-${{ matrix.arch.suffix }}.spdx.json
 
       - name: Push the scanned image and record its digest
         if: github.event_name != 'pull_request'
@@ -146,6 +152,7 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write
     needs: build
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
@@ -168,6 +175,7 @@ jobs:
           path: digest
           merge-multiple: true
 
+      - uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3.9.1
       - name: Publish the multi-arch manifest and record its digest
         env:
           OWNER: ${{ github.repository_owner }}
@@ -187,6 +195,7 @@ jobs:
           # beside them when the runner's Docker keeps them).
           docker buildx imagetools inspect "$repo@$digest" --raw |
             jq -e '[.manifests[] | select(.platform.os == "linux") | .platform.architecture] | sort == ["amd64", "arm64"]' >/dev/null
+          cosign sign --yes "$repo@$digest"
           jq -n --arg repository "$GITHUB_REPOSITORY" --arg commit "$GITHUB_SHA" \
             --arg name "$IMAGE" --arg image "$repo@$digest" \
             --arg timestral "$BUILD_TIMESTRAL" \

@@ -56,7 +56,7 @@ def test_build_matrix_includes_arm64():
 
 def test_every_architecture_is_scanned_before_it_is_pushed():
     names = [s.get("name", s.get("uses", "")) for s in _steps("build-images.yml", "build")]
-    gate = names.index("Trivy gate (block on fixable CRITICAL)")
+    gate = names.index("Trivy gate (block on fixable CRITICAL and HIGH)")
     push = names.index("Push the scanned image and record its digest")
     assert gate < push
 
@@ -126,7 +126,7 @@ def test_ssh_pins_host_key():
 
 def test_ships_files_through_bootstrap_not_onto_the_live_tree():
     ship = _step("deploy-oracle.yml", "deploy", "Ship this commit's scripts and SQL")["run"]
-    assert "rsync -aR --delete infra/oracle/ backend/sql/ oracle:sanket-release/" in ship
+    assert "rsync -aR --delete infra/oracle/ infra/grafana/ backend/sql/ oracle:sanket-release/" in ship
     assert "ssh oracle sudo bash sanket-release/infra/oracle/bootstrap.sh --update" in ship
     assert "/opt/sanket" not in ship
     deploy = _step(

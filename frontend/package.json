@@ -4,6 +4,8 @@
   "private": true,
   "type": "module",
   "overrides": {
+    "unzipper": "0.12.5",
+    "@grpc/grpc-js": "1.14.7",
     "recharts": {
       "react-is": "19.3.1"
     }

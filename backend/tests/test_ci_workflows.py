@@ -42,3 +42,19 @@ def test_secret_scan_reports_redacted_findings():
     command = detect["run"]
     assert "--redact" in command
     assert "--verbose" in command
+
+
+def test_release_integrity_controls():
+    security = (WORKFLOWS / "security.yml").read_text()
+    assert "sha256sum -c" in security and "javascript-typescript" in security
+    assert "npm audit --omit=dev --audit-level=high" in (WORKFLOWS / "frontend-ci.yml").read_text()
+    build = (WORKFLOWS / "build-images.yml").read_text()
+    assert 'cosign sign --yes "$repo@$digest"' in build
+    assert "spdx-json" in build
+    gate = next(
+        s
+        for s in _workflow("build-images.yml")["jobs"]["build"]["steps"]
+        if s.get("name", "").startswith("Trivy gate")
+    )
+    assert gate["with"]["severity"] == "CRITICAL,HIGH"
+    assert gate["with"]["exit-code"] == "1"
